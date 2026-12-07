@@ -1,0 +1,473 @@
+---
+titulo: "Regresión logística binaria"
+corto: "Regresión logística"
+alias: ["logistic regression", "logit", "modelo logit", "regresión logit"]
+familia: regresion
+orden: 20
+tipo: modelo
+anio: 1958
+autores: "David R. Cox (1958); antecedentes en Joseph Berkson (1944) y en la curva logística de Pierre-François Verhulst (1838)"
+pregunta: "¿Cómo cambian las odds de un desenlace binario con uno o varios predictores, y es ese cambio distinto de cero?"
+resumen: "Modela el logaritmo de las odds de un desenlace binario como combinación lineal de predictores y estima por máxima verosimilitud; los coeficientes exponenciados son odds ratios ajustadas. Se contrasta con Wald, razón de verosimilitudes o score, y se evalúa por calibración y discriminación."
+respuesta: "Binaria (0/1), o número de éxitos sobre un número conocido de ensayos"
+escala: [binaria]
+predictor: "Uno o varios predictores cuantitativos y/o categóricos, con o sin interacciones"
+diseno: "Observaciones independientes; cohortes, transversales, ensayos y casos y controles (en estos, solo las OR son interpretables)"
+uso: 5
+usoNota: "Es el modelo multivariable más usado en la investigación clínica y epidemiológica con desenlaces binarios y la base de la mayoría de los modelos de predicción diagnóstica y pronóstica."
+requisitos:
+  - texto: "Respuesta binaria (o binomial con número de ensayos conocido)"
+    critico: true
+    comprobar: "Por la definición de la variable. Si hay más de dos categorías ordenadas o no ordenadas, el modelo binario descarta información."
+    siFalla: "Regresión ordinal o multinomial; si la respuesta es un recuento, Poisson o binomial negativa."
+  - texto: "Observaciones independientes"
+    critico: true
+    comprobar: "Por diseño: sin medidas repetidas, sin agrupamiento (pacientes en centros), sin emparejamiento."
+    siFalla: "GEE o modelos mixtos logísticos; regresión logística condicional en diseños emparejados."
+  - texto: "Linealidad en el logit para los predictores continuos"
+    critico: true
+    comprobar: "Comparar con un modelo con splines restringidos (test de razón de verosimilitudes); gráfico de residuos parciales; test de Box-Tidwell."
+    siFalla: "Splines cúbicos restringidos, polinomios fraccionales o transformaciones del predictor."
+  - texto: "Especificación correcta: confusores incluidos, sin interacciones relevantes omitidas"
+    critico: true
+    comprobar: "Argumento de diseño (DAG); contrastar las interacciones planificadas."
+    siFalla: "Incluir los confusores; tener presente que la OR no es colapsable y cambia al añadir predictores aunque no sean confusores."
+  - texto: "Ausencia de separación completa o cuasicompleta"
+    critico: true
+    comprobar: "Coeficientes enormes con ET aún mayores, avisos de no convergencia, probabilidades ajustadas de 0 o 1; `detectseparation` en R."
+    siFalla: "Regresión logística penalizada de Firth (logistf) o priors débilmente informativos."
+  - texto: "Suficientes eventos respecto al número de parámetros"
+    critico: false
+    comprobar: "Contar el número de eventos de la categoría menos frecuente por parámetro estimado (EPV)."
+    siFalla: "Menos predictores, penalización (Firth, ridge, lasso) o, para modelos de predicción, calcular n con los criterios de Riley et al. (pmsampsize)."
+  - texto: "Sin multicolinealidad grave"
+    critico: false
+    comprobar: "VIF o GVIF calculados sobre el modelo."
+    siFalla: "Eliminar o combinar predictores redundantes; penalización."
+  - texto: "Sin observaciones con influencia desproporcionada"
+    critico: false
+    comprobar: "Residuos de desvianza o de Pearson, apalancamiento, distancia de Cook y DFBETAS adaptados a GLM."
+    siFalla: "Verificar errores de registro; análisis de sensibilidad con y sin las observaciones."
+efecto: "Odds ratio (OR) ajustada con IC 95 % (de perfil de verosimilitud si n es pequeño); probabilidades predichas y diferencias de riesgo o efectos marginales medios; AUC (C) y pendiente de calibración para la capacidad predictiva; pseudo-R² como complemento"
+alternativas: ["regresion-poisson", "chi-cuadrado-independencia", "fisher-exacto", "cochran-mantel-haenszel", "gee", "regresion-ordinal", "wald-rv-score", "delong"]
+graficas: ["ROC", "Forest", "Barras", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import ROC from "../../components/graficas/ROC.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const prob = [0.887, 0.519, 0.591, 0.027, 0.217, 0.093, 0.401, 0.205, 0.849, 0.182, 0.863, 0.138, 0.437, 0.401, 0.898, 0.093, 0.591, 0.537, 0.205, 0.217, 0.301, 0.887, 0.7, 0.033, 0.151, 0.519, 0.151, 0.565, 0.358, 0.243, 0.166, 0.257, 0.887, 0.6, 0.062, 0.537, 0.151, 0.7, 0.138, 0.243];
+export const ead = [1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 1, 0, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1];
+
+## Qué pregunta responde
+
+La regresión logística modela la **probabilidad** de un desenlace binario —complicación sí/no, aprobado/suspenso, compra/no compra— en función de predictores. Sirve para dos propósitos que conviene no mezclar:
+
+- **Explicar o estimar efectos**: ¿se asocia la donación en asistolia con la disfunción precoz del injerto, ajustando por la edad del donante? La cantidad de interés es una odds ratio (OR) ajustada con su IC, y los contrastes son sobre coeficientes.
+- **Predecir**: ¿qué probabilidad de disfunción precoz tiene este injerto? Aquí importan la **discriminación** (¿separa bien a quienes tienen el evento de quienes no?) y la **calibración** (¿coinciden las probabilidades predichas con las frecuencias observadas?).
+
+Ejemplos: factores de riesgo de mortalidad hospitalaria en medicina; probabilidad de voto en ciencia política; impago de créditos en finanzas (*credit scoring*); presencia o ausencia de una especie en ecología (modelos de distribución); diagnóstico asistido por puntuaciones clínicas (como las escalas de riesgo cardiovascular). Es la generalización multivariable de la comparación de proporciones en una tabla 2 × 2 ([χ² de independencia](/tests/chi-cuadrado-independencia/), [exacto de Fisher](/tests/fisher-exacto/)) y de su versión estratificada ([Cochran-Mantel-Haenszel](/tests/cochran-mantel-haenszel/)).
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto (datos ilustrativos): 40 receptores de trasplante hepático, de los que 16 desarrollan disfunción precoz del injerto (EAD). El modelo predice la probabilidad de EAD con la edad del donante (años) y el tipo de donante (asistolia frente a muerte encefálica).
+
+<Galeria>
+
+<ROC titulo="Curva ROC del modelo edad del donante + asistolia" curvas={[{ nombre: "Modelo", puntajes: prob, clases: ead }]} umbral={0.5} simulado={false} pie="Sensibilidad frente a 1 − especificidad para todos los umbrales de probabilidad predicha; el área bajo la curva (AUC o estadístico C) mide cuánto separa el modelo a quienes desarrollan EAD de quienes no. Aquí, AUC aparente = 0.82; el punto marca el umbral de 0.5. Preocuparía una curva pegada a la diagonal, pero también una AUC aparente muy alta con pocos eventos, señal habitual de sobreajuste." />
+
+<Forest titulo="Odds ratios ajustadas de EAD con IC 95 %" filas={[{ etiqueta: "Edad del donante, +10 años (Wald)", est: 3.01, li: 1.34, ls: 6.76 }, { etiqueta: "Edad del donante, +10 años (perfil)", est: 3.01, li: 1.44, ls: 7.51 }, { etiqueta: "Asistolia (Wald)", est: 6.06, li: 1.19, ls: 30.85 }, { etiqueta: "Asistolia (perfil)", est: 6.06, li: 1.31, ls: 36.91 }]} referencia={1} log etiquetaX="Odds ratio" pie="En escala logarítmica, una OR de 2 dista de 1 lo mismo que una de 0.5. Los intervalos de perfil de verosimilitud se desplazan hacia arriba respecto a los de Wald porque, con 16 eventos, la log-verosimilitud es asimétrica. La anchura del de asistolia refleja la escasez de información." />
+
+<Barras titulo="Casos de EAD observados y esperados por cuartiles de riesgo" categorias={["Q1 (n = 10)", "Q2 (n = 10)", "Q3 (n = 11)", "Q4 (n = 9)"]} series={[{ nombre: "Observados", valores: [1, 2, 7, 6] }, { nombre: "Esperados", valores: [1.04, 2.23, 5.46, 7.27] }]} etiquetaY="Número de casos de EAD" pie="Calibración por grupos de riesgo predicho, la base de Hosmer-Lemeshow: barras parecidas en cada grupo indican buena calibración, y un patrón sistemático (subestimación en el grupo de riesgo alto y sobreestimación en el bajo) indicaría sobreajuste o mala especificación. Aquí la concordancia es razonable; con más datos, mejor una curva de calibración suavizada." />
+
+<DistribucionNula titulo="χ² con 2 gl y razón de verosimilitudes global" dist="chi2" gl={2} observado={13.72} pie="Distribución del contraste global si ni la edad del donante ni la asistolia influyeran en la EAD. El valor observado (13.72) queda muy en la cola derecha: p = 0.001." />
+
+</Galeria>
+
+## Origen e historia
+
+La curva logística la introdujo Pierre-François Verhulst (1838) para el crecimiento de poblaciones. En bioensayo, Joseph Berkson (1944) propuso el *logit* como alternativa al *probit* de Bliss (1934) y discutió con Fisher durante años sobre sus méritos. David R. Cox (1958) formuló la regresión logística para secuencias binarias con varios predictores y mostró sus propiedades de suficiencia. Nelder y Wedderburn (1972) la integraron en los **modelos lineales generalizados** (GLM) con el algoritmo de mínimos cuadrados ponderados iterativos (IRLS) que usan hoy casi todos los programas.
+
+La epidemiología le dio su lugar central: el estudio de Framingham la usó en los años sesenta para estimar el riesgo coronario, y Prentice y Pyke (1979) demostraron que en estudios de **casos y controles** la regresión logística estima correctamente las OR (no la constante), lo que la convirtió en el método estándar de ese diseño. Desde los noventa, la literatura metodológica se ha centrado en sus problemas de muestra pequeña: la regla de 10 eventos por variable (Peduzzi et al., 1996), la separación y la corrección de Firth (1993; Heinze y Schemper, 2002), y el paso de la significación de coeficientes a la validación de modelos de predicción (Steyerberg, 2019).
+
+## Intuición
+
+Una probabilidad está acotada entre 0 y 1; una recta no. La solución es transformar la probabilidad a una escala sin límites, las **odds** $\pi/(1-\pi)$, que van de 0 a infinito, y su logaritmo, el **logit**, que va de $-\infty$ a $+\infty$. En esa escala sí se modela una recta:
+
+$$
+\operatorname{logit}(\pi_i) = \ln\frac{\pi_i}{1-\pi_i} = \beta_0 + \beta_1 x_{i1} + \dots + \beta_k x_{ik} = \mathbf{x}_i^\top\boldsymbol\beta .
+$$
+
+Deshaciendo la transformación, $\pi_i = 1/(1 + e^{-\mathbf{x}_i^\top\boldsymbol\beta})$: una curva en S. Un coeficiente $\beta_j$ es el cambio en el logaritmo de las odds por unidad de $x_j$, y $e^{\beta_j}$ es la **odds ratio**: el factor por el que se multiplican las odds. El efecto sobre la **probabilidad**, en cambio, no es constante: depende del punto de la curva en que estés. Cerca de $\pi = 0.5$ un aumento del logit en 1 mueve mucho la probabilidad; cerca de 0 o de 1, casi nada.
+
+No hay residuo normal ni varianza que estimar: cada observación es una Bernoulli, y su varianza $\pi_i(1-\pi_i)$ queda fijada por su media. Por eso no hay supuestos de normalidad ni de homocedasticidad, y en su lugar se usa la máxima verosimilitud (véase [verosimilitud](/conceptos/verosimilitud/)).
+
+## Hipótesis
+
+Para un coeficiente: $H_0\colon \beta_j = 0$ (equivalente a $\mathrm{OR}_j = 1$) frente a $H_1\colon \beta_j \neq 0$; unilaterales $\beta_j > 0$ o $\beta_j < 0$ si están justificadas de antemano.
+
+Para un bloque de $q$ coeficientes (un factor con varios niveles, un conjunto de interacciones): $H_0\colon \beta_{j_1} = \dots = \beta_{j_q} = 0$.
+
+Global: $H_0\colon \beta_1 = \dots = \beta_k = 0$ (el modelo no mejora al de solo constante, que predice la misma probabilidad para todos).
+
+Bondad de ajuste (Hosmer-Lemeshow): $H_0$: el modelo está bien calibrado. Observa la lógica invertida: aquí no rechazar es lo deseado, y no rechazar no prueba la calibración.
+
+## Estadístico de contraste
+
+### Verosimilitud y estimación
+
+Con $y_i \in \{0, 1\}$ independientes, la log-verosimilitud es
+
+$$
+\ell(\boldsymbol\beta) = \sum_{i=1}^n \big[ y_i \ln \pi_i + (1-y_i)\ln(1-\pi_i) \big], \qquad \pi_i = \frac{1}{1+e^{-\mathbf{x}_i^\top\boldsymbol\beta}} .
+$$
+
+Derivando, la **función score** y la **información de Fisher** son
+
+$$
+\mathbf{U}(\boldsymbol\beta) = \mathbf{X}^\top(\mathbf{y} - \boldsymbol\pi), \qquad \mathcal{I}(\boldsymbol\beta) = \mathbf{X}^\top\mathbf{W}\mathbf{X}, \quad \mathbf{W} = \operatorname{diag}\{\pi_i(1-\pi_i)\}.
+$$
+
+Las ecuaciones $\mathbf{X}^\top(\mathbf{y} - \hat{\boldsymbol\pi}) = \mathbf{0}$ no tienen solución cerrada. Newton-Raphson (que con el logit coincide con el *scoring* de Fisher) itera
+
+$$
+\boldsymbol\beta^{(t+1)} = (\mathbf{X}^\top\mathbf{W}^{(t)}\mathbf{X})^{-1}\mathbf{X}^\top\mathbf{W}^{(t)}\mathbf{z}^{(t)}, \qquad z_i = \mathbf{x}_i^\top\boldsymbol\beta^{(t)} + \frac{y_i - \pi_i^{(t)}}{\pi_i^{(t)}(1-\pi_i^{(t)})},
+$$
+
+una regresión ponderada sobre una respuesta "de trabajo" $\mathbf{z}$: de ahí el nombre IRLS. La log-verosimilitud es cóncava, así que si el máximo existe es único. La matriz de covarianzas estimada es $\mathcal{I}(\hat{\boldsymbol\beta})^{-1}$.
+
+### Los tres contrastes
+
+- **Wald**: $z_j = \hat\beta_j/\mathrm{ET}(\hat\beta_j) \sim \mathcal{N}(0,1)$ asintóticamente; para bloques, $W = \hat{\boldsymbol\beta}_q^\top[\widehat{\mathrm{Var}}(\hat{\boldsymbol\beta}_q)]^{-1}\hat{\boldsymbol\beta}_q \sim \chi^2_q$. Es lo que imprime `summary()`.
+- **Razón de verosimilitudes (RV)**: $G^2 = 2(\ell_{\text{completo}} - \ell_{\text{reducido}}) \sim \chi^2_q$. Equivale a la diferencia de **desvianzas** $D = -2\ell$ de los dos modelos.
+- **Score (Rao)**: $S = \mathbf{U}(\tilde{\boldsymbol\beta})^\top\mathcal{I}(\tilde{\boldsymbol\beta})^{-1}\mathbf{U}(\tilde{\boldsymbol\beta}) \sim \chi^2_q$, evaluado en la estimación restringida $\tilde{\boldsymbol\beta}$. Con un único predictor binario, el score es exactamente el χ² de Pearson de la tabla 2 × 2.
+
+Los tres son asintóticamente equivalentes (véase [Wald, RV y score](/tests/wald-rv-score/)), pero con muestras pequeñas o efectos grandes discrepan. El Wald tiene un defecto propio en la logística, el **efecto Hauck-Donner** (1977): cuando $\lvert\beta\rvert$ es grande, el ET crece más deprisa que el coeficiente y el estadístico $z$ **disminuye** al alejarse de $H_0$. En el límite, con separación, $z \to 0$ mientras la evidencia es abrumadora. Por eso se prefiere la RV para contrastes y los IC de **perfil de verosimilitud** (el conjunto de valores $\beta_j^0$ que la RV no rechaza) frente a los de Wald $\hat\beta_j \pm 1.96\,\mathrm{ET}$.
+
+No hay distribución exacta en muestra finita: todos los valores p son asintóticos. Con datos muy escasos existen la regresión logística **exacta** (condicional, Mehta y Patel) y la penalizada de Firth.
+
+### Bondad de ajuste de Hosmer-Lemeshow
+
+Se ordenan las observaciones por $\hat\pi_i$, se forman $g$ grupos (habitualmente 10, por deciles), y en cada grupo $k$ se comparan los eventos observados $O_k$ con los esperados $E_k = \sum_{i \in k}\hat\pi_i$:
+
+$$
+\hat C = \sum_{k=1}^g \frac{(O_k - E_k)^2}{E_k(1 - E_k/n_k)} \overset{H_0}{\approx} \chi^2_{g-2}.
+$$
+
+La distribución $\chi^2_{g-2}$ es una aproximación obtenida por simulación (Hosmer y Lemeshow, 1980).
+
+### Discriminación, calibración y pseudo-R²
+
+- **C o AUC**: probabilidad de que un individuo con evento tenga una $\hat\pi$ mayor que uno sin evento; es el estadístico U de [Mann-Whitney](/tests/mann-whitney/) dividido por $n_1 n_0$. 0.5 es azar, 1 es separación perfecta.
+- **Calibración**: *calibración en el conjunto* (media predicha frente a proporción observada) y **pendiente de calibración** (coeficiente de regresar el resultado sobre el logit predicho en datos nuevos; menor que 1 indica sobreajuste). En la muestra de desarrollo ambas son perfectas por construcción; solo informan en validación.
+- **Brier**: $\frac1n\sum(\hat\pi_i - y_i)^2$, error cuadrático de las probabilidades.
+- **Pseudo-R²**, con $\ell_0$ la log-verosimilitud del modelo nulo y $\ell_1$ la del ajustado:
+
+$$
+R^2_{\text{McF}} = 1 - \frac{\ell_1}{\ell_0}, \qquad R^2_{\text{CS}} = 1 - \exp\!\Big(\frac{2(\ell_0 - \ell_1)}{n}\Big), \qquad R^2_{\text{N}} = \frac{R^2_{\text{CS}}}{1 - \exp(2\ell_0/n)}, \qquad R^2_{\text{Tjur}} = \bar{\hat\pi}_{y=1} - \bar{\hat\pi}_{y=0}.
+$$
+
+McFadden (1974) se interpreta como mejora proporcional de la log-verosimilitud; sus valores son mucho menores que los de un $R^2$ lineal, y suele citarse que entre 0.2 y 0.4 ya indican un ajuste muy bueno. Cox-Snell no alcanza 1 ni siquiera con un modelo perfecto; Nagelkerke (1991) lo reescala para que pueda llegar a 1. El coeficiente de discriminación de Tjur (2009) es la diferencia de las probabilidades predichas medias entre quienes tienen y no tienen el evento, y es el más fácil de explicar. Ninguno es "la proporción de varianza explicada", y no son comparables entre sí.
+
+## Requisitos y supuestos en detalle
+
+**Linealidad en el logit.** El modelo supone que cada unidad de edad multiplica las odds por el mismo factor, sea de 40 a 41 años o de 79 a 80. Si la relación real es en U (como entre el índice de masa corporal y la mortalidad), un término lineal puede dar una OR cercana a 1 y ocultar un efecto fuerte. Es el supuesto que con más frecuencia se ignora.
+
+**Independencia.** Con observaciones agrupadas, la información efectiva es menor que n y los ET quedan subestimados. Además cambia la pregunta: con agrupamiento existen efectos **poblacionales** (GEE) y **condicionales** (modelos mixtos), que en la escala logit no coinciden (véase [GEE](/tests/gee/)).
+
+**Separación.** Hay separación completa cuando una combinación lineal de predictores clasifica perfectamente los eventos; cuasicompleta, cuando lo hace salvo en empates. Entonces el EMV no existe (Albert y Anderson, 1984): el coeficiente tiende a infinito, el software se detiene tras un número de iteraciones y devuelve números arbitrarios con ET enormes. Es frecuente con predictores binarios raros y n pequeño.
+
+**Eventos por variable (EPV).** Peduzzi et al. (1996) simularon con datos de un ensayo cardiológico y encontraron que con menos de 10 eventos por variable los coeficientes estaban sesgados, la cobertura de los IC era deficiente y los contrastes de Wald tenían un nivel incorrecto: de ahí la regla de los 10 EPV. Vittinghoff y McCulloch (2007) mostraron que entre 5 y 9 EPV los problemas suelen ser tolerables. Van Smeden et al. (2016) mostraron que el sesgo depende de mucho más que el EPV (prevalencia, correlación entre predictores, tamaño de los efectos) y que la regla no tiene justificación sólida; van Smeden et al. (2019) mostraron que, para modelos de **predicción**, el EPV no predice bien el error de las probabilidades y propusieron calcular n a partir del número de predictores, la prevalencia y el $R^2$ esperado. Riley et al. (2020) convirtieron esa idea en criterios operativos (contracción esperada no inferior a 0.9, diferencia pequeña entre $R^2$ aparente y ajustado, precisión de la constante), implementados en `pmsampsize`.
+
+**No colapsabilidad.** La OR no es colapsable: añadir al modelo un predictor que afecta al desenlace pero **no** está asociado con la exposición cambia la OR de la exposición (la aleja de 1), aunque no haya confusión. No es un sesgo sino que la OR condicional y la marginal son parámetros distintos. Consecuencia práctica: no compares OR de modelos con distintos ajustes como si midieran lo mismo.
+
+## Cómo comprobar los supuestos
+
+- **Linealidad**: ajusta el predictor continuo con un spline cúbico restringido de 3–4 nodos y compara con el lineal mediante RV (`rms::lrm` y `anova()` lo hacen directamente). Gráficamente, representa el logit predicho por el spline frente al predictor.
+- **Separación**: mira los coeficientes y ET (valores absolutos por encima de 10 en logit con ET de cientos son la firma típica), los avisos del software ("fitted probabilities numerically 0 or 1 occurred" en R) y usa `detectseparation::detect_separation`.
+- **Influencia**: residuos de desvianza $d_i = \operatorname{sign}(y_i - \hat\pi_i)\sqrt{-2[y_i\ln\hat\pi_i + (1-y_i)\ln(1-\hat\pi_i)]}$ y de Pearson, apalancamiento de la matriz sombrero ponderada, distancias de Cook y DFBETAS. Los gráficos de residuos frente a ajustados en logística muestran dos bandas (una para cada valor de $y$) y son difíciles de leer; los **residuos cuantílicos aleatorizados** (Dunn y Smyth, 1996; paquete `DHARMa`) o los residuos agrupados (*binned residuals*) son más útiles.
+- **Calibración**: curva de calibración suavizada (loess de $y$ sobre $\hat\pi$) con validación por bootstrap (`rms::calibrate`). Van Calster et al. (2019) recomiendan esto en lugar de Hosmer-Lemeshow.
+- **Multicolinealidad**: VIF generalizado (`car::vif`).
+
+<Nota tipo="cuidado">
+Hosmer-Lemeshow tiene tres problemas conocidos: el resultado depende del número de grupos y de cómo se rompen los empates (distintos programas dan valores distintos con los mismos datos; Hosmer et al., 1997); tiene poca potencia con n pequeño, de modo que un valor p alto no garantiza la calibración; y con n grande rechaza desajustes irrelevantes. En el ejemplo de abajo, el mismo modelo da p = 0.36 con 4 grupos y p = 0.67 con 10.
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+- **Separación o EPV bajo**: la regresión **de Firth** (1993) maximiza la verosimilitud penalizada $\ell(\boldsymbol\beta) + \tfrac12\ln\lvert\mathcal{I}(\boldsymbol\beta)\rvert$ (el prior de Jeffreys). Siempre da estimaciones finitas y reduce el sesgo de primer orden del EMV. Heinze y Schemper (2002) la popularizaron para la separación, con IC de perfil de la verosimilitud penalizada. Sus probabilidades predichas están sesgadas hacia 0.5 cuando el evento es raro; Puhr et al. (2017) propusieron las correcciones FLIC y FLAC.
+- **Alternativa bayesiana**: priors débilmente informativos como una Cauchy con escala 2.5 sobre predictores estandarizados (Gelman et al., 2008) o normales con escala moderada.
+- **Muestra muy pequeña**: regresión logística exacta (condicional) o tests exactos sobre tablas.
+- **No linealidad**: splines; categorizar el predictor pierde información y crea discontinuidades artificiales.
+- **Agrupamiento**: [GEE](/tests/gee/), modelos mixtos o, para la inferencia, ET agrupados por clúster.
+- **Si interesa el riesgo relativo** (y no la OR): con eventos frecuentes la OR exagera el RR. La regresión log-binomial estima RR directamente pero falla a menudo en converger; la regresión de **Poisson modificada** (Poisson con ET robustos; Zou, 2004) es la alternativa estándar. Zhang y Yu (1998) dieron una fórmula de conversión aproximada que no conviene usar con OR ajustadas.
+
+## Tamaño del efecto e intervalos
+
+- **OR ajustada** $e^{\hat\beta_j}$ con IC $e^{\hat\beta_j \pm z_{0.975}\mathrm{ET}}$ (Wald) o, mejor con n pequeño, de perfil. Para predictores continuos, expresa la OR por un incremento con sentido (10 años, una DE, el rango intercuartílico), que es $e^{c\hat\beta_j}$.
+- **Probabilidades predichas** para perfiles concretos y **efectos marginales medios** (AME): el promedio, sobre la muestra, del cambio en probabilidad al pasar el predictor de 0 a 1 (binario) o de la derivada $\hat\pi_i(1-\hat\pi_i)\hat\beta_j$ (continuo). Están en la escala del riesgo absoluto, la que necesitan clínicos y decisores.
+- **AUC con IC** (DeLong o bootstrap) y pendiente de calibración validada.
+- Las OR no tienen puntos de corte universales. Chen, Cohen y Chen (2010) relacionaron OR con d de Cohen en función de la prevalencia; la conversión aproximada $d = \ln(\mathrm{OR})\sqrt3/\pi$ supone una variable latente logística.
+
+## Potencia y tamaño muestral
+
+Para un predictor continuo, Hsieh, Bloch y Larsen (1998) dan la aproximación
+
+$$
+n = \frac{(z_{1-\alpha/2} + z_{1-\beta})^2}{\bar\pi(1-\bar\pi)\,\beta^{*2}}\cdot\frac{1}{1-\rho^2},
+$$
+
+donde $\bar\pi$ es la proporción global de eventos, $\beta^*$ el log-OR por DE del predictor y $\rho^2$ el $R^2$ del predictor sobre las demás covariables (el factor $1/(1-\rho^2)$ es el VIF). Con $\bar\pi = 0.4$, OR = 1.5 por DE ($\beta^* = 0.405$), $\alpha = 0.05$ y potencia 0.80: $n = 7.85/(0.24 \times 0.164) \approx 199$, sin otras covariables correlacionadas.
+
+Para predictores binarios hay fórmulas análogas; G\*Power implementa ambas. Si el objetivo es predecir, usa los criterios de Riley et al. (2020) en lugar de un cálculo de potencia.
+
+## Ejemplo resuelto
+
+Cuarenta receptores de trasplante hepático (datos ilustrativos); de cada injerto se registra la edad del donante, si procede de un donante en asistolia (`asistolia = 1`) o en muerte encefálica (`asistolia = 0`) y si el receptor desarrolla disfunción precoz del injerto (EAD; 16 casos). Tabla cruda: con donante en muerte encefálica, 6 de 23 (26 %) desarrollaron EAD; con donante en asistolia, 10 de 17 (59 %). OR cruda = $(10 \times 17)/(7 \times 6) = 4.05$. ¿Se mantiene la asociación ajustando por la edad del donante?
+
+**Paso 1. Punto de partida.** Con $\boldsymbol\beta = \mathbf{0}$, todas las $\pi_i = 0.5$ y $\ell = 40\ln 0.5 = -27.726$. El score en ese punto es $\mathbf{X}^\top(\mathbf{y} - 0.5) = (-4,\ -162,\ 1.5)$, que indica en qué dirección mejorar.
+
+**Paso 2. Iteraciones de IRLS.**
+
+<div className="tabla-desplazable">
+
+| Iteración | $\beta_0$ | $\beta_{\text{edad}}$ | $\beta_{\text{asistolia}}$ | $\ell$ |
+|---|---|---|---|---|
+| 0 | 0 | 0 | 0 | −27.726 |
+| 1 | −6.019 | 0.0794 | 1.307 | −20.486 |
+| 2 | −7.967 | 0.1053 | 1.717 | −20.073 |
+| 3 | −8.328 | 0.1101 | 1.798 | −20.063 |
+| 4 | −8.339 | 0.1102 | 1.801 | −20.063 |
+
+</div>
+
+**Paso 3. Coeficientes y Wald.** De $\mathcal{I}(\hat{\boldsymbol\beta})^{-1}$: ET(edad) = 0.0412, ET(asistolia) = 0.831.
+
+- Edad del donante: $z = 0.1102/0.0412 = 2.673$, $p = 0.0075$. OR por año = $e^{0.1102} = 1.117$; por 10 años, $e^{1.102} = 3.01$ (IC 95 % de Wald 1.34 a 6.76).
+- Asistolia: $z = 1.801/0.831 = 2.168$, $p = 0.030$. OR = $e^{1.801} = 6.06$ (IC 95 % de Wald 1.19 a 30.85).
+
+**Paso 4. Razón de verosimilitudes.** $\ell_1 = -20.063$; modelo nulo $\ell_0 = 40[\,0.4\ln0.4 + 0.6\ln0.6\,] = -26.920$. Global: $G^2 = 2(-20.063 + 26.920) = 13.72$, gl = 2, $p = 0.0011$. Quitando cada término y reajustando:
+
+- Sin la edad: $\ell = -24.719$; $G^2 = 9.31$, $p = 0.0023$ (Wald: $z^2 = 7.14$).
+- Sin la asistolia: $\ell = -22.761$; $G^2 = 5.40$, $p = 0.020$ (Wald: 4.70; score: 5.24, $p = 0.022$).
+
+En los dos términos el Wald es el menor de los estadísticos; para la asistolia, $W = 4.70$, $S = 5.24$ y $G^2 = 5.40$. Con 40 casos y coeficientes grandes, el Wald es el más conservador.
+
+**Paso 5. IC de perfil.** Edad del donante: OR por 10 años 1.44 a 7.51. Asistolia: OR 1.31 a 36.9. Ambos son asimétricos y desplazados hacia arriba respecto a los de Wald, como corresponde a una log-verosimilitud asimétrica con pocos eventos.
+
+**Paso 6. Probabilidades predichas.** Para un injerto de un donante en asistolia de 70 años, $\eta = -8.339 + 0.1102 \times 70 + 1.801 = 1.179$ y $\hat\pi = 1/(1+e^{-1.179}) = 0.765$; con un donante en muerte encefálica de la misma edad, $\hat\pi = 0.349$. Con donantes de 50 años: 0.264 y 0.056. Efecto marginal medio de la asistolia: +0.325 (32.5 puntos porcentuales).
+
+**Paso 7. Ajuste y capacidad predictiva.** $R^2_{\text{McF}} = 1 - (-20.063)/(-26.920) = 0.255$; $R^2_{\text{CS}} = 0.290$; $R^2_{\text{N}} = 0.392$; $R^2_{\text{Tjur}} = 0.310$. AUC = 0.818 (IC 95 % de DeLong 0.68 a 0.95). Brier = 0.166. Hosmer-Lemeshow con 10 grupos: $\hat C = 5.79$, gl = 8, $p = 0.67$; con 4 grupos: 2.06, gl = 2, $p = 0.36$.
+
+**Paso 8. Advertencias.** 16 eventos y 2 parámetros: EPV = 8, por debajo de la regla clásica. Las estimaciones de Firth serían algo menores en valor absoluto. Todos los indicadores de rendimiento son **aparentes** (en la muestra de desarrollo) y estarán inflados respecto a datos nuevos.
+
+**Interpretación.** Ajustando por la edad del donante, los injertos de donante en asistolia se asociaron con unas odds de EAD unas seis veces mayores (OR 6.1; IC de perfil 1.3 a 36.9): el intervalo es tan ancho que el dato solo indica que la asociación probablemente es positiva y posiblemente grande. Cada década adicional de edad del donante triplicó aproximadamente las odds.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: logit, Wald frente a RV, IC de perfil, AUC, HL y Firth">
+<Fragment slot="python">
+
+```python
+# pip install numpy pandas statsmodels scipy
+import numpy as np
+import pandas as pd
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+from scipy import stats, optimize
+
+edad = [78, 60, 79, 43, 64, 55, 72, 47, 75, 62, 76, 59, 57, 72, 79, 55, 79, 77, 47, 64,
+        68, 78, 67, 45, 60, 60, 60, 78, 54, 49, 61, 66, 78, 63, 51, 77, 60, 67, 59, 49]
+asistolia = [1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 1, 0,
+             0, 1, 1, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 1, 0, 1]
+ead = [1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 1, 0, 1, 1, 1, 0,
+       0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1]
+# edad del donante (años); asistolia: 1 = donante en asistolia, 0 = muerte encefálica; ead: 1 = EAD
+d = pd.DataFrame({"edad": edad, "asistolia": asistolia, "ead": ead})
+
+m = smf.logit("ead ~ edad + asistolia", data=d).fit(disp=0)
+print(m.summary())                        # edad 0.1102 (0.041), z = 2.673; asistolia 1.801 (0.831), z = 2.168
+print(np.exp(m.params), np.exp(m.conf_int()))   # OR asistolia 6.06 [1.19, 30.85]
+print(np.exp(10 * m.params["edad"]))      # OR por 10 años: 3.01
+
+# Razón de verosimilitudes: global y por término
+print(m.llf, m.llnull, m.llr, m.llr_pvalue)    # -20.063, -26.920, 13.715, 0.00105
+for termino, formula in [("edad", "ead ~ asistolia"), ("asistolia", "ead ~ edad")]:
+    m0 = smf.logit(formula, data=d).fit(disp=0)
+    G2 = 2 * (m.llf - m0.llf)
+    print(termino, round(G2, 3), stats.chi2.sf(G2, 1))   # edad 9.311 (0.0023); asistolia 5.395 (0.0202)
+
+# IC de perfil de verosimilitud (fijando el coeficiente con un offset)
+def ic_perfil(var, otra):
+    est, ee = m.params[var], m.bse[var]
+    def f(b):
+        m0 = smf.glm(f"ead ~ {otra}", data=d, family=sm.families.Binomial(),
+                     offset=b * d[var]).fit()
+        return 2 * (m.llf - m0.llf) - stats.chi2.ppf(0.95, 1)
+    return optimize.brentq(f, est - 5 * ee, est), optimize.brentq(f, est, est + 5 * ee)
+li, ls = ic_perfil("edad", "asistolia");  print(np.exp(10 * li), np.exp(10 * ls))   # 1.44 7.51
+li, ls = ic_perfil("asistolia", "edad");  print(np.exp(li), np.exp(ls))             # 1.31 36.91
+
+# Pseudo-R2
+n, l1, l0 = len(d), m.llf, m.llnull
+p = m.predict()
+cs = 1 - np.exp(2 * (l0 - l1) / n)
+print(1 - l1 / l0, cs, cs / (1 - np.exp(2 * l0 / n)),
+      p[d.ead == 1].mean() - p[d.ead == 0].mean())   # 0.255 0.290 0.392 0.310
+
+# AUC como U de Mann-Whitney
+pos, neg = p[d.ead == 1], p[d.ead == 0]
+U = stats.mannwhitneyu(pos, neg).statistic
+print(U / (len(pos) * len(neg)))          # 0.818
+
+# Hosmer-Lemeshow (grupos por cuantiles, intervalos cerrados por la derecha)
+def hosmer_lemeshow(y, p, g=10):
+    cortes = np.quantile(p, np.linspace(0, 1, g + 1))
+    grupo = np.digitize(p, cortes[1:-1], right=True)
+    C = 0.0
+    for k in range(g):
+        i = grupo == k
+        if i.sum() == 0:
+            continue
+        O, E, nk = y[i].sum(), p[i].sum(), i.sum()
+        C += (O - E) ** 2 / (E * (1 - E / nk))
+    return C, stats.chi2.sf(C, g - 2)
+y = d.ead.to_numpy()
+print(hosmer_lemeshow(y, p, 10))          # (5.79, 0.671)
+print(hosmer_lemeshow(y, p, 4))           # (2.06, 0.357)
+
+# Firth: verosimilitud penalizada por el prior de Jeffreys (datos con separación)
+def firth(X, y, iters=100):
+    b = np.zeros(X.shape[1])
+    for _ in range(iters):
+        pi = 1 / (1 + np.exp(-X @ b)); w = pi * (1 - pi)
+        Iinv = np.linalg.inv(X.T @ (X * w[:, None]))
+        Xw = X * np.sqrt(w)[:, None]
+        h = np.einsum("ij,jk,ik->i", Xw, Iinv, Xw)          # apalancamientos
+        paso = Iinv @ (X.T @ (y - pi + h * (0.5 - pi)))
+        b += paso
+        if np.abs(paso).max() < 1e-10:
+            break
+    return b
+x = np.arange(1, 11.0); ysep = np.array([0, 0, 0, 0, 0, 1, 1, 1, 1, 1.0])
+print(firth(sm.add_constant(x), ysep))    # [-5.339  0.971]; el EMV no existe
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("pROC", "ResourceSelection", "performance", "logistf", "rms", "DescTools"))
+# edad del donante (años); asistolia: 1 = donante en asistolia, 0 = muerte encefálica; ead: 1 = EAD
+d <- data.frame(
+  edad = c(78, 60, 79, 43, 64, 55, 72, 47, 75, 62, 76, 59, 57, 72, 79, 55, 79, 77, 47, 64,
+           68, 78, 67, 45, 60, 60, 60, 78, 54, 49, 61, 66, 78, 63, 51, 77, 60, 67, 59, 49),
+  asistolia = c(1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 1, 0,
+                0, 1, 1, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 1, 0, 1),
+  ead = c(1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 1, 0, 1, 1, 1, 0,
+          0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1)
+)
+m <- glm(ead ~ edad + asistolia, family = binomial, data = d)
+summary(m)                     # z = 2.673 y 2.168
+exp(cbind(OR = coef(m), confint.default(m)))   # IC de Wald
+exp(confint(m))                # IC de perfil de verosimilitud
+drop1(m, test = "LRT")         # G2: edad 9.311, asistolia 5.395
+anova(glm(ead ~ edad, binomial, d), m, test = "Rao")   # score para la asistolia: 5.24
+
+# Probabilidades predichas
+predict(m, newdata = data.frame(edad = 70, asistolia = c(0, 1)), type = "response")  # 0.349 0.765
+
+# Discriminación y calibración
+library(pROC)
+r <- roc(d$ead, fitted(m)); auc(r); ci.auc(r)       # 0.818; DeLong 0.68–0.95
+ResourceSelection::hoslem.test(d$ead, fitted(m), g = 10)
+performance::r2_tjur(m); performance::r2_nagelkerke(m)
+DescTools::PseudoR2(m, which = c("McFadden", "CoxSnell", "Nagelkerke"))
+# Validación interna con bootstrap (optimismo de C y pendiente de calibración)
+library(rms)
+f <- lrm(ead ~ edad + asistolia, data = d, x = TRUE, y = TRUE)
+validate(f, B = 200); plot(calibrate(f, B = 200))
+
+# Firth con datos separados
+library(logistf)
+sep <- data.frame(x = 1:10, y = c(0, 0, 0, 0, 0, 1, 1, 1, 1, 1))
+logistf(y ~ x, data = sep)     # coeficientes -5.339 y 0.971, IC de perfil penalizado
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Se ajustó una regresión logística de la disfunción precoz del injerto (16 eventos en 40 receptores de trasplante hepático) sobre la edad del donante y el tipo de donante. Ajustando por la edad del donante, los injertos de donante en asistolia se asociaron con mayores odds de disfunción precoz que los de donante en muerte encefálica (OR = 6.06; IC 95 % de perfil [1.31, 36.9]; razón de verosimilitudes $\chi^2(1) = 5.40$, $p = .020$). Cada 10 años de edad del donante se asociaron con una OR de 3.01 (IC 95 % [1.44, 7.51]; $\chi^2(1) = 9.31$, $p = .002$). El modelo mejoró al nulo ($\chi^2(2) = 13.72$, $p = .001$; $R^2$ de Nagelkerke = .39) y mostró una discriminación aparente de C = 0.82 (IC 95 % [0.68, 0.95]). Con 8 eventos por parámetro, las estimaciones deben interpretarse con cautela.
+
+No omitas: número de eventos y no eventos; cómo se codificaron y modelaron los predictores continuos (lineal, splines); método del IC; qué contraste se usó (Wald o RV); OR **ajustadas** junto con las crudas; si es un modelo de predicción, discriminación y calibración **validadas** (bootstrap o validación externa) siguiendo TRIPOD (Collins et al., 2015) y, para modelos con aprendizaje automático, TRIPOD+AI (Collins et al., 2024).
+
+## Errores frecuentes
+
+1. **Interpretar la OR como riesgo relativo** cuando el evento no es raro. En el ejemplo, la OR de 6 corresponde a un riesgo de 0.765 frente a 0.349 con donantes de 70 años: un RR de 2.2.
+2. **Seleccionar variables por análisis univariable** ($p$ menor que 0.20 en análisis crudos) y luego por pasos. Produce modelos inestables y valores p sin validez; las variables se eligen por conocimiento previo.
+3. **Categorizar predictores continuos** (edad en grupos) para "evitar el supuesto de linealidad". Se pierde potencia y se supone un efecto escalonado aún menos realista.
+4. **Ignorar la separación**: informar de una OR de $10^{8}$ con un IC que abarca de 0 a infinito, o eliminar la variable "porque da error".
+5. **Usar el Wald con coeficientes grandes** (efecto Hauck-Donner) y concluir que no hay efecto.
+6. **Comparar OR entre modelos o estudios con distintas covariables** como si fueran la misma cantidad (no colapsabilidad).
+7. **Comprobar normalidad u homocedasticidad**, supuestos que el modelo no tiene.
+8. **Interpretar un Hosmer-Lemeshow no significativo como prueba de buena calibración.**
+9. **Informar solo de la AUC aparente** de un modelo predictivo, sin corrección del optimismo ni calibración.
+10. **Interpretar la interacción en la escala de la OR como interacción en la escala del riesgo.** Una interacción multiplicativa nula puede coexistir con una aditiva grande; en salud pública suele interesar la aditiva (RERI).
+
+## Variantes, extensiones y estado del arte
+
+- **Probit y complementaria log-log**: otros enlaces para respuestas binarias. Probit y logit son casi indistinguibles en la práctica; el cloglog es asimétrico y aparece en modelos de tiempo discreto.
+- **Logística condicional** para casos y controles emparejados (equivale a [McNemar](/tests/mcnemar/) en el caso más simple) y para efectos fijos en datos de panel.
+- **Multinomial** para respuestas nominales; **ordinal** para categorías ordenadas ([regresión ordinal](/tests/regresion-ordinal/)).
+- **Datos agrupados**: [GEE](/tests/gee/) (efectos poblacionales) y modelos mixtos logísticos (efectos condicionales).
+- **Penalizada**: Firth, FLIC/FLAC (Puhr et al., 2017), ridge, lasso y elastic net para predicción; la penalización reduce el sobreajuste pero no hace válidos los valores p clásicos.
+- **Bayesiana**: `brms`, `rstanarm`; maneja de forma natural la separación y los eventos escasos.
+- **Exacta**: logística condicional exacta (LogXact, `elrm`), para tablas pequeñas.
+- **Rare events**: King y Zeng (2001) propusieron correcciones para eventos muy raros en ciencia política.
+- **Aprendizaje automático**: en datos tabulares clínicos, la logística suele rendir igual que los métodos de aprendizaje automático. Christodoulou et al. (2019) no encontraron ventaja de rendimiento de estos sobre la logística en una revisión sistemática de modelos de predicción clínica.
+
+## Uso en la literatura
+
+Es el método multivariable más frecuente en epidemiología y medicina clínica, en la ciencia política (como logit) y en el *credit scoring*. Las revisiones de modelos de predicción publicados encuentran de forma reiterada los mismos problemas: tamaños muestrales insuficientes, selección de predictores por significación, categorización de continuos, manejo deficiente de datos faltantes y ausencia de evaluación de la calibración. El estudio de Wynants et al. (2020) sobre los modelos de predicción de COVID-19 calificó la gran mayoría con alto riesgo de sesgo según PROBAST. Las guías actuales —TRIPOD, TRIPOD+AI, STROBE para estudios observacionales y las recomendaciones de Van Calster et al. (2019) sobre calibración— piden informar de la calibración y la validación, no solo de la AUC.
+
+## Referencias
+
+- Albert, A., & Anderson, J. A. (1984). On the existence of maximum likelihood estimates in logistic regression models. *Biometrika, 71*(1), 1–10.
+- Berkson, J. (1944). Application of the logistic function to bio-assay. *Journal of the American Statistical Association, 39*(227), 357–365.
+- Christodoulou, E., Ma, J., Collins, G. S., Steyerberg, E. W., Verbakel, J. Y., & Van Calster, B. (2019). A systematic review shows no performance benefit of machine learning over logistic regression for clinical prediction models. *Journal of Clinical Epidemiology, 110*, 12–22.
+- Chen, H., Cohen, P., & Chen, S. (2010). How big is a big odds ratio? Interpreting the magnitudes of odds ratios in epidemiological studies. *Communications in Statistics – Simulation and Computation, 39*(4), 860–864.
+- Collins, G. S., Reitsma, J. B., Altman, D. G., & Moons, K. G. M. (2015). Transparent reporting of a multivariable prediction model for individual prognosis or diagnosis (TRIPOD): The TRIPOD statement. *BMJ, 350*, g7594.
+- Collins, G. S., Moons, K. G. M., Dhiman, P., Riley, R. D., Beam, A. L., Van Calster, B., et al. (2024). TRIPOD+AI statement: Updated guidance for reporting clinical prediction models that use regression or machine learning methods. *BMJ, 385*, e078378.
+- Cox, D. R. (1958). The regression analysis of binary sequences. *Journal of the Royal Statistical Society: Series B, 20*(2), 215–242.
+- Dunn, P. K., & Smyth, G. K. (1996). Randomized quantile residuals. *Journal of Computational and Graphical Statistics, 5*(3), 236–244.
+- Firth, D. (1993). Bias reduction of maximum likelihood estimates. *Biometrika, 80*(1), 27–38.
+- Gelman, A., Jakulin, A., Pittau, M. G., & Su, Y.-S. (2008). A weakly informative default prior distribution for logistic and other regression models. *Annals of Applied Statistics, 2*(4), 1360–1383.
+- Hauck, W. W., & Donner, A. (1977). Wald's test as applied to hypotheses in logit analysis. *Journal of the American Statistical Association, 72*(360), 851–853.
+- Heinze, G., & Schemper, M. (2002). A solution to the problem of separation in logistic regression. *Statistics in Medicine, 21*(16), 2409–2419.
+- Hosmer, D. W., & Lemeshow, S. (1980). Goodness of fit tests for the multiple logistic regression model. *Communications in Statistics – Theory and Methods, 9*(10), 1043–1069.
+- Hosmer, D. W., Hosmer, T., le Cessie, S., & Lemeshow, S. (1997). A comparison of goodness-of-fit tests for the logistic regression model. *Statistics in Medicine, 16*(9), 965–980.
+- Hosmer, D. W., Lemeshow, S., & Sturdivant, R. X. (2013). *Applied logistic regression* (3.ª ed.). Wiley.
+- Hsieh, F. Y., Bloch, D. A., & Larsen, M. D. (1998). A simple method of sample size calculation for linear and logistic regression. *Statistics in Medicine, 17*(14), 1623–1634.
+- King, G., & Zeng, L. (2001). Logistic regression in rare events data. *Political Analysis, 9*(2), 137–163.
+- McFadden, D. (1974). Conditional logit analysis of qualitative choice behavior. En P. Zarembka (Ed.), *Frontiers in econometrics* (pp. 105–142). Academic Press.
+- Nagelkerke, N. J. D. (1991). A note on a general definition of the coefficient of determination. *Biometrika, 78*(3), 691–692.
+- Nelder, J. A., & Wedderburn, R. W. M. (1972). Generalized linear models. *Journal of the Royal Statistical Society: Series A, 135*(3), 370–384.
+- Peduzzi, P., Concato, J., Kemper, E., Holford, T. R., & Feinstein, A. R. (1996). A simulation study of the number of events per variable in logistic regression analysis. *Journal of Clinical Epidemiology, 49*(12), 1373–1379.
+- Prentice, R. L., & Pyke, R. (1979). Logistic disease incidence models and case-control studies. *Biometrika, 66*(3), 403–411.
+- Puhr, R., Heinze, G., Nold, M., Lusa, L., & Geroldinger, A. (2017). Firth's logistic regression with rare events: Accurate effect estimates and predictions? *Statistics in Medicine, 36*(14), 2302–2317.
+- Riley, R. D., Ensor, J., Snell, K. I. E., Harrell, F. E., Martin, G. P., Reitsma, J. B., et al. (2020). Calculating the sample size required for developing a clinical prediction model. *BMJ, 368*, m441.
+- Steyerberg, E. W. (2019). *Clinical prediction models* (2.ª ed.). Springer.
+- Tjur, T. (2009). Coefficients of determination in logistic regression models—A new proposal: The coefficient of discrimination. *The American Statistician, 63*(4), 366–372.
+- Van Calster, B., McLernon, D. J., van Smeden, M., Wynants, L., & Steyerberg, E. W. (2019). Calibration: The Achilles heel of predictive analytics. *BMC Medicine, 17*, 230.
+- van Smeden, M., de Groot, J. A. H., Moons, K. G. M., Collins, G. S., Altman, D. G., Eijkemans, M. J. C., & Reitsma, J. B. (2016). No rationale for 1 variable per 10 events criterion for binary logistic regression analysis. *BMC Medical Research Methodology, 16*, 163.
+- van Smeden, M., Moons, K. G. M., de Groot, J. A. H., Collins, G. S., Altman, D. G., Eijkemans, M. J. C., & Reitsma, J. B. (2019). Sample size for binary logistic prediction models: Beyond events per variable criteria. *Statistical Methods in Medical Research, 28*(8), 2455–2474.
+- Vittinghoff, E., & McCulloch, C. E. (2007). Relaxing the rule of ten events per variable in logistic and Cox regression. *American Journal of Epidemiology, 165*(6), 710–718.
+- Wynants, L., Van Calster, B., Collins, G. S., Riley, R. D., Heinze, G., Schuit, E., et al. (2020). Prediction models for diagnosis and prognosis of covid-19: Systematic review and critical appraisal. *BMJ, 369*, m1328.
+- Zhang, J., & Yu, K. F. (1998). What's the relative risk? A method of correcting the odds ratio in cohort studies of common outcomes. *JAMA, 280*(19), 1690–1691.
+- Zou, G. (2004). A modified Poisson regression approach to prospective studies with binary data. *American Journal of Epidemiology, 159*(7), 702–706.

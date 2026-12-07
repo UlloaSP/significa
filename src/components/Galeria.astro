@@ -1,0 +1,17 @@
+---
+// Rejilla de gráficas: dos columnas cuando hay ancho, una cuando no.
+---
+<div class="galeria"><slot /></div>
+
+<style>
+  .galeria {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
+    gap: 0 2.5rem;
+    margin-block: 1.5rem 2rem;
+    align-items: start;
+  }
+  .galeria > :global(.figura) {
+    margin: 0 0 1.5rem;
+  }
+</style>

@@ -1,0 +1,418 @@
+---
+titulo: "Test de Jonckheere-Terpstra para alternativas ordenadas"
+corto: "Jonckheere-Terpstra"
+alias: ["Jonckheere's trend test", "Jonckheere-Terpstra test", "test de tendencia de Jonckheere", "JT test", "test de Terpstra"]
+familia: k-independientes
+orden: 50
+tipo: no paramétrico
+anio: 1954
+autores: "T. J. Terpstra (1952) y Aimable Robert Jonckheere (1954), de forma independiente"
+pregunta: "¿Aumenta (o disminuye) la respuesta de forma monótona a lo largo de k grupos independientes con un orden natural?"
+resumen: "Suma los estadísticos U de Mann-Whitney de todos los pares de grupos en el orden predicho para contrastar una tendencia monótona (dosis, edad, gravedad). Si la hipótesis de orden se fija de antemano, tiene mucha más potencia que Kruskal-Wallis frente a tendencias; a cambio, apenas detecta patrones no monótonos."
+respuesta: "Ordinal o cuantitativa"
+escala: [ordinal, continua]
+predictor: "Factor con k ≥ 3 niveles independientes con un orden natural fijado a priori (dosis, categorías de exposición, estadios)"
+diseno: "k grupos independientes, entre sujetos, ordenados"
+uso: 2
+usoNota: "Se usa sobre todo en toxicología, farmacología preclínica y epidemiología para estudios de dosis-respuesta; fuera de esos campos es poco conocido y muchos estudios con hipótesis de tendencia usan Kruskal-Wallis o ANOVA, con menos potencia."
+requisitos:
+  - texto: "Observaciones independientes dentro de cada grupo y entre grupos"
+    critico: true
+    comprobar: "Por diseño: sin medidas repetidas ni agrupamiento."
+    siFalla: "Test L de Page si las medidas son repetidas sobre los mismos sujetos; modelos mixtos con un término de tendencia si hay agrupamiento."
+  - texto: "Orden de los grupos y dirección de la tendencia fijados antes de ver los datos"
+    critico: true
+    comprobar: "Por el diseño y el protocolo: el orden viene dado por la variable (dosis, edad) y la dirección por la hipótesis registrada."
+    siFalla: "Si el orden o la dirección se eligen mirando los datos, el valor p no es válido; usar Kruskal-Wallis o la versión bilateral."
+  - texto: "Respuesta al menos ordinal"
+    critico: true
+    comprobar: "Por la naturaleza de la variable."
+    siFalla: "Cochran-Armitage para respuestas binarias con grupos ordenados; regresión logística con la dosis como predictor."
+  - texto: "Bajo H₀, distribuciones idénticas en todos los grupos"
+    critico: true
+    comprobar: "Es la hipótesis contrastada; cajas o ECDF por grupo permiten ver si las diferencias son de posición o también de dispersión."
+    siFalla: "Si la dispersión cambia mucho con el nivel, interpretar el resultado como tendencia en dominancia estocástica, no en medianas."
+  - texto: "Alternativa monótona (sin forma de paraguas)"
+    critico: false
+    comprobar: "Por el conocimiento del fenómeno; mirar el perfil de medianas por nivel."
+    siFalla: "Test de Mack-Wolfe para alternativas de paraguas; Kruskal-Wallis si no hay predicción de forma."
+  - texto: "Tratamiento de empates"
+    critico: false
+    comprobar: "Contar valores repetidos."
+    siFalla: "Contar los empates entre grupos como 1/2 y usar la varianza corregida por empates o el valor p por permutación."
+efecto: "Proporción de pares concordantes J/Σnᵢnⱼ (y su versión centrada, equivalente a una γ de Goodman-Kruskal); τ de Kendall entre la respuesta y el nivel ordenado"
+alternativas: ["kruskal-wallis", "anova-una-via", "contrastes-planificados", "cochran-armitage", "kendall", "page"]
+graficas: ["Cajas", "Barras", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const ninguna = [470, 655, 310, 590, 420];
+export const leve = [540, 810, 720, 385, 1140];
+export const moderada = [1480, 960, 2150, 1290, 1050];
+
+## Qué pregunta responde
+
+Muchos diseños de $k$ grupos tienen un **orden natural**: dosis crecientes de un fármaco, niveles de exposición a un contaminante, grupos de edad, estadios de una enfermedad, intensidades de un entrenamiento. En ellos la pregunta científica no suele ser «¿difiere algún grupo?», sino «¿aumenta la respuesta con el nivel?». El test de Jonckheere-Terpstra contrasta exactamente eso, sin suponer normalidad ni una forma concreta de la relación (lineal, logarítmica…): solo que sea **monótona**.
+
+Ejemplos de uso:
+
+- **Toxicología y farmacología preclínica:** ¿aumenta la incidencia de una lesión o el nivel de un marcador con la dosis administrada?
+- **Epidemiología:** ¿crece un indicador de salud con la categoría de exposición (nunca, ex, actual fumador)?
+- **Ecología:** ¿disminuye la diversidad a lo largo de un gradiente de perturbación clasificado en niveles?
+- **Psicología del desarrollo:** ¿mejora una habilidad con el curso escolar?
+- **Oncología:** ¿aumenta la expresión de un marcador con el grado tumoral?
+
+Frente a [Kruskal-Wallis](/tests/kruskal-wallis/), que reparte su potencia entre todas las formas posibles de diferencia, Jonckheere-Terpstra la concentra en la dirección predicha. Si la predicción es correcta, detecta el efecto con muchos menos datos; si el patrón real no es monótono (sube y baja), puede no detectar nada.
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto (datos ilustrativos): 15 receptores de un trasplante hepático, agrupados según el grado de esteatosis macrovesicular del injerto en la biopsia del donante (ninguna, leve o moderada; 5 receptores por grado). La respuesta es el pico de AST en las primeras 72 horas tras el trasplante, en U/L, un marcador del daño de isquemia-reperfusión. La hipótesis, fijada antes de ver los datos, es que el pico aumenta con el grado de esteatosis.
+
+<Galeria>
+
+<Cajas titulo="Pico de AST por grado de esteatosis del donante" grupos={[{ nombre: "Ninguna", valores: ninguna }, { nombre: "Leve", valores: leve }, { nombre: "Moderada", valores: moderada }]} modo="caja" etiquetaX="Esteatosis macrovesicular (orden predicho)" etiquetaY="Pico de AST en 72 h (U/L)" simulado={false} pie="Las cajas van en el orden de la hipótesis, de izquierda a derecha. Qué mirar: si las medianas suben de un grado al siguiente y si el perfil es monótono. Un pico en el grado intermedio (forma de paraguas) dejaría al test sin potencia. Conviene vigilar también si la dispersión crece con el grado, como ocurre aquí." />
+
+<Barras titulo="Pares concordantes por cada par de grados" categorias={["Ninguna frente a leve", "Ninguna frente a moderada", "Leve frente a moderada"]} series={[{ nombre: "U observado", valores: [19, 25, 23] }, { nombre: "Esperado bajo H₀", valores: [12.5, 12.5, 12.5] }]} etiquetaY="Pares (de 25)" pie="Para cada par de grados, cuántos de los 25 pares de receptores siguen el orden predicho (el del injerto más esteatósico con el pico mayor), frente a los 12.5 esperados si el grado no influyera. El estadístico J suma las barras observadas (67 frente a 37.5). Aquí la evidencia viene de los tres pares, incluido el de ninguna frente a leve, que es el menos claro." />
+
+<DistribucionNula titulo="Distribución normal estándar bajo H₀ (aproximación)" dist="normal" observado={3.117} colas="derecha" etiquetaX="z de Jonckheere-Terpstra" pie="Contraste unilateral derecho (tendencia creciente): la región de rechazo empieza en 1.645. El valor p asintótico es el área a la derecha del z observado, 3.12: 0.0009. El exacto por enumeración, preferible con 15 receptores, es 0.0005 (véase el ejemplo resuelto)." />
+
+</Galeria>
+
+## Origen e historia
+
+El test tiene dos padres independientes. T. J. Terpstra, en el Mathematisch Centrum de Ámsterdam, publicó en 1952 su forma y su normalidad asintótica, incluidos los empates, presentándolo como un test de la τ de Kendall entre la respuesta y una clasificación ordenada con muchos empates (los grupos). Aimable Robert Jonckheere, psicólogo en el University College de Londres, lo propuso en 1954 en *Biometrika* como «a distribution-free k-sample test against ordered alternatives», con la motivación de los experimentos psicológicos en que la teoría predice un orden de las condiciones. La literatura acabó uniendo los dos nombres.
+
+En esos años creció el interés general por las **alternativas ordenadas**. Por el lado paramétrico, Bartholomew (1959) desarrolló el test de razón de verosimilitudes con restricción de orden (el $\bar{E}^2$), base de la inferencia con restricciones de orden y de la regresión isotónica; Abelson y Tukey (1963) estudiaron cómo elegir puntuaciones para contrastes de tendencia. En toxicología, Williams (1971) propuso su test para comparar dosis con un control bajo un supuesto de monotonía, y Shirley (1977) su versión no paramétrica. Más tarde Mack y Wolfe (1981) extendieron la idea a alternativas en forma de paraguas.
+
+## Intuición
+
+Toma dos grupos en el orden predicho, por ejemplo los injertos sin esteatosis y los de esteatosis leve. Forma todos los pares posibles con un receptor de cada grupo y cuenta en cuántos el del grado mayor tiene la respuesta mayor. Ese recuento es la U de [Mann-Whitney](/tests/mann-whitney/). Si no hay efecto, la mitad de los pares irán en un sentido y la mitad en otro.
+
+Jonckheere-Terpstra repite el recuento para **todos** los pares de grupos, siempre en el sentido predicho (ninguna frente a leve, ninguna frente a moderada, leve frente a moderada), y suma. Si la respuesta crece con el grado, la suma será mucho mayor que la mitad del total de pares. Es la misma idea que la τ de Kendall entre la respuesta y el nivel: cuenta pares **concordantes** (mayor nivel, mayor respuesta) frente a **discordantes**, ignorando los pares dentro de un mismo grupo.
+
+Una consecuencia de su construcción: una inversión entre dos grupos vecinos resta poco si el resto de pares va en la dirección predicha, pero un perfil en forma de U o de paraguas produce tantas concordancias como discordancias y el estadístico queda cerca de su valor nulo.
+
+## Hipótesis
+
+Sean $F_1, \dots, F_k$ las distribuciones de los $k$ grupos, ya ordenados según la predicción.
+
+- $H_0: F_1 = F_2 = \cdots = F_k$.
+- $H_1$ (tendencia creciente): $F_1 \ge F_2 \ge \cdots \ge F_k$, con al menos una desigualdad estricta. Como $F_i(x) = P(X_i \le x)$, una función de distribución menor indica valores estocásticamente mayores: cada grupo tiende a dar valores al menos tan grandes como el anterior.
+- $H_1$ (tendencia decreciente): las desigualdades al revés.
+
+En el modelo de desplazamiento, $F_i(x) = F(x - \theta_i)$, la alternativa creciente es $\theta_1 \le \theta_2 \le \cdots \le \theta_k$ con alguna desigualdad estricta.
+
+La alternativa es **unilateral** por naturaleza: la dirección forma parte de la hipótesis y debe fijarse antes de ver los datos. Algunos programas ofrecen una versión bilateral («hay alguna tendencia monótona, creciente o decreciente»), que tiene sentido cuando se espera monotonía pero no se sabe el signo.
+
+## Estadístico de contraste
+
+### Definición
+
+Para cada par de grupos $i < j$ (en el orden predicho), el estadístico de Mann-Whitney es
+
+$$
+U_{ij} = \sum_{a=1}^{n_i}\sum_{b=1}^{n_j} \left[ \mathbb{1}(X_{ia} < X_{jb}) + \tfrac{1}{2}\,\mathbb{1}(X_{ia} = X_{jb}) \right]
+$$
+
+es decir, el número de pares en que la observación del grupo de nivel mayor supera a la del menor, con los empates contados como medio. El estadístico de Jonckheere-Terpstra es
+
+$$
+J = \sum_{i<j} U_{ij}
+$$
+
+Su valor máximo, si todo grupo superior supera por completo a todo grupo inferior, es $\sum_{i<j} n_i n_j = \frac{1}{2}\left(N^2 - \sum_i n_i^2\right)$.
+
+### Momentos bajo H₀
+
+Bajo H₀, cada par entre grupos distintos va en un sentido u otro con probabilidad 1/2, así que
+
+$$
+E_0[J] = \frac{N^2 - \sum_i n_i^2}{4}
+$$
+
+Sin empates,
+
+$$
+\mathrm{Var}_0(J) = \frac{N^2(2N + 3) - \sum_i n_i^2(2n_i + 3)}{72}
+$$
+
+Con empates (grupos de empate de tamaño $t_g$ en la muestra conjunta), la varianza exacta de la distribución de permutación es
+
+$$
+\begin{aligned}
+\mathrm{Var}_0(J) = {} & \frac{N(N-1)(2N+5) - \sum_i n_i(n_i-1)(2n_i+5) - \sum_g t_g(t_g-1)(2t_g+5)}{72} \\
+& + \frac{\left[\sum_i n_i(n_i-1)(n_i-2)\right]\left[\sum_g t_g(t_g-1)(t_g-2)\right]}{36N(N-1)(N-2)} \\
+& + \frac{\left[\sum_i n_i(n_i-1)\right]\left[\sum_g t_g(t_g-1)\right]}{8N(N-1)}
+\end{aligned}
+$$
+
+Sin empates ($t_g = 1$ para todo $g$), los dos últimos términos se anulan y la expresión se reduce a la anterior. Hemos comprobado numéricamente, por enumeración completa de las permutaciones en un ejemplo con empates, que esta fórmula reproduce la varianza exacta.
+
+### Distribución y valor p
+
+**Asintótica.** Terpstra (1952) demostró que $J$ es asintóticamente normal bajo H₀, con empates o sin ellos:
+
+$$
+z = \frac{J - E_0[J]}{\sqrt{\mathrm{Var}_0(J)}} \xrightarrow{d} N(0, 1)
+$$
+
+Para la alternativa creciente, el [valor p](/conceptos/valor-p/) es $P(Z \ge z)$. Algunos programas aplican una corrección por continuidad de 0.5 en el numerador.
+
+**Exacta.** Bajo H₀ todas las asignaciones de las $N$ observaciones a los grupos con los tamaños dados son equiprobables. Con muestras pequeñas se enumeran todas ($N!/\prod n_i!$) o se toma una muestra grande de permutaciones. La aproximación normal es razonable con unos pocos casos por grupo, pero con $N$ menor que 20 o 30 conviene el valor exacto.
+
+### Relación con la τ de Kendall
+
+Si se codifica el grupo con su número de orden $1, \dots, k$, los pares de observaciones de grupos distintos son concordantes o discordantes con la respuesta. Con $C$ concordantes y $D$ discordantes (y $E$ empates en la respuesta entre grupos distintos), $J = C + E/2$ y la diferencia $S = C - D$ de Kendall cumple $S = 2J - \sum_{i<j} n_i n_j$. Contrastar $J$ equivale a contrastar la τ de [Kendall](/tests/kendall/) entre la respuesta y el nivel, con la corrección por la enorme cantidad de empates que tiene la variable de grupo. En el ejemplo resuelto, el valor p bilateral del test de la τ_b de Kendall coincide exactamente con el de Jonckheere-Terpstra bilateral.
+
+## Requisitos y supuestos en detalle
+
+**Orden y dirección fijados a priori.** Es el supuesto que da sentido a la ganancia de potencia. Elegir el orden de los grupos o la dirección después de mirar los datos equivale a probar varias hipótesis y quedarse con la mejor, lo que infla el error tipo I. En diseños de dosis el orden es obvio; en otros (por ejemplo, ordenar tratamientos por su «intensidad» esperada) debe justificarse y registrarse.
+
+**Independencia.** Igual que en Kruskal-Wallis. Con medidas repetidas de los mismos sujetos en todos los niveles, el análogo es el test L de [Page](/tests/page/).
+
+**Igualdad de distribuciones bajo H₀.** La distribución de referencia se obtiene por permutación, que supone intercambiabilidad. Si la dispersión crece con la dosis (algo frecuente), el test puede detectar esa diferencia de forma además de la de posición. La interpretación segura es «tendencia en dominancia estocástica»: la probabilidad de que un individuo de un nivel mayor supere a uno de un nivel menor es mayor que 1/2.
+
+**Monotonía de la alternativa.** El test tiene potencia frente a tendencias monótonas, sean lineales, cóncavas o con un salto en un único nivel. Frente a efectos no monótonos (un pico en una dosis intermedia), la potencia puede ser inferior incluso al nivel α.
+
+**Empates.** Los empates entre grupos se cuentan como 1/2 en $U_{ij}$ y la varianza se corrige con la fórmula anterior. Con escalas cortas y muchos empates, el valor p por permutación es preferible.
+
+## Cómo comprobar los supuestos
+
+1. **Cajas por nivel en el orden predicho.** Permiten ver si el perfil de medianas es monótono, si hay un pico intermedio y si la dispersión cambia mucho con el nivel.
+2. **Perfil de medianas o de rangos medios por nivel.** Una U invertida sugiere una alternativa de paraguas, que Jonckheere-Terpstra no está diseñado para detectar.
+3. **Revisión del protocolo.** El orden y la dirección tienen que constar antes del análisis.
+
+No hay test formal de la monotonía que convenga usar como filtro: decidir el test después de ver la forma del perfil reintroduce el problema de elegir la hipótesis con los datos.
+
+## Robustez y qué hacer si fallan
+
+Una simulación propia (10 000 réplicas, 10 casos por grupo, errores normales de DE 1, α = 0.05; Jonckheere-Terpstra unilateral creciente, contraste lineal unilateral del ANOVA) muestra el intercambio entre potencia y especificidad:
+
+<div className="tabla-desplazable">
+
+| Medias de los grupos | Jonckheere-Terpstra | Kruskal-Wallis | F del ANOVA | Contraste lineal |
+|---|---|---|---|---|
+| 0, 0.5, 1 (lineal) | 0.68 | 0.42 | 0.46 | 0.71 |
+| 0, 0, 1 (umbral en la dosis alta) | 0.66 | 0.55 | 0.58 | 0.71 |
+| 0, 0.33, 0.67, 1 (cuatro niveles, lineal) | 0.72 | 0.40 | 0.44 | 0.75 |
+| 0, 1, 0 (paraguas) | **0.03** | 0.54 | 0.58 | 0.05 |
+
+</div>
+
+Con tendencia monótona, Jonckheere-Terpstra tiene entre 1.2 y 1.8 veces la potencia de Kruskal-Wallis, y casi la del contraste lineal paramétrico, que es el test óptimo cuando los datos son normales y la tendencia es exactamente lineal. Con un perfil de paraguas, en cambio, no detecta prácticamente nada. Las conclusiones prácticas:
+
+- Si la predicción es monótona y el orden está fijado, Jonckheere-Terpstra es preferible a Kruskal-Wallis.
+- Si los datos son aproximadamente normales con varianzas parecidas, un [contraste planificado](/tests/contrastes-planificados/) lineal (o polinómico) en el ANOVA es algo más potente y estima la pendiente.
+- Si se espera un pico en una dosis intermedia, el test de Mack-Wolfe para paraguas.
+- Si la respuesta es binaria, el test de [Cochran-Armitage](/tests/cochran-armitage/) es el análogo para proporciones.
+
+Como test de rangos, hereda la robustez de Mann-Whitney frente a atípicos y colas pesadas. Su eficiencia frente al test paramétrico de tendencia correspondiente, en el modelo de desplazamiento con datos normales, es del orden de la de Mann-Whitney frente a la t ($3/\pi \approx 0.955$ en el caso de dos grupos).
+
+## Tamaño del efecto e intervalos
+
+El resultado se expresa de forma natural como una **proporción de pares concordantes**:
+
+$$
+\hat{\pi}_J = \frac{J}{\sum_{i<j} n_i n_j}
+$$
+
+es decir, la probabilidad estimada de que, tomando dos individuos de niveles distintos, el del nivel mayor tenga la respuesta mayor (con los empates repartidos a medias). Bajo H₀ vale 0.5. Su versión centrada en cero,
+
+$$
+\gamma_J = 2\hat{\pi}_J - 1 = \frac{C - D}{\sum_{i<j} n_i n_j}
+$$
+
+va de −1 (tendencia perfectamente decreciente) a 1 (perfectamente creciente) y, sin empates en la respuesta entre grupos, coincide con la γ de Goodman-Kruskal entre el nivel y la respuesta. La τ_b de Kendall entre la respuesta y el nivel es otra opción habitual, aunque su denominador incluye los pares del mismo grupo y da valores menores.
+
+Los IC de estas cantidades se obtienen por bootstrap estratificado por grupo. Además conviene informar las medianas por nivel y los desplazamientos de Hodges-Lehmann entre niveles consecutivos, que están en las unidades de la respuesta.
+
+## Potencia y tamaño muestral
+
+No hay una fórmula sencilla de uso general. Lo práctico es simular con el perfil de respuesta esperado (por ejemplo, las medianas de un estudio previo y la dispersión prevista), como en la tabla anterior. Una aproximación rápida, si los datos serán aproximadamente normales, es calcular el tamaño necesario para el contraste lineal del ANOVA y aumentarlo alrededor de un 5 %.
+
+En el diseño de estudios de dosis-respuesta, la [potencia](/conceptos/potencia/) depende mucho de cuántos niveles se incluyen y de cómo se reparten los casos. Con un número total fijo, poner más casos en los extremos suele aumentar la potencia frente a tendencias lineales, a costa de informar menos sobre la forma.
+
+## Ejemplo resuelto
+
+Un grupo de trasplante hepático quiere saber si el daño de isquemia-reperfusión aumenta con la esteatosis del injerto. Clasifica a 15 receptores según la esteatosis macrovesicular en la biopsia del donante (ninguna, leve por debajo del 30 %, moderada entre el 30 y el 60 %; 5 por grado) y registra el pico de AST en las primeras 72 horas (U/L). La hipótesis, fijada en el protocolo, es que el pico **aumenta** con el grado. Datos ilustrativos:
+
+- **Ninguna:** 470, 655, 310, 590, 420
+- **Leve:** 540, 810, 720, 385, 1140
+- **Moderada:** 1480, 960, 2150, 1290, 1050
+
+**Paso 1. U por pares en el orden predicho.**
+
+- $U_{\text{ninguna, leve}}$: para cada valor del grupo leve, contar cuántos del grupo sin esteatosis son menores. 540 supera a 470, 310 y 420 (3); 810 supera a los 5; 720, a los 5; 385, a 310 (1); 1140, a los 5. Total: $3 + 5 + 5 + 1 + 5 = 19$ de 25 pares.
+- $U_{\text{ninguna, moderada}}$: todos los valores del grupo moderado superan a todos los del grupo sin esteatosis: 25 de 25.
+- $U_{\text{leve, moderada}}$: 1480, 2150 y 1290 superan a los 5 del grupo leve (15); 960 supera a 540, 810, 720 y 385 (4); 1050, a esos mismos cuatro (4). Total: 23 de 25.
+
+No hay empates.
+
+**Paso 2. Estadístico.** $J = 19 + 25 + 23 = 67$, de un máximo de 75.
+
+**Paso 3. Momentos bajo H₀.** Con $N = 15$ y $n_i = 5$:
+
+$$
+E_0[J] = \frac{225 - 75}{4} = 37.5, \qquad \mathrm{Var}_0(J) = \frac{225 \times 33 - 3 \times 25 \times 13}{72} = \frac{7425 - 975}{72} = 89.583
+$$
+
+**Paso 4. Estadístico z.** $z = (67 - 37.5)/\sqrt{89.583} = 29.5/9.465 = 3.117$. Valor p unilateral (creciente): $P(Z \ge 3.117) = 0.00091$; con corrección por continuidad, $z = 3.064$ y $p = 0.0011$.
+
+**Paso 5. Valor p exacto.** Enumerando las 756 756 formas de repartir los 15 valores en tres grupos de 5, la proporción con $J \ge 67$ es 0.00053.
+
+**Paso 6. Tamaño del efecto.** $\hat{\pi}_J = 67/75 = 0.893$: en el 89 % de los pares de receptores con injertos de distinto grado, el del grado mayor tuvo el pico de AST más alto. $\gamma_J = 2 \times 0.893 - 1 = 0.787$. La τ_b de Kendall entre grado y pico de AST es 0.665.
+
+**Paso 7. Comparación con Kruskal-Wallis.** Los mismos datos dan $H = 9.06$, $p = 0.011$. La evidencia es una docena de veces más débil, porque Kruskal-Wallis no usa la información de que el orden predicho era el creciente.
+
+**Interpretación.** El pico de AST aumenta con el grado de esteatosis del injerto (Jonckheere-Terpstra, $J = 67$, $p$ exacto unilateral $= .0005$): en casi nueve de cada diez pares de receptores con injertos de distinto grado, el del grado mayor presenta el pico más alto. El test no dice si el aumento es proporcional al porcentaje de esteatosis ni si la esteatosis leve ya difiere de la ausencia de esteatosis; para eso hacen falta comparaciones específicas (por ejemplo, el test de Shirley-Williams frente al grupo sin esteatosis). Además, la esteatosis no se asigna al azar: el resultado describe una asociación, que puede estar mezclada con otras características del donante.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy
+# SciPy no incluye Jonckheere-Terpstra: se implementa en pocas líneas.
+import numpy as np
+from scipy import stats
+
+# Pico de AST en 72 h (U/L) por grado de esteatosis del donante
+ninguna  = [470, 655, 310, 590, 420]
+leve     = [540, 810, 720, 385, 1140]
+moderada = [1480, 960, 2150, 1290, 1050]
+grupos = [ninguna, leve, moderada]           # en el orden predicho
+
+def u_par(x, y):
+    """Pares con x < y (empates cuentan 1/2)."""
+    x = np.asarray(x)[:, None]; y = np.asarray(y)[None, :]
+    return (x < y).sum() + 0.5 * (x == y).sum()
+
+def jonckheere(grupos):
+    k = len(grupos)
+    J = sum(u_par(grupos[i], grupos[j]) for i in range(k) for j in range(i + 1, k))
+    n = np.array([len(g) for g in grupos]); N = n.sum()
+    _, t = np.unique(np.concatenate(grupos), return_counts=True)
+    media = (N**2 - (n**2).sum()) / 4
+    var = ((N * (N - 1) * (2 * N + 5) - (n * (n - 1) * (2 * n + 5)).sum()
+            - (t * (t - 1) * (2 * t + 5)).sum()) / 72
+           + (n * (n - 1) * (n - 2)).sum() * (t * (t - 1) * (t - 2)).sum()
+             / (36 * N * (N - 1) * (N - 2))
+           + (n * (n - 1)).sum() * (t * (t - 1)).sum() / (8 * N * (N - 1)))
+    z = (J - media) / np.sqrt(var)
+    return J, media, var, z
+
+J, media, var, z = jonckheere(grupos)
+print(J, media, var, z)                      # 67.0 37.5 89.583 3.117
+print(stats.norm.sf(z))                      # 0.00091 (unilateral creciente)
+
+# Valor p por permutación (aproxima el exacto, 0.00053)
+y = np.concatenate(grupos); n = [5, 5, 5]
+rng = np.random.default_rng(1)
+B = 100_000; cuenta = 0
+for _ in range(B):
+    p = rng.permutation(y)
+    g = np.split(p, np.cumsum(n)[:-1])
+    cuenta += jonckheere(g)[0] >= J
+print((cuenta + 1) / (B + 1))                # alrededor de 0.0005
+
+# Equivalencia con la tau de Kendall entre nivel y respuesta
+nivel = np.repeat([1, 2, 3], 5)
+print(stats.kendalltau(nivel, y))            # tau_b = 0.665, p bilateral = 0.0018
+
+# Tamaño del efecto: proporción de pares concordantes
+print(J / 75, 2 * J / 75 - 1)                # 0.893 0.787
+
+# Comparación con Kruskal-Wallis
+print(stats.kruskal(*grupos))                # H = 9.06, p = 0.011
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("clinfun", "PMCMRplus"))
+# Pico de AST en 72 h (U/L) por grado de esteatosis del donante
+ast   <- c(470, 655, 310, 590, 420,  540, 810, 720, 385, 1140,  1480, 960, 2150, 1290, 1050)
+grado <- rep(1:3, each = 5)   # 1 = ninguna, 2 = leve, 3 = moderada: define el orden
+
+# Jonckheere-Terpstra con clinfun
+library(clinfun)
+jonckheere.test(ast, grado, alternative = "increasing")
+# JT = 67, p-value exacto (sin empates y N pequeño)
+jonckheere.test(ast, grado, alternative = "increasing", nperm = 1e5)  # por permutación
+
+# Alternativa con PMCMRplus
+library(PMCMRplus)
+jonckheereTest(ast, factor(grado), alternative = "greater")
+
+# Equivalencia con la tau de Kendall
+cor.test(grado, ast, method = "kendall", exact = FALSE)  # tau_b = 0.665
+
+# Comparación con Kruskal-Wallis
+kruskal.test(ast ~ factor(grado))            # H = 9.06, p = 0.0108
+
+# Comparaciones con el grupo sin esteatosis bajo monotonía (Shirley-Williams)
+shirleyWilliamsTest(ast ~ factor(grado), alternative = "greater")
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+Frase modelo en estilo APA 7:
+
+> Tal como se había registrado en el protocolo, se contrastó una tendencia creciente del pico de AST en las primeras 72 h con el grado de esteatosis macrovesicular del donante mediante el test de Jonckheere-Terpstra. El pico de AST aumentó con el grado (*Mdn* = 470, 720 y 1290 U/L sin esteatosis, con esteatosis leve y moderada; *n* = 5 por grado), *J* = 67, *z* = 3.12, *p* exacto unilateral = .0005. En el 89 % de los pares de receptores con injertos de distinto grado, el del grado mayor presentó el pico más alto (γ = 0.79).
+
+Qué no omitir:
+
+- Que la hipótesis de orden y su dirección estaban fijadas de antemano, y dónde (protocolo, prerregistro).
+- El orden de los grupos usado en el cálculo.
+- $J$, el z (si se usa la aproximación) y el valor p indicando si es unilateral, exacto o asintótico.
+- Medianas o descriptivos por nivel y un tamaño del efecto.
+- Si se hicieron comparaciones posteriores con el control, el procedimiento y la corrección.
+
+## Errores frecuentes
+
+1. **Elegir el orden o la dirección después de ver los datos.** El valor p deja de ser válido. Si la tendencia no estaba predicha, el test correcto es Kruskal-Wallis.
+2. **Concluir linealidad.** El test detecta monotonía, no una forma concreta. Para afirmar que el efecto crece linealmente con la dosis hace falta un modelo (regresión con la dosis, contrastes polinómicos).
+3. **Usarlo con un perfil de paraguas.** Si el efecto sube y luego baja, el test puede no detectar nada aunque las diferencias sean grandes.
+4. **Ignorar que es unilateral al compararlo con otros tests.** Comparar su valor p unilateral con el bilateral de Kruskal-Wallis es legítimo solo si la dirección se fijó a priori.
+5. **Aplicarlo a medidas repetidas.** Si los mismos sujetos pasan por todos los niveles, el test adecuado es el L de [Page](/tests/page/).
+6. **No informar los descriptivos por nivel.** Un $J$ significativo sin el perfil de medianas no permite saber dónde está la tendencia.
+
+## Variantes, extensiones y estado del arte
+
+**Paramétricos.** Los [contrastes planificados](/tests/contrastes-planificados/) lineales y polinómicos del ANOVA; el test $\bar{E}^2$ de Bartholomew (1959) para medias con restricción de orden, base de la inferencia con restricciones de orden (Robertson, Wright y Dykstra, 1988); el test de Williams (1971) para comparar dosis con el control suponiendo monotonía.
+
+**No paramétricos relacionados.** El test de Cuzick (1985), una extensión del test de Wilcoxon para tendencia con puntuaciones de grupo arbitrarias; el de Shirley (1977) para comparaciones de cada dosis con el control bajo monotonía; el test de Mack y Wolfe (1981) para alternativas de paraguas con pico conocido o desconocido.
+
+**Medidas repetidas.** El análogo para bloques es el test L de [Page](/tests/page/) (1963).
+
+**Respuestas binarias o de recuento.** El test de tendencia de [Cochran-Armitage](/tests/cochran-armitage/) para proporciones; la [regresión logística](/tests/regresion-logistica/) o de [Poisson](/tests/regresion-poisson/) con la dosis como predictor.
+
+**Modelos dosis-respuesta.** En toxicología regulatoria la tendencia es complementar o sustituir los tests de hipótesis por modelos de dosis-respuesta (benchmark dose), que estiman la dosis asociada a un cambio de respuesta prefijado.
+
+## Uso en la literatura
+
+Jonckheere-Terpstra es habitual en toxicología y farmacología experimental, donde los diseños de dosis crecientes son la norma, y aparece en epidemiología y oncología para tendencias entre categorías ordenadas (estadio, grado, nivel de exposición). Fuera de esos campos se usa poco: muchos estudios con una hipótesis de tendencia clara la contrastan con Kruskal-Wallis o con un ANOVA global, renunciando a una parte importante de la potencia. Está disponible en SAS (PROC FREQ con la opción JT), SPSS (pruebas no paramétricas para k muestras independientes) y en R, pero no en SciPy.
+
+## Referencias
+
+- Abelson, R. P. y Tukey, J. W. (1963). Efficient utilization of non-numerical information in quantitative analysis: General theory and the case of simple order. *Annals of Mathematical Statistics, 34*(4), 1347–1369.
+- Bartholomew, D. J. (1959). A test of homogeneity for ordered alternatives. *Biometrika, 46*(1/2), 36–48.
+- Cuzick, J. (1985). A Wilcoxon-type test for trend. *Statistics in Medicine, 4*(1), 87–90.
+- Hollander, M., Wolfe, D. A. y Chicken, E. (2014). *Nonparametric statistical methods* (3.ª ed.). Wiley.
+- Jonckheere, A. R. (1954). A distribution-free k-sample test against ordered alternatives. *Biometrika, 41*(1/2), 133–145.
+- Mack, G. A. y Wolfe, D. A. (1981). K-sample rank tests for umbrella alternatives. *Journal of the American Statistical Association, 76*(373), 175–181.
+- Page, E. B. (1963). Ordered hypotheses for multiple treatments: A significance test for linear ranks. *Journal of the American Statistical Association, 58*(301), 216–230.
+- Robertson, T., Wright, F. T. y Dykstra, R. L. (1988). *Order restricted statistical inference*. Wiley.
+- Shirley, E. (1977). A non-parametric equivalent of Williams' test for contrasting increasing dose levels of a treatment. *Biometrics, 33*(2), 386–389.
+- Terpstra, T. J. (1952). The asymptotic normality and consistency of Kendall's test against trend, when ties are present in one ranking. *Indagationes Mathematicae, 14*, 327–333.
+- Williams, D. A. (1971). A test for differences between treatment means when several dose levels are compared with a zero dose control. *Biometrics, 27*(1), 103–117.

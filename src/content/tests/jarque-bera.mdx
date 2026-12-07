@@ -1,0 +1,296 @@
+---
+titulo: "Test de Jarque-Bera (normalidad por asimetría y curtosis)"
+corto: "Jarque-Bera"
+alias: ["Jarque-Bera test", "JB", "test de Bowman-Shenton", "Jarque-Bera robusto"]
+familia: supuestos
+orden: 60
+tipo: diagnóstico
+anio: 1980
+autores: "Carlos M. Jarque y Anil K. Bera (1980, 1987); el mismo estadístico aparece en Bowman y Shenton (1975)"
+pregunta: "¿Son la asimetría y la curtosis de la muestra (o de los residuos de una regresión) compatibles con una distribución normal?"
+resumen: "Combina la asimetría y la curtosis muestrales en un estadístico que, con muestras grandes, sigue una χ² de 2 gl. Es simple y es el estándar en econometría, pero con muestras pequeñas o moderadas su aproximación asintótica falla: es conservador y puede no detectar distribuciones de colas ligeras."
+respuesta: "Cuantitativa continua; típicamente residuos de una regresión"
+escala: [continua]
+predictor: "Ninguno (una muestra) o los predictores del modelo cuyos residuos se evalúan"
+diseno: "Una muestra o residuos de un modelo lineal; muestras grandes"
+uso: 3
+usoNota: "Omnipresente en econometría y finanzas (EViews y la salida de regresión de statsmodels lo muestran por defecto); poco usado fuera de esos campos."
+requisitos:
+  - texto: "Observaciones (o errores) independientes e idénticamente distribuidos"
+    critico: true
+    comprobar: "En series temporales, revisa la autocorrelación de los residuos (Ljung-Box, Durbin-Watson)."
+    siFalla: "Con dependencia o heterocedasticidad condicional (GARCH), la distribución nula cambia; usa versiones adaptadas o bootstrap."
+  - texto: "Muestra grande para que valga la aproximación χ² con 2 gl"
+    critico: true
+    comprobar: "Con n de cientos, la aproximación es razonable; con n de decenas, no."
+    siFalla: "Calcula el valor p por Monte Carlo o usa D'Agostino-Pearson o Shapiro-Wilk."
+  - texto: "Momentos de cuarto orden finitos en la alternativa de interés"
+    critico: false
+    comprobar: "Con colas muy pesadas (p. ej., rendimientos financieros) el estadístico es inestable."
+    siFalla: "El test rechaza, pero la magnitud de JB no tiene interpretación estable; describe las colas con otros métodos."
+  - texto: "Variable continua sin redondeo grueso"
+    critico: false
+    comprobar: "Cuenta los valores distintos."
+    siFalla: "La discretización altera los momentos de orden alto."
+efecto: "Asimetría y curtosis en exceso con sus errores típicos (aprox. √(6/n) y √(24/n))."
+alternativas: ["dagostino-pearson", "shapiro-wilk", "anderson-darling", "breusch-pagan"]
+graficas: ["Histograma", "QQ", "Dispersion"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Histograma from "../../components/graficas/Histograma.astro";
+import QQ from "../../components/graficas/QQ.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import { correlacionados } from "../../lib/estadistica";
+import Galeria from "../../components/Galeria.astro";
+
+export const alt = [624, 747, 817, 898, 946, 981, 1015, 1058, 1093, 1119, 1162, 1219, 1246, 1306, 1353, 1425, 1493, 1544, 1642, 1764, 1902, 2083, 2327, 2665, 3406];
+export const reg = correlacionados(120, 0.6, 21, 6, 1.5, 8, 2.5);
+
+## Qué pregunta responde
+
+El test de Jarque-Bera contrasta la normalidad a través de dos números: la asimetría y la curtosis de la muestra. Si ambas están cerca de sus valores normales (0 y 3), el estadístico es pequeño; si alguna se aleja, crece.
+
+Su ámbito natural son los **residuos de modelos de regresión con muchas observaciones**, sobre todo en econometría:
+
+- **Econometría**: diagnóstico de los residuos de una regresión por mínimos cuadrados, junto con los tests de heterocedasticidad ([Breusch-Pagan](/tests/breusch-pagan/)) y autocorrelación ([Durbin-Watson](/tests/durbin-watson/)).
+- **Finanzas**: comprobar si los rendimientos de un activo son normales. Casi nunca lo son: tienen colas mucho más pesadas, y JB lo detecta con claridad con series largas.
+- **Ciencias ambientales y de datos**: diagnóstico rutinario de residuos en modelos con muchos datos.
+
+Con muestras pequeñas (menos de unas 100 observaciones) no es buena opción por su mala calibración; ahí son preferibles [D'Agostino-Pearson](/tests/dagostino-pearson/), que usa los mismos momentos bien calibrados, o [Shapiro-Wilk](/tests/shapiro-wilk/).
+
+## Gráficas habituales
+
+Las tres primeras gráficas usan el caso del ejemplo resuelto: el pico de ALT (U/L), el valor más alto de la primera semana tras el trasplante, en 25 receptores de un trasplante hepático (datos ilustrativos; los mismos que en [D'Agostino-Pearson](/tests/dagostino-pearson/)). La cuarta muestra el uso habitual del test, sobre los residuos de una regresión, con datos simulados de 120 receptores.
+
+<Galeria>
+
+<Histograma titulo="Pico de ALT tras el trasplante con la normal ajustada" grupos={[{ nombre: "Pico de ALT", valores: alt }]} clases={7} normal etiquetaX="U/L" simulado={false} pie="El histograma muestra la asimetría (S = 1.43) que domina el estadístico: una cola derecha de picos muy altos. Con datos de colas pesadas simétricas, la firma sería otra: pico más alto y colas más largas que la normal a ambos lados." />
+
+<QQ titulo="Gráfico QQ del pico de ALT" valores={alt} banda etiquetaY="U/L" simulado={false} pie="El arco cóncavo hacia arriba indica asimetría positiva; colas pesadas simétricas darían una S invertida, con los dos extremos alejándose de la recta." />
+
+<DistribucionNula titulo="Referencia asintótica de JB: χ² con 2 gl" dist="chi2" gl={2} observado={12.23} pie="La curva es la distribución de referencia que usa el test; la línea marca el JB observado en el ejemplo (12.23). La zona sombreada es la región de rechazo asintótica (JB mayor que 5.99). Con n = 25, la distribución real de JB bajo H₀ está mucho más concentrada cerca de 0 (percentil 95 ≈ 4.2), por eso el test asintótico es conservador al 5 %." />
+
+<Dispersion titulo="Residuos de la regresión del nivel valle de tacrolimus sobre la dosis" x={reg.x} y={reg.y} modo="residuos" pie="Datos simulados: nivel valle (ng/mL) frente a dosis diaria (mg) en 120 receptores. JB se aplica sobre los residuos. Antes de mirar su normalidad, revisa este gráfico: la heterocedasticidad o la falta de linealidad importan más que la forma de los errores con n grande." />
+
+</Galeria>
+
+## Origen e historia
+
+Carlos Jarque y Anil Bera derivaron el test en 1980 como un **test de multiplicadores de Lagrange** (o test score; ver [Wald, RV y score](/tests/wald-rv-score/)) para la normalidad de los errores de una regresión: dentro de la familia de distribuciones de Pearson, la normal es un caso particular, y el test score de esa restricción resulta depender solo de la asimetría y la curtosis. En 1987 publicaron la versión completa en la *International Statistical Review*, con estudios de potencia.
+
+El mismo estadístico ya había aparecido en Bowman y Shenton (1975), que lo presentaron como versión asintótica de su test ómnibus y advirtieron de que la aproximación χ² requiere muestras muy grandes. La derivación de Jarque y Bera como test score y su aplicación a residuos le dieron difusión en econometría, donde se convirtió en el test de normalidad estándar.
+
+
+## Intuición
+
+Con datos normales, la asimetría muestral $S$ fluctúa alrededor de 0 con varianza aproximada $6/n$, y la curtosis $K$ alrededor de 3 con varianza aproximada $24/n$. Estandarizándolas y elevándolas al cuadrado, cada una es aproximadamente una χ² con 1 gl, y como son asintóticamente independientes bajo normalidad, su suma es aproximadamente una χ² con 2 gl.
+
+El problema está en el "aproximadamente": la distribución de la curtosis muestral converge muy despacio a la normal. Con $n = 25$, la curtosis de datos normales casi nunca supera 4.5 y su distribución es muy asimétrica. Por eso JB se aleja de la χ² con muestras pequeñas y moderadas.
+
+## Hipótesis
+
+$$
+H_0:\ X \sim \mathcal{N}(\mu, \sigma^2) \qquad H_1:\ X \text{ no es normal}.
+$$
+
+Más exactamente, el test es consistente frente a alternativas con asimetría distinta de 0 o curtosis distinta de 3: una distribución no normal con $\sqrt{\beta_1} = 0$ y $\beta_2 = 3$ no se detecta. Como test score, su optimalidad local es frente a las alternativas de la familia de Pearson.
+
+## Estadístico de contraste
+
+Con los momentos centrales $m_k = \frac{1}{n}\sum (x_i - \bar x)^k$:
+
+$$
+S = \frac{m_3}{m_2^{3/2}}, \qquad K = \frac{m_4}{m_2^{2}}
+$$
+
+$$
+JB = \frac{n}{6}\left[S^2 + \frac{(K - 3)^2}{4}\right] \ \xrightarrow{d}\ \chi^2_2 \quad \text{bajo } H_0 .
+$$
+
+- $S$: asimetría muestral (sin corregir).
+- $K$: curtosis muestral (3 en la normal).
+- $n/6$ y $n/24$: inversos de las varianzas asintóticas de $S$ y $K$ bajo normalidad.
+
+**Residuos de regresión.** Con un modelo con intercepto, se aplica la misma fórmula a los residuos $\hat e_i$ (cuya media es 0). Jarque y Bera mostraron que la distribución asintótica no cambia.
+
+### Calibración con muestras finitas
+
+Bajo $H_0$, JB es **conservador** a $\alpha = 0.05$ con muestras pequeñas y moderadas. Simulación propia de Significa (40 000 réplicas por fila):
+
+<div className="tabla-desplazable">
+
+| n | Percentil 95 real de JB | Error tipo I usando 5.991 (χ² 2 gl) |
+|---|---|---|
+| 10 | 2.58 | 0.009 |
+| 20 | 3.77 | 0.024 |
+| 50 | 4.95 | 0.037 |
+| 100 | 5.42 | 0.041 |
+| 500 | 5.93 | 0.049 |
+
+</div>
+
+Hasta varios cientos de observaciones, el nivel real queda por debajo del nominal. Pero no es solo conservador: la forma de la distribución cambia, y en la cola extrema (valores p muy pequeños) la aproximación puede errar en la otra dirección. La solución sencilla es calcular el valor p **por Monte Carlo**: simular muchas muestras normales de tamaño $n$ y contar cuántas dan un JB mayor o igual que el observado. Como JB no depende de μ ni σ, basta simular normales estándar.
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** En series temporales, la autocorrelación y la heterocedasticidad condicional (agrupamiento de volatilidad) cambian la varianza de los momentos muestrales y el test rechaza de más. Para residuos de modelos GARCH se aplica a los residuos estandarizados, con cautela.
+
+**Tamaño muestral.** Es el supuesto que más se ignora. Con $n$ de decenas, el valor p asintótico no es fiable.
+
+**Momentos finitos.** Bajo alternativas con colas muy pesadas (sin cuarto momento finito), JB crece sin límite con $n$. El test rechaza (correctamente), pero el valor de JB no mide nada estable.
+
+**Colas ligeras.** La uniforme tiene curtosis 1.8, menor que 3. Con $n$ moderado, la curtosis muestral de datos uniformes no se aleja lo bastante de 3 en la escala de JB, y la mala calibración hace el resto: en la simulación propia de Significa, con $n = 50$, JB **no rechazó ninguna** de 4000 muestras uniformes, mientras que D'Agostino-Pearson rechazó el 81 % y Shapiro-Wilk el 75 %.
+
+## Cómo comprobar los supuestos
+
+Independencia, con tests y gráficos de autocorrelación de los residuos; tamaño muestral, contando. Como test previo para decidir el análisis, valen las advertencias generales ([Shapiro-Wilk](/tests/shapiro-wilk/#cómo-comprobar-los-supuestos)). En regresión, recuerda además que la normalidad de los errores solo afecta a la inferencia con muestras pequeñas; con muchas observaciones, los errores típicos y los tests de los coeficientes son válidos aproximadamente sin ella, y la heterocedasticidad es mucho más dañina (usa errores típicos robustos).
+
+## Robustez y qué hacer si fallan
+
+- **Muestra pequeña**: valor p por Monte Carlo, o D'Agostino-Pearson.
+- **Residuos no normales en una regresión grande**: normalmente nada; los coeficientes por mínimos cuadrados siguen siendo insesgados y sus tests, aproximadamente válidos. Para intervalos de predicción sí importa la forma de los errores.
+- **Colas pesadas** (finanzas): modelos con errores t de Student, distribuciones estables o métodos robustos; para medir el riesgo de cola, métodos de valores extremos.
+- **Atípicos**: un solo valor extremo puede producir un JB enorme. Revisa los residuos estudentizados antes de concluir.
+
+## Tamaño del efecto e intervalos
+
+JB crece linealmente con $n$ para una desviación fija, de modo que no mide la magnitud de la desviación. Informa en su lugar:
+
+- la asimetría $S$, con ET aproximado $\sqrt{6/n}$;
+- la curtosis en exceso $K - 3$, con ET aproximado $\sqrt{24/n}$.
+
+Con muestras pequeñas, los ET exactos (ver [D'Agostino-Pearson](/tests/dagostino-pearson/#tamaño-del-efecto-e-intervalos)) son más precisos.
+
+## Potencia y tamaño muestral
+
+Frente a alternativas simétricas de colas pesadas (t de Student, rendimientos financieros), JB es de los tests más potentes, comparable o superior a Shapiro-Wilk; en la simulación propia de Significa con una t de 5 gl y $n = 100$, JB rechazó el 61 % de las muestras, frente al 56 % de Shapiro-Wilk y el 59 % de D'Agostino-Pearson. Frente a alternativas asimétricas, queda por detrás de Shapiro-Wilk, y frente a alternativas de colas ligeras es muy pobre con $n$ moderado. Yap y Sim (2011) llegaron a un patrón similar.
+
+## Ejemplo resuelto
+
+Los 25 picos de ALT (U/L) en la primera semana tras el trasplante hepático del ejemplo de [D'Agostino-Pearson](/tests/dagostino-pearson/#ejemplo-resuelto) (datos ilustrativos):
+
+$$
+624, 747, 817, 898, 946, 981, 1015, 1058, 1093, 1119, 1162, 1219, 1246, 1306, 1353, 1425, 1493, 1544, 1642, 1764, 1902, 2083, 2327, 2665, 3406
+$$
+
+**Paso 1. Momentos.** $m_2 = 398\,399.4$, $m_3 = 3.5983 \times 10^{8}$, $m_4 = 7.7514 \times 10^{11}$; $S = 1.4309$, $K = 4.8837$.
+
+**Paso 2. Componentes.** $S^2 = 2.0476$; $(K - 3)^2/4 = 1.8837^2/4 = 0.8870$.
+
+**Paso 3. Estadístico.**
+
+$$
+JB = \frac{25}{6}\left(2.0476 + 0.8870\right) = 4.1667 \times 2.9346 = 12.23 .
+$$
+
+**Paso 4. Valor p.**
+
+- Asintótico: $p = P(\chi^2_2 \ge 12.23) = e^{-12.23/2} = 0.0022$.
+- Monte Carlo (100 000 muestras normales de tamaño 25): $p = 0.008$. El percentil 95 simulado es 4.20, no 5.99.
+
+**Decisión e interpretación.** Se rechaza la normalidad con cualquiera de los dos valores p, pero difieren en un factor de casi 4: con $n = 25$, el valor asintótico no es fiable ni siquiera en la dirección esperada (aquí es demasiado pequeño). La asimetría aporta el 70 % del estadístico: la desviación es sobre todo una cola derecha larga, formada por unos pocos picos de ALT muy altos.
+
+**Variantes sobre los mismos datos.** El JB ajustado de Urzúa da $ALM = 19.16$ y el JB robusto de Gel y Gastwirth, $RJB = 25.61$; con valores p por Monte Carlo (100 000 réplicas), 0.009 en ambos casos, en línea con el de JB. Sus valores p asintóticos (χ² 2 gl) serían mucho menores, lo que muestra que con $n = 25$ ninguna de estas versiones debe usarse con la referencia asintótica.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy statsmodels
+import numpy as np
+from scipy import stats
+
+# Pico de ALT (U/L) en la primera semana tras el trasplante, 25 receptores
+y = np.array([624, 747, 817, 898, 946, 981, 1015, 1058, 1093, 1119, 1162, 1219, 1246,
+              1306, 1353, 1425, 1493, 1544, 1642, 1764, 1902, 2083, 2327, 2665, 3406], float)
+n = len(y)
+
+res = stats.jarque_bera(y)
+print(res.statistic, res.pvalue)        # 12.228 0.00221 (asintótico)
+
+# Valor p por Monte Carlo (JB no depende de mu ni sigma)
+rng = np.random.default_rng(1)
+sim = np.array([stats.jarque_bera(rng.standard_normal(n)).statistic
+                for _ in range(100_000)])
+print(np.mean(sim >= res.statistic), np.quantile(sim, 0.95))   # ~0.0083 ~4.20
+
+# En una regresión: statsmodels lo muestra en el resumen
+import statsmodels.api as sm
+from statsmodels.stats.stattools import jarque_bera
+# modelo = sm.OLS(yv, sm.add_constant(X)).fit(); print(modelo.summary())
+print(jarque_bera(y))   # (JB, p, asimetría, curtosis) = (12.23, 0.0022, 1.43, 4.88)
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# Pico de ALT (U/L) en la primera semana tras el trasplante, 25 receptores
+y <- c(624, 747, 817, 898, 946, 981, 1015, 1058, 1093, 1119, 1162, 1219, 1246,
+       1306, 1353, 1425, 1493, 1544, 1642, 1764, 1902, 2083, 2327, 2665, 3406)
+
+# install.packages(c("tseries", "DescTools"))
+tseries::jarque.bera.test(y)
+# X-squared = 12.228, df = 2, p-value = 0.002212
+
+# Valor p por Monte Carlo y versión robusta (Gel y Gastwirth)
+DescTools::JarqueBeraTest(y, method = "mc", N = 100000)
+DescTools::JarqueBeraTest(y, robust = TRUE, method = "mc", N = 100000)
+
+# Sobre los residuos de una regresión
+# fit <- lm(nivel_valle ~ dosis + edad, data = d)
+# tseries::jarque.bera.test(residuals(fit))
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> El pico de ALT en la primera semana tras el trasplante mostró una desviación de la normalidad, debida sobre todo a la asimetría positiva (S = 1.43, curtosis = 4.88; Jarque-Bera = 12.23, p = .008 por Monte Carlo con 100 000 réplicas, n = 25).
+
+Qué no omitir: si el valor p es asintótico o simulado (con $n$ pequeño, solo el simulado es defendible), la asimetría y la curtosis, y si el test se aplicó a datos brutos o a residuos.
+
+## Errores frecuentes
+
+- **Usar la referencia χ² con muestras pequeñas**, como hacen por defecto casi todos los programas.
+- **Concluir normalidad porque JB no rechaza con $n$ moderado** frente a distribuciones de colas ligeras, que el test apenas detecta.
+- **Preocuparse por un JB significativo en una regresión con miles de observaciones**, cuando la inferencia sobre los coeficientes no depende de la normalidad y JB rechaza por desviaciones mínimas.
+- **Confundir curtosis con curtosis en exceso** al leer las salidas (statsmodels muestra la curtosis, 3 en la normal).
+
+## Variantes, extensiones y estado del arte
+
+**JB ajustado de Urzúa (1996).** Sustituye las medias y varianzas asintóticas de $S$ y $K$ por las exactas bajo normalidad:
+
+$$
+ALM = \frac{S^2}{c_1} + \frac{(K - c_2)^2}{c_3}, \quad c_1 = \frac{6(n-2)}{(n+1)(n+3)}, \quad c_2 = \frac{3(n-1)}{n+1}, \quad c_3 = \frac{24n(n-2)(n-3)}{(n+1)^2(n+3)(n+5)} .
+$$
+
+Mejora la estandarización, pero no la forma de la distribución: con $n$ pequeño sigue necesitando valores críticos simulados.
+
+**JB robusto (Gel y Gastwirth, 2008).** Sustituye la DE por un estimador basado en la desviación media absoluta respecto a la mediana, $J = \sqrt{\pi/2}\cdot\frac{1}{n}\sum\lvert x_i - M\rvert$, lo que mejora la potencia frente a colas pesadas y reduce el efecto de atípicos aislados:
+
+$$
+RJB = \frac{n}{6}\left(\frac{m_3}{J^3}\right)^2 + \frac{n}{64}\left(\frac{m_4}{J^4} - 3\right)^2 .
+$$
+
+**Versión con los componentes transformados.** Si se aplican a $S$ y $K$ las transformaciones de D'Agostino y de Anscombe-Glynn, se obtiene el $K^2$ de [D'Agostino-Pearson](/tests/dagostino-pearson/), bien calibrado desde $n = 20$. Es la versión recomendable con muestras pequeñas.
+
+**Normalidad multivariante y de sistemas.** Hay extensiones a residuos de modelos VAR (vectores autorregresivos), basadas en la asimetría y curtosis multivariantes, implementadas en software econométrico.
+
+## Uso en la literatura
+
+JB es el test de normalidad estándar en econometría y finanzas: aparece en los manuales de econometría, en EViews y en el resumen de regresión de statsmodels (junto al ómnibus de D'Agostino). En finanzas empíricas, su rechazo con series de rendimientos es casi universal y se usa sobre todo para documentar las colas pesadas. Fuera de esos campos se usa poco, y en biomedicina o psicología, con muestras pequeñas, es una mala elección frente a Shapiro-Wilk o D'Agostino-Pearson.
+
+## Referencias
+
+- Bowman, K. O., y Shenton, L. R. (1975). Omnibus test contours for departures from normality based on √b₁ and b₂. *Biometrika, 62*(2), 243–250.
+- Gel, Y. R., y Gastwirth, J. L. (2008). A robust modification of the Jarque-Bera test of normality. *Economics Letters, 99*(1), 30–32.
+- Jarque, C. M., y Bera, A. K. (1980). Efficient tests for normality, homoscedasticity and serial independence of regression residuals. *Economics Letters, 6*(3), 255–259.
+- Jarque, C. M., y Bera, A. K. (1987). A test for normality of observations and regression residuals. *International Statistical Review, 55*(2), 163–172.
+- Urzúa, C. M. (1996). On the correct use of omnibus tests for normality. *Economics Letters, 53*(3), 247–251.
+- Yap, B. W., y Sim, C. H. (2011). Comparisons of various types of normality tests. *Journal of Statistical Computation and Simulation, 81*(12), 2141–2155.

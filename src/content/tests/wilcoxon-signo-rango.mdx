@@ -1,0 +1,460 @@
+---
+titulo: "Test de Wilcoxon de rangos con signo"
+corto: "Wilcoxon de rangos con signo"
+alias: ["Wilcoxon signed-rank test", "prueba de los rangos con signo de Wilcoxon", "test T de Wilcoxon", "Wilcoxon para muestras relacionadas"]
+familia: dos-pareados
+orden: 20
+tipo: no paramétrico
+anio: 1945
+autores: "Frank Wilcoxon (1945); tratamiento de ceros de John W. Pratt (1959); estimador e intervalo de Hodges y Lehmann (1963)"
+pregunta: "¿Están las diferencias pareadas centradas en cero, es decir, es simétrica respecto a cero la distribución de las diferencias?"
+resumen: "Contrasta si la distribución de las diferencias pareadas (o de una muestra respecto a un valor de referencia) es simétrica alrededor de cero, usando los rangos de los valores absolutos con su signo. Bajo simetría es un contraste de la mediana de las diferencias. Es la alternativa habitual a la t pareada cuando hay atípicos o colas pesadas, siempre que las diferencias sean aproximadamente simétricas."
+respuesta: "Cuantitativa (intervalo o razón) o al menos con diferencias ordenables en magnitud"
+escala: [continua]
+predictor: "Dos condiciones medidas en las mismas unidades (o una muestra frente a un valor de referencia)"
+diseno: "Pareado: medidas repetidas, antes-después, pares emparejados o una sola muestra"
+uso: 5
+usoNota: "Es el test no paramétrico pareado por excelencia en medicina, psicología y ciencias del deporte; rara vez se comprueba o se menciona el supuesto de simetría."
+requisitos:
+  - texto: "Pares independientes entre sí (las diferencias D₁, …, Dₙ son independientes)"
+    critico: true
+    comprobar: "Por diseño: cada par procede de una unidad distinta, sin agrupamiento ni dependencia temporal entre pares."
+    siFalla: "Modelos mixtos o GEE si hay agrupamiento; métodos de series temporales si hay autocorrelación."
+  - texto: "Emparejamiento real: cada valor de una condición corresponde a un valor concreto de la otra"
+    critico: true
+    comprobar: "Por diseño: mismo sujeto, gemelos, pares emparejados por criterios previos."
+    siFalla: "Mann-Whitney o Brunner-Munzel si en realidad los grupos son independientes."
+  - texto: "Diferencias medibles en una escala de intervalo: tiene sentido comparar sus magnitudes absolutas"
+    critico: true
+    comprobar: "Por la naturaleza de la variable; con escalas ordinales las diferencias entre categorías no son comparables."
+    siFalla: "Prueba del signo, que solo usa la dirección de cada diferencia."
+  - texto: "Distribución de las diferencias simétrica (alrededor de su centro)"
+    critico: true
+    comprobar: "Histograma o gráfico de puntos de las diferencias, cajas con la mediana centrada, QQ de las diferencias frente a su reflejo; el coeficiente de asimetría con n pequeño es poco informativo."
+    siFalla: "Si interesa la mediana de las diferencias, prueba del signo o bootstrap; si interesa la media, t pareada o bootstrap; si interesa P(D > 0), prueba del signo."
+  - texto: "Diferencias continuas: sin ceros ni empates en los valores absolutos para usar la distribución exacta tabulada"
+    critico: false
+    comprobar: "Contar diferencias iguales a cero y valores absolutos repetidos."
+    siFalla: "Ceros: método de Wilcoxon (descartarlos) o de Pratt (conservarlos en el rango); empates: rangos medios con varianza corregida o distribución exacta condicional (coin)."
+  - texto: "Tamaño suficiente para la aproximación normal si no se usa la distribución exacta"
+    critico: false
+    comprobar: "Con menos de 20 a 25 pares sin empates, usa la distribución exacta."
+    siFalla: "Distribución exacta o permutación por cambios de signo."
+efecto: "Correlación biserial de rangos emparejada r = (T⁺ − T⁻)/(T⁺ + T⁻); estimador de Hodges-Lehmann (mediana de las medias de Walsh) con IC exacto; r = z/√n como alternativa menos interpretable"
+alternativas: ["t-pareada", "prueba-signo", "permutacion", "bootstrap"]
+graficas: ["Pareados", "Histograma", "DistribucionNula", "Forest"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Pareados from "../../components/graficas/Pareados.astro";
+import Histograma from "../../components/graficas/Histograma.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const antes = [48.3, 52.7, 61.0, 39.5, 55.2, 44.8, 50.6, 58.1, 41.9, 46.4, 53.5];
+export const despues = [54.5, 56.8, 59.2, 48.0, 55.2, 52.1, 54.0, 55.2, 52.9, 52.0, 63.2];
+export const diferencias = [6.2, 4.1, -1.8, 8.5, 0.0, 7.3, 3.4, -2.9, 11.0, 5.6, 9.7];
+export const nulaT = (() => {
+  const n = 10, m = 55;
+  const c = Array(m + 1).fill(0);
+  c[0] = 1;
+  for (let k = 1; k <= n; k++) for (let t = m; t >= k; t--) c[t] += c[t - k];
+  const v = [];
+  c.forEach((veces, t) => { for (let i = 0; i < veces; i++) v.push(t); });
+  return v;
+})();
+
+## Qué pregunta responde
+
+El test de rangos con signo de Wilcoxon se aplica cuando cada unidad aporta dos medidas (antes y después, ojo izquierdo y derecho, tratamiento y control en el mismo sujeto) o cuando una sola muestra se compara con un valor de referencia. Trabaja con las diferencias $D_i$ y pregunta si están centradas en cero. Lo hace sin suponer normalidad, pero con un supuesto que suele olvidarse: que la distribución de las diferencias sea **simétrica**.
+
+Ejemplos típicos:
+
+- **Ensayos cruzados y antes-después** en medicina: presión arterial, dolor, marcadores bioquímicos.
+- **Psicología experimental**: tiempos de reacción medios por participante en dos condiciones.
+- **Ciencias del deporte**: rendimiento antes y después de un programa de entrenamiento.
+- **Comparación de métodos o algoritmos** sobre los mismos conjuntos de datos: Demšar (2006) lo recomendó para comparar dos clasificadores en varios conjuntos de datos.
+- **Una muestra**: ¿la mediana de un indicador difiere de un valor de referencia normativo?
+
+Es la alternativa no paramétrica habitual a la [t pareada](/tests/t-pareada/) y más potente que la [prueba del signo](/tests/prueba-signo/), porque además de la dirección de cada diferencia usa su tamaño relativo.
+
+## Gráficas habituales
+
+El caso de esta página (datos ilustrativos): en 11 receptores de trasplante hepático con deterioro de la función renal se reduce la dosis de tacrolimus y se añade everolimus. Se compara el filtrado glomerular estimado (FGe, CKD-EPI, en mL/min/1.73 m²) en el momento de la reducción y tres meses después. La diferencia de cada paciente es después − antes: positiva si el filtrado mejoró.
+
+<Galeria>
+
+<Pareados titulo="FGe antes y tres meses después de reducir el tacrolimus" antes={antes} despues={despues} nombres={["Antes", "3 meses"]} etiquetaY="FGe (mL/min/1.73 m²)" pie="Una línea por paciente. Muestra la dirección y la heterogeneidad del cambio: la mayoría de las líneas suben y las dos que bajan lo hacen poco. Sería preocupante que unas pocas subidas enormes explicaran todo el efecto." />
+
+<Histograma titulo="Diferencias después − antes" grupos={[{ nombre: "Diferencias", valores: diferencias }]} clases={6} lineas={[{ valor: 0, etiqueta: "Sin cambio" }, { valor: 5.6, etiqueta: "Hodges-Lehmann" }]} etiquetaX="Cambio del FGe (mL/min/1.73 m²)" pie="Es el gráfico clave para el supuesto de simetría. Las diferencias se reparten de forma aproximadamente simétrica alrededor de 5 a 6 mL/min/1.73 m², sin una cola dominante. Con 11 valores solo cabe descartar asimetrías groseras: lo preocupante sería una cola larga a un lado y la mayoría de los puntos amontonados al otro." />
+
+<DistribucionNula titulo="Distribución exacta de T⁺ con n = 10 bajo H₀" dist="empirica" valores={nulaT} observado={52} colas="dos" etiquetaX="T⁺ (suma de rangos de las mejoras)" simulado={false} pie="Distribución exacta (no simulada) del estadístico si mejorar y empeorar fueran igual de probables para cada tamaño de cambio: las 1024 combinaciones de signos de los 10 pacientes con cambio, centradas en 27.5. El valor observado (52) está en el extremo derecho; solo 10 de las 1024 combinaciones son tan extremas en alguna de las dos colas." />
+
+<Forest titulo="Aumento estimado del FGe con IC 95 %" filas={[{ etiqueta: "Hodges-Lehmann (IC exacto, n = 10)", est: 5.6, li: 1.65, ls: 8.5 }, { etiqueta: "Media (t pareada, n = 11)", est: 4.65, li: 1.54, ls: 7.75 }]} etiquetaX="Después − antes (mL/min/1.73 m²)" pie="Compara el estimador asociado al Wilcoxon (Hodges-Lehmann) con la media de la t pareada. Si se parecen, como aquí, la elección del test pesa poco; si discrepan mucho, conviene entender por qué (asimetría, atípicos)." />
+
+</Galeria>
+
+## Origen e historia
+
+Frank Wilcoxon presentó el test en el mismo artículo de 1945 en que propuso la suma de rangos para dos muestras independientes ([Mann-Whitney](/tests/mann-whitney/)). Su motivación era práctica: un químico necesitaba una alternativa rápida a la t que no dependiera de la normalidad y pudiera calcularse a mano en minutos.
+
+Los refinamientos llegaron después. Pratt (1959) analizó qué hacer con las diferencias nulas y con los empates, y mostró que descartar los ceros (la práctica de Wilcoxon) puede producir resultados paradójicos, como que un cambio de los datos en la dirección de $H_1$ haga menos significativo el resultado. Propuso incluir los ceros al asignar rangos y descartar después su rango. Hodges y Lehmann (1956) calcularon su eficiencia frente a la t, y en 1963 derivaron el estimador de localización asociado: la mediana de las **medias de Walsh**, así llamadas por John E. Walsh, que las usó en tests para la mediana a finales de los años cuarenta.
+
+## Intuición
+
+Si las diferencias proceden de una distribución simétrica alrededor de cero, cada diferencia tiene la misma probabilidad de ser positiva o negativa, **y esto no depende de su tamaño**. Una diferencia grande tiene la misma probabilidad de ser +11 que −11. Por eso, bajo $H_0$, el signo de cada diferencia es como lanzar una moneda, independientemente del rango de su valor absoluto.
+
+El test ordena las diferencias por su valor absoluto, les asigna rangos y suma los rangos de las positivas ($T^+$). Si casi todas las diferencias grandes son positivas, $T^+$ será grande. La distribución nula se obtiene considerando los $2^n$ patrones de signos igualmente probables.
+
+La simetría es lo que justifica que los signos sean intercambiables con independencia de la magnitud. Si la distribución de las diferencias es asimétrica, por ejemplo con muchas diferencias pequeñas negativas y unas pocas grandes positivas, los signos ya no son independientes del rango, y el test puede rechazar aunque la mediana sea exactamente cero.
+
+<Nota tipo="cuidado">
+El Wilcoxon de rangos con signo **no** es un test de la mediana de las diferencias sin más. Si las diferencias no son simétricas, contrasta que la **pseudomediana** (la mediana de las medias de pares $(D_i + D_j)/2$) sea cero, lo que equivale a $P(D_i + D_j > 0) = 1/2$. Con asimetría, pseudomediana, mediana y media no coinciden. Si lo que interesa es la mediana, usa la [prueba del signo](/tests/prueba-signo/).
+</Nota>
+
+## Hipótesis
+
+Sean $D_i = X_i - Y_i$, $i = 1,\dots,n$, diferencias independientes con distribución común $F$.
+
+**Formulación clásica (con simetría).** Se supone $F$ simétrica alrededor de un centro $\theta$:
+
+$$
+H_0: \theta = 0 \quad \text{frente a} \quad H_1: \theta \neq 0 \;\; (\text{o } \theta > 0,\ \theta < 0).
+$$
+
+Con simetría, $\theta$ es a la vez la mediana, la media (si existe) y la pseudomediana de $D$.
+
+**Hipótesis nula exacta.** La distribución de permutación por cambios de signo es exacta bajo
+
+$$
+H_0: F \text{ es simétrica respecto a } 0 ,
+$$
+
+es decir, $D$ y $-D$ tienen la misma distribución.
+
+**Sin suponer simetría**, el test es consistente frente a alternativas con $P(D_i + D_j > 0) \neq 1/2$ y estima la pseudomediana. Para una muestra frente a un valor $\theta_0$, basta con usar $D_i = X_i - \theta_0$.
+
+## Estadístico de contraste
+
+**Construcción.**
+
+1. Calcula $D_i = X_i - Y_i$.
+2. Descarta los ceros (método de Wilcoxon) y llama $n$ al número de diferencias no nulas. El método de Pratt se describe más abajo.
+3. Ordena $\lvert D_i \rvert$ y asigna rangos $R_i$ de 1 a $n$ (rangos medios si hay empates).
+4. Suma los rangos de las diferencias positivas y de las negativas:
+
+$$
+T^+ = \sum_{i=1}^{n} R_i \, \mathbb{1}(D_i > 0), \qquad T^- = \sum_{i=1}^{n} R_i \, \mathbb{1}(D_i < 0), \qquad T^+ + T^- = \frac{n(n+1)}{2}.
+$$
+
+**Distribución exacta.** Bajo $H_0$, sin ceros ni empates, cada uno de los $2^n$ vectores de signos es equiprobable, y $T^+ = \sum_{k=1}^{n} k\, B_k$ con $B_k$ Bernoulli(1/2) independientes. El número de subconjuntos de $\lbrace 1,\dots,n \rbrace$ cuya suma es $t$, $c_n(t)$, cumple
+
+$$
+c_n(t) = c_{n-1}(t) + c_{n-1}(t - n), \qquad P(T^+ = t) = \frac{c_n(t)}{2^n},
+$$
+
+según el rango $n$ lleve signo negativo o positivo. La distribución es simétrica alrededor de $n(n+1)/4$. El valor p bilateral es $2 \min\lbrace P(T^+ \le t_{\text{obs}}), P(T^+ \ge t_{\text{obs}}) \rbrace$.
+
+**Momentos y aproximación normal.**
+
+$$
+E(T^+) = \frac{n(n+1)}{4}, \qquad \operatorname{Var}(T^+) = \frac{n(n+1)(2n+1)}{24} - \frac{\sum_k (t_k^3 - t_k)}{48},
+$$
+
+donde $t_k$ es el tamaño de cada grupo de valores absolutos empatados. La varianza sale de $\operatorname{Var}(\sum k B_k) = \sum k^2 / 4$. Entonces
+
+$$
+z = \frac{T^+ - n(n+1)/4 \mp 0.5}{\sqrt{\operatorname{Var}(T^+)}} \;\approx\; N(0,1),
+$$
+
+con la corrección por continuidad de 0.5 aplicada hacia la media (opcional; R la aplica por defecto).
+
+**Relación con las medias de Walsh.** Hay $n(n+1)/2$ medias de Walsh, $(D_i + D_j)/2$ con $i \le j$ (incluida cada diferencia consigo misma). Se cumple que
+
+$$
+T^+ = \#\left\lbrace (i, j),\ i \le j : \frac{D_i + D_j}{2} > 0 \right\rbrace,
+$$
+
+y esta identidad explica por qué el estimador asociado es la mediana de las medias de Walsh y por qué el test se refiere a la pseudomediana.
+
+### Ceros: Wilcoxon frente a Pratt
+
+- **Wilcoxon (descartar ceros)**: se eliminan las diferencias nulas y se trabaja con el $n$ reducido. Es la opción por defecto en R (`wilcox.test`) y en SciPy (`zero_method="wilcox"`). Pierde información y puede producir la paradoja de Pratt.
+- **Pratt (1959)**: los ceros entran al asignar rangos a los $\lvert D_i \rvert$, con los rangos más bajos, y después se descartan sus rangos de la suma. La media y la varianza nulas se ajustan: si $n$ incluye los $n_0$ ceros,
+
+$$
+E(T^+) = \frac{n(n+1) - n_0(n_0+1)}{4}, \qquad \operatorname{Var}(T^+) = \frac{n(n+1)(2n+1) - n_0(n_0+1)(2n_0+1)}{24}.
+$$
+
+Es la opción por defecto de `coin::wilcoxsign_test` en R. En SciPy es `zero_method="pratt"`.
+- **Repartir los ceros** (`zero_method="zsplit"` en SciPy): cada cero cuenta la mitad de su rango como positivo y la mitad como negativo.
+
+Con pocos ceros los resultados son parecidos. Con muchos (escalas discretas con poca resolución), la elección importa y debe declararse. Conover (1973) comparó ambos métodos y ninguno domina en todos los escenarios; el de Pratt tiene a su favor que evita la paradoja.
+
+### Empates en los valores absolutos
+
+Se asignan rangos medios y se corrige la varianza. Con empates, la distribución exacta tabulada no es válida. La alternativa es la **distribución exacta condicional**, que enumera los $2^n$ cambios de signo sobre los rangos medios observados. Es lo que hacen `coin` en R y `scipy.stats.permutation_test` aplicado a los rangos.
+
+## Requisitos y supuestos en detalle
+
+**Independencia entre pares.** Es imprescindible. Las dos medidas dentro de un par pueden estar correlacionadas (de hecho, el diseño pareado lo aprovecha), pero los pares deben ser independientes entre sí.
+
+**Escala de intervalo para las diferencias.** El test ordena los $\lvert D_i \rvert$, así que necesita que una diferencia de 5 unidades signifique "más" que una de 3, en el mismo sentido en cualquier parte de la escala. Con datos Likert, una diferencia de 4 a 5 no es necesariamente comparable con una de 1 a 2. En ese caso, la [prueba del signo](/tests/prueba-signo/) es la opción coherente.
+
+**Simetría de las diferencias.** Es el supuesto clave y el más ignorado. Justifica que el signo sea independiente de la magnitud bajo $H_0$. Una ventaja del diseño pareado: si $X$ e $Y$ tienen distribuciones intercambiables bajo $H_0$ (el tratamiento no hace nada y el orden se asignó al azar), entonces $D = X - Y$ es automáticamente simétrica alrededor de cero. La simetría bajo $H_0$ es plausible en ensayos cruzados aleatorizados y mucho menos en diseños antes-después sin aleatorización del orden, donde puede haber efectos de aprendizaje, regresión a la media o cambios de escala.
+
+**Continuidad.** Sin ceros ni empates la distribución exacta es la tabulada. Con ellos, el test sigue siendo válido con los ajustes descritos.
+
+## Cómo comprobar los supuestos
+
+- **Gráfico de las diferencias**: histograma o puntos de las $D_i$ con la mediana marcada. Con $n$ pequeño, cuenta cuántas diferencias hay a cada lado de la mediana y a qué distancia. Una cola larga a un solo lado es la señal de alarma.
+- **Gráfico de simetría**: representa $D_{(n+1-i)} - \operatorname{med}$ frente a $\operatorname{med} - D_{(i)}$. Con simetría, los puntos caen sobre la diagonal.
+- **Comparar estimadores**: si media, mediana y Hodges-Lehmann de las diferencias son muy distintos, la distribución es asimétrica.
+- **Gráfico de pares**: líneas que unen las dos medidas de cada unidad. Muestran si el efecto es homogéneo o si unas pocas unidades dominan.
+- **Tests formales de simetría** (por ejemplo, el de los tripletes de Randles y colaboradores, 1980) tienen muy poca potencia con $n$ pequeño. No los uses como filtro.
+
+## Robustez y qué hacer si fallan
+
+**Eficiencia relativa asintótica frente a la t pareada.** La eficiencia relativa asintótica (ERA) compara los tamaños muestrales que necesitan dos tests para la misma potencia frente a alternativas próximas. Para diferencias simétricas es la misma que la del Mann-Whitney frente a la t de dos muestras: $3/\pi \approx 0.955$ bajo normalidad, 1.5 con la distribución de Laplace, nunca menos de $0.864$ (Hodges y Lehmann, 1956), y sin cota superior con colas pesadas. Frente a la prueba del signo, la ERA del Wilcoxon es $3/2$ bajo normalidad, pero baja a $3/4$ con la de Laplace.
+
+**Asimetría.** Si las diferencias son asimétricas, el test sigue siendo válido para $H_0$: "$F$ simétrica en 0", pero un rechazo no permite concluir que la mediana difiera de cero. Con asimetría marcada y mediana nula, la tasa de rechazo puede superar mucho α como test de medianas. Alternativas según la pregunta:
+
+- **Mediana de las diferencias**: [prueba del signo](/tests/prueba-signo/), con IC por estadísticos de orden.
+- **Media de las diferencias**: [t pareada](/tests/t-pareada/), con IC [bootstrap](/tests/bootstrap/) si $n$ es pequeño y la asimetría fuerte.
+- **Pseudomediana o $P(D_i + D_j > 0)$**: el propio Wilcoxon, declarando qué se contrasta.
+- **Simetría bajo $H_0$ asegurada por aleatorización**: [test de permutación](/tests/permutacion/) por cambios de signo sobre las diferencias brutas, que contrasta el efecto nulo exacto.
+
+**Atípicos.** Un atípico en las diferencias solo afecta al rango máximo, así que el test es mucho más robusto que la t pareada.
+
+## Tamaño del efecto e intervalos
+
+### Correlación biserial de rangos emparejada
+
+$$
+r_{rb} = \frac{T^+ - T^-}{T^+ + T^-} = \frac{4 T^+}{n(n+1)} - 1 .
+$$
+
+Es la proporción de rangos favorables menos la de desfavorables (Kerby, 2014). Va de −1 (todas las diferencias negativas) a +1 (todas positivas), con 0 como ausencia de efecto. Por la identidad de Walsh, es también $P(\text{media de Walsh} > 0) - P(\text{media de Walsh} < 0)$ en la muestra. Es la medida que dan `pingouin` (RBC) y `effectsize::rank_biserial(paired = TRUE)`. La alternativa $r = z/\sqrt{n}$ depende de cómo se calcula $z$ y se interpreta peor.
+
+### Estimador de Hodges-Lehmann
+
+$$
+\hat\theta_{HL} = \operatorname{mediana}\left\lbrace \frac{D_i + D_j}{2} : 1 \le i \le j \le n \right\rbrace .
+$$
+
+Estima la pseudomediana. Bajo simetría coincide con el centro de simetría, es decir, con la mediana y la media de $D$. Tiene ERA $3/\pi$ frente a la media bajo normalidad y punto de ruptura $1 - 1/\sqrt{2} \approx 0.29$: hace falta contaminar un 29 % de los datos para llevarlo a cualquier valor.
+
+### IC exacto
+
+Ordena las $M = n(n+1)/2$ medias de Walsh, $W_{(1)} \le \dots \le W_{(M)}$. Si $k$ es el menor entero con $P(T^+ \le k) \ge \alpha/2$, el intervalo
+
+$$
+\left[ W_{(k)},\; W_{(M - k + 1)} \right]
+$$
+
+tiene confianza al menos $1 - 2P(T^+ \le k - 1)$. Es el conjunto de valores $\theta_0$ que el test no rechazaría al aplicarlo a $D_i - \theta_0$. Para $n$ grande, $k \approx M/2 - z_{1-\alpha/2}\sqrt{n(n+1)(2n+1)/24}$.
+
+## Potencia y tamaño muestral
+
+La [potencia](/conceptos/potencia/) puede aproximarse con la fórmula de Noether (1987):
+
+$$
+n = \frac{(z_{1-\alpha/2} + z_{1-\beta})^2}{3\,(p' - 1/2)^2}, \qquad p' = P(D_i + D_j > 0).
+$$
+
+**Ejemplo.** Si las diferencias son normales con $d_z = \mu_D / \sigma_D = 0.5$, entonces $p' = \Phi(0.5\sqrt{2}) = 0.760$ y, con α = 0.05 y potencia 0.80,
+
+$$
+n = \frac{(1.960 + 0.842)^2}{3 \cdot 0.260^2} = 38.6 \;\Rightarrow\; 39 \text{ pares}.
+$$
+
+La t pareada necesita 34 pares para el mismo $d_z$. La regla de la ERA ($34/0.955 \approx 36$) da algo menos que Noether, cuya aproximación tiende a ser conservadora. G*Power implementa la regla de la ERA ("Wilcoxon signed-rank test, matched pairs"). Para distribuciones concretas, con ceros o empates, simula.
+
+## Ejemplo resuelto
+
+A 11 receptores de trasplante hepático con deterioro de la función renal se les reduce la dosis de tacrolimus y se añade everolimus. Se mide el FGe (CKD-EPI, mL/min/1.73 m²) en el momento de la reducción y a los tres meses. Datos ilustrativos; $D = \text{después} - \text{antes}$, así que una diferencia positiva es una mejora del filtrado.
+
+<div className="tabla-desplazable">
+
+| Paciente | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Antes | 48.3 | 52.7 | 61.0 | 39.5 | 55.2 | 44.8 | 50.6 | 58.1 | 41.9 | 46.4 | 53.5 |
+| 3 meses | 54.5 | 56.8 | 59.2 | 48.0 | 55.2 | 52.1 | 54.0 | 55.2 | 52.9 | 52.0 | 63.2 |
+| $D$ | 6.2 | 4.1 | −1.8 | 8.5 | 0.0 | 7.3 | 3.4 | −2.9 | 11.0 | 5.6 | 9.7 |
+
+</div>
+
+**Paso 1. Ceros.** El paciente 5 tiene $D = 0$. Con el método de Wilcoxon se descarta y queda $n = 10$.
+
+**Paso 2. Rangos de los valores absolutos.**
+
+<div className="tabla-desplazable">
+
+| $\lvert D \rvert$ | 1.8 | 2.9 | 3.4 | 4.1 | 5.6 | 6.2 | 7.3 | 8.5 | 9.7 | 11.0 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Signo | − | − | + | + | + | + | + | + | + | + |
+| Rango | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+
+</div>
+
+**Paso 3. Sumas.** $T^- = 1 + 2 = 3$ y $T^+ = 55 - 3 = 52$.
+
+**Paso 4. Valor p exacto.** Hay $2^{10} = 1024$ patrones de signos equiprobables. Los que dan $T^- \le 3$ son 5: ninguno negativo, solo el rango 1, solo el 2, solo el 3, o los rangos 1 y 2. Así,
+
+$$
+P(T^- \le 3) = \frac{5}{1024} = 0.00488, \qquad p_{\text{bilateral}} = 0.00977 .
+$$
+
+El valor crítico bilateral al 5 % para $n = 10$ es 8: se rechaza si $\min(T^+, T^-) \le 8$.
+
+**Paso 5. Aproximación normal (para comparar).** $E = 27.5$ y $\sqrt{\operatorname{Var}} = \sqrt{10 \cdot 11 \cdot 21 / 24} = 9.811$. Con corrección por continuidad, $z = (3 - 27.5 + 0.5)/9.811 = -2.446$, $p = 0.0144$.
+
+**Paso 6. Método de Pratt.** Con el cero en el ranking ($n = 11$), el cero recibe el rango 1 y los demás se desplazan una posición: $T^- = 2 + 3 = 5$, $T^+ = 60$. $E = (11 \cdot 12 - 1 \cdot 2)/4 = 32.5$ y $\operatorname{Var} = (3036 - 6)/24 = 126.25$, así que $z = (60 - 32.5)/11.236 = 2.447$ y $p = 0.0144$ sin corrección. El valor p exacto condicional (enumerando los $2^{10}$ signos sobre los rangos 2 a 11) es 0.0117.
+
+**Paso 7. Tamaño del efecto.** $r_{rb} = (52 - 3)/55 = 0.891$. De las 55 medias de Walsh, 52 son positivas y 3 negativas, como predice la identidad de Walsh.
+
+**Paso 8. Hodges-Lehmann e IC.** La mediana de las 55 medias de Walsh es $\hat\theta = 5.6$ mL/min/1.73 m². Para el IC 95 %, $P(T \le 8) = 25/1024 = 0.0244$, que es menor que 0.025, y $P(T \le 9) = 0.0322$, así que $k = 9$. El intervalo es $[W_{(9)}, W_{(47)}] = [1.65,\ 8.50]$ mL/min/1.73 m², con confianza real $1 - 2 \cdot 0.0244 = 0.951$.
+
+**Interpretación.** El FGe aumentó en 8 de los 10 pacientes con cambio, y los dos descensos fueron los de menor magnitud ($T^- = 3$, $p = 0.010$ exacto). La mejora típica estimada es de 5.6 mL/min/1.73 m² (IC 95 % de 1.65 a 8.50). El histograma de diferencias no muestra una asimetría marcada, así que la lectura como mediana de las diferencias es razonable. A modo de comparación, la t pareada (con el cero incluido, $n = 11$) da una media de 4.65 mL/min/1.73 m², $t(10) = 3.34$, $p = 0.0075$, y la prueba del signo, que ignora las magnitudes, solo $p = 0.109$ (8 positivos de 10).
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo resuelto">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pingouin
+import numpy as np
+from scipy import stats
+import pingouin as pg
+
+# FGe (mL/min/1.73 m2) al reducir el tacrolimus y a los 3 meses (datos ilustrativos)
+antes   = np.array([48.3, 52.7, 61.0, 39.5, 55.2, 44.8, 50.6, 58.1, 41.9, 46.4, 53.5])
+despues = np.array([54.5, 56.8, 59.2, 48.0, 55.2, 52.1, 54.0, 55.2, 52.9, 52.0, 63.2])
+d = np.round(despues - antes, 2)             # positivo = mejora del filtrado
+
+# Método de Wilcoxon: descarta el cero; exacto con n = 10
+res = stats.wilcoxon(despues, antes, zero_method="wilcox", method="exact")
+print(res.statistic, round(res.pvalue, 5))    # 3.0 0.00977  (statistic = min(T+, T-))
+
+# Aproximación normal con corrección por continuidad
+res_a = stats.wilcoxon(despues, antes, zero_method="wilcox", method="approx", correction=True)
+print(round(res_a.pvalue, 4))                 # 0.0144
+
+# Método de Pratt (aproximación normal)
+res_p = stats.wilcoxon(despues, antes, zero_method="pratt", method="approx")
+print(res_p.statistic, round(res_p.pvalue, 4))  # 5.0 0.0144
+
+# Hodges-Lehmann: mediana de las medias de Walsh de las diferencias no nulas
+dn = d[d != 0]
+n = len(dn)
+walsh = np.sort([(dn[i] + dn[j]) / 2 for i in range(n) for j in range(i, n)])
+print(len(walsh), np.median(walsh))           # 55 5.6
+
+# IC 95 % exacto: k = 9 porque P(T <= 8) = 0.0244 y P(T <= 9) = 0.0322
+k = 9
+print(round(walsh[k - 1], 2), round(walsh[len(walsh) - k], 2))   # 1.65 8.5
+
+# Correlación biserial de rangos emparejada
+r = stats.rankdata(np.abs(dn))
+t_mas, t_menos = r[dn > 0].sum(), r[dn < 0].sum()
+print(t_mas, t_menos, round((t_mas - t_menos) / (t_mas + t_menos), 4))  # 52.0 3.0 0.8909
+
+# pingouin (descarta ceros): W, p, RBC y CLES
+print(pg.wilcoxon(despues, antes))
+#           W_val alternative     p_val       RBC      CLES
+# Wilcoxon    3.0   two-sided  0.009766  0.890909  0.710744
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+antes   <- c(48.3, 52.7, 61.0, 39.5, 55.2, 44.8, 50.6, 58.1, 41.9, 46.4, 53.5)
+despues <- c(54.5, 56.8, 59.2, 48.0, 55.2, 52.1, 54.0, 55.2, 52.9, 52.0, 63.2)
+d <- despues - antes                 # positivo = mejora del filtrado
+
+# Con el cero, R no puede usar la distribución exacta y avisa;
+# usa la aproximación normal con corrección por continuidad
+wilcox.test(despues, antes, paired = TRUE)
+# V = 52, p-value = 0.01443
+
+# Exacto con el método de Wilcoxon: quitar el cero explícitamente
+dn <- d[abs(d) > 1e-8]
+wilcox.test(dn, exact = TRUE, conf.int = TRUE)
+# V = 52, p-value = 0.009766
+# 95 percent confidence interval: 1.65 8.50
+# (pseudo)median: 5.6
+
+# Método de Pratt con distribución exacta condicional
+# install.packages("coin")
+library(coin)
+wilcoxsign_test(despues ~ antes, zero.method = "Pratt", distribution = "exact")
+# p-value ≈ 0.0117
+
+# Tamaño del efecto
+# install.packages("effectsize")
+library(effectsize)
+rank_biserial(dn)   # r_rb = 0.89 (una muestra de diferencias frente a 0)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Tres meses después de reducir el tacrolimus, el FGe aumentó en 8 de los 10 receptores de trasplante hepático con cambio (un paciente no varió y se excluyó según el método de Wilcoxon). Test de rangos con signo de Wilcoxon exacto: T⁺ = 52, T⁻ = 3, p = .010; correlación biserial de rangos emparejada = .89. La mejora estimada del FGe (Hodges-Lehmann) fue de 5.6 mL/min/1.73 m², IC 95 % [1.65, 8.50]. Con el método de Pratt el resultado fue análogo (p exacto = .012).
+
+Qué no omitir:
+
+- **Número de pares, de ceros y cómo se trataron** (Wilcoxon, Pratt o reparto).
+- **Exacto o asintótico**, con o sin corrección por continuidad.
+- **Qué estadístico** se reporta: $T^+$, $T^-$, $V$ (R reporta $T^+$) o $W = \min(T^+, T^-)$ (SciPy).
+- **Tamaño del efecto con dirección** y el Hodges-Lehmann con IC.
+- **Una frase sobre la simetría** de las diferencias si se interpreta como cambio en la mediana.
+
+## Errores frecuentes
+
+1. **Aplicarlo a grupos independientes.** El Wilcoxon de rangos con signo es para pares; con grupos independientes corresponde el [Mann-Whitney](/tests/mann-whitney/). Confundir los dos "Wilcoxon" es un error frecuente en la literatura.
+2. **Ignorar la simetría** y reportar "la mediana cambió significativamente" con diferencias muy asimétricas.
+3. **Usarlo con escalas Likert de pocos puntos**, donde las magnitudes de las diferencias no son comparables y abundan ceros y empates. La prueba del signo es más coherente.
+4. **No declarar el tratamiento de los ceros**, que puede cambiar el resultado si son numerosos.
+5. **Comparar las medianas de antes y de después** en lugar de la mediana de las diferencias. Con datos pareados, la mediana de las diferencias no es la diferencia de medianas: aquí, 5.6 frente a $54.5 - 50.6 = 3.9$.
+6. **Reportar solo $W$ y $p$** sin indicar qué $W$ ni la dirección.
+7. **Elegirlo tras un Shapiro-Wilk de las diferencias.** El procedimiento en dos etapas distorsiona el nivel, y la decisión debe depender de la pregunta y de la escala.
+
+## Variantes, extensiones y estado del arte
+
+- **Distribución exacta con empates y ceros**: algoritmo de desplazamiento implementado en `coin` (Hothorn y colaboradores, 2008).
+- **Test de permutación por cambios de signo sobre los datos brutos**: usa la media o la t como estadístico. Contrasta la misma $H_0$ de simetría, con más potencia bajo normalidad. Véase [test de permutación](/tests/permutacion/).
+- **Scores normales con signo en lugar de rangos**: ERA de 1 frente a la t bajo normalidad. En el caso de dos muestras, Chernoff y Savage (1958) demostraron que el test de scores normales nunca es menos eficiente que la t en el modelo de desplazamiento.
+- **[Friedman](/tests/friedman/)** y **[L de Page](/tests/page/)**: extensiones a más de dos condiciones relacionadas.
+- **Versión bayesiana**: factor de Bayes basado en variables latentes (van Doorn y colaboradores, 2020), disponible en JASP.
+- **Datos agrupados**: versiones del test de rangos con signo para conglomerados (Rosner, Glynn y Lee, 2006).
+- **Equivalencia**: TOST sobre la pseudomediana invirtiendo el IC de Hodges-Lehmann.
+
+## Uso en la literatura
+
+Es el test pareado no paramétrico más usado, con presencia dominante en estudios clínicos pequeños, fisioterapia, ciencias del deporte, psicología experimental y evaluación de algoritmos. Demšar (2006) lo recomendó para comparar dos clasificadores sobre múltiples conjuntos de datos, y la recomendación se adoptó de forma amplia en aprendizaje automático.
+
+Los problemas documentados son los mismos que con el Mann-Whitney: confusión entre los dos tests de Wilcoxon, interpretación como test de medianas sin comprobar la simetría y ausencia de tamaños del efecto. Las guías SAMPL (Lang y Altman, 2013) piden nombrar el test exacto, describir los datos asimétricos con mediana y RIC y dar estimaciones con IC. El manual de la APA (7.ª ed.) pide tamaños del efecto con IC.
+
+## Referencias
+
+- Chernoff, H. y Savage, I. R. (1958). Asymptotic normality and efficiency of certain nonparametric test statistics. *Annals of Mathematical Statistics*, 29(4), 972–994.
+- Conover, W. J. (1973). On methods of handling ties in the Wilcoxon signed-rank test. *Journal of the American Statistical Association*, 68(344), 985–988.
+- Conover, W. J. (1999). *Practical Nonparametric Statistics* (3.ª ed.). Wiley.
+- Demšar, J. (2006). Statistical comparisons of classifiers over multiple data sets. *Journal of Machine Learning Research*, 7, 1–30.
+- Hodges, J. L. y Lehmann, E. L. (1956). The efficiency of some nonparametric competitors of the t-test. *Annals of Mathematical Statistics*, 27(2), 324–335.
+- Hodges, J. L. y Lehmann, E. L. (1963). Estimates of location based on rank tests. *Annals of Mathematical Statistics*, 34(2), 598–611.
+- Hollander, M., Wolfe, D. A. y Chicken, E. (2014). *Nonparametric Statistical Methods* (3.ª ed.). Wiley.
+- Hothorn, T., Hornik, K., van de Wiel, M. A. y Zeileis, A. (2008). Implementing a class of permutation tests: The coin package. *Journal of Statistical Software*, 28(8), 1–23.
+- Kerby, D. S. (2014). The simple difference formula: An approach to teaching nonparametric correlation. *Comprehensive Psychology*, 3, 11.IT.3.1.
+- Lang, T. A. y Altman, D. G. (2013). Basic statistical reporting for articles published in biomedical journals: The SAMPL guidelines. En P. Smart, H. Maisonneuve y A. Polderman (eds.), *Science Editors' Handbook*. European Association of Science Editors.
+- Noether, G. E. (1987). Sample size determination for some common nonparametric tests. *Journal of the American Statistical Association*, 82(398), 645–647.
+- Pratt, J. W. (1959). Remarks on zeros and ties in the Wilcoxon signed rank procedures. *Journal of the American Statistical Association*, 54(287), 655–667.
+- Randles, R. H., Fligner, M. A., Policello, G. E. y Wolfe, D. A. (1980). An asymptotically distribution-free test for symmetry versus asymmetry. *Journal of the American Statistical Association*, 75(369), 168–172.
+- Rosner, B., Glynn, R. J. y Lee, M.-L. T. (2006). The Wilcoxon signed rank test for paired comparisons of clustered data. *Biometrics*, 62(1), 185–192.
+- van Doorn, J., Ly, A., Marsman, M. y Wagenmakers, E.-J. (2020). Bayesian rank-based hypothesis testing for the rank sum test, the signed rank test, and Spearman's ρ. *Journal of Applied Statistics*, 47(16), 2984–3006.
+- Wilcoxon, F. (1945). Individual comparisons by ranking methods. *Biometrics Bulletin*, 1(6), 80–83.

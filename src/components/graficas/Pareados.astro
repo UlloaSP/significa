@@ -1,0 +1,33 @@
+---
+// Gráfico de pendientes: cada sujeto une su medición antes y después.
+import Figura from "./Figura.astro";
+import Lienzo from "./Lienzo.astro";
+import { crearMarco, dominio, fmt } from "../../lib/svg";
+import { media } from "../../lib/estadistica";
+
+interface Props {
+  titulo: string;
+  antes: number[];
+  despues: number[];
+  nombres?: [string, string];
+  etiquetaY?: string;
+  pie?: string;
+  simulado?: boolean;
+}
+const { titulo, antes, despues, nombres = ["Antes", "Después"], etiquetaY, pie, simulado } = Astro.props;
+const k = crearMarco({ x: { categorias: nombres }, y: { dominio: dominio([...antes, ...despues], { pad: 0.06 }), etiqueta: etiquetaY } });
+const a = k.bx!.centro(0), b = k.bx!.centro(1);
+const suben = antes.filter((v, i) => despues[i] > v).length;
+---
+<Figura titulo={titulo} pie={pie ?? `Cada línea es un sujeto. Azul: aumenta (${suben} de ${antes.length}); ámbar: disminuye. La línea gruesa une las medias.`} simulado={simulado}>
+  <Lienzo marco={k} descripcion={`${titulo}. ${suben} de ${antes.length} sujetos aumentan.`}>
+    {antes.map((v, i) => (
+      <g>
+        <line x1={a} x2={b} y1={k.sy(v)} y2={k.sy(despues[i])} stroke={despues[i] > v ? "var(--s1)" : "var(--s2)"} stroke-opacity="0.55" stroke-width="1.5"><title>{`Sujeto ${i + 1}: ${fmt(v)} → ${fmt(despues[i])}`}</title></line>
+        <circle cx={a} cy={k.sy(v)} r="3.5" fill="var(--tinta-suave)" />
+        <circle cx={b} cy={k.sy(despues[i])} r="3.5" fill="var(--tinta-suave)" />
+      </g>
+    ))}
+    <line x1={a} x2={b} y1={k.sy(media(antes))} y2={k.sy(media(despues))} stroke="var(--rojo)" stroke-width="4" stroke-linecap="round" />
+  </Lienzo>
+</Figura>

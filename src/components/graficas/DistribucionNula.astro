@@ -1,0 +1,97 @@
+---
+// Distribución del estadístico bajo H0, con región de rechazo y valor observado.
+// dist: normal | t | chi2 | f | empirica (pasar `valores`, p. ej. una distribución de permutación).
+import Figura from "./Figura.astro";
+import Lienzo from "./Lienzo.astro";
+import { crearMarco, ruta, rango, fmt, barraVertical, dominio } from "../../lib/svg";
+import { dnorm, dt, dchi2, df as dF, qnorm, qt, qchi2, qf, pnorm, pt, pchi2, pf } from "../../lib/estadistica";
+
+interface Props {
+  titulo: string;
+  dist: "normal" | "t" | "chi2" | "f" | "empirica";
+  gl?: number;
+  gl2?: number;
+  observado?: number;
+  colas?: "dos" | "derecha" | "izquierda";
+  alfa?: number;
+  valores?: number[];
+  etiquetaX?: string;
+  pie?: string;
+  simulado?: boolean;
+}
+const { titulo, dist, gl = 10, gl2 = 20, observado, colas = dist === "chi2" || dist === "f" ? "derecha" : "dos", alfa = 0.05, valores = [], etiquetaX, pie, simulado = dist === "empirica" } = Astro.props;
+
+let dens: (x: number) => number = (x) => dnorm(x);
+let cdf: (x: number) => number = pnorm;
+let q: (p: number) => number = qnorm;
+let lo = -4, hi = 4;
+if (dist === "t") { dens = (x) => dt(x, gl); cdf = (x) => pt(x, gl); q = (p) => qt(p, gl); lo = -Math.max(4, qt(0.999, gl)); hi = -lo; }
+if (dist === "chi2") { dens = (x) => dchi2(x, gl); cdf = (x) => pchi2(x, gl); q = (p) => qchi2(p, gl); lo = 0; hi = qchi2(0.999, gl); }
+if (dist === "f") { dens = (x) => dF(x, gl, gl2); cdf = (x) => pf(x, gl, gl2); q = (p) => qf(p, gl, gl2); lo = 0; hi = qf(0.995, gl, gl2); }
+if (observado !== undefined && dist !== "empirica") { hi = Math.max(hi, Math.abs(observado) * 1.1); if (lo < 0) lo = -hi; }
+
+// Empírica: cuantiles y p-valor por conteo.
+const ord = [...valores].sort((a, b) => a - b);
+if (dist === "empirica") {
+  [lo, hi] = dominio([...ord, ...(observado !== undefined ? [observado, -observado] : [])], { pad: 0.02 });
+  cdf = (x) => ord.filter((v) => v <= x).length / ord.length;
+  q = (p) => ord[Math.min(ord.length - 1, Math.max(0, Math.floor(p * ord.length)))];
+}
+const crit = colas === "dos" ? [q(alfa / 2), q(1 - alfa / 2)] : colas === "derecha" ? [q(1 - alfa)] : [q(alfa)];
+let p: number | undefined;
+if (observado !== undefined) {
+  if (dist === "empirica") {
+    const ext = colas === "dos" ? ord.filter((v) => Math.abs(v) >= Math.abs(observado)).length : colas === "derecha" ? ord.filter((v) => v >= observado).length : ord.filter((v) => v <= observado).length;
+    p = (ext + 1) / (ord.length + 1);
+  } else {
+    const d = colas === "derecha" ? 1 - cdf(observado) : colas === "izquierda" ? cdf(observado) : 2 * Math.min(cdf(observado), 1 - cdf(observado));
+    p = d;
+  }
+}
+const xs = rango(lo, hi, 240).filter((x) => !(dist === "chi2" || dist === "f") || x > 1e-3);
+let ys = xs.map(dens);
+let barras: { a: number; b: number; d: number }[] = [];
+if (dist === "empirica") {
+  const nb = 40, w = (hi - lo) / nb;
+  const c = Array(nb).fill(0);
+  ord.forEach((v) => c[Math.min(nb - 1, Math.floor((v - lo) / w))]++);
+  barras = c.map((n, i) => ({ a: lo + i * w, b: lo + (i + 1) * w, d: n / (ord.length * w) }));
+  ys = barras.map((b) => b.d);
+}
+const ymax = Math.min(Math.max(...ys.filter(Number.isFinite)), dist === "chi2" && gl <= 2 ? 0.6 : Infinity);
+const k = crearMarco({ x: { dominio: [lo, hi], etiqueta: etiquetaX ?? "Valor del estadístico bajo H₀" }, y: { dominio: [0, ymax * 1.15], etiqueta: "Densidad", formato: (v) => fmt(v) } });
+const yc = (v: number) => k.sy(Math.min(v, ymax * 1.15));
+const enRechazo = (x: number) => colas === "dos" ? x <= crit[0] || x >= crit[1] : colas === "derecha" ? x >= crit[0] : x <= crit[0];
+const masExtremo = (x: number) => observado === undefined ? false : colas === "dos" ? Math.abs(x) >= Math.abs(observado) : colas === "derecha" ? x >= observado : x <= observado;
+const zona = (f: (x: number) => boolean) => {
+  const segs: [number, number][][] = [];
+  let cur: [number, number][] = [];
+  xs.forEach((x) => { if (f(x)) cur.push([k.sx(x), yc(dens(x))]); else if (cur.length) { segs.push(cur); cur = []; } });
+  if (cur.length) segs.push(cur);
+  return segs.map((s) => ruta([[s[0][0], k.y0], ...s, [s[s.length - 1][0], k.y0]]) + "Z");
+};
+const curva = dist === "empirica" ? "" : ruta(xs.map((x) => [k.sx(x), yc(dens(x))]));
+const desc = `${titulo}. Valores críticos ${crit.map((c) => fmt(c)).join(" y ")}${observado !== undefined ? `; estadístico observado ${fmt(observado)}, p = ${fmt(p!)}` : ""}.`;
+---
+<Figura titulo={titulo} pie={pie} simulado={simulado} leyenda={["Región de rechazo (α)", ...(observado !== undefined ? ["Área del valor p"] : [])]} colores={["var(--s1)", "var(--rojo)"]}>
+  <Lienzo marco={k} descripcion={desc}>
+    {dist === "empirica" && barras.map((b) => (
+      <path d={barraVertical(k.sx(b.a) + 1, k.sx(b.b) - k.sx(b.a) - 2, k.y0, k.sy(b.d), 2)} fill={masExtremo((b.a + b.b) / 2) ? "var(--rojo)" : enRechazo((b.a + b.b) / 2) ? "var(--s1)" : "var(--reticula-fuerte)"} fill-opacity={masExtremo((b.a + b.b) / 2) ? 0.6 : 0.7} />
+    ))}
+    {dist !== "empirica" && zona(enRechazo).map((d) => <path d={d} fill="var(--s1)" fill-opacity="0.28" />)}
+    {dist !== "empirica" && observado !== undefined && zona(masExtremo).map((d) => <path d={d} fill="var(--rojo)" fill-opacity="0.45" />)}
+    {curva && <path d={curva} fill="none" stroke="var(--tinta)" stroke-width="2" />}
+    {crit.map((c) => (
+      <g>
+        <line x1={k.sx(c)} x2={k.sx(c)} y1={k.y0} y2={k.y1 + 44} stroke="var(--s1)" stroke-width="1.5" />
+        <text x={k.sx(c)} y={k.y1 + 38} text-anchor="middle" class="anotacion">{`crítico ${fmt(c, 2)}`}</text>
+      </g>
+    ))}
+    {observado !== undefined && (
+      <g>
+        <line x1={k.sx(observado)} x2={k.sx(observado)} y1={k.y0} y2={k.y1 + 4} stroke="var(--rojo)" stroke-width="2.5" />
+        <text x={k.sx(observado) + (k.sx(observado) > (k.x0 + k.x1) / 2 ? -6 : 6)} y={k.y1 + 8} text-anchor={k.sx(observado) > (k.x0 + k.x1) / 2 ? "end" : "start"} class="anotacion fuerte">{`observado ${fmt(observado, 2)}, p ${p! < 0.001 ? "< 0.001" : "= " + fmt(p!, 3)}`}</text>
+      </g>
+    )}
+  </Lienzo>
+</Figura>

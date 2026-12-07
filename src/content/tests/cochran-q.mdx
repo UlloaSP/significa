@@ -1,0 +1,359 @@
+---
+titulo: "Q de Cochran para proporciones relacionadas"
+corto: "Q de Cochran"
+alias: ["Cochran's Q test", "test Q de Cochran", "McNemar para k tratamientos"]
+familia: categoricos
+orden: 90
+tipo: no paramétrico
+anio: 1950
+autores: "William G. Cochran (1950)"
+pregunta: "¿Difiere la proporción de éxitos entre tres o más condiciones medidas sobre los mismos sujetos?"
+resumen: "Extiende McNemar a k condiciones relacionadas con respuesta binaria: contrasta si la probabilidad de éxito es la misma en todas, usando solo los sujetos con respuestas mixtas. Es el análogo binario del test de Friedman y se completa con comparaciones por pares de McNemar ajustadas por multiplicidad."
+respuesta: "Binaria (éxito/fracaso)"
+escala: [binaria]
+predictor: "Factor intra-sujeto con tres o más niveles (condiciones, momentos, evaluadores, métodos)"
+diseno: "Medidas repetidas o bloques: cada sujeto (o bloque) aporta una respuesta binaria en cada una de las k condiciones"
+uso: 3
+usoNota: "Frecuente en psicología, estudios de usabilidad, farmacia y comparación de varias pruebas diagnósticas o clasificadores sobre los mismos casos; menos que McNemar, y cada vez más sustituido por modelos GEE o mixtos cuando hay covariables."
+requisitos:
+  - texto: "Respuesta binaria medida en cada una de las k condiciones para cada sujeto"
+    critico: true
+    comprobar: "Datos en formato ancho: una fila por sujeto y una columna por condición, sin valores perdidos."
+    siFalla: "Con datos perdidos, GEE o modelos logísticos mixtos, que usan todas las observaciones disponibles."
+  - texto: "Sujetos (filas) independientes entre sí"
+    critico: true
+    comprobar: "Por diseño: sin agrupamiento de sujetos (familias, aulas, centros)."
+    siFalla: "Modelos mixtos con efectos aleatorios para los niveles de agrupamiento."
+  - texto: "Bajo H₀, intercambiabilidad de las respuestas dentro de cada sujeto"
+    critico: true
+    comprobar: "Que la hipótesis de interés sea la de ausencia total de efecto de la condición, no solo la igualdad de proporciones marginales con correlaciones distintas."
+    siFalla: "Para contrastar solo homogeneidad marginal con estructura de correlación arbitraria: test de Wald de homogeneidad marginal o GEE con errores típicos robustos."
+  - texto: "Suficientes sujetos con respuestas mixtas para la aproximación χ²"
+    critico: false
+    comprobar: "Contar las filas informativas (ni todo éxitos ni todo fracasos); con pocas, la aproximación es dudosa."
+    siFalla: "Distribución de permutación exacta o de Monte Carlo dentro de cada fila."
+  - texto: "Orden de las condiciones contrabalanceado o aleatorizado"
+    critico: false
+    comprobar: "Por diseño, para que los efectos de aprendizaje o fatiga no se confundan con los de la condición."
+    siFalla: "Incluir el orden como factor en un modelo logístico mixto o GEE."
+efecto: "Proporciones de éxito por condición con IC; diferencias pareadas con IC en las comparaciones por pares; η²_Q = Q / [n(k − 1)] como medida global"
+alternativas: ["mcnemar", "friedman", "gee", "modelos-mixtos", "regresion-logistica"]
+graficas: ["Barras", "MediasIC", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+## Qué pregunta responde
+
+La Q de Cochran contrasta si la proporción de éxitos es la misma en tres o más condiciones cuando todas se miden sobre los mismos sujetos. Es a [McNemar](/tests/mcnemar/) lo que el [test de Friedman](/tests/friedman/) es a la prueba de los signos: la extensión a $k$ condiciones relacionadas.
+
+Algunos ejemplos:
+
+- **Usabilidad y factores humanos:** los mismos participantes intentan una tarea con tres interfaces; ¿difiere la tasa de éxito?
+- **Psicología y educación:** proporción de alumnos que resuelven correctamente cuatro ítems de un test, o que muestran una conducta en varios momentos.
+- **Medicina:** presencia de un síntoma en tres visitas de seguimiento; detección de una lesión por tres pruebas diagnósticas aplicadas a los mismos pacientes.
+- **Farmacia y alimentación:** un panel de jueces valora si varios productos cumplen o no un criterio.
+- **Aprendizaje automático:** aciertos de varios clasificadores sobre el mismo conjunto de prueba.
+
+El test es ómnibus. Si rechaza $H_0$, indica que alguna condición difiere, y hay que identificar cuáles con comparaciones por pares.
+
+## Gráficas habituales
+
+Caso de esta página (datos ilustrativos): a 30 receptores de un trasplante hepático se les aplican tres definiciones de disfunción precoz del injerto (EAD) calculadas con sus mismos análisis de la primera semana: los criterios de Olthoff y las puntuaciones MEAF y L-GrAFT, estas dos dicotomizadas con un umbral fijado de antemano. Cada receptor queda clasificado tres veces como EAD sí o no, y la pregunta es si las tres definiciones etiquetan como EAD a la misma proporción de receptores: 10, 7 y 3 de 30.
+
+<Galeria>
+
+<Barras titulo="Receptores clasificados como EAD según cada definición" modo="apiladas100" categorias={["Olthoff", "MEAF", "L-GrAFT"]} series={[{ nombre: "EAD", valores: [10, 7, 3] }, { nombre: "Sin EAD", valores: [20, 23, 27] }]} pie="Cada barra son los mismos 30 receptores, clasificados con una definición distinta: 33 %, 23 % y 10 % de EAD. Las barras no muestran si las discrepancias se concentran en unos pocos receptores; eso lo muestran los pares discordantes." />
+
+<MediasIC titulo="Proporción de EAD por definición (IC 95 % de Wilson)" grupos={[{ nombre: "Olthoff", media: 0.333, li: 0.192, ls: 0.512 }, { nombre: "MEAF", media: 0.233, li: 0.118, ls: 0.409 }, { nombre: "L-GrAFT", media: 0.1, li: 0.035, ls: 0.256 }]} etiquetaY="Proporción de receptores con EAD" pie="Con 30 receptores, los IC son anchos. Como las tres definiciones se aplican a los mismos pacientes, el solapamiento de estos IC no dice nada sobre la significación de las diferencias: las comparaciones válidas son las pareadas." />
+
+<Barras titulo="Pares discordantes en cada comparación" categorias={["Olthoff frente a MEAF", "Olthoff frente a L-GrAFT", "MEAF frente a L-GrAFT"]} series={[{ nombre: "EAD solo con la primera", valores: [4, 7, 5] }, { nombre: "EAD solo con la segunda", valores: [1, 0, 1] }]} etiquetaY="Número de receptores" pie="Receptores en que dos definiciones discrepan, según hacia dónde. Si dieran la misma proporción de EAD, las dos barras de cada par serían parecidas. El 7 frente a 0 de Olthoff frente a L-GrAFT indica que ningún receptor fue EAD solo con L-GrAFT." />
+
+<DistribucionNula titulo="Distribución χ² con 2 gl bajo H₀" dist="chi2" gl={2} observado={8.22} etiquetaX="Q" pie="Si las tres definiciones etiquetaran la misma proporción de EAD, el estadístico Q seguiría aproximadamente esta curva. El valor observado (8.22) supera el crítico (5.99); el área a su derecha es 0.016." />
+
+</Galeria>
+
+## Origen e historia
+
+William G. Cochran presentó el test en *Biometrika* en 1950 con el título "The comparison of percentages in matched samples". Partió del caso de varios tratamientos aplicados a las mismas unidades experimentales con respuesta de éxito o fracaso, y construyó un estadístico condicional en los totales de cada fila y de cada columna: es decir, un test de permutación cuya distribución aproximó con la χ².
+
+Cochran observó que, con dos condiciones, su estadístico coincide con el de McNemar (sin corrección de continuidad). La relación con el test de Friedman se hizo explícita después: la Q es el estadístico de Friedman aplicado a datos 0/1 con la corrección por empates. Más tarde se señaló que la justificación de la Q requiere algo más que la igualdad de proporciones marginales, lo que motivó tests alternativos de homogeneidad marginal y, más tarde, el uso de GEE.
+
+## Intuición
+
+Organiza los datos en una matriz de $n$ filas (sujetos) por $k$ columnas (condiciones), con 1 para éxito y 0 para fracaso. Hay dos tipos de filas:
+
+- **No informativas:** todo unos o todo ceros. El sujeto responde igual en todas las condiciones y no dice nada sobre si difieren.
+- **Informativas:** mezcla de unos y ceros. Aquí el test pregunta si los unos tienden a caer en unas columnas más que en otras.
+
+Bajo $H_0$, si un sujeto tiene $L_i$ éxitos, cualquier reparto de esos éxitos entre las $k$ condiciones es igual de probable. La Q compara los totales de columna observados con lo que cabría esperar de ese reparto aleatorio: si una columna acumula muchos más éxitos de lo esperado, la Q crece.
+
+## Hipótesis
+
+Sea $\pi_j$ la probabilidad de éxito en la condición $j$.
+
+$$
+H_0:\ \pi_1 = \pi_2 = \dots = \pi_k
+$$
+
+frente a
+
+$$
+H_1:\ \pi_j \neq \pi_{j'}\ \text{para algún par } (j, j').
+$$
+
+Con más precisión, la distribución nula de la Q se deriva bajo la hipótesis de que, dentro de cada sujeto, las respuestas son **intercambiables** entre condiciones: la condición no influye en absoluto. Esta hipótesis implica la igualdad de las proporciones marginales, pero es más fuerte. Si las proporciones son iguales y las correlaciones entre pares de condiciones difieren, el test puede no mantener exactamente su nivel.
+
+## Estadístico de contraste
+
+Con $x_{ij} \in \{0, 1\}$, totales de columna $G_j = \sum_i x_{ij}$, totales de fila $L_i = \sum_j x_{ij}$ y total $N = \sum_j G_j = \sum_i L_i$:
+
+$$
+Q = \frac{(k - 1)\left[k\sum_{j=1}^{k} G_j^2 - N^2\right]}{k N - \sum_{i=1}^{n} L_i^2}.
+$$
+
+Una forma equivalente que muestra su estructura es
+
+$$
+Q = \frac{k(k-1)\sum_j (G_j - \bar G)^2}{\sum_i L_i (k - L_i)},
+$$
+
+con $\bar G = N/k$. El numerador mide la dispersión de los totales de columna; el denominador es la variabilidad disponible dentro de las filas. Las filas con $L_i = 0$ o $L_i = k$ aportan $L_i(k - L_i) = 0$ al denominador y no cambian el numerador más que en una constante común a todas las columnas: se pueden eliminar sin alterar Q.
+
+### Distribución bajo H₀
+
+Con un número suficiente de filas informativas, bajo $H_0$
+
+$$
+Q \ \dot\sim\ \chi^2_{k-1}.
+$$
+
+Los gl son $k - 1$, como en Friedman: $k$ totales de columna con una restricción (suman $N$).
+
+### Versión exacta
+
+Condicionando en los totales de fila, la distribución exacta se obtiene enumerando todas las permutaciones de los unos dentro de cada fila informativa: cada fila con $L_i$ éxitos admite $\binom{k}{L_i}$ disposiciones. Con pocas filas es factible; con más, se aproxima por Monte Carlo.
+
+### Relaciones
+
+- Con $k = 2$: $Q = (b - c)^2/(b + c)$, el McNemar sin corrección.
+- Con datos 0/1: Q es el estadístico de Friedman con corrección por empates.
+- Q es un test score para la igualdad de proporciones en un modelo logístico condicional con efecto fijo de sujeto.
+
+## Requisitos y supuestos en detalle
+
+**Datos completos en formato ancho.** El estadístico necesita la respuesta de cada sujeto en las $k$ condiciones. Un sujeto con un valor perdido debe excluirse completo (análisis de casos completos), con la consiguiente pérdida de información y el riesgo de sesgo si la falta de datos no es completamente aleatoria. Los modelos GEE y mixtos aprovechan los datos incompletos.
+
+**Independencia entre sujetos.** Las filas deben ser independientes. Si hay agrupamiento de orden superior (alumnos en aulas), la Q lo ignora.
+
+**Intercambiabilidad bajo H₀.** La Q es un test de permutación dentro de filas. Si el interés es únicamente la homogeneidad marginal, permitiendo correlaciones distintas entre condiciones (por ejemplo, porque dos de las pruebas comparten tecnología), la Q puede tener un error de tipo I distinto del nominal. Para ese caso existen tests de Wald de homogeneidad marginal multivariante y los modelos marginales (GEE) con errores típicos robustos.
+
+**Tamaño.** Lo que cuenta es el número de filas informativas, no el total de sujetos. Con pocas filas informativas, la aproximación χ² es dudosa y conviene la distribución exacta de permutación.
+
+**Orden y arrastre.** Si las condiciones se aplican en secuencia, el aprendizaje, la fatiga o el arrastre pueden confundirse con el efecto de la condición. El contrabalanceo del orden es una exigencia de diseño, no del test.
+
+## Cómo comprobar los supuestos
+
+- Contar las filas informativas y revisar si la aproximación χ² es razonable; si hay dudas, calcular el valor p exacto o de Monte Carlo.
+- Revisar la matriz de correlaciones (tetracóricas o phi) entre condiciones: si son muy desiguales, la hipótesis de intercambiabilidad es poco plausible y conviene un modelo marginal.
+- Comprobar el patrón de datos perdidos y su relación con las condiciones.
+- Si el orden se contrabalanceó, comprobar que el éxito no depende de la posición (por ejemplo, con otra Q usando la posición en lugar de la condición).
+
+## Robustez y qué hacer si fallan
+
+**Pocas filas informativas.** Distribución de permutación exacta (o Monte Carlo), que no depende de ninguna aproximación.
+
+**Datos perdidos, covariables o agrupamiento.** [GEE](/tests/gee/) con enlace logit y errores típicos robustos, o [modelos logísticos mixtos](/tests/modelos-mixtos/) con intercepto aleatorio por sujeto. Permiten además estimar efectos (OR o diferencias) con IC y contrastes específicos.
+
+**Correlaciones desiguales.** GEE con estructura de trabajo no estructurada o un test de Wald de homogeneidad marginal.
+
+**Condiciones ordenadas** (por ejemplo, momentos en el tiempo o dosis): un test de tendencia (versión pareada de [Cochran-Armitage](/tests/cochran-armitage/), o un término lineal en un GEE) concentra la potencia en la alternativa de interés.
+
+## Tamaño del efecto e intervalos
+
+Lo más informativo es presentar la **proporción de éxitos por condición** y, para las comparaciones de interés, la **diferencia de proporciones pareadas con su IC** (véase [McNemar](/tests/mcnemar/): Wald ajustado de Agresti-Min, Newcombe o Tango).
+
+Como medida global, Serlin, Carr y Marascuilo (1982) propusieron
+
+$$
+\eta^2_Q = \frac{Q}{n(k-1)},
+$$
+
+con $n$ el número de sujetos. Va de 0 a 1 y es análoga a la W de Kendall en el test de Friedman. No hay valores de referencia consolidados; se usa sobre todo para comparar estudios con el mismo diseño.
+
+## Potencia y tamaño muestral
+
+No hay una fórmula cerrada sencilla. La potencia depende de las proporciones por condición, de las correlaciones entre condiciones (cuanto más correlacionadas, más potente es el diseño pareado) y del número de sujetos. Lo más fiable es la **simulación**: generar respuestas binarias correlacionadas con las proporciones y correlaciones previstas (por ejemplo, umbralizando normales multivariantes), aplicar el test y contar los rechazos. Si el objetivo principal es una comparación concreta entre dos condiciones, planificar el tamaño con la fórmula de McNemar (Connor, 1987) para esa comparación, con el α ajustado por multiplicidad.
+
+## Ejemplo resuelto
+
+A 30 receptores de un trasplante hepático (datos ilustrativos) se les aplican tres definiciones de EAD calculadas con los mismos análisis de la primera semana: Olthoff, MEAF y L-GrAFT (estas dos dicotomizadas con un umbral prefijado). Como las tres salen de los mismos valores de laboratorio, no hay orden de aplicación que contrabalancear. Con 30 filas, la tabla se resume por patrones de respuesta (1 = EAD):
+
+<div className="tabla-desplazable">
+
+| Patrón | Olthoff | MEAF | L-GrAFT | Receptores | $L_i$ |
+|---|---|---|---|---|---|
+| EAD con las tres | 1 | 1 | 1 | 2 | 3 |
+| Olthoff y MEAF | 1 | 1 | 0 | 4 | 2 |
+| Solo Olthoff | 1 | 0 | 0 | 3 | 1 |
+| Olthoff y L-GrAFT | 1 | 0 | 1 | 1 | 2 |
+| Solo MEAF | 0 | 1 | 0 | 1 | 1 |
+| Sin EAD con ninguna | 0 | 0 | 0 | 19 | 0 |
+| $G_j$ | 10 | 7 | 3 | 30 | $N = 20$ |
+
+</div>
+
+**Paso 1. Totales.** $G = (10, 7, 3)$, $N = 20$, $k = 3$. Proporciones de EAD: 0.333, 0.233 y 0.100. Filas informativas: 9 (2 receptores son EAD con las tres definiciones y 19 con ninguna).
+
+**Paso 2. Sumas.** $\sum G_j^2 = 100 + 49 + 9 = 158$. $\sum L_i^2 = 2 \times 9 + 5 \times 4 + 4 \times 1 + 19 \times 0 = 18 + 20 + 4 = 42$.
+
+**Paso 3. Estadístico.**
+
+$$
+Q = \frac{(3 - 1)(3 \times 158 - 20^2)}{3 \times 20 - 42} = \frac{2 \times (474 - 400)}{60 - 42} = \frac{2 \times 74}{18} = 8.22.
+$$
+
+**Paso 4. Valor p.** Con $k - 1 = 2$ gl, $p = e^{-8.22/2} = 0.016$. La distribución de permutación exacta (las $3^9 = 19\,683$ disposiciones de las filas informativas) da $p = 312/19\,683 = 0.016$, prácticamente igual.
+
+**Paso 5. Tamaño del efecto.** $\eta^2_Q = 8.22/(30 \times 2) = 0.14$.
+
+**Paso 6. Comparaciones por pares (McNemar).** Para cada par, $b$ y $c$ son los receptores que son EAD con una definición y no con la otra:
+
+<div className="tabla-desplazable">
+
+| Par | $b$ | $c$ | $p$ exacto | $p$ exacto (Holm) | mid-p | mid-p (Holm) |
+|---|---|---|---|---|---|---|
+| Olthoff frente a MEAF | 4 | 1 | 0.375 | 0.438 | 0.219 | 0.250 |
+| Olthoff frente a L-GrAFT | 7 | 0 | 0.016 | 0.047 | 0.008 | 0.023 |
+| MEAF frente a L-GrAFT | 5 | 1 | 0.219 | 0.438 | 0.125 | 0.250 |
+
+</div>
+
+Con Holm, la única diferencia que se mantiene al 5 % es Olthoff frente a L-GrAFT.
+
+**Interpretación.** La proporción de receptores clasificados como EAD difiere entre definiciones ($Q(2) = 8.22$, $p = 0.016$; exacto $p = 0.016$). L-GrAFT (10 %) etiqueta claramente menos EAD que Olthoff (33 %); las diferencias de MEAF (23 %) con las otras dos no alcanzan la significación tras el ajuste. Con 30 receptores, esa falta de significación no permite concluir que las definiciones sean equivalentes. El test compara cuántos receptores etiqueta cada definición, no cuál predice mejor la pérdida del injerto.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# Requisitos: pip install numpy scipy statsmodels
+import itertools
+import numpy as np
+from scipy import stats
+from statsmodels.stats.contingency_tables import cochrans_q, mcnemar
+from statsmodels.stats.multitest import multipletests
+
+# Columnas: EAD según Olthoff, MEAF y L-GrAFT (1 = sí). Patrones y número de receptores
+patrones = np.array([[1, 1, 1], [1, 1, 0], [1, 0, 0], [1, 0, 1], [0, 1, 0], [0, 0, 0]])
+cuantos = [2, 4, 3, 1, 1, 19]
+X = np.repeat(patrones, cuantos, axis=0)          # 30 receptores x 3 criterios
+
+res = cochrans_q(X)
+print(res.statistic, res.df, res.pvalue)        # 8.222  2  0.0164
+
+# Distribución exacta de permutación dentro de filas
+k, L, N = X.shape[1], X.sum(axis=1), X.sum()
+den = k * N - (L**2).sum()
+def q(G):
+    return (k - 1) * (k * (G**2).sum() - N**2) / den
+opciones = [list(set(itertools.permutations(fila))) for fila in X]
+qs = [q(np.sum(c, axis=0)) for c in itertools.product(*opciones)]
+print(np.mean(np.array(qs) >= res.statistic - 1e-9))   # 312/19683 = 0.0159
+
+# Tamaño del efecto
+print(res.statistic / (X.shape[0] * (k - 1)))  # 0.137
+
+# Post hoc: McNemar exacto y mid-p por pares, con Holm
+pares = [(0, 1), (0, 2), (1, 2)]
+p_ex, p_mid = [], []
+for i, j in pares:
+    b = int(((X[:, i] == 1) & (X[:, j] == 0)).sum())
+    c = int(((X[:, i] == 0) & (X[:, j] == 1)).sum())
+    p_ex.append(mcnemar([[0, b], [c, 0]], exact=True).pvalue)
+    m = min(b, c)
+    p_mid.append(min(1, 2 * (stats.binom.cdf(m, b + c, 0.5) - 0.5 * stats.binom.pmf(m, b + c, 0.5))))
+print(multipletests(p_ex, method="holm")[1])    # [0.438 0.047 0.438]
+print(multipletests(p_mid, method="holm")[1])   # [0.250 0.023 0.250]
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# Columnas: EAD según Olthoff, MEAF y L-GrAFT (1 = sí)
+patrones <- matrix(c(1,1,1, 1,1,0, 1,0,0, 1,0,1, 0,1,0, 0,0,0),
+                   ncol = 3, byrow = TRUE,
+                   dimnames = list(NULL, c("Olthoff", "MEAF", "LGrAFT")))
+X <- patrones[rep(1:6, times = c(2, 4, 3, 1, 1, 19)), ]   # 30 receptores
+
+# install.packages("DescTools")
+DescTools::CochranQTest(X)        # Q = 8.2222, df = 2, p-value = 0.01639
+
+# Con datos en formato largo y post hoc
+# install.packages(c("rstatix", "tidyr"))
+library(rstatix)
+largo <- tidyr::pivot_longer(
+  data.frame(id = factor(1:30), X), -id,
+  names_to = "criterio", values_to = "ead")
+cochran_qtest(largo, ead ~ criterio | id)
+pairwise_mcnemar_test(largo, ead ~ criterio | id,
+                      type = "exact", p.adjust.method = "holm")
+# Olthoff-LGrAFT: p.adj = 0.047; Olthoff-MEAF: 0.438; MEAF-LGrAFT: 0.438
+
+# Alternativa con modelo: GEE logístico
+# install.packages("geepack")
+library(geepack)
+largo <- largo[order(largo$id), ]
+summary(geeglm(ead ~ criterio, id = id, family = binomial,
+               corstr = "exchangeable", data = largo))
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> La proporción de receptores clasificados como EAD difirió entre definiciones (Olthoff: 10/30, 33 %; MEAF: 7/30, 23 %; L-GrAFT: 3/30, 10 %), $Q(2) = 8.22$, $p = .016$ ($p$ exacto de permutación = .016), $\eta^2_Q = 0.14$. En las comparaciones por pares (McNemar exacto, corrección de Holm), solo Olthoff frente a L-GrAFT fue significativa ($p_{\text{Holm}} = .047$).
+
+No omitas: el número de sujetos y de filas informativas, las proporciones por condición, el método de comparaciones por pares y su ajuste, y si la aproximación χ² se sustituyó por un cálculo exacto.
+
+## Errores frecuentes
+
+1. **Usar una χ² de homogeneidad** sobre la tabla condición × respuesta como si los grupos fueran independientes.
+2. **Hacer post hoc sin ajuste** por multiplicidad, o hacerlos con χ² independientes en vez de McNemar.
+3. **Eliminar sujetos con datos incompletos sin decirlo**, o imputar fracasos.
+4. **Confiar en la aproximación χ² con muy pocas filas informativas.**
+5. **Interpretar la Q como una medida de acuerdo** entre condiciones o evaluadores. Para acuerdo entre varios evaluadores, el [kappa de Fleiss](/tests/kappa/).
+6. **Olvidar el orden de aplicación** de las condiciones.
+
+## Variantes, extensiones y estado del arte
+
+**Exacto y Monte Carlo.** La distribución de permutación dentro de filas es la referencia con muestras pequeñas; `coin::symmetry_test` en R la implementa con distribución exacta o aproximada.
+
+**Tests de Wald de homogeneidad marginal** (en la línea del de Bhapkar para tablas cuadradas). Sirven para contrastar solo $\pi_1 = \dots = \pi_k$ sin suponer intercambiabilidad.
+
+**GEE y modelos mixtos.** Las ecuaciones de estimación generalizadas (Liang y Zeger, 1986) y los modelos mixtos son el estándar actual cuando hay datos perdidos, covariables, agrupamiento o interés en estimar efectos: GEE logístico con estructura de correlación intercambiable o no estructurada, o modelos logísticos mixtos.
+
+**Tendencia.** Con condiciones ordenadas, contrastes de tendencia lineal dentro de un GEE o la versión pareada del test de Cochran-Armitage.
+
+**Comparaciones post hoc.** McNemar por pares (mejor en su versión mid-p, según Fagerland et al., 2013) con Holm o Bonferroni; alternativamente, contrastes en el GEE con ajuste por multiplicidad (por ejemplo, con `emmeans`). Véase [Comparaciones múltiples](/conceptos/comparaciones-multiples/).
+
+## Uso en la literatura
+
+Aparece con regularidad en psicología experimental, estudios de usabilidad, educación (comparación de ítems), farmacia y ciencias de los alimentos (paneles sensoriales con respuestas sí/no), y en comparaciones de varias pruebas diagnósticas sobre los mismos pacientes. En bioestadística aplicada a ensayos y estudios longitudinales con covariables o datos perdidos, se prefiere cada vez más el GEE, del que la Q es un caso especial sin covariables.
+
+## Referencias
+
+- Cochran, W. G. (1950). The comparison of percentages in matched samples. *Biometrika*, 37(3/4), 256–266.
+- Connor, R. J. (1987). Sample size for testing differences in proportions for the paired-sample design. *Biometrics*, 43(1), 207–211.
+- Fagerland, M. W., Lydersen, S., y Laake, P. (2013). The McNemar test for binary matched-pairs data: Mid-p and asymptotic are better than exact conditional. *BMC Medical Research Methodology*, 13, 91.
+- Liang, K.-Y., y Zeger, S. L. (1986). Longitudinal data analysis using generalized linear models. *Biometrika*, 73(1), 13–22.
+- McNemar, Q. (1947). Note on the sampling error of the difference between correlated proportions or percentages. *Psychometrika*, 12(2), 153–157.
+- Serlin, R. C., Carr, J., y Marascuilo, L. A. (1982). A measure of association for selected nonparametric procedures. *Psychological Bulletin*, 92(3), 786–790.

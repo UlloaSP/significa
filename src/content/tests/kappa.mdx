@@ -1,0 +1,511 @@
+---
+titulo: "Kappa de Cohen, kappa ponderado, kappa de Fleiss y α de Krippendorff"
+corto: "Kappa de Cohen y Fleiss"
+alias: ["Cohen's kappa", "weighted kappa", "Fleiss' kappa", "Krippendorff's alpha", "coeficiente kappa", "PABAK", "AC1 de Gwet"]
+familia: concordancia
+orden: 20
+tipo: no paramétrico
+anio: 1960
+autores: "Jacob Cohen (1960; ponderado en 1968); Joseph L. Fleiss (1971) para varios evaluadores; Klaus Krippendorff (1970, 2004)"
+pregunta: "¿Cuánto coinciden dos o más evaluadores al clasificar los mismos casos en categorías, por encima de lo que coincidirían por azar?"
+resumen: "Corrige la proporción de acuerdo observada restándole el acuerdo esperado si cada evaluador clasificara al azar según sus propias frecuencias. El kappa de Cohen sirve para dos evaluadores y categorías nominales; el ponderado, para categorías ordinales; el de Fleiss y el α de Krippendorff, para más evaluadores y datos incompletos. Depende de la prevalencia y del sesgo entre evaluadores, lo que obliga a reportarlo junto a la tabla y al acuerdo bruto."
+respuesta: "Categórica nominal u ordinal (dos o más categorías)"
+escala: [nominal, ordinal]
+predictor: "Evaluador u ocasión (dos en Cohen; dos o más en Fleiss y Krippendorff)"
+diseno: "n casos clasificados de forma independiente por los mismos evaluadores (Cohen) o por evaluadores que pueden variar entre casos (Fleiss, Krippendorff)"
+uso: 5
+usoNota: "Es el índice de acuerdo categórico por defecto en medicina diagnóstica, psicología, ciencias sociales y anotación de datos para aprendizaje automático; Cohen (1960) y Landis y Koch (1977) están entre los artículos estadísticos más citados."
+requisitos:
+  - texto: "Categorías mutuamente excluyentes y exhaustivas, fijadas antes de clasificar"
+    critico: true
+    comprobar: "Por el protocolo de codificación: cada caso cae en una y solo una categoría."
+    siFalla: "Redefine el sistema de categorías; si hay casos multietiqueta, usa medidas de acuerdo por etiqueta o α de Krippendorff con métrica de conjuntos."
+  - texto: "Clasificaciones independientes: ningún evaluador conoce la decisión del otro"
+    critico: true
+    comprobar: "Por diseño: cegamiento, orden aleatorio de los casos, sin discusión previa."
+    siFalla: "El acuerdo queda inflado y no se puede corregir; repite la codificación."
+  - texto: "Casos independientes entre sí"
+    critico: true
+    comprobar: "Por diseño: un caso por paciente o unidad; sin varias lesiones del mismo paciente tratadas como independientes."
+    siFalla: "Kappa por conglomerados con errores típicos robustos o bootstrap por conglomerado."
+  - texto: "Mismos dos evaluadores para todos los casos (kappa de Cohen)"
+    critico: true
+    comprobar: "Por diseño."
+    siFalla: "Kappa de Fleiss o α de Krippendorff si los evaluadores cambian entre casos o hay más de dos."
+  - texto: "Escala de las categorías coherente con los pesos (nominal: sin pesos; ordinal: ponderado)"
+    critico: true
+    comprobar: "Por la naturaleza de la variable: ¿un desacuerdo de dos categorías es peor que uno de una?"
+    siFalla: "Kappa ponderado lineal o cuadrático, o α de Krippendorff con métrica ordinal."
+  - texto: "Prevalencia de las categorías no extrema y distribuciones marginales parecidas entre evaluadores"
+    critico: false
+    comprobar: "Tabla de contingencia con totales marginales; índice de prevalencia e índice de sesgo de Byrt et al. (1993)."
+    siFalla: "Reporta además el acuerdo bruto, el acuerdo por categoría (positivo y negativo), PABAK o AC1 de Gwet; con sesgo marginal, el test de McNemar o de Stuart-Maxwell."
+  - texto: "Tamaño muestral suficiente para la aproximación normal del error típico"
+    critico: false
+    comprobar: "Que ninguna categoría tenga muy pocos casos en los totales marginales; como orientación, decenas de casos por categoría."
+    siFalla: "IC bootstrap o métodos exactos; con muy pocos casos, reporta la tabla completa sin inferencia."
+efecto: "El propio κ con IC 95 %; acuerdo observado p₀; acuerdo específico positivo y negativo; κ máximo dados los marginales"
+alternativas: ["icc", "mcnemar", "cochran-q", "chi-cuadrado-independencia", "bland-altman"]
+graficas: ["Mosaico", "Barras", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Mosaico from "../../components/graficas/Mosaico.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+## Qué pregunta responde
+
+Dos patólogas clasifican 200 biopsias como benignas o malignas y coinciden en el 90 % de los casos. ¿Es mucho? Depende. Si el 95 % de las biopsias son benignas y ambas dicen "benigno" casi siempre, coincidirían en torno al 90 % aunque decidieran sin mirar el microscopio. El **kappa** responde a esa pregunta: cuánto acuerdo hay **más allá del que se espera por azar**, expresado como fracción del máximo acuerdo posible más allá del azar.
+
+Se usa allí donde la medida es una clasificación hecha por personas o algoritmos:
+
+- **Medicina diagnóstica:** lectura de radiografías, mamografías (BI-RADS), electrocardiogramas, gradación histológica, diagnóstico psiquiátrico con entrevistas estructuradas.
+- **Psicología y ciencias sociales:** codificación de entrevistas, análisis de contenido, observación de conductas.
+- **Aprendizaje automático:** calidad de las etiquetas de un conjunto de entrenamiento anotado por varias personas.
+- **Revisiones sistemáticas:** acuerdo entre revisores al seleccionar estudios o valorar el riesgo de sesgo.
+
+Para variables cuantitativas continuas, la pregunta equivalente la responden la [correlación intraclase](/tests/icc/) y el [análisis de Bland-Altman](/tests/bland-altman/).
+
+## Gráficas habituales
+
+El caso de esta página (datos ilustrativos): dos patólogas valoran, cada una sin conocer el juicio de la otra, la esteatosis macrovesicular en 100 biopsias de injertos hepáticos de donante, en tres categorías ordenadas: leve (menos del 30 % de hepatocitos), moderada (30–60 %) y grave (más del 60 %). El ejemplo resuelto calcula el acuerdo sobre estas mismas biopsias.
+
+<Galeria>
+
+<Mosaico titulo="Patóloga A (filas) frente a patóloga B (columnas)" filas={["A: Leve", "A: Moderada", "A: Grave"]} columnas={["B: Leve", "B: Moderada", "B: Grave"]} tabla={[[52, 7, 1], [6, 15, 4], [0, 3, 12]]} residuos simulado={false} pie="El área de cada celda es proporcional al número de biopsias y el color indica cuánto se aparta del recuento esperado si las dos patólogas clasificaran de forma independiente. Las celdas de la diagonal (coincidencias) tienen residuos positivos grandes. Lo preocupante sería un residuo positivo fuera de la diagonal: una confusión sistemática entre dos grados concretos." />
+
+<Barras titulo="Distribución marginal de cada patóloga" categorias={["Leve", "Moderada", "Grave"]} series={[{ nombre: "Patóloga A", valores: [60, 25, 15] }, { nombre: "Patóloga B", valores: [58, 25, 17] }]} etiquetaY="Número de biopsias" simulado={false} pie="Cuántas biopsias asigna cada patóloga a cada grado, sin mirar si coinciden caso a caso. Aquí los perfiles son casi idénticos: ninguna tiende a graduar más alto que la otra. Si una usara mucho más una categoría (sesgo entre evaluadoras), kappa mezclaría ese sesgo con el acuerdo y convendría contrastar la homogeneidad marginal (Stuart-Maxwell)." />
+
+<Barras titulo="Mismo acuerdo observado, distinto kappa" categorias={["Prevalencia equilibrada", "Prevalencia alta"]} series={[{ nombre: "Acuerdo observado", valores: [0.85, 0.85] }, { nombre: "κ de Cohen", valores: [0.70, 0.32] }, { nombre: "PABAK", valores: [0.70, 0.70] }, { nombre: "AC1 de Gwet", valores: [0.70, 0.81] }]} etiquetaY="Coeficiente" simulado={false} pie="Dos tablas sí/no clásicas (Feinstein y Cicchetti, 1990), no las biopsias del ejemplo. En ambas los evaluadores coinciden en el 85 % de los casos, pero cuando una categoría domina (como ocurriría si casi todas las biopsias fueran negativas) kappa cae de 0.70 a 0.32. PABAK no cambia porque solo depende del acuerdo observado; el AC1 sube. Es la paradoja de la prevalencia, explicada más abajo." />
+
+</Galeria>
+
+## Origen e historia
+
+Antes de 1960 el acuerdo se reportaba como porcentaje de coincidencias. Scott (1955) propuso el coeficiente $\pi$ para análisis de contenido, con un acuerdo esperado calculado a partir de las proporciones combinadas de ambos codificadores. Jacob Cohen (1960) publicó en *Educational and Psychological Measurement* el coeficiente $\kappa$, en el que el acuerdo esperado se calcula con las distribuciones marginales de **cada** evaluador por separado. En 1968 introdujo el **kappa ponderado** para escalas ordinales, en el que los desacuerdos cercanos cuentan menos que los lejanos. Fleiss, Cohen y Everitt (1969) dieron el error típico en muestras grandes, y Fleiss y Cohen (1973) demostraron que el kappa con pesos cuadráticos equivale, salvo un término que desaparece con $n$ grande, a la correlación intraclase.
+
+Fleiss (1971) generalizó la idea a más de dos evaluadores cuando cada caso puede ser clasificado por evaluadores distintos; su coeficiente es en realidad una extensión del $\pi$ de Scott, no del $\kappa$ de Cohen. Landis y Koch (1977) propusieron la escala verbal ("leve", "aceptable", "moderado", "considerable", "casi perfecto") que se usa hasta hoy, advirtiendo ellos mismos de su arbitrariedad.
+
+En 1990, Feinstein y Cicchetti describieron dos **paradojas** de kappa: acuerdos observados altos con kappas bajos según la prevalencia, y kappas que suben cuando los evaluadores discrepan de forma sistemática. A partir de ahí surgieron alternativas: el PABAK de Byrt, Bishop y Carlin (1993) y el AC1 de Gwet (2008). Krippendorff, desde el análisis de contenido, desarrolló un coeficiente $\alpha$ que admite cualquier número de evaluadores, datos faltantes y distintas métricas (nominal, ordinal, de intervalo, de razón); Hayes y Krippendorff (2007) lo propusieron como estándar.
+
+## Intuición
+
+Toda la familia comparte la misma estructura:
+
+$$
+\kappa = \frac{p_o - p_e}{1 - p_e} ,
+$$
+
+donde $p_o$ es la proporción de acuerdo observada y $p_e$ la esperada por azar. El numerador es el acuerdo conseguido más allá del azar; el denominador, el máximo que se podía conseguir más allá del azar. Un $\kappa$ de 0.6 significa que los evaluadores recorrieron el 60 % de la distancia entre el acuerdo aleatorio y el acuerdo perfecto. $\kappa = 0$ es acuerdo igual al del azar; $\kappa$ negativo, acuerdo menor que el del azar (desacuerdo sistemático).
+
+El punto delicado es qué se entiende por "azar". Cohen lo modela como dos evaluadores que clasifican de forma independiente, cada uno con su propia tendencia: si el evaluador A dice "maligno" el 30 % de las veces y B el 20 %, coincidirán en "maligno" por azar el $0.30 \times 0.20 = 6\,\%$ de las veces. Eso hace que $p_e$ dependa de los marginales y, con ellos, de la prevalencia. Ahí nacen las paradojas.
+
+## Hipótesis
+
+Para el parámetro poblacional $\kappa$:
+
+$$
+H_0:\ \kappa = 0 \qquad \text{frente a} \qquad H_1:\ \kappa > 0 \ \ (\text{unilateral}) \quad \text{o} \quad H_1:\ \kappa \neq 0 .
+$$
+
+$H_0: \kappa = 0$ significa que las clasificaciones son independientes. Casi nunca interesa: dos expertos que miran el mismo caso no clasifican de forma independiente. Lo relevante es estimar $\kappa$ con su IC o contrastar $H_0: \kappa \le \kappa_0$ frente a un mínimo aceptable (por ejemplo, $\kappa_0 = 0.6$).
+
+## Estadístico de contraste
+
+### Kappa de Cohen
+
+Sea la tabla $K \times K$ con proporciones $p_{ij}$ (evaluador A en filas, B en columnas), totales de fila $p_{i\cdot}$ y de columna $p_{\cdot j}$, y $n$ casos:
+
+$$
+p_o = \sum_{i=1}^{K} p_{ii}, \qquad p_e = \sum_{i=1}^{K} p_{i\cdot}\, p_{\cdot i}, \qquad \hat\kappa = \frac{p_o - p_e}{1 - p_e} .
+$$
+
+Bajo $H_0$, el error típico (Fleiss, Cohen y Everitt, 1969) es
+
+$$
+\text{ET}_0(\hat\kappa) = \sqrt{\frac{p_e + p_e^2 - \sum_i p_{i\cdot}\, p_{\cdot i}\,(p_{i\cdot} + p_{\cdot i})}{n\,(1 - p_e)^2}} ,
+$$
+
+y el estadístico $z = \hat\kappa / \text{ET}_0$ se compara con la normal estándar. Para el IC se usa otro error típico, sin imponer $H_0$, con una expresión más larga que implementan todos los programas. Cohen (1960) propuso la aproximación sencilla $\text{ET} \approx \sqrt{p_o(1-p_o)/\bigl(n(1-p_e)^2\bigr)}$, útil para planificar.
+
+Dados los marginales, el kappa no puede llegar a 1 salvo que ambos evaluadores tengan la misma distribución marginal. El máximo alcanzable es
+
+$$
+\kappa_{\max} = \frac{\sum_i \min(p_{i\cdot}, p_{\cdot i}) - p_e}{1 - p_e} ,
+$$
+
+y conviene reportarlo cuando los marginales difieren mucho.
+
+### Kappa ponderado
+
+Con categorías ordenadas se asigna a cada celda un peso de acuerdo $w_{ij} \in [0, 1]$, con $w_{ii} = 1$:
+
+$$
+\hat\kappa_w = \frac{\sum_{i,j} w_{ij}\, p_{ij} - \sum_{i,j} w_{ij}\, p_{i\cdot}\, p_{\cdot j}}{1 - \sum_{i,j} w_{ij}\, p_{i\cdot}\, p_{\cdot j}} .
+$$
+
+Los dos esquemas habituales son
+
+$$
+w_{ij}^{\text{lineal}} = 1 - \frac{\lvert i - j \rvert}{K - 1}, \qquad
+w_{ij}^{\text{cuadrático}} = 1 - \frac{(i - j)^2}{(K - 1)^2} .
+$$
+
+Los pesos lineales (de Cicchetti y Allison) tratan la distancia entre categorías como proporcional al número de saltos; los cuadráticos (de Fleiss y Cohen) penalizan más los desacuerdos grandes y producen un coeficiente asintóticamente igual al ICC de acuerdo absoluto calculado con los códigos $1, \dots, K$. El kappa ponderado depende de la elección de pesos, que debe declararse y justificarse antes de ver los datos; con $K = 2$ todos los esquemas coinciden con el kappa sin ponderar.
+
+### Kappa de Fleiss para $m$ evaluadores
+
+Cada uno de los $N$ casos es clasificado por $m$ evaluadores (no necesariamente los mismos). Sea $n_{ij}$ el número de evaluadores que asignan el caso $i$ a la categoría $j$:
+
+$$
+P_i = \frac{1}{m(m-1)} \sum_{j} n_{ij}(n_{ij} - 1), \qquad \bar P = \frac{1}{N}\sum_i P_i ,
+$$
+
+$$
+p_j = \frac{1}{N m}\sum_i n_{ij}, \qquad \bar P_e = \sum_j p_j^2, \qquad \hat\kappa_F = \frac{\bar P - \bar P_e}{1 - \bar P_e} .
+$$
+
+$P_i$ es la proporción de pares de evaluadores que coinciden en el caso $i$. El acuerdo esperado usa la distribución **combinada** de categorías, como el $\pi$ de Scott. Bajo $H_0$, con $q_j = 1 - p_j$ (Fleiss, Nee y Landis, 1979):
+
+$$
+\text{ET}_0(\hat\kappa_F) = \frac{\sqrt{2}}{\sum_j p_j q_j \sqrt{N m (m-1)}} \sqrt{\Bigl(\sum_j p_j q_j\Bigr)^2 - \sum_j p_j q_j (q_j - p_j)} .
+$$
+
+### α de Krippendorff
+
+Se define en términos de desacuerdo:
+
+$$
+\alpha = 1 - \frac{D_o}{D_e} ,
+$$
+
+donde $D_o$ es el desacuerdo observado entre pares de valores asignados al mismo caso y $D_e$ el desacuerdo esperado entre pares de valores tomados de cualquier caso. Ambos se calculan a partir de una matriz de coincidencias en la que cada caso con $m_u$ valores contribuye con $m_u(m_u - 1)$ pares ponderados por $1/(m_u - 1)$, de modo que los casos con datos faltantes se aprovechan. El desacuerdo entre dos valores $c$ y $k$ se mide con una métrica $\delta^2_{ck}$: 0 o 1 (nominal), cuadrado de la diferencia (intervalo), o basada en rangos (ordinal). Usa $n$ valores emparejables en vez de $N$ casos, lo que introduce una pequeña corrección por tamaño muestral. Con dos evaluadores, datos nominales completos y muestras grandes, $\alpha$ coincide con el $\pi$ de Scott.
+
+Los IC del $\alpha$ se obtienen por bootstrap (Hayes y Krippendorff, 2007).
+
+### PABAK y AC1 de Gwet
+
+El **PABAK** (*prevalence-adjusted bias-adjusted kappa*; Byrt et al., 1993) sustituye $p_e$ por $1/K$, el acuerdo esperado con marginales uniformes:
+
+$$
+\text{PABAK} = \frac{K p_o - 1}{K - 1} \qquad (= 2p_o - 1 \text{ con dos categorías}).
+$$
+
+Es una transformación lineal de $p_o$, no un kappa con otro modelo de azar; equivale al coeficiente $S$ de Bennett y otros y al de Brennan y Prediger (1981). Byrt et al. mostraron que, en una tabla $2 \times 2$ con índice de prevalencia $\text{PI} = (p_{11} - p_{22})$ e índice de sesgo $\text{BI} = (p_{12} - p_{21})$,
+
+$$
+\kappa = \frac{\text{PABAK} - \text{PI}^2 + \text{BI}^2}{1 - \text{PI}^2 + \text{BI}^2} ,
+$$
+
+lo que hace explícito cómo la prevalencia baja el kappa y el sesgo lo sube.
+
+El **AC1** de Gwet (2008) redefine el azar: solo una parte de los casos se clasifica al azar, la de los casos difíciles. El acuerdo esperado es
+
+$$
+p_{e}^{\gamma} = \frac{1}{K - 1} \sum_{k=1}^{K} \pi_k (1 - \pi_k), \qquad \pi_k = \frac{p_{k\cdot} + p_{\cdot k}}{2}, \qquad \text{AC1} = \frac{p_o - p_e^{\gamma}}{1 - p_e^{\gamma}} .
+$$
+
+Cuando una categoría domina, $p_e^{\gamma}$ es pequeño (al revés que el $p_e$ de Cohen), y el AC1 se mantiene cerca del acuerdo observado. Su versión ponderada se llama AC2.
+
+## Requisitos y supuestos en detalle
+
+**Categorías bien definidas.** Si las categorías se solapan, el desacuerdo refleja el sistema de clasificación y no a los evaluadores. Kappa mide la fiabilidad de evaluador **y** sistema juntos.
+
+**Independencia de los evaluadores.** El modelo de azar supone que cada evaluador decide sin conocer al otro. El consenso previo, la discusión de casos o ver la decisión anterior inflan $p_o$ sin cambiar $p_e$.
+
+**Independencia de los casos.** Si un mismo paciente aporta varias lesiones, los errores típicos habituales son demasiado pequeños. Se necesitan métodos para datos agrupados (bootstrap por paciente).
+
+**Escala.** Aplicar kappa sin ponderar a una escala ordinal trata igual un desacuerdo entre "leve" y "moderado" que entre "leve" y "grave", lo que suele infravalorar el acuerdo. Aplicar pesos a categorías nominales impone un orden inexistente.
+
+**Prevalencia y sesgo.** No son supuestos de validez del cálculo, sino condiciones de **interpretabilidad**. Con prevalencias extremas, kappa puede ser bajo con acuerdo casi perfecto; con marginales distintos (sesgo), kappa puede ser más alto que con marginales iguales. Kappa se puede calcular igual, pero no se debe comparar entre estudios con prevalencias diferentes.
+
+**Tamaño muestral.** El error típico es asintótico. Con categorías raras (pocas decenas de casos positivos), la distribución de $\hat\kappa$ es asimétrica y los IC de Wald pueden salirse de $[-1, 1]$.
+
+## Cómo comprobar los supuestos
+
+- **Inspecciona siempre la tabla de contingencia** con sus totales marginales. Es la mejor herramienta diagnóstica y casi nunca se publica.
+- **Compara los marginales** de los dos evaluadores: un gráfico de barras agrupadas por categoría muestra si uno tiende a usar más una categoría (sesgo). El test de [McNemar](/tests/mcnemar/) (dos categorías) o el de Stuart-Maxwell (más de dos) contrastan la homogeneidad marginal.
+- **Calcula la prevalencia** de cada categoría. Si alguna supera el 80–90 %, espera problemas de prevalencia y reporta los acuerdos específicos.
+- **Acuerdo específico por categoría.** En una tabla $2 \times 2$ con celdas $a, b, c, d$, el acuerdo positivo es $2a/(2a + b + c)$ y el negativo $2d/(2d + b + c)$. Revelan en qué categoría se concentra el desacuerdo.
+- **Mosaico con residuos de independencia.** La diagonal debe tener residuos positivos grandes; residuos grandes fuera de la diagonal señalan confusiones sistemáticas entre dos categorías concretas.
+
+## Robustez y qué hacer si fallan
+
+**Paradoja de la prevalencia.** Feinstein y Cicchetti (1990) la ilustraron con dos tablas con $p_o = 0.85$:
+
+<div className="tabla-desplazable">
+
+| Tabla | Sí/Sí | Sí/No | No/Sí | No/No | $p_o$ | $p_e$ | κ | PABAK | AC1 |
+|---|---|---|---|---|---|---|---|---|---|
+| Prevalencia equilibrada | 40 | 9 | 6 | 45 | 0.85 | 0.501 | 0.70 | 0.70 | 0.70 |
+| Prevalencia alta | 80 | 10 | 5 | 5 | 0.85 | 0.780 | 0.32 | 0.70 | 0.81 |
+
+</div>
+
+Mismo acuerdo observado, kappas de 0.70 y 0.32. La razón es que con un 85–90 % de "Sí", el azar ya produce un 78 % de acuerdo, y el margen restante es pequeño.
+
+**Paradoja del sesgo.** Con $p_o = 0.60$, la tabla simétrica (45, 15, 25, 15) da $\kappa = 0.13$, y la asimétrica (25, 35, 5, 35), en la que un evaluador dice "No" mucho más que el otro, da $\kappa = 0.26$. Que los evaluadores discrepen sistemáticamente **aumenta** el kappa, porque reduce $p_e$.
+
+**Qué hacer.** No hay un coeficiente que resuelva las paradojas sin introducir otros problemas:
+
+1. Reporta la tabla completa, $p_o$, los acuerdos específicos y kappa. Es la recomendación de Cicchetti y Feinstein (1990).
+2. Añade PABAK o AC1 como análisis de sensibilidad. El AC1 es estable frente a la prevalencia, pero su modelo de azar es discutible y puede ser alto cuando los evaluadores apenas discriminan los casos difíciles.
+3. Si hay sesgo marginal, repórtalo y contrástalo (McNemar o Stuart-Maxwell): es un hallazgo en sí mismo.
+4. Para datos incompletos, más de dos evaluadores o escalas no nominales, usa α de Krippendorff.
+
+**Errores típicos.** Para muestras pequeñas o categorías raras, IC bootstrap (por caso o por conglomerado).
+
+## Tamaño del efecto e intervalos
+
+Kappa es el tamaño del efecto. Las escalas más usadas:
+
+<div className="tabla-desplazable">
+
+| κ | Landis y Koch (1977) | Fleiss (1981) | Altman (1991) |
+|---|---|---|---|
+| menor que 0 | Pobre | Pobre | Pobre |
+| 0.00–0.20 | Leve | Pobre | Pobre |
+| 0.21–0.40 | Aceptable | Pobre | Aceptable |
+| 0.41–0.60 | Moderado | Aceptable a bueno | Moderado |
+| 0.61–0.75 | Considerable | Aceptable a bueno | Bueno |
+| 0.76–0.80 | Considerable | Excelente | Bueno |
+| 0.81–1.00 | Casi perfecto | Excelente | Muy bueno |
+
+</div>
+
+Landis y Koch reconocieron que sus divisiones eran arbitrarias y que solo servían como referencia para la discusión. No proceden de ningún estudio empírico ni tienen en cuenta el número de categorías (kappa tiende a bajar con más categorías), la prevalencia ni el uso del instrumento. McHugh (2012) argumenta que en contextos clínicos un kappa de 0.41 ("moderado") implica una proporción inaceptable de errores. Para el α de Krippendorff, la convención es exigir $\alpha \ge 0.800$ y aceptar conclusiones provisionales con $0.667 \le \alpha$ menor que 0.800 (Krippendorff, 2004).
+
+Lo más informativo es el IC 95 %, el acuerdo observado y los acuerdos específicos, junto con $\kappa_{\max}$ cuando los marginales difieren.
+
+## Potencia y tamaño muestral
+
+Planificar por precisión es lo habitual. Con la aproximación de Cohen, la semianchura del IC 95 % es aproximadamente
+
+$$
+h \approx 1.96 \sqrt{\frac{p_o (1 - p_o)}{n (1 - p_e)^2}} .
+$$
+
+Con $p_o = 0.85$ y $p_e = 0.5$ esperados: $n = 50$ da $h \approx 0.20$; $n = 100$, $h \approx 0.14$; $n = 200$, $h \approx 0.10$. Para contrastes frente a $\kappa_0$ con dos categorías, Donner y Eliasziw (1992) dan un método basado en bondad de ajuste, y Sim y Wright (2005) tablas prácticas; el paquete de R `kappaSize` los implementa. Con prevalencias extremas el tamaño necesario crece mucho, porque $p_e$ se acerca a 1.
+
+## Ejemplo resuelto
+
+Dos patólogas gradúan de forma independiente y cegada la esteatosis macrovesicular de 100 biopsias de injerto hepático de donante en leve (menos del 30 %), moderada (30–60 %) y grave (más del 60 %). Datos ilustrativos. La tabla (filas: patóloga A; columnas: patóloga B):
+
+<div className="tabla-desplazable">
+
+| A \ B | Leve | Moderada | Grave | Total A |
+|---|---|---|---|---|
+| Leve | 52 | 7 | 1 | 60 |
+| Moderada | 6 | 15 | 4 | 25 |
+| Grave | 0 | 3 | 12 | 15 |
+| Total B | 58 | 25 | 17 | 100 |
+
+</div>
+
+**Paso 1: acuerdo observado.** $p_o = (52 + 15 + 12)/100 = 0.79$.
+
+**Paso 2: acuerdo esperado.** Con los marginales $(0.60, 0.25, 0.15)$ y $(0.58, 0.25, 0.17)$:
+
+$$
+p_e = 0.60 \times 0.58 + 0.25 \times 0.25 + 0.15 \times 0.17 = 0.3480 + 0.0625 + 0.0255 = 0.4360 .
+$$
+
+**Paso 3: kappa.**
+
+$$
+\hat\kappa = \frac{0.79 - 0.4360}{1 - 0.4360} = \frac{0.3540}{0.5640} = 0.628 .
+$$
+
+**Paso 4: contraste.** $\sum_i p_{i\cdot} p_{\cdot i} (p_{i\cdot} + p_{\cdot i}) = 0.3480(1.18) + 0.0625(0.50) + 0.0255(0.32) = 0.4501$. Entonces
+
+$$
+\text{ET}_0 = \sqrt{\frac{0.4360 + 0.1901 - 0.4501}{100 \times 0.5640^2}} = \sqrt{\frac{0.1760}{31.81}} = 0.0744, \qquad z = \frac{0.628}{0.0744} = 8.44,
+$$
+
+con $p$ menor que $10^{-15}$. El ET no restringido es 0.0697 y el IC 95 % es $0.628 \pm 1.96 \times 0.0697 = [0.491,\ 0.764]$.
+
+**Paso 5: kappa ponderado lineal.** Pesos 1 en la diagonal, 0.5 a un paso, 0 a dos pasos. Las celdas a un paso suman $7 + 6 + 4 + 3 = 20$ biopsias:
+
+$$
+p_{o,w} = 0.79 + 0.5 \times 0.20 = 0.89 .
+$$
+
+Para el esperado, a la diagonal (0.4360) se suma la mitad de los productos de marginales a un paso: $0.5\,(0.60 \cdot 0.25 + 0.25 \cdot 0.58 + 0.25 \cdot 0.17 + 0.15 \cdot 0.25) = 0.5 \times 0.375 = 0.1875$, así que $p_{e,w} = 0.6235$ y
+
+$$
+\hat\kappa_{\text{lineal}} = \frac{0.89 - 0.6235}{1 - 0.6235} = \frac{0.2665}{0.3765} = 0.708, \quad \text{IC 95 \%}\ [0.591,\ 0.824].
+$$
+
+**Paso 6: kappa ponderado cuadrático.** Pesos 1, 0.75 y 0: $p_{o,w} = 0.79 + 0.75 \times 0.20 = 0.94$; $p_{e,w} = 0.4360 + 0.75 \times 0.375 = 0.7173$:
+
+$$
+\hat\kappa_{\text{cuadrático}} = \frac{0.94 - 0.7173}{0.2827} = 0.788, \quad \text{IC 95 \%}\ [0.686,\ 0.890].
+$$
+
+**Paso 7: alternativas.** $\text{PABAK} = (3 \times 0.79 - 1)/2 = 0.685$. Para el AC1, $\pi = (0.59, 0.25, 0.16)$ y $p_e^\gamma = (0.2419 + 0.1875 + 0.1344)/2 = 0.2819$, así que $\text{AC1} = (0.79 - 0.2819)/(1 - 0.2819) = 0.708$. El α de Krippendorff vale 0.629 con métrica nominal y 0.771 con métrica ordinal. El kappa máximo alcanzable con estos marginales es $(0.58 + 0.25 + 0.15 - 0.4360)/0.5640 = 0.965$.
+
+**Interpretación.** El acuerdo más allá del azar es considerable ($\kappa = 0.63$, IC 95 % 0.49 a 0.76). Como la escala es ordinal y casi todos los desacuerdos son entre grados vecinos (20 de 21; solo una biopsia pasa de leve a grave), el kappa ponderado es mayor: 0.71 con pesos lineales y 0.79 con cuadráticos. La esteatosis leve predomina (alrededor del 60 % en ambas patólogas), lo que eleva $p_e$ y explica que PABAK (0.69) y AC1 (0.71) queden algo por encima de kappa; los marginales son casi idénticos, sin sesgo apreciable entre patólogas.
+
+### Varios evaluadores: kappa de Fleiss
+
+Tres patólogos clasifican 10 biopsias hepáticas postrasplante según los criterios de Banff en tres categorías ordenadas: 0, sin rechazo; 1, indeterminado; 2, rechazo agudo celular (datos ilustrativos). Los recuentos por caso, $n_{ij}$, son: (3,0,0), (2,1,0), (0,3,0), (0,0,3), (2,1,0), (0,1,2), (0,2,1), (3,0,0), (0,0,3), (1,2,0). Las biopsias con acuerdo unánime tienen $P_i = 1$; las de reparto 2-1, $P_i = (2 \cdot 1)/(3 \cdot 2) = 1/3$. Hay cinco de cada tipo:
+
+$$
+\bar P = \frac{5 \times 1 + 5 \times 1/3}{10} = 0.667, \qquad p = (0.367,\ 0.333,\ 0.300), \qquad \bar P_e = 0.3356 ,
+$$
+
+$$
+\hat\kappa_F = \frac{0.667 - 0.3356}{1 - 0.3356} = 0.498, \qquad \text{ET}_0 = 0.129, \qquad z = 3.85 .
+$$
+
+El α de Krippendorff nominal es 0.515 y el ordinal 0.752: todos los desacuerdos son entre categorías adyacentes (ningún caso enfrenta «sin rechazo» con «rechazo»).
+
+<DistribucionNula titulo="Kappa de Fleiss: z bajo H₀ de clasificaciones independientes" dist="normal" observado={3.85} colas="derecha" etiquetaX="z = κ / ET₀" pie="Tres patólogos y 10 biopsias graduadas según Banff: z = 3.85 cae muy en la cola derecha (p unilateral ≈ 0.00006). Recuerda que H₀: κ = 0 es casi siempre irrelevante; el IC informa más." />
+
+## Código
+
+<Codigo titulo="Kappa de Cohen, ponderado, Fleiss y Krippendorff">
+<Fragment slot="python">
+
+```python
+# pip install numpy scikit-learn statsmodels krippendorff
+import numpy as np
+from sklearn.metrics import cohen_kappa_score
+from statsmodels.stats.inter_rater import cohens_kappa, fleiss_kappa, aggregate_raters
+import krippendorff
+
+# Esteatosis del injerto: filas patóloga A, columnas patóloga B (0 Leve, 1 Moderada, 2 Grave)
+tabla = np.array([[52, 7, 1], [6, 15, 4], [0, 3, 12]])
+
+# statsmodels trabaja con la tabla y da ET e IC
+for pesos in [None, "linear", "quadratic"]:
+    r = cohens_kappa(tabla) if pesos is None else cohens_kappa(tabla, wt=pesos)
+    print(pesos, round(r.kappa, 3), round(r.std_kappa, 4), round(r.kappa_low, 3), round(r.kappa_upp, 3))
+# None       0.628 0.0697 0.491 0.764
+# linear     0.708 0.0594 0.591 0.824
+# quadratic  0.788 0.0519 0.686 0.89
+
+# scikit-learn trabaja con los datos crudos (un vector por evaluador)
+fil, col = np.indices(tabla.shape)
+a = np.repeat(fil.ravel(), tabla.ravel())
+b = np.repeat(col.ravel(), tabla.ravel())
+print(round(cohen_kappa_score(a, b), 3),
+      round(cohen_kappa_score(a, b, weights="quadratic"), 3))   # 0.628 0.788
+
+# PABAK y AC1 de Gwet a mano
+p = tabla / tabla.sum(); po = np.trace(p); K = len(p)
+pi_k = (p.sum(1) + p.sum(0)) / 2
+pe_g = (pi_k * (1 - pi_k)).sum() / (K - 1)
+print(round((K * po - 1) / (K - 1), 3), round((po - pe_g) / (1 - pe_g), 3))  # 0.685 0.708
+
+# Krippendorff: filas = evaluadores, columnas = casos
+print(round(krippendorff.alpha(reliability_data=np.vstack([a, b]),
+                               level_of_measurement="nominal"), 3))  # 0.629
+
+# Kappa de Fleiss: 10 biopsias x 3 patólogos (Banff: 0 sin rechazo, 1 indeterminado, 2 rechazo)
+R = np.array([[0, 0, 0], [0, 0, 1], [1, 1, 1], [2, 2, 2], [0, 1, 0],
+              [2, 2, 1], [1, 1, 2], [0, 0, 0], [2, 2, 2], [1, 0, 1]])
+recuentos, _ = aggregate_raters(R)
+print(round(fleiss_kappa(recuentos), 3))  # 0.498
+print(round(krippendorff.alpha(reliability_data=R.T, level_of_measurement="nominal"), 3),
+      round(krippendorff.alpha(reliability_data=R.T, level_of_measurement="ordinal"), 3))  # 0.515 0.752
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("irr", "irrCAC"))
+library(irr)
+
+tabla <- matrix(c(52, 7, 1,
+                  6, 15, 4,
+                  0, 3, 12), nrow = 3, byrow = TRUE)
+# Expandir la tabla a datos crudos: una fila por biopsia
+idx <- which(tabla > 0, arr.ind = TRUE)
+a <- rep(idx[, 1], tabla[idx])
+b <- rep(idx[, 2], tabla[idx])
+crudos <- cbind(a, b)
+
+kappa2(crudos, weight = "unweighted")  # Kappa = 0.628
+kappa2(crudos, weight = "equal")       # ponderado lineal = 0.708
+kappa2(crudos, weight = "squared")     # ponderado cuadrático = 0.788
+
+# Kappa de Fleiss y alfa de Krippendorff
+R <- matrix(c(0,0,0, 0,0,1, 1,1,1, 2,2,2, 0,1,0,
+              2,2,1, 1,1,2, 0,0,0, 2,2,2, 1,0,1), ncol = 3, byrow = TRUE)
+kappam.fleiss(R)                        # Kappa = 0.498, z = 3.85
+kripp.alpha(t(R), method = "nominal")   # alpha = 0.515 (evaluadores en filas)
+kripp.alpha(t(R), method = "ordinal")
+
+# AC1 de Gwet y otros coeficientes con su ET (paquete irrCAC)
+library(irrCAC)
+gwet.ac1.table(tabla)                   # AC1 = 0.708
+# Alternativa: krippendorffsalpha para IC bootstrap del alfa de Krippendorff
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Dos patólogas graduaron de forma independiente y cegada la esteatosis macrovesicular de 100 biopsias de injerto hepático de donante en tres categorías ordenadas (leve, moderada, grave). Coincidieron en el 79 % de las biopsias. El acuerdo más allá del azar fue considerable, κ = .63, IC 95 % [.49, .76]; dado el carácter ordinal de la escala, el kappa ponderado cuadrático fue κ_w = .79, IC 95 % [.69, .89]. Las distribuciones marginales fueron similares (leve 60 % frente a 58 %; grave 15 % frente a 17 %). Por el predominio de la esteatosis leve, el kappa ajustado por prevalencia y sesgo (PABAK = .69) y el AC1 de Gwet (.71) fueron algo mayores que kappa.
+
+No omitas: la tabla de contingencia (o al menos los marginales), el acuerdo observado, el tipo de kappa y los pesos usados, el IC, el número de casos y de evaluadores, cómo se seleccionaron los casos (la prevalencia de la muestra condiciona kappa) y el procedimiento de cegamiento. Las guías GRRAS (Kottner et al., 2011) recogen estos puntos.
+
+## Errores frecuentes
+
+1. **Reportar solo kappa**, sin tabla ni acuerdo observado. El lector no puede detectar las paradojas.
+2. **Comparar kappas entre estudios con prevalencias distintas.** Un mismo par de evaluadores puede dar 0.70 en una muestra equilibrada y 0.30 en una de cribado poblacional.
+3. **Usar kappa sin ponderar en escalas ordinales**, lo que trata todos los desacuerdos como igual de graves.
+4. **No declarar los pesos.** "Kappa ponderado" sin decir lineal o cuadrático es ambiguo; los valores difieren.
+5. **Promediar kappas de Cohen por pares y llamarlo kappa de Fleiss.** El promedio de kappas de pares (Light, 1971) y el kappa de Fleiss son coeficientes distintos.
+6. **Aplicar el kappa de Fleiss cuando los evaluadores son los mismos para todos los casos** y difieren en sus marginales. El de Fleiss asume marginales comunes (tipo Scott); con evaluadores fijos, la generalización de Conger (1980) o el α de Krippendorff son más apropiados.
+7. **Usar la escala de Landis y Koch como criterio de validez.** "Moderado" no significa aceptable para un uso clínico.
+8. **Tratar el contraste $H_0: \kappa = 0$ como prueba de fiabilidad.**
+9. **Seleccionar casos fáciles o difíciles** para el estudio de acuerdo sin decirlo: la mezcla de casos cambia kappa.
+
+## Variantes, extensiones y estado del arte
+
+- **α de Krippendorff** es hoy la recomendación general en análisis de contenido y anotación: cualquier número de evaluadores, datos faltantes, cualquier métrica, IC bootstrap. Paquetes: `krippendorff` (Python), `irr::kripp.alpha` y `krippendorffsalpha` (R).
+- **AC1 y AC2 de Gwet** se usan cada vez más en medicina cuando la prevalencia es extrema; el paquete `irrCAC` calcula AC1, Brennan-Prediger, Conger, Fleiss y Krippendorff con sus ET.
+- **Kappa de Conger** (1980) para varios evaluadores fijos, con marginales propios.
+- **Modelos para acuerdo.** Los modelos log-lineales de acuerdo y los modelos de clases latentes descomponen el acuerdo en partes interpretables y permiten covariables.
+- **Kappa con covariables o conglomerados**: modelos marginales con GEE y bootstrap por conglomerado.
+- **Enfoques bayesianos** para kappa y para α, útiles con muestras pequeñas.
+- **Anotación para aprendizaje automático**: además de kappa y α, modelos de evaluadores como el de Dawid y Skene (1979) estiman la exactitud de cada anotador y la etiqueta verdadera latente.
+
+## Uso en la literatura
+
+Kappa es el índice de acuerdo categórico más reportado en medicina, psiquiatría y ciencias sociales, y Landis y Koch (1977) se cita en la mayoría de los artículos que lo usan, casi siempre para etiquetar el valor sin discutir su arbitrariedad. En análisis de contenido y comunicación, Hayes y Krippendorff (2007) impulsaron el α como estándar, y en anotación lingüística y de datos para aprendizaje automático conviven kappa de Cohen, kappa de Fleiss y α de Krippendorff.
+
+Las guías GRRAS (Kottner et al., 2011) piden reportar la tabla o el acuerdo observado junto a kappa, y especificar el tipo de coeficiente, los pesos y el IC. Las revisiones sobre las paradojas recomiendan reportar los acuerdos específicos por categoría (positivo y negativo) junto con kappa, y usar PABAK o AC1 solo como complemento.
+
+## Referencias
+
+- Altman, D. G. (1991). *Practical statistics for medical research*. Chapman & Hall.
+- Brennan, R. L., y Prediger, D. J. (1981). Coefficient kappa: Some uses, misuses, and alternatives. *Educational and Psychological Measurement, 41*(3), 687–699.
+- Byrt, T., Bishop, J., y Carlin, J. B. (1993). Bias, prevalence and kappa. *Journal of Clinical Epidemiology, 46*(5), 423–429.
+- Cicchetti, D. V., y Feinstein, A. R. (1990). High agreement but low kappa: II. Resolving the paradoxes. *Journal of Clinical Epidemiology, 43*(6), 551–558.
+- Cohen, J. (1960). A coefficient of agreement for nominal scales. *Educational and Psychological Measurement, 20*(1), 37–46.
+- Cohen, J. (1968). Weighted kappa: Nominal scale agreement with provision for scaled disagreement or partial credit. *Psychological Bulletin, 70*(4), 213–220.
+- Conger, A. J. (1980). Integration and generalization of kappas for multiple raters. *Psychological Bulletin, 88*(2), 322–328.
+- Dawid, A. P., y Skene, A. M. (1979). Maximum likelihood estimation of observer error-rates using the EM algorithm. *Journal of the Royal Statistical Society: Series C, 28*(1), 20–28.
+- Donner, A., y Eliasziw, M. (1992). A goodness-of-fit approach to inference procedures for the kappa statistic: Confidence interval construction, significance-testing and sample size estimation. *Statistics in Medicine, 11*(11), 1511–1519.
+- Feinstein, A. R., y Cicchetti, D. V. (1990). High agreement but low kappa: I. The problems of two paradoxes. *Journal of Clinical Epidemiology, 43*(6), 543–549.
+- Fleiss, J. L. (1981). *Statistical methods for rates and proportions* (2.ª ed.). Wiley.
+- Fleiss, J. L. (1971). Measuring nominal scale agreement among many raters. *Psychological Bulletin, 76*(5), 378–382.
+- Fleiss, J. L., y Cohen, J. (1973). The equivalence of weighted kappa and the intraclass correlation coefficient as measures of reliability. *Educational and Psychological Measurement, 33*(3), 613–619.
+- Fleiss, J. L., Cohen, J., y Everitt, B. S. (1969). Large sample standard errors of kappa and weighted kappa. *Psychological Bulletin, 72*(5), 323–327.
+- Fleiss, J. L., Nee, J. C. M., y Landis, J. R. (1979). Large sample variance of kappa in the case of different sets of raters. *Psychological Bulletin, 86*(5), 974–977.
+- Gwet, K. L. (2008). Computing inter-rater reliability and its variance in the presence of high agreement. *British Journal of Mathematical and Statistical Psychology, 61*(1), 29–48.
+- Hayes, A. F., y Krippendorff, K. (2007). Answering the call for a standard reliability measure for coding data. *Communication Methods and Measures, 1*(1), 77–89.
+- Kottner, J., Audigé, L., Brorson, S., et al. (2011). Guidelines for Reporting Reliability and Agreement Studies (GRRAS) were proposed. *Journal of Clinical Epidemiology, 64*(1), 96–106.
+- Krippendorff, K. (2004). *Content analysis: An introduction to its methodology* (2.ª ed.). Sage.
+- Landis, J. R., y Koch, G. G. (1977). The measurement of observer agreement for categorical data. *Biometrics, 33*(1), 159–174.
+- Light, R. J. (1971). Measures of response agreement for qualitative data: Some generalizations and alternatives. *Psychological Bulletin, 76*(5), 365–377.
+- McHugh, M. L. (2012). Interrater reliability: The kappa statistic. *Biochemia Medica, 22*(3), 276–282.
+- Scott, W. A. (1955). Reliability of content analysis: The case of nominal scale coding. *Public Opinion Quarterly, 19*(3), 321–325.
+- Sim, J., y Wright, C. C. (2005). The kappa statistic in reliability studies: Use, interpretation, and sample size requirements. *Physical Therapy, 85*(3), 257–268.

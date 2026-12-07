@@ -1,0 +1,371 @@
+---
+titulo: "Test de Ljung-Box (y Box-Pierce) para autocorrelación"
+corto: "Ljung-Box"
+alias: ["Ljung-Box Q", "portmanteau test", "test de Box-Pierce", "Q de Box-Ljung", "test de ruido blanco"]
+familia: series
+orden: 20
+tipo: diagnóstico
+anio: 1978
+autores: "Greta M. Ljung y George E. P. Box (1978), a partir del estadístico de George E. P. Box y David A. Pierce (1970)"
+pregunta: "¿Son nulas a la vez las primeras m autocorrelaciones de una serie o de los residuos de un modelo, es decir, se comportan como ruido blanco?"
+resumen: "Suma ponderada de los cuadrados de las primeras m autocorrelaciones muestrales, comparada con una χ². Es el diagnóstico estándar de residuos en modelos ARIMA: si rechaza, queda dependencia temporal sin modelar."
+respuesta: "Serie temporal cuantitativa, equiespaciada; habitualmente los residuos de un modelo ARIMA o de regresión con errores ARMA"
+escala: [serie]
+predictor: "El tiempo (retardos 1, 2, …, m)"
+diseno: "Una serie temporal (o los residuos de un modelo ajustado a ella)"
+uso: 4
+usoNota: "Diagnóstico de residuos por defecto en econometría de series temporales, predicción y finanzas; lo incluyen las salidas estándar de statsmodels, R (forecast, fable), Stata, EViews y SAS."
+requisitos:
+  - texto: "Observaciones equiespaciadas en el tiempo y sin huecos"
+    critico: true
+    comprobar: "Revisar la frecuencia de muestreo y la presencia de valores perdidos."
+    siFalla: "Imputar o modelar los huecos (modelos de espacio de estados); con muestreo irregular, otras herramientas (variogramas, modelos de tiempo continuo)."
+  - texto: "Serie estacionaria (o residuos de un modelo que ya recoge tendencia y raíces unitarias)"
+    critico: true
+    comprobar: "Gráfico de la serie, ACF que decae lentamente, tests de raíz unitaria (ADF, KPSS)."
+    siFalla: "Diferenciar o eliminar la tendencia antes; una serie no estacionaria rechaza siempre por razones triviales."
+  - texto: "Bajo H₀, ruido blanco: autocorrelaciones nulas en todos los retardos y varianza constante"
+    critico: true
+    comprobar: "Es la hipótesis contrastada; la varianza constante se revisa con el gráfico de residuos y la ACF de los residuos al cuadrado."
+    siFalla: "Si hay heterocedasticidad condicional (GARCH), el tamaño del test se distorsiona: usar versiones robustas (Lobato, Nankervis y Savin, 2001) o el test de McLeod-Li para los cuadrados."
+  - texto: "Grados de libertad corregidos si se aplica a residuos de un ARMA(p, q): m − p − q"
+    critico: true
+    comprobar: "Usar el argumento fitdf (R) o model_df (statsmodels)."
+    siFalla: "Sin corrección, el test es conservador y pierde potencia."
+  - texto: "Número de retardos m pequeño frente a n, pero mayor que p + q"
+    critico: true
+    comprobar: "Reglas habituales: m = 10 en series no estacionales, m = 2·periodo en estacionales, m ≤ n/5; Tsay (2010) sugiere m ≈ ln(n)."
+    siFalla: "Con m grande la χ² aproxima mal y la potencia se diluye; con m menor o igual que p + q no quedan gl."
+  - texto: "Regresores estrictamente exógenos si se aplica a residuos de una regresión"
+    critico: false
+    comprobar: "¿Incluye el modelo la variable dependiente retardada u otros regresores predeterminados?"
+    siFalla: "Usar Breusch-Godfrey, que es válido con variables dependientes retardadas."
+efecto: "Autocorrelaciones muestrales r_k con bandas ±1.96/√n; el estadístico Q no es un tamaño del efecto"
+alternativas: ["durbin-watson", "rachas", "dickey-fuller"]
+graficas: ["Barras", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+## Qué pregunta responde
+
+Una serie es **ruido blanco** si sus valores no están correlacionados entre sí en ningún retardo: conocer el pasado no ayuda a predecir el futuro mediante una combinación lineal. El test de Ljung-Box contrasta conjuntamente que las primeras $m$ **autocorrelaciones** (correlaciones de la serie consigo misma desplazada $k$ periodos) son cero. Por agregar muchas autocorrelaciones en un solo estadístico se le llama test *portmanteau* ("maletín" o "cajón de sastre").
+
+Usos típicos:
+
+- **Diagnóstico de modelos ARIMA.** Tras ajustar un modelo, los residuos deberían ser ruido blanco. Si el test rechaza, el modelo deja dependencia sin capturar y sus predicciones e intervalos son ineficientes o engañosos. Es el uso para el que fue diseñado.
+- **Finanzas.** Contrastar si los rendimientos de un activo son impredecibles (versión débil de la hipótesis de mercado eficiente) y, aplicado a los rendimientos al cuadrado, si hay agrupamiento de la volatilidad.
+- **Ciencias ambientales, hidrología y epidemiología.** Comprobar si los residuos de un modelo de series de casos, caudales o contaminación conservan autocorrelación, lo que invalidaría los ET de los coeficientes.
+- **Control de procesos y señales.** Verificar si un proceso o un generador de números aleatorios produce valores independientes.
+
+## Gráficas habituales
+
+Las gráficas usan la serie del ejemplo resuelto (datos ilustrativos): la media semanal de los niveles valle de tacrolimus (ng/mL) de los receptores de trasplante hepático en seguimiento ambulatorio de un programa, durante 60 semanas. La pregunta es si la media de una semana se parece a la de las semanas anteriores más de lo que permitiría el azar y, después de ajustar un modelo que recoja esa dependencia, si sus residuos se comportan como ruido blanco.
+
+<Galeria>
+
+<Barras titulo="Correlograma (ACF) de la serie y de los residuos del AR(1)" categorias={["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]} series={[{ nombre: "Serie original", valores: [0.398, 0.144, 0.016, 0.069, 0.111, 0.198, 0.065, -0.032, -0.106, -0.164] }, { nombre: "Residuos AR(1)", valores: [0.000, 0.002, -0.080, 0.031, 0.030, 0.193, 0.010, -0.020, -0.052, -0.155] }]} etiquetaY="Autocorrelación r_k" etiquetaX="Retardo k (semanas)" pie="Cada barra es la correlación de la serie consigo misma desplazada k semanas. Las bandas habituales de ruido blanco están en ±1.96/√n = ±0.253 (n = 60); este gráfico no las dibuja: compara cada barra con ese valor. La serie original supera la banda en el retardo 1 (0.398); los residuos del modelo AR(1) no la superan en ningún retardo. Señales preocupantes en residuos: barras que superan la banda en retardos bajos o estacionales, o un patrón sistemático de decaimiento, que indica que falta un término AR o MA." />
+
+<DistribucionNula titulo="Ljung-Box de la serie original: χ² con 10 gl" dist="chi2" gl={10} observado={18.39} pie="Distribución del estadístico si la serie fuera ruido blanco. Q = 18.39 cae justo por encima del valor crítico (18.31): p = 0.049. Con una decisión tan ajustada conviene mirar el correlograma y el test con otros m en lugar de confiar en un único corte." />
+
+<DistribucionNula titulo="Ljung-Box de los residuos del AR(1): χ² con 9 gl" dist="chi2" gl={9} observado={5.13} pie="Tras ajustar el AR(1) se pierde 1 gl (m − p − q = 10 − 1 − 0). Q = 5.13 está en el centro de la distribución (p = 0.82): nada indica autocorrelación residual." />
+
+</Galeria>
+
+## Origen e historia
+
+George Box y Gwilym Jenkins sistematizaron en *Time Series Analysis: Forecasting and Control* (1970) el ciclo de identificación, estimación y **diagnóstico** de modelos ARIMA. Para la fase de diagnóstico, Box y Pierce (1970) derivaron la distribución asintótica de las autocorrelaciones de los residuos de un ARMA y propusieron el estadístico $Q = n\sum r_k^2$, que se distribuye aproximadamente como una χ² con $m - p - q$ gl.
+
+Pronto se vio que, con los tamaños muestrales habituales, $Q$ es demasiado pequeño en promedio: su media queda por debajo de la de la χ², y el test es conservador. Davies, Triggs y Newbold (1977) lo documentaron mediante simulación. Ljung y Box (1978) propusieron ponderar cada autocorrelación por su varianza exacta bajo ruido blanco, lo que da el estadístico modificado $Q^*$, hoy conocido como de Ljung-Box. Con él, la aproximación χ² mejora claramente en muestras finitas.
+
+Desde entonces se han propuesto muchas variantes: para residuos al cuadrado (McLeod y Li, 1983), multivariantes (Hosking, 1980), robustas a heterocedasticidad (Lobato, Nankervis y Savin, 2001), basadas en el determinante de la matriz de autocorrelaciones (Peña y Rodríguez, 2002) o con pesos decrecientes (Fisher y Gallagher, 2012).
+
+## Intuición
+
+Si una serie es ruido blanco, cada autocorrelación muestral $r_k$ fluctúa en torno a cero con una DE aproximada de $1/\sqrt n$. Mirarlas de una en una plantea un problema de [comparaciones múltiples](/conceptos/comparaciones-multiples/): con 20 retardos, cabe esperar que una supere las bandas ±1.96/√n solo por azar. El test portmanteau resuelve esto sumando los cuadrados estandarizados: si todas son ruido, la suma de $m$ cuadrados de variables aproximadamente normales estándar independientes es una χ² con $m$ gl.
+
+Cuando se aplica a residuos de un modelo ARMA, los parámetros estimados han "absorbido" parte de la autocorrelación: el ajuste hace que las primeras autocorrelaciones de los residuos sean más pequeñas de lo que serían por azar. Por eso se restan $p + q$ gl.
+
+## Hipótesis
+
+Sea $\rho_k$ la autocorrelación poblacional en el retardo $k$.
+
+$$
+H_0:\ \rho_1 = \rho_2 = \dots = \rho_m = 0
+\qquad\text{frente a}\qquad
+H_1:\ \rho_k \ne 0 \ \text{para algún } k \in \{1, \dots, m\}.
+$$
+
+Es un contraste ómnibus: no dice qué retardo es el responsable ni en qué dirección. Tampoco contrasta independencia en sentido estricto: una serie puede tener autocorrelaciones nulas y, aun así, dependencia no lineal (por ejemplo, en la varianza).
+
+## Estadístico de contraste
+
+**Autocorrelación muestral** en el retardo $k$ para una serie $x_1, \dots, x_n$ con media $\bar x$:
+
+$$
+r_k = \frac{\sum_{t=k+1}^{n} (x_t - \bar x)(x_{t-k} - \bar x)}{\sum_{t=1}^{n} (x_t - \bar x)^2},\qquad k = 1, 2, \dots
+$$
+
+El denominador usa las $n$ observaciones en todos los retardos (estimador sesgado pero con matriz de autocovarianzas definida positiva; es el que usan R y statsmodels por defecto).
+
+**Box-Pierce (1970):**
+
+$$
+Q_{BP} = n \sum_{k=1}^{m} r_k^2 .
+$$
+
+**Ljung-Box (1978):**
+
+$$
+Q_{LB} = n(n+2) \sum_{k=1}^{m} \frac{r_k^2}{n-k} .
+$$
+
+**Por qué el factor $(n+2)/(n-k)$.** Bajo ruido blanco gaussiano, $\mathrm{Var}(r_k) \approx (n-k)/[n(n+2)]$, algo menor que $1/n$ y decreciente con $k$. $Q_{LB}$ divide cada $r_k^2$ por esa varianza, de modo que cada sumando tiene esperanza próxima a 1. $Q_{BP}$ usa $1/n$ para todos y por eso infravalora la suma.
+
+**Distribución bajo H₀.** Si la serie es ruido blanco (no residuos de un modelo), $Q_{LB} \sim \chi^2_m$ aproximadamente. Si son residuos de un ARMA$(p, q)$ estimado,
+
+$$
+Q_{LB} \ \dot\sim\ \chi^2_{m-p-q} .
+$$
+
+La constante del modelo no resta gl. En un SARIMA se restan todos los parámetros AR y MA, estacionales incluidos. Se rechaza H₀ para valores grandes de $Q$ (cola derecha).
+
+**Elección de m.** No hay un valor óptimo universal: con $m$ pequeño el test es potente frente a dependencia de corto plazo; con $m$ grande cubre retardos lejanos (estacionalidad) pero diluye la señal y la aproximación χ² empeora. Recomendaciones publicadas:
+
+- Hyndman y Athanasopoulos (*Forecasting: Principles and Practice*): $m = 10$ para series no estacionales y $m = 2s$ para series estacionales de periodo $s$, sin superar $n/5$.
+- Tsay (2010): $m \approx \ln(n)$, apoyado en simulaciones.
+- Práctica de Box y Jenkins: alrededor de 20 retardos en series largas.
+
+Es habitual informar el test para varios $m$ (por ejemplo, 5, 10 y 15) para ver si la conclusión depende de él. Escanciano y Lobato (2009) propusieron elegir $m$ automáticamente con un criterio tipo AIC/BIC.
+
+## Requisitos y supuestos en detalle
+
+**Equiespaciado y sin huecos.** Las autocorrelaciones se definen por retardos en número de observaciones; si el espaciado varía, el retardo 1 mezcla intervalos de tiempo distintos.
+
+**Estacionariedad.** Una serie con tendencia o raíz unitaria tiene autocorrelaciones muestrales grandes y que decaen muy despacio en todos los retardos. El test rechazará, pero el resultado no informa de nada útil: primero hay que transformar o diferenciar la serie (véase [Dickey-Fuller y KPSS](/tests/dickey-fuller/)).
+
+**Varianza constante.** La aproximación χ² se basa en que $\sqrt n\, r_k$ tiene varianza 1 bajo H₀. Con heterocedasticidad condicional (típica en rendimientos financieros) esa varianza es mayor y el test rechaza demasiado a menudo aunque no haya autocorrelación. Las versiones robustas reescalan cada $r_k$ con un estimador de su varianza.
+
+**Corrección de gl.** Aplicado a residuos de un ARMA sin restar $p + q$, el test es conservador porque las primeras autocorrelaciones de los residuos están artificialmente reducidas.
+
+**Residuos de regresión.** Si el modelo incluye la variable dependiente retardada como regresor, la distribución χ² deja de ser válida y el test pierde potencia de forma marcada. El test de [Breusch-Godfrey](/tests/durbin-watson/) se diseñó para ese caso.
+
+**Normalidad.** No es necesaria asintóticamente, pero las colas pesadas empeoran la aproximación en muestras pequeñas.
+
+## Cómo comprobar los supuestos
+
+- **Gráfico de la serie o de los residuos frente al tiempo:** tendencia, cambios de nivel, estacionalidad, varianza cambiante.
+- **Correlograma (ACF) y ACF parcial (PACF)** de la serie y de los residuos. Es la gráfica principal: el test resume lo que el correlograma muestra.
+- **ACF de los residuos al cuadrado** y test de McLeod-Li (Ljung-Box aplicado a $e_t^2$): si hay estructura, hay heterocedasticidad condicional.
+- **Tests de raíz unitaria** antes de modelar la serie original.
+- En R, `forecast::checkresiduals()` reúne el gráfico de residuos, su ACF, el histograma y el test de Ljung-Box.
+
+## Robustez y qué hacer si fallan
+
+**Tamaño en muestras finitas.** En una simulación propia con ruido blanco gaussiano de $n = 60$ y 5000 réplicas, el nivel real al 5 % nominal fue de 0.061 para Ljung-Box y 0.031 para Box-Pierce con $m = 10$; con $m = 20$, de 0.081 y 0.026. Ljung-Box es algo liberal con $m$ grande y $n$ pequeño; Box-Pierce es claramente conservador. Por eso se prefiere Ljung-Box y se evita $m$ grande con series cortas.
+
+**Potencia y m.** Con un AR(1) de $\varphi = 0.3$ y $n = 100$, la potencia de Ljung-Box (simulación propia) fue 0.81 con $m = 1$, 0.59 con $m = 5$, 0.50 con $m = 10$ y 0.41 con $m = 20$: cada retardo irrelevante añadido diluye la señal.
+
+**Alternativas cuando fallan los supuestos:**
+
+- Heterocedasticidad condicional: Ljung-Box robusto (Lobato, Nankervis y Savin, 2001) o modelar la varianza (GARCH) y aplicar el test a los residuos estandarizados.
+- Variable dependiente retardada u otros regresores no exógenos: [Breusch-Godfrey](/tests/durbin-watson/).
+- Sospecha de dependencia no lineal: test BDS, McLeod-Li sobre cuadrados.
+- Mayor potencia frente a alternativas ARMA: test de Peña y Rodríguez (2002) o portmanteau ponderados (Fisher y Gallagher, 2012).
+- Interés en un retardo concreto (por ejemplo, el estacional): mirar $r_k$ con su banda en lugar del test global.
+
+## Tamaño del efecto e intervalos
+
+El estadístico $Q$ y su valor p no miden cuánta autocorrelación hay. Lo informativo son las propias autocorrelaciones $r_k$ en el correlograma, con bandas de ±1.96/√n (bandas de Bartlett bajo ruido blanco). Una autocorrelación residual de 0.1 en el retardo 1 es pequeña para muchos fines; una de 0.4 indica que el modelo omite un componente importante. Para dar un IC a una autocorrelación concreta bajo dependencia hay que usar la fórmula de Bartlett completa, $\mathrm{Var}(r_k) \approx n^{-1}\left(1 + 2\sum_{j \lt k} r_j^2\right)$, y es la que dibujan las bandas crecientes de `plot_acf` en statsmodels (por defecto) y de `acf` en R con `ci.type = "ma"`.
+
+## Potencia y tamaño muestral
+
+La [potencia](/conceptos/potencia/) se calcula por simulación bajo la alternativa de interés. Como guía: si la alternativa es un AR(1) con coeficiente φ, el test de $r_1$ solo ($m = 1$) tiene potencia aproximada $\Phi(\varphi\sqrt n - 1.96)$, y Ljung-Box con $m > 1$ tiene menos. Para detectar $\varphi = 0.3$ con potencia 0.80 hacen falta unas 90–100 observaciones con $m = 1$ y bastantes más con $m = 10$. En la práctica de diagnóstico, la potencia rara vez se planifica, pero conviene tenerla presente al interpretar un resultado no significativo con series cortas.
+
+## Ejemplo resuelto
+
+Un programa de trasplante hepático calcula cada semana la media de los niveles valle de tacrolimus (ng/mL) de los receptores atendidos en consulta, durante 60 semanas (datos ilustrativos; la serie completa está en el código). Media: 7.539 ng/mL.
+
+**1. Autocorrelaciones de la serie original** ($n = 60$):
+
+<div className="tabla-desplazable">
+
+| $k$ | $r_k$ | $r_k^2$ | $n - k$ | $r_k^2/(n-k) \times 10^4$ |
+|---|---|---|---|---|
+| 1 | 0.398 | 0.1584 | 59 | 26.85 |
+| 2 | 0.144 | 0.0208 | 58 | 3.59 |
+| 3 | 0.016 | 0.0003 | 57 | 0.05 |
+| 4 | 0.069 | 0.0047 | 56 | 0.84 |
+| 5 | 0.111 | 0.0124 | 55 | 2.25 |
+| 6 | 0.198 | 0.0393 | 54 | 7.28 |
+| 7 | 0.065 | 0.0043 | 53 | 0.81 |
+| 8 | −0.032 | 0.0010 | 52 | 0.20 |
+| 9 | −0.106 | 0.0112 | 51 | 2.20 |
+| 10 | −0.164 | 0.0269 | 50 | 5.38 |
+| **Suma** | | **0.2794** | | **49.45** |
+
+</div>
+
+Por ejemplo, $r_1 = 17.082/42.917 = 0.398$, donde 17.082 es la suma de productos cruzados en el retardo 1 y 42.917 la suma de cuadrados centrados.
+
+**2. Ljung-Box con m = 10.**
+
+$$
+Q_{LB} = 60 \cdot 62 \cdot 0.004945 = 3720 \cdot 0.004945 = 18.39,
+\qquad p = P(\chi^2_{10} \ge 18.39) = 0.049 .
+$$
+
+El valor crítico al 5 % es $\chi^2_{10;\,0.95} = 18.31$: se rechaza por muy poco.
+
+**3. Box-Pierce con m = 10.** $Q_{BP} = 60 \cdot 0.2794 = 16.76$, $p = 0.080$: no rechaza. La diferencia ilustra que Box-Pierce es conservador. Con $m = 5$, Ljung-Box da $Q = 12.49$, $p = 0.029$, más claro porque la dependencia se concentra en el retardo 1 ($r_1 = 0.398$, muy por encima de la banda $1.96/\sqrt{60} = 0.253$).
+
+**4. Modelo AR(1).** El correlograma (un pico en el retardo 1 y decaimiento) sugiere un AR(1). Por máxima verosimilitud: constante 7.52 ng/mL, $\hat\varphi = 0.406$ (ET 0.137), $\hat\sigma^2 = 0.598$.
+
+**5. Ljung-Box sobre los residuos** con $m = 10$ y $p + q = 1$, por tanto 9 gl. Las autocorrelaciones de los residuos son 0.000, 0.002, −0.080, 0.031, 0.030, 0.193, 0.010, −0.020, −0.052 y −0.155, y
+
+$$
+Q_{LB} = 5.13,\qquad p = P(\chi^2_9 \ge 5.13) = 0.823 .
+$$
+
+Con $m = 5$ (4 gl): $Q = 0.54$, $p = 0.97$; con $m = 15$ (14 gl): $Q = 6.85$, $p = 0.94$.
+
+**Interpretación.** La media semanal de tacrolimus presenta autocorrelación, sobre todo en el retardo 1: una semana con niveles altos tiende a ir seguida de otra con niveles altos. Los residuos del AR(1) no muestran autocorrelación detectable en ninguno de los horizontes examinados: el modelo captura la dependencia lineal de la serie. La autocorrelación residual de 0.19 en el retardo 6 está por debajo de la banda y no justifica, por sí sola, complicar el modelo.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo resuelto">
+<Fragment slot="python">
+
+```python
+# uv run --with numpy --with scipy --with statsmodels --with pandas python ljungbox.py
+import numpy as np
+from statsmodels.tsa.stattools import acf
+from statsmodels.stats.diagnostic import acorr_ljungbox
+from statsmodels.tsa.arima.model import ARIMA
+
+# Media semanal de los niveles valle de tacrolimus (ng/mL), 60 semanas
+y = np.array([6.40, 6.64, 6.80, 7.36, 6.92, 8.32, 8.16, 8.32, 7.28, 6.40,
+              6.80, 7.04, 8.52, 7.40, 6.72, 4.88, 7.28, 7.96, 7.32, 6.92,
+              7.72, 7.60, 8.48, 8.04, 8.80, 9.80, 7.96, 7.84, 8.40, 8.92,
+              8.60, 8.28, 8.04, 6.32, 7.68, 6.72, 7.92, 8.36, 8.04, 7.80,
+              8.68, 7.40, 8.04, 7.24, 8.64, 7.56, 6.44, 6.92, 6.56, 7.20,
+              8.68, 7.96, 6.56, 7.36, 6.72, 6.28, 7.60, 7.52, 7.08, 7.12])
+n = len(y)
+
+r = acf(y, nlags=10, fft=False)[1:]
+print(np.round(r, 3))          # 0.398 0.144 0.016 0.069 0.111 0.198 0.065 -0.032 -0.106 -0.164
+
+# Ljung-Box "a mano"
+k = np.arange(1, 11)
+print(n * (n + 2) * np.sum(r**2 / (n - k)))   # 18.39
+
+# statsmodels (devuelve un DataFrame)
+print(acorr_ljungbox(y, lags=[5, 10, 15], boxpierce=True))
+#       lb_stat  lb_pvalue    bp_stat  bp_pvalue
+# 5   12.494839   0.028602  11.798823   0.037651
+# 10  18.394634   0.048661  16.761465   0.079812
+# 15  19.930637   0.174610  17.935317   0.266081
+
+# Ajuste AR(1) y diagnóstico de residuos con gl corregidos (model_df = p + q)
+ajuste = ARIMA(y, order=(1, 0, 0)).fit()
+print(ajuste.params)            # const 7.52, ar.L1 0.406, sigma2 0.598
+res = ajuste.resid
+print(np.round(acf(res, nlags=10, fft=False)[1:], 3))
+print(acorr_ljungbox(res, lags=[5, 10, 15], model_df=1))
+#      lb_stat  lb_pvalue
+# 5   0.540360   0.969455
+# 10  5.129059   0.822916
+# 15  6.846007   0.940485
+
+# Correlograma con bandas (matplotlib)
+# from statsmodels.graphics.tsaplots import plot_acf
+# plot_acf(res, lags=20)
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# Media semanal de los niveles valle de tacrolimus (ng/mL), 60 semanas
+y <- c(6.40, 6.64, 6.80, 7.36, 6.92, 8.32, 8.16, 8.32, 7.28, 6.40,
+       6.80, 7.04, 8.52, 7.40, 6.72, 4.88, 7.28, 7.96, 7.32, 6.92,
+       7.72, 7.60, 8.48, 8.04, 8.80, 9.80, 7.96, 7.84, 8.40, 8.92,
+       8.60, 8.28, 8.04, 6.32, 7.68, 6.72, 7.92, 8.36, 8.04, 7.80,
+       8.68, 7.40, 8.04, 7.24, 8.64, 7.56, 6.44, 6.92, 6.56, 7.20,
+       8.68, 7.96, 6.56, 7.36, 6.72, 6.28, 7.60, 7.52, 7.08, 7.12)
+
+acf(y, lag.max = 10)                         # correlograma con bandas ±1.96/sqrt(n)
+Box.test(y, lag = 10, type = "Ljung-Box")    # X-squared = 18.395, df = 10, p-value = 0.04866
+Box.test(y, lag = 10, type = "Box-Pierce")   # X-squared = 16.761, df = 10, p-value = 0.07981
+
+# Ajuste AR(1) y test sobre los residuos con fitdf = p + q
+ajuste <- arima(y, order = c(1, 0, 0))
+ajuste                                        # ar1 aprox. 0.41, intercept aprox. 7.52
+Box.test(residuals(ajuste), lag = 10, type = "Ljung-Box", fitdf = 1)
+# X-squared aprox. 5.13, df = 9, p-value aprox. 0.82
+# (R y statsmodels pueden diferir en la tercera cifra por el optimizador)
+
+# Diagnóstico completo: residuos, ACF, histograma y Ljung-Box
+# install.packages("forecast")
+library(forecast)
+checkresiduals(Arima(y, order = c(1, 0, 0)))
+
+# Heterocedasticidad condicional: McLeod-Li (Ljung-Box sobre residuos al cuadrado)
+Box.test(residuals(ajuste)^2, lag = 10, type = "Ljung-Box")
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+Modelo en estilo APA 7:
+
+> La media semanal de los niveles valle de tacrolimus mostró autocorrelación significativa, test de Ljung-Box con 10 retardos, *Q*(10) = 18.39, *p* = .049 (autocorrelación en el retardo 1, *r*₁ = .40). Se ajustó un modelo AR(1) por máxima verosimilitud (φ = 0.41, ET = 0.14). Los residuos fueron compatibles con ruido blanco, *Q*(9) = 5.13, *p* = .82 (10 retardos, 1 gl descontado por el parámetro AR), y ninguna autocorrelación residual superó las bandas ±1.96/√*n*.
+
+No omitas: el número de retardos $m$ y por qué, los gl usados (y si se restaron $p + q$), la versión (Ljung-Box o Box-Pierce), el correlograma de residuos y, en datos financieros, el diagnóstico de los residuos al cuadrado.
+
+## Errores frecuentes
+
+1. **No corregir los gl** al aplicar el test a residuos de un ARMA (olvidar `fitdf` o `model_df`).
+2. **Elegir m tras probar varios** y quedarse con el que da el resultado deseado. Informar varios $m$ está bien; seleccionar uno, no.
+3. **Usar m muy grande con series cortas** (por ejemplo, 40 retardos con 80 observaciones): la aproximación falla y la potencia se diluye.
+4. **Aplicarlo a series no estacionarias** y concluir que "hay autocorrelación", algo trivialmente cierto.
+5. **Interpretar un resultado no significativo como prueba de que el modelo es correcto.** El test solo mira dependencia lineal en $m$ retardos y puede tener poca potencia.
+6. **Usarlo con residuos de regresiones que incluyen la variable dependiente retardada**, donde no es válido.
+7. **Ignorar la heterocedasticidad condicional** en rendimientos financieros, que produce rechazos espurios.
+8. **Fijarse solo en el valor p y no en el correlograma**, que dice dónde está el problema.
+
+## Variantes, extensiones y estado del arte
+
+- **McLeod-Li (1983):** Ljung-Box sobre los residuos al cuadrado; detecta efectos ARCH/GARCH. Engle (1982) propuso el test ARCH-LM con un objetivo parecido.
+- **Hosking (1980) y Li-McLeod:** portmanteau multivariantes para modelos VAR/VARMA.
+- **Versiones robustas a heterocedasticidad:** Lobato, Nankervis y Savin (2001); Escanciano y Lobato (2009) con elección automática de $m$.
+- **Peña y Rodríguez (2002):** estadístico basado en el determinante de la matriz de autocorrelaciones, más potente frente a muchas alternativas ARMA.
+- **Pesos decrecientes:** Fisher y Gallagher (2012) ponderan los retardos, lo que reduce la sensibilidad a la elección de $m$.
+- **Tests espectrales:** contrastan que el periodograma es plano (Hong, 1996), equivalentes a portmanteau con pesos dados por un núcleo.
+- **Bootstrap** para series cortas o distribuciones no estándar.
+
+## Uso en la literatura
+
+Es el diagnóstico de residuos por defecto en la metodología de Box-Jenkins, en manuales de predicción (Hyndman y Athanasopoulos) y de econometría financiera (Tsay), y en artículos aplicados de economía, finanzas, hidrología, epidemiología de series temporales y ciencias ambientales. En finanzas se informa casi siempre junto con su versión para los cuadrados. Las salidas estándar de software (statsmodels, `forecast` y `fable` en R, Stata `wntestq`, EViews) lo incluyen, lo que explica su ubicuidad. Una crítica habitual en los manuales recientes es que se usa como filtro binario en lugar de como complemento del correlograma.
+
+## Referencias
+
+- Box, G. E. P. y Jenkins, G. M. (1970). *Time series analysis: Forecasting and control*. Holden-Day.
+- Box, G. E. P. y Pierce, D. A. (1970). Distribution of residual autocorrelations in autoregressive-integrated moving average time series models. *Journal of the American Statistical Association*, 65(332), 1509–1526.
+- Davies, N., Triggs, C. M. y Newbold, P. (1977). Significance levels of the Box-Pierce portmanteau statistic in finite samples. *Biometrika*, 64(3), 517–522.
+- Engle, R. F. (1982). Autoregressive conditional heteroscedasticity with estimates of the variance of United Kingdom inflation. *Econometrica*, 50(4), 987–1007.
+- Escanciano, J. C. y Lobato, I. N. (2009). An automatic Portmanteau test for serial correlation. *Journal of Econometrics*, 151(2), 140–149.
+- Fisher, T. J. y Gallagher, C. M. (2012). New weighted portmanteau statistics for time series goodness of fit testing. *Journal of the American Statistical Association*, 107(498), 777–787.
+- Hong, Y. (1996). Consistent testing for serial correlation of unknown form. *Econometrica*, 64(4), 837–864.
+- Hosking, J. R. M. (1980). The multivariate portmanteau statistic. *Journal of the American Statistical Association*, 75(371), 602–608.
+- Hyndman, R. J. y Athanasopoulos, G. (2021). *Forecasting: Principles and practice* (3.ª ed.). OTexts.
+- Ljung, G. M. y Box, G. E. P. (1978). On a measure of lack of fit in time series models. *Biometrika*, 65(2), 297–303.
+- Lobato, I., Nankervis, J. C. y Savin, N. E. (2001). Testing for autocorrelation using a modified Box-Pierce Q test. *International Economic Review*, 42(1), 187–205.
+- McLeod, A. I. y Li, W. K. (1983). Diagnostic checking ARMA time series models using squared-residual autocorrelations. *Journal of Time Series Analysis*, 4(4), 269–273.
+- Peña, D. y Rodríguez, J. (2002). A powerful portmanteau test of lack of fit for time series. *Journal of the American Statistical Association*, 97(458), 601–610.
+- Tsay, R. S. (2010). *Analysis of financial time series* (3.ª ed.). Wiley.

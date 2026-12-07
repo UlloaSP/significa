@@ -1,0 +1,492 @@
+---
+titulo: "Modelos lineales mixtos (efectos fijos y aleatorios)"
+corto: "Modelos lineales mixtos"
+alias: ["linear mixed models", "LMM", "modelos multinivel", "modelos jerárquicos", "modelos de efectos aleatorios", "lmer", "mixedlm"]
+familia: k-relacionados
+orden: 40
+tipo: modelo
+anio: 1982
+autores: "Nan M. Laird y James H. Ware (1982); antecedentes en Fisher (1918), Henderson (1950–1953) y la máxima verosimilitud restringida de Patterson y Thompson (1971)"
+pregunta: "¿Cómo influyen unos predictores en una respuesta continua cuando las observaciones están agrupadas (medidas repetidas, sujetos, centros, estímulos) y los grupos varían en su nivel y en su respuesta?"
+resumen: "Modelan la respuesta con efectos fijos (los parámetros de interés) y efectos aleatorios (desviaciones de cada grupo, con su varianza) para tener en cuenta la dependencia entre observaciones agrupadas. Toleran datos desequilibrados y faltantes, y admiten estructuras cruzadas y anidadas; la inferencia sobre efectos fijos exige correcciones de gl (Satterthwaite, Kenward-Roger) o bootstrap."
+respuesta: "Cuantitativa continua; para respuestas binarias, recuentos u ordinales, sus extensiones generalizadas (GLMM)"
+escala: [continua]
+predictor: "Predictores categóricos o continuos, a nivel de observación o de grupo, más uno o varios factores de agrupamiento"
+diseno: "Medidas repetidas, datos longitudinales, diseños jerárquicos (alumnos en aulas), diseños con sujetos y estímulos cruzados"
+uso: 5
+usoNota: "Son el estándar en psicolingüística y psicología experimental, ecología, ensayos longitudinales y ciencias de la educación, donde han desplazado en gran medida al ANOVA de medidas repetidas."
+requisitos:
+  - texto: "Estructura de agrupamiento identificada y modelada (todos los factores de agrupamiento relevantes, cruzados o anidados)"
+    critico: true
+    comprobar: "Por diseño: qué unidades aportan varias observaciones (sujetos, ítems, centros, parcelas) y cómo se combinan."
+    siFalla: "Un factor de agrupamiento omitido deja dependencia en los residuos y subestima los errores típicos; añádelo como efecto aleatorio."
+  - texto: "Estructura de efectos aleatorios adecuada para los efectos fijos que se contrastan (pendientes aleatorias para predictores que varían dentro de los grupos)"
+    critico: true
+    comprobar: "Que cada efecto fijo intrasujeto tenga su pendiente aleatoria, salvo que los datos no la sostengan; comparar modelos."
+    siFalla: "Sin pendientes aleatorias, el error tipo I del efecto fijo se dispara; simplifica solo de forma justificada (Matuschek et al., 2017)."
+  - texto: "Linealidad de la relación entre predictores continuos y respuesta"
+    critico: true
+    comprobar: "Residuos frente a cada predictor; gráfico de la respuesta frente al predictor por grupo."
+    siFalla: "Términos polinómicos o splines; modelos aditivos mixtos (GAMM)."
+  - texto: "Residuos de nivel 1 con varianza constante y aproximadamente normales"
+    critico: false
+    comprobar: "Residuos condicionales frente a ajustados; QQ de los residuos."
+    siFalla: "Las estimaciones de efectos fijos son robustas a la falta de normalidad; con heterocedasticidad, varianzas por grupo o en función de un predictor (nlme, glmmTMB) o errores típicos robustos."
+  - texto: "Efectos aleatorios aproximadamente normales e independientes de los predictores"
+    critico: false
+    comprobar: "QQ de los BLUP de cada efecto aleatorio; relación entre BLUP y medias de los predictores por grupo."
+    siFalla: "Si los efectos de grupo se correlacionan con un predictor, separa efectos intra y entre grupos (centrado en la media del grupo); con efectos muy no normales, las varianzas pueden sesgarse."
+  - texto: "Número suficiente de grupos para estimar varianzas"
+    critico: true
+    comprobar: "Número de niveles de cada factor aleatorio (orientativamente, al menos 5 a 6 para estimar una varianza)."
+    siFalla: "Con muy pocos grupos, trata el factor como fijo o usa un modelo bayesiano con priors regularizadoras."
+  - texto: "Modelo estimable: convergencia y ausencia de ajuste singular"
+    critico: true
+    comprobar: "Avisos de convergencia; isSingular(); varianzas cercanas a cero o correlaciones de ±1."
+    siFalla: "Reescalar predictores, cambiar de optimizador (allFit), simplificar la estructura aleatoria con criterio o usar un modelo bayesiano."
+  - texto: "Datos faltantes ignorables (al azar condicionado a lo observado)"
+    critico: false
+    comprobar: "Patrón de abandono y su relación con variables observadas."
+    siFalla: "La verosimilitud es válida bajo faltantes al azar (MAR); si el abandono depende de valores no observados, análisis de sensibilidad o modelos de patrón-mezcla."
+efecto: "Coeficientes de efectos fijos con IC 95 % (en unidades de la respuesta); varianzas y DE de los efectos aleatorios; R² marginal y condicional; correlación intraclase"
+alternativas: ["anova-medidas-repetidas", "gee", "t-pareada", "friedman", "regresion-lineal", "art-anova", "icc"]
+graficas: ["Dispersion", "Forest", "MediasIC", "QQ"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import QQ from "../../components/graficas/QQ.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const ajustados = [5.222, 6.046, 6.87, 7.694, 4.078, 5.178, 6.278, 7.378, 6.99, 8.133, 9.276, 10.419, 4.629, 6.209, 7.789, 9.368, 5.805, 6.631, 7.457, 8.283, 4.306, 5.563, 6.821, 8.078];
+export const residuos = [0.378, -0.546, 0.23, -0.094, 0.022, -0.178, 0.122, -0.078, 0.21, -0.133, -0.076, 0.181, -0.029, -0.209, 0.011, 0.232, 0.495, -0.531, -0.057, 0.117, -0.206, 0.237, -0.121, 0.022];
+
+## Qué pregunta responde
+
+Muchos datos vienen en grupos: varias mediciones del mismo paciente, varios alumnos de la misma aula, varias respuestas del mismo participante a distintos estímulos, varias parcelas del mismo bosque. Las observaciones de un mismo grupo se parecen entre sí más que las de grupos distintos, y los métodos que suponen independencia (la [regresión lineal](/tests/regresion-lineal/), la [t de Student](/tests/t-student/), el [ANOVA](/tests/anova-una-via/)) subestiman la incertidumbre.
+
+Un modelo lineal mixto responde a la misma pregunta que una regresión (¿cómo cambia la respuesta con los predictores?), pero añade **efectos aleatorios** que representan cuánto se desvía cada grupo del patrón medio: su nivel propio (intercepto aleatorio) y, si procede, su respuesta propia a un predictor (pendiente aleatoria). Los parámetros de interés son los **efectos fijos**, válidos para la población de grupos, y las **varianzas** de los efectos aleatorios, que dicen cuánto difieren los grupos.
+
+Ejemplos:
+
+- **Psicología experimental y psicolingüística.** Tiempos de reacción de participantes que responden a muchas palabras: participantes e ítems son efectos aleatorios cruzados.
+- **Ensayos clínicos longitudinales.** Evolución de una medida en visitas sucesivas, con abandono; cada paciente tiene su nivel y su ritmo de cambio.
+- **Educación.** Rendimiento de alumnos agrupados en aulas y colegios (efectos anidados).
+- **Ecología.** Crecimiento de individuos en parcelas, con varias mediciones por individuo.
+- **Ciencias agrícolas.** Ensayos multiambiente con variedades evaluadas en varias localidades y años.
+
+Frente al [ANOVA de medidas repetidas](/tests/anova-medidas-repetidas/), un modelo mixto admite datos desequilibrados y faltantes sin eliminar sujetos, predictores continuos, varios factores de agrupamiento cruzados y estructuras de covarianza que no exigen esfericidad.
+
+## Gráficas habituales
+
+El caso de esta página (datos ilustrativos): en 6 receptores de trasplante hepático se registra cada semana del primer mes la media de sus niveles valle de tacrolimus (ng/mL), mientras se ajusta la dosis. Cada paciente aporta cuatro valores, uno por semana (24 en total). La pregunta es cuánto sube el nivel por semana en promedio y cuánto varía ese ritmo de un paciente a otro.
+
+<Galeria>
+
+<Dispersion titulo="Nivel valle por semana en cuatro de los seis pacientes" x={[1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4]} y={[5.6, 5.5, 7.1, 7.6, 4.1, 5.0, 6.4, 7.3, 7.2, 8.0, 9.2, 10.6, 4.6, 6.0, 7.8, 9.6]} grupos={[0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3]} nombresGrupos={["P1", "P2", "P3", "P4"]} ajuste={false} etiquetaX="Semana tras el trasplante" etiquetaY="Nivel valle medio (ng/mL)" pie="Es la primera gráfica que hay que hacer: una trayectoria por paciente (se muestran cuatro para que los colores se distingan). Los pacientes difieren en el nivel de partida y en lo deprisa que sube: P4 gana casi 1.7 ng/mL por semana y P1, menos de 0.8. Preocuparían trayectorias curvas, un paciente con un patrón completamente distinto o una relación muy marcada entre nivel de partida y pendiente." />
+
+<Forest titulo="Pendientes por paciente (MCO) y efecto fijo de la semana" filas={[{ etiqueta: "P1", est: 0.76, li: 0.439, ls: 1.081 }, { etiqueta: "P2", est: 1.10, li: 0.779, ls: 1.421 }, { etiqueta: "P3", est: 1.14, li: 0.819, ls: 1.461 }, { etiqueta: "P4", est: 1.68, li: 1.359, ls: 2.001 }, { etiqueta: "P5", est: 0.76, li: 0.439, ls: 1.081 }, { etiqueta: "P6", est: 1.29, li: 0.969, ls: 1.611 }, { etiqueta: "Efecto fijo (REML, gl = 5)", est: 1.122, li: 0.757, ls: 1.486, resumen: true }]} etiquetaX="Pendiente (ng/mL por semana) con IC 95 %" pie="Cada fila es la recta de un paciente ajustada por separado; el rombo, la pendiente media que estima el modelo. Las pendientes individuales varían más de lo que explica su error de estimación: hay heterogeneidad real. El intervalo del rombo es ancho porque la información sobre la media procede de seis pacientes." />
+
+<MediasIC titulo="Nivel valle medio por semana (IC 95 % entre pacientes)" grupos={[{ nombre: "Semana 1", valores: [5.6, 4.1, 7.2, 4.6, 6.3, 4.1] }, { nombre: "Semana 2", valores: [5.5, 5.0, 8.0, 6.0, 6.1, 5.8] }, { nombre: "Semana 3", valores: [7.1, 6.4, 9.2, 7.8, 7.4, 6.7] }, { nombre: "Semana 4", valores: [7.6, 7.3, 10.6, 9.6, 8.4, 8.1] }]} etiquetaY="Nivel valle medio (ng/mL)" pie="Estos intervalos incluyen las diferencias de nivel entre pacientes, que no afectan a la comparación entre semanas. Por eso parecen más anchos de lo que es la incertidumbre de la pendiente." />
+
+<Dispersion titulo="Residuos condicionales frente a valores ajustados" x={ajustados} y={residuos} ajuste={false} etiquetaX="Valores ajustados con las rectas de cada paciente (ng/mL)" etiquetaY="Residuos (ng/mL)" pie="Diferencia entre cada valor observado y la recta predicha para ese paciente. Qué mirar: una nube sin forma alrededor de 0. Un embudo indicaría varianza no constante y una curva, falta de linealidad; aquí no se ve ninguna de las dos cosas." />
+
+<QQ titulo="Gráfico QQ de los residuos condicionales" valores={residuos} etiquetaY="Residuos (ng/mL)" pie="Si los residuos fueran normales, los puntos seguirían la recta. Shapiro-Wilk: W = 0.962, p = 0.49. Con 24 residuos, el gráfico solo detectaría desviaciones grandes." />
+
+</Galeria>
+
+## Origen e historia
+
+La idea de descomponer la variabilidad en componentes asociados a distintas fuentes aleatorias es de Fisher (1918), en su trabajo sobre la herencia de caracteres cuantitativos, y de los análisis de componentes de varianza de la agronomía de los años treinta. Henderson, trabajando en mejora genética animal, desarrolló entre 1950 y 1953 las ecuaciones del modelo mixto y los mejores predictores lineales insesgados (BLUP) de los efectos aleatorios, para predecir el valor genético de toros a partir de la producción de sus hijas.
+
+La estimación por máxima verosimilitud de los componentes de varianza la sistematizaron Hartley y Rao (1967); Patterson y Thompson (1971) propusieron la **máxima verosimilitud restringida (REML)**, que corrige el sesgo de la máxima verosimilitud en las varianzas, y Harville (1977) la revisó. Laird y Ware (1982) dieron la formulación general para datos longitudinales que usan hoy los programas: $\mathbf{y}_i = \mathbf{X}_i\boldsymbol\beta + \mathbf{Z}_i\mathbf{b}_i + \boldsymbol\varepsilon_i$.
+
+La difusión masiva llegó con el software: PROC MIXED de SAS en los noventa, `nlme` de Pinheiro y Bates (2000) y, sobre todo, `lme4` de Bates, Mächler, Bolker y Walker (2015). En psicolingüística, Baayen, Davidson y Bates (2008) mostraron cómo modelar sujetos e ítems como efectos aleatorios cruzados, una respuesta tardía a la «falacia del lenguaje como efecto fijo» de Clark (1973). Barr, Levy, Scheepers y Tily (2013) defendieron la estructura aleatoria máxima, y Matuschek, Kliegl, Vasishth, Baayen y Bates (2017) matizaron la recomendación con un enfoque más parsimonioso; el debate sigue presente en las guías de buenas prácticas (Meteyard y Davies, 2020).
+
+## Intuición
+
+Imagina el ejemplo de esta página: el nivel valle de tacrolimus de cada paciente se registra semana a semana durante el primer mes tras el trasplante. Hay dos formas extremas de analizarlo.
+
+- **Agrupación completa** (*complete pooling*): una sola recta con todos los datos, como si fueran de pacientes distintos. Ignora que cada paciente tiene su propio nivel, y trata 24 observaciones de 6 pacientes como 24 pacientes: el error típico es demasiado pequeño.
+- **Sin agrupación** (*no pooling*): una recta por paciente, estimada por separado. Respeta las diferencias, pero no dice nada de la población y las estimaciones de cada paciente, basadas en cuatro puntos, son ruidosas.
+
+El modelo mixto es la **agrupación parcial**: supone que las rectas de los pacientes son variaciones alrededor de una recta media, con una distribución normal de interceptos y pendientes. La recta media son los efectos fijos; la dispersión de las rectas, las varianzas de los efectos aleatorios. Las predicciones de cada paciente (BLUP) quedan a medio camino entre su recta individual y la media, más cerca de la media cuanto menos información aporta ese paciente y cuanto más parecidos son los pacientes entre sí. Ese **encogimiento** hacia la media mejora la predicción en promedio.
+
+La pendiente aleatoria tiene una consecuencia decisiva para la inferencia: si los pacientes difieren en lo deprisa que sube su nivel, la subida media se conoce con la precisión que dan **seis pacientes**, no 24 observaciones. Sin pendiente aleatoria, el modelo confunde la variación entre pacientes en la pendiente con ruido de medida, y el error típico de la pendiente media es demasiado pequeño.
+
+## Hipótesis
+
+El modelo de Laird y Ware para el grupo $i$ (con $n_i$ observaciones) es
+
+$$
+\mathbf{y}_i = \mathbf{X}_i \boldsymbol\beta + \mathbf{Z}_i \mathbf{b}_i + \boldsymbol\varepsilon_i, \qquad \mathbf{b}_i \sim \mathcal{N}_q(\mathbf{0}, \mathbf{G}), \qquad \boldsymbol\varepsilon_i \sim \mathcal{N}_{n_i}(\mathbf{0}, \sigma^2 \mathbf{I}),
+$$
+
+con $\mathbf{b}_i$ y $\boldsymbol\varepsilon_i$ independientes. $\mathbf{X}_i$ es la matriz de diseño de los efectos fijos $\boldsymbol\beta$; $\mathbf{Z}_i$, la de los efectos aleatorios $\mathbf{b}_i$ (habitualmente un subconjunto de las columnas de $\mathbf{X}_i$); $\mathbf{G}$, la matriz de covarianza de los efectos aleatorios. Marginalmente, $\mathbf{y}_i \sim \mathcal{N}(\mathbf{X}_i\boldsymbol\beta,\ \mathbf{V}_i)$ con $\mathbf{V}_i = \mathbf{Z}_i \mathbf{G} \mathbf{Z}_i^\top + \sigma^2 \mathbf{I}$.
+
+Con intercepto y pendiente aleatorios para un predictor $t$:
+
+$$
+y_{ij} = (\beta_0 + b_{0i}) + (\beta_1 + b_{1i})\, t_{ij} + \varepsilon_{ij}, \qquad \begin{pmatrix} b_{0i} \\ b_{1i} \end{pmatrix} \sim \mathcal{N}\left(\mathbf{0},\ \begin{pmatrix} \tau_0^2 & \tau_{01} \\ \tau_{01} & \tau_1^2 \end{pmatrix}\right).
+$$
+
+**Hipótesis sobre efectos fijos** (las habituales): $H_0: \beta_1 = 0$ frente a $H_1: \beta_1 \neq 0$ (o unilaterales $\beta_1 \gt 0$, $\beta_1 \lt 0$); en general, $H_0: \mathbf{L}\boldsymbol\beta = \mathbf{0}$ para un conjunto de contrastes $\mathbf{L}$ (por ejemplo, todos los niveles de un factor).
+
+**Hipótesis sobre componentes de varianza:** $H_0: \tau_1^2 = 0$ (no hay variación entre grupos en la pendiente). Es una hipótesis en la **frontera** del espacio de parámetros (una varianza no puede ser negativa), lo que cambia la distribución de referencia.
+
+## Estadístico de contraste
+
+### Estimación: ML y REML
+
+Los efectos fijos, dados los parámetros de varianza, se estiman por mínimos cuadrados generalizados:
+
+$$
+\hat{\boldsymbol\beta} = \left(\sum_i \mathbf{X}_i^\top \mathbf{V}_i^{-1} \mathbf{X}_i\right)^{-1} \sum_i \mathbf{X}_i^\top \mathbf{V}_i^{-1} \mathbf{y}_i, \qquad \widehat{\operatorname{Var}}(\hat{\boldsymbol\beta}) = \left(\sum_i \mathbf{X}_i^\top \hat{\mathbf{V}}_i^{-1} \mathbf{X}_i\right)^{-1}.
+$$
+
+Los parámetros de varianza ($\mathbf{G}$, $\sigma^2$) se estiman maximizando una verosimilitud:
+
+- **ML** maximiza la verosimilitud completa de $\mathbf{y}$. Sus varianzas están sesgadas a la baja porque no descuentan los gl gastados en estimar $\boldsymbol\beta$, igual que dividir por $n$ en lugar de $n - 1$.
+- **REML** maximiza la verosimilitud de combinaciones lineales de $\mathbf{y}$ que no dependen de $\boldsymbol\beta$ (los residuos de mínimos cuadrados). Corrige ese sesgo y, en diseños equilibrados, reproduce los estimadores clásicos de ANOVA cuando son positivos.
+
+Regla práctica: **REML para estimar e informar** el modelo final; **ML para comparar modelos con distintos efectos fijos** mediante razón de verosimilitudes o AIC, porque las verosimilitudes REML de modelos con distintos efectos fijos no son comparables.
+
+**Predicción de los efectos aleatorios (BLUP):**
+
+$$
+\hat{\mathbf{b}}_i = \hat{\mathbf{G}} \mathbf{Z}_i^\top \hat{\mathbf{V}}_i^{-1} (\mathbf{y}_i - \mathbf{X}_i \hat{\boldsymbol\beta}),
+$$
+
+que encoge las desviaciones de cada grupo hacia cero en proporción a su fiabilidad.
+
+### Inferencia sobre efectos fijos
+
+El estadístico de Wald $t = \hat\beta_k / \text{ET}(\hat\beta_k)$, o la F para un conjunto de contrastes,
+
+$$
+F = \frac{(\mathbf{L}\hat{\boldsymbol\beta})^\top \left[\mathbf{L}\, \widehat{\operatorname{Var}}(\hat{\boldsymbol\beta})\, \mathbf{L}^\top\right]^{-1} (\mathbf{L}\hat{\boldsymbol\beta})}{\operatorname{rango}(\mathbf{L})},
+$$
+
+no sigue exactamente una t ni una F, porque $\widehat{\operatorname{Var}}(\hat{\boldsymbol\beta})$ depende de varianzas estimadas. Con muchos grupos, la normal o la ji cuadrado sirven; con pocos, son liberales. Las opciones:
+
+- **Satterthwaite** (1946): aproxima los gl del denominador igualando los dos primeros momentos de la varianza estimada del contraste a los de una ji cuadrado escalada. Implementado en `lmerTest` (Kuznetsova, Brockhoff y Christensen, 2017).
+- **Kenward-Roger** (1997): corrige además el sesgo a la baja de $\widehat{\operatorname{Var}}(\hat{\boldsymbol\beta})$ y escala la F; reproduce los F exactos en diseños equilibrados. Es la opción más conservadora y la más recomendada con pocos grupos (McNeish, 2017). Implementado en `pbkrtest`.
+- **Razón de verosimilitudes (LRT)** entre modelos con y sin el efecto, ajustados por ML, comparada con una $\chi^2$: sencilla, pero liberal con pocos grupos.
+- **Bootstrap paramétrico** de la razón de verosimilitudes: se simulan datos del modelo nulo ajustado, se ajustan ambos modelos y se calcula la proporción de LRT simulados mayores o iguales que el observado. Es el más fiable con pocos grupos, a costa de cálculo (`pbkrtest::PBmodcomp`).
+- Contrastes $z$ con la normal («$t$ como $z$»), que es lo que muestra `statsmodels`: aceptables solo con muchos grupos.
+
+Las simulaciones de Luke (2017) muestran que Satterthwaite y Kenward-Roger mantienen el error tipo I cerca del nominal con muestras pequeñas, mientras que el LRT y los $t$ tratados como $z$ son liberales.
+
+### Inferencia sobre componentes de varianza
+
+Comparar modelos con y sin una varianza mediante LRT exige corregir la distribución de referencia, porque $H_0$ está en la frontera (Self y Liang, 1987; Stram y Lee, 1994). Para una varianza, la referencia es una mezcla al 50 % de $\chi^2_0$ y $\chi^2_1$, lo que equivale a dividir por dos el valor p de la $\chi^2_1$. Para añadir una pendiente aleatoria con su covarianza, la mezcla es de $\chi^2_1$ y $\chi^2_2$. Usar la ji cuadrado sin corregir es conservador.
+
+## Requisitos y supuestos en detalle
+
+**Estructura aleatoria correcta.** Es el supuesto más importante en la práctica y el más descuidado. Si un predictor varía dentro de los grupos (el día dentro de cada sujeto, la condición dentro de cada participante) y su efecto varía entre grupos, omitir la pendiente aleatoria atribuye esa variación al error de nivel 1. El error típico del efecto fijo se calcula entonces como si hubiera tantas réplicas independientes como observaciones, y el error tipo I se dispara. Barr et al. (2013) mostraron por simulación tasas de error muy por encima del 5 % en diseños psicolingüísticos típicos con solo interceptos aleatorios.
+
+**Independencia entre grupos y dentro de grupos condicionada a los efectos aleatorios.** El modelo supone que, una vez conocidos los efectos de cada grupo, los residuos son independientes. Con mediciones muy próximas en el tiempo puede quedar autocorrelación; se modela con estructuras de correlación residual (AR(1) en `nlme` o `glmmTMB`).
+
+**Normalidad.** Afecta poco a las estimaciones de efectos fijos y algo más a sus errores típicos con pocos grupos; los BLUP y las varianzas son más sensibles. Schielzeth et al. (2020) encontraron por simulación que los modelos mixtos son notablemente robustos a violaciones de los supuestos distribucionales para la estimación de efectos fijos.
+
+**Exogeneidad de los efectos aleatorios.** Si el nivel propio de un grupo se correlaciona con un predictor (por ejemplo, los colegios con más recursos tienen alumnos de nivel socioeconómico más alto), el efecto fijo de ese predictor mezcla la relación dentro de los grupos y entre ellos. Centrar el predictor en la media del grupo y añadir esa media como predictor separa ambos efectos.
+
+**Número de grupos.** Una varianza estimada con tres o cuatro grupos es muy imprecisa y a menudo cae en cero. Con menos de cinco o seis niveles, un factor suele tratarse mejor como fijo.
+
+**Datos faltantes.** La verosimilitud usa todos los datos disponibles y es válida si los faltantes son ignorables (MAR). Es una ventaja frente al ANOVA de medidas repetidas, que elimina a los sujetos con algún dato faltante.
+
+## Cómo comprobar los supuestos
+
+1. **Gráfico de la respuesta frente al predictor por grupo** («espagueti» o paneles): linealidad, variación en interceptos y pendientes, atípicos.
+2. **Residuos condicionales frente a ajustados:** varianza constante, ausencia de patrón.
+3. **QQ de los residuos condicionales y de los BLUP** de cada efecto aleatorio. Con pocos grupos, el QQ de los BLUP tiene muy pocos puntos y es poco informativo; además, los BLUP están encogidos y su dispersión es menor que la de los efectos verdaderos.
+4. **Comprobación de singularidad:** `isSingular()` en `lme4`; varianzas de cero o correlaciones de ±1 indican que la estructura aleatoria es demasiado compleja para los datos. `rePCA()` muestra cuántas dimensiones de variación aleatoria sostienen los datos.
+5. **Residuos escalados por simulación** (paquete `DHARMa`), especialmente útiles en GLMM.
+
+## Robustez y qué hacer si fallan
+
+### Convergencia y ajuste singular
+
+Los avisos de convergencia de `lme4` son frecuentes con estructuras aleatorias complejas. Antes de simplificar el modelo:
+
+1. **Reescala** los predictores continuos (centrar y dividir por la DE), porque escalas muy distintas dificultan la optimización.
+2. **Prueba otros optimizadores** con `allFit()`: si todos dan estimaciones prácticamente iguales, el aviso es un falso positivo y el ajuste es fiable.
+3. Si el ajuste es **singular** (una varianza en cero o una correlación en ±1), los datos no sostienen esa parte de la estructura. El modelo no es erróneo (es la estimación de máxima verosimilitud en la frontera), pero indica sobreparametrización. Las opciones son eliminar las correlaciones entre efectos aleatorios (sintaxis `||` en `lme4`), eliminar el componente de varianza nula o usar un modelo bayesiano con priors débilmente informativas sobre las varianzas (`brms`, `blme`), que evita la frontera.
+
+### Máximo frente a parsimonioso
+
+Barr et al. (2013) recomendaron la estructura aleatoria **máxima justificada por el diseño**: interceptos y pendientes aleatorias por sujeto y por ítem para todos los efectos fijos intrasujeto e intraítem, con sus correlaciones. Su argumento es el control del error tipo I en contrastes confirmatorios.
+
+Matuschek et al. (2017) mostraron el coste: cuando la variación aleatoria real es pequeña, el modelo máximo pierde mucha potencia, y a menudo no converge o es singular. Propusieron seleccionar la estructura aleatoria con criterios de verosimilitud (eliminando componentes que no mejoran el ajuste, con un α relajado como 0.20, o por AIC), lo que mantiene el error tipo I cerca del nominal con más potencia. Bates, Kliegl, Vasishth y Baayen (2015) describieron un procedimiento de reducción guiado por `rePCA`.
+
+La práctica recomendada hoy combina ambas ideas: parte de la estructura máxima que permite el diseño, y simplifícala de forma transparente y preespecificada si no converge o es singular, empezando por las correlaciones y los componentes de menor varianza, sin tocar las pendientes aleatorias de los efectos que se contrastan salvo que los datos no las sostengan.
+
+### Otros problemas
+
+- **Heterocedasticidad:** varianzas por grupo o función de un predictor (`nlme::lme` con `weights`, `glmmTMB` con `dispformula`); errores típicos robustos por conglomerados (`clubSandwich`).
+- **Autocorrelación:** estructuras AR(1) o espaciales para los residuos.
+- **Respuestas no normales:** modelos lineales generalizados mixtos (logístico, Poisson, binomial negativa, ordinal con `ordinal::clmm`).
+
+## Tamaño del efecto e intervalos
+
+- **Coeficientes de efectos fijos con IC 95 %** en las unidades de la respuesta: el tamaño del efecto principal. Los IC pueden ser de Wald con gl de Satterthwaite o Kenward-Roger, de perfil de verosimilitud (`confint(m, method = "profile")`) o bootstrap paramétrico (`method = "boot"`).
+- **Varianzas y DE de los efectos aleatorios:** cuánto varían los grupos. Una DE de la pendiente comparable al efecto fijo dice que el efecto medio es poco representativo de cada grupo; el intervalo de predicción de la pendiente de un grupo nuevo es aproximadamente $\hat\beta_1 \pm 1.96\, \hat\tau_1$.
+- **Correlación intraclase** en un modelo con solo intercepto aleatorio, $\rho = \tau_0^2/(\tau_0^2 + \sigma^2)$: la proporción de la varianza debida a diferencias entre grupos (ver [correlación intraclase](/tests/icc/)).
+- **R² marginal y condicional** (Nakagawa y Schielzeth, 2013):
+
+$$
+R^2_m = \frac{\sigma^2_f}{\sigma^2_f + \sigma^2_\alpha + \sigma^2_\varepsilon}, \qquad R^2_c = \frac{\sigma^2_f + \sigma^2_\alpha}{\sigma^2_f + \sigma^2_\alpha + \sigma^2_\varepsilon},
+$$
+
+donde $\sigma^2_f$ es la varianza de las predicciones de los efectos fijos, $\sigma^2_\alpha$ la varianza de los efectos aleatorios y $\sigma^2_\varepsilon$ la residual. El marginal mide lo que explican los efectos fijos; el condicional, lo que explican fijos y aleatorios juntos. Con pendientes aleatorias, $\sigma^2_\alpha$ depende de los valores del predictor; Johnson (2014) propuso usar su media sobre las observaciones, $\overline{\mathbf{z}^\top \mathbf{G} \mathbf{z}}$.
+
+## Potencia y tamaño muestral
+
+La potencia de un efecto fijo depende sobre todo del **número de grupos** (sujetos, ítems, colegios), y mucho menos del número de observaciones por grupo cuando hay pendientes aleatorias. Para un efecto intrasujeto con pendiente aleatoria, el error típico del efecto fijo es aproximadamente
+
+$$
+\text{ET}(\hat\beta_1) \approx \sqrt{\frac{\tau_1^2 + \sigma^2/S_{tt}}{m}},
+$$
+
+con $m$ grupos y $S_{tt} = \sum_j (t_j - \bar t)^2$ la variabilidad del predictor dentro de cada grupo. Aumentar las observaciones por grupo solo reduce el segundo término; si $\tau_1^2$ domina, solo más grupos ayudan. En diseños con sujetos e ítems cruzados, ambos números importan (Westfall, Kenny y Judd, 2014).
+
+Lo habitual es **simular**: especificar efectos fijos, varianzas y covarianzas plausibles (de un estudio piloto o de la literatura), generar datos, ajustar el modelo y contar los rechazos. Paquetes: `simr` (Green y MacLeod, 2016), `faux` y `mixedpower` en R; Kumle, Võ y Draschkow (2021) ofrecen un tutorial.
+
+## Ejemplo resuelto
+
+Seis receptores de trasplante hepático tienen registrada la media semanal de sus niveles valle de tacrolimus (ng/mL) durante las cuatro primeras semanas, mientras se ajusta la dosis. El predictor es la semana codificada como $t = 0, 1, 2, 3$ (semanas 1 a 4), de modo que el intercepto es el nivel de la primera semana. Datos ilustrativos:
+
+<div className="tabla-desplazable">
+
+| Paciente | Semana 1 | Semana 2 | Semana 3 | Semana 4 | Pendiente MCO |
+|---|---|---|---|---|---|
+| P1 | 5.6 | 5.5 | 7.1 | 7.6 | 0.76 |
+| P2 | 4.1 | 5.0 | 6.4 | 7.3 | 1.10 |
+| P3 | 7.2 | 8.0 | 9.2 | 10.6 | 1.14 |
+| P4 | 4.6 | 6.0 | 7.8 | 9.6 | 1.68 |
+| P5 | 6.3 | 6.1 | 7.4 | 8.4 | 0.76 |
+| P6 | 4.1 | 5.8 | 6.7 | 8.1 | 1.29 |
+
+</div>
+
+**Paso 1. Rectas por paciente.** Con $t = 0, 1, 2, 3$, $\bar t = 1.5$ y $S_{tt} = 5$, la pendiente de mínimos cuadrados (MCO) de cada paciente es $\sum_j (t_j - 1.5)(y_j - \bar y)/5$. Para P1: $[(-1.5)(5.6) + (-0.5)(5.5) + 0.5(7.1) + 1.5(7.6)]/5 = 3.8/5 = 0.76$. Los interceptos (nivel en la semana 1) van de 4.05 a 7.04 ng/mL.
+
+**Paso 2. Varianza residual.** La suma de cuadrados de los residuos de las seis rectas es 1.301 con $24 - 12 = 12$ gl: $\hat\sigma^2 = 0.1084$.
+
+**Paso 3. Varianza de las pendientes verdaderas.** La varianza muestral de las seis pendientes es 0.1205, pero incluye el error de estimación de cada pendiente, $\hat\sigma^2/S_{tt} = 0.1084/5 = 0.0217$. La varianza entre pacientes de la pendiente es $\hat\tau_1^2 = 0.1205 - 0.0217 = 0.0988$ (DE 0.314 ng/mL por semana). Del mismo modo se obtienen $\hat\tau_0^2 = 1.256$ (DE 1.12 ng/mL) y $\hat\tau_{01} = -0.128$ (correlación −0.36).
+
+**Paso 4. Efecto fijo de la semana.** En un diseño equilibrado y completo como este, cuando la estimación REML de $\mathbf{G}$ es interior (definida positiva), el estimador del efecto fijo es la media de las pendientes individuales y su error típico es el de esa media:
+
+$$
+\hat\beta_1 = \frac{0.76 + 1.10 + 1.14 + 1.68 + 0.76 + 1.29}{6} = 1.122, \qquad \text{ET} = \frac{s_{\text{pend}}}{\sqrt 6} = \frac{0.347}{2.449} = 0.1417.
+$$
+
+Las varianzas de los pasos 2 y 3 coinciden con las estimaciones REML del modelo `valle ~ semana + (semana | paciente)`, que da exactamente $\hat\beta_1 = 1.1217$ (ET 0.1417).
+
+**Paso 5. Contraste.** $t = 1.1217/0.1417 = 7.92$. Satterthwaite y Kenward-Roger dan en este caso $\text{gl} = 6 - 1 = 5$: la información sobre la pendiente media procede de seis pacientes. $p = 0.00052$; IC 95 %: $1.122 \pm 2.571 \times 0.1417 = [0.757,\ 1.486]$ ng/mL por semana. La F de Kenward-Roger es $F(1, 5) = 62.65 = t^2$.
+
+**Paso 6. Qué pasa con otras opciones.**
+
+<div className="tabla-desplazable">
+
+| Análisis | ET de la pendiente | Contraste | p |
+|---|---|---|---|
+| Mixto, pendiente aleatoria, REML, Satterthwaite / KR | 0.1417 | $t(5) = 7.92$ | 0.00052 |
+| Mixto, solo intercepto aleatorio | 0.0920 | demasiado optimista | |
+| LRT (ML) frente a $\chi^2_1$ | | LRT = 15.63 | $7.7 \times 10^{-5}$ |
+| LRT con bootstrap paramétrico (300 simulaciones) | | LRT = 15.63 | 0.007 |
+| GEE intercambiable, ET robusto | 0.1294 | $z = 8.67$ | |
+| ANOVA de medidas repetidas (semana como factor) | | $F(3, 15) = 49.58$; con Greenhouse-Geisser ($\hat\varepsilon = 0.43$) | 0.0002 |
+
+</div>
+
+El modelo con solo intercepto aleatorio da un ET un 35 % menor: trata la variación entre pacientes en la pendiente como ruido de medida. El LRT frente a la ji cuadrado es liberal con seis pacientes: en el bootstrap paramétrico, el percentil 95 de la distribución nula del LRT fue 5.74, no 3.84. El ET robusto del GEE también es demasiado pequeño con seis conglomerados: aquí equivale al ET de la media de las pendientes calculado con divisor $n$ en lugar de $n - 1$ (coincide con el ET de ML, 0.1294), y necesita una corrección para muestras pequeñas. El ANOVA de medidas repetidas trata la semana como factor, contrasta una hipótesis distinta (alguna diferencia entre semanas) y necesita la corrección por esfericidad.
+
+**Paso 7. ¿Hace falta la pendiente aleatoria?** El LRT entre los modelos REML con y sin pendiente aleatoria (con su covarianza) es 5.90. Con la mezcla de $\chi^2_1$ y $\chi^2_2$, $p = 0.034$; con la $\chi^2_2$ sin corregir, $p = 0.052$, conservador. Los pacientes difieren en el ritmo al que sube su nivel valle.
+
+**Paso 8. Tamaños del efecto.** $R^2_m = 0.553$ y $R^2_c = 0.963$ (con la extensión de Johnson para pendientes aleatorias): la semana explica algo más de la mitad de la variabilidad del nivel valle, y las diferencias entre pacientes casi todo el resto. La DE de las pendientes, 0.314 ng/mL por semana, implica que el 95 % de los pacientes tendría pendientes entre unos 0.5 y 1.7 ng/mL por semana.
+
+**Paso 9. Encogimiento.** Las pendientes predichas (BLUP) de los pacientes extremos se acercan a la media: P4 pasa de 1.68 a 1.58 y P1 de 0.76 a 0.82.
+
+**Interpretación.** Durante el primer mes, el nivel valle medio semanal de tacrolimus aumentó 1.12 ng/mL por semana de media (IC 95 % [0.76, 1.49]), con diferencias importantes entre pacientes en la rapidez de ese aumento.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: modelo mixto con pendiente aleatoria">
+<Fragment slot="python">
+
+```python
+# pip install numpy pandas scipy statsmodels pingouin
+# statsmodels no implementa Satterthwaite ni Kenward-Roger; para eso, R (lmerTest, pbkrtest)
+# o pymer4, que llama a lme4 desde Python.
+import numpy as np
+import pandas as pd
+import statsmodels.formula.api as smf
+import statsmodels.api as sm
+import pingouin as pg
+from scipy import stats
+
+# Media semanal del nivel valle de tacrolimus (ng/mL) de 6 pacientes en las semanas 1 a 4
+# tras el trasplante hepático (datos ilustrativos); semana codificada 0 a 3
+valle = {"P1": [5.6, 5.5, 7.1, 7.6], "P2": [4.1, 5.0, 6.4, 7.3], "P3": [7.2, 8.0, 9.2, 10.6],
+         "P4": [4.6, 6.0, 7.8, 9.6], "P5": [6.3, 6.1, 7.4, 8.4], "P6": [4.1, 5.8, 6.7, 8.1]}
+d = pd.DataFrame([(p, s, y) for p, v in valle.items() for s, y in enumerate(v)],
+                 columns=["paciente", "semana", "valle"])
+
+# 1) Modelo con intercepto y pendiente aleatorios por paciente, REML
+m = smf.mixedlm("valle ~ semana", d, groups="paciente", re_formula="~semana").fit(reml=True)
+print(m.summary())
+# semana: 1.1217 (ET 0.1417); varianzas: intercepto 1.2560, pendiente 0.0988, cov -0.1278; residual 0.1084
+
+# 2) En un diseño equilibrado, el ET de la pendiente es el de la media de las pendientes por paciente
+pend = np.array([np.polyfit(range(4), v, 1)[0] for v in valle.values()])
+print(pend, pend.mean(), pend.std(ddof=1) / np.sqrt(6))   # [0.76 1.1 1.14 1.68 0.76 1.29] 1.1217 0.1417
+t = m.fe_params["semana"] / m.bse_fe["semana"]
+print(f"t(5) = {t:.3f}, p = {2 * stats.t.sf(t, 5):.5f}")   # gl de Satterthwaite/Kenward-Roger = 5
+# t(5) = 7.915, p = 0.00052
+
+# 3) Solo intercepto aleatorio: el ET de la pendiente es demasiado pequeño
+m0 = smf.mixedlm("valle ~ semana", d, groups="paciente").fit(reml=True)
+print(m0.bse_fe["semana"])                                 # 0.0920
+
+# 4) Razón de verosimilitudes para el efecto fijo (con ML, no REML)
+ml1 = smf.mixedlm("valle ~ semana", d, groups="paciente", re_formula="~semana").fit(reml=False)
+ml0 = smf.mixedlm("valle ~ 1", d, groups="paciente", re_formula="~semana").fit(reml=False)
+lrt = 2 * (ml1.llf - ml0.llf)
+print(f"LRT = {lrt:.2f}, p = {stats.chi2.sf(lrt, 1):.2e}")  # LRT = 15.63, p = 7.71e-05 (liberal)
+
+# 5) R² marginal y condicional (Nakagawa y Schielzeth; Johnson para pendientes aleatorias)
+G = m.cov_re.to_numpy(); s2 = m.scale
+Z = np.column_stack([np.ones(len(d)), d["semana"]])
+var_aleat = np.mean(np.einsum("ij,jk,ik->i", Z, G, Z))      # media de z' G z
+var_fija = np.var(m.fe_params["semana"] * d["semana"], ddof=1)
+R2m = var_fija / (var_fija + var_aleat + s2)
+R2c = (var_fija + var_aleat) / (var_fija + var_aleat + s2)
+print(f"R2 marginal = {R2m:.3f}, R2 condicional = {R2c:.3f}")   # 0.553 y 0.963
+
+# 6) Comparaciones: ANOVA de medidas repetidas (día como factor) y GEE
+print(pg.rm_anova(data=d, dv="valle", within="semana", subject="paciente", correction=True))
+# F(3, 15) = 49.58; épsilon de Greenhouse-Geisser = 0.43; p corregido = 0.0002
+gee = smf.gee("valle ~ semana", "paciente", d, cov_struct=sm.cov_struct.Exchangeable()).fit()
+print(gee.params["semana"], gee.bse["semana"])              # 1.1217, ET robusto 0.1294
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("lme4", "lmerTest", "pbkrtest", "performance", "afex"))
+library(lme4)
+library(lmerTest)   # carga lme4 y añade gl de Satterthwaite y Kenward-Roger
+
+# Media semanal del nivel valle de tacrolimus (ng/mL); semana 0 a 3 = semanas 1 a 4
+d <- data.frame(
+  paciente = factor(rep(paste0("P", 1:6), each = 4)),
+  semana   = rep(0:3, times = 6),
+  valle    = c(5.6, 5.5, 7.1, 7.6,  4.1, 5.0, 6.4, 7.3,  7.2, 8.0, 9.2, 10.6,
+               4.6, 6.0, 7.8, 9.6,  6.3, 6.1, 7.4, 8.4,  4.1, 5.8, 6.7, 8.1)
+)
+
+# Intercepto y pendiente aleatorios, REML
+m <- lmer(valle ~ semana + (semana | paciente), data = d, REML = TRUE)
+summary(m)        # semana 1.1217, ET 0.1417, gl = 5 (Satterthwaite), t = 7.92, p = 0.00052
+VarCorr(m)        # DE: intercepto 1.121, semana 0.314, correlación -0.36; residual 0.329
+anova(m, ddf = "Kenward-Roger")   # F(1, 5) = 62.65
+confint(m, method = "profile")    # IC de perfil para efectos fijos y DE aleatorias
+isSingular(m)     # FALSE
+
+# Solo intercepto aleatorio (ET de semana demasiado pequeño)
+m0 <- lmer(valle ~ semana + (1 | paciente), data = d)
+
+# ¿Hace falta la pendiente aleatoria? (LRT con REML; el p de anova() es conservador)
+anova(m, m0, refit = FALSE)       # Chisq = 5.90, gl = 2, p = 0.052 (chi2(2), conservador)
+0.5 * pchisq(5.90, 1, lower.tail = FALSE) + 0.5 * pchisq(5.90, 2, lower.tail = FALSE)   # 0.034
+
+# LRT y bootstrap paramétrico para el efecto fijo (modelos ajustados con ML)
+m_ml  <- update(m, REML = FALSE)
+m0_ml <- lmer(valle ~ 1 + (semana | paciente), data = d, REML = FALSE)
+anova(m_ml, m0_ml)                         # LRT = 15.63 (liberal con 6 pacientes)
+pbkrtest::PBmodcomp(m_ml, m0_ml, nsim = 1000)
+
+# R² marginal y condicional
+performance::r2_nakagawa(m)       # aprox. 0.55 y 0.96
+
+# Interfaz al estilo ANOVA, con Kenward-Roger
+afex::mixed(valle ~ semana + (semana | paciente), data = d, method = "KR")
+
+# Si hay avisos de convergencia: probar todos los optimizadores
+# summary(allFit(m))
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Se analizó la media semanal del nivel valle de tacrolimus de 6 receptores de trasplante hepático durante el primer mes con un modelo lineal mixto con la semana como efecto fijo y con intercepto y pendiente aleatorios por paciente (correlacionados), ajustado por REML con lme4 (Bates et al., 2015). Los gl se aproximaron con el método de Kenward-Roger. El nivel valle aumentó 1.12 ng/mL por semana, IC 95 % [0.76, 1.49], $t(5) = 7.92$, $p < .001$. Los pacientes difirieron en su nivel de la primera semana (DE = 1.12 ng/mL) y en la pendiente (DE = 0.31 ng/mL por semana; correlación entre ambos, −0.36); la DE residual fue de 0.33 ng/mL. El modelo con pendiente aleatoria se ajustó mejor que el modelo con solo intercepto aleatorio, $\chi^2 = 5.90$, $p = .034$ (mezcla de $\chi^2_1$ y $\chi^2_2$). $R^2$ marginal = .55; $R^2$ condicional = .96.
+
+No omitas: la estructura aleatoria completa y cómo se eligió (máxima, simplificada y por qué), el método de estimación (REML o ML), el método de gl o de inferencia, el software y su versión, las varianzas (o DE) y correlaciones de los efectos aleatorios, la codificación de los factores y el centrado de los predictores, el número de grupos y de observaciones, y cualquier problema de convergencia o singularidad con su solución.
+
+## Errores frecuentes
+
+1. **Solo interceptos aleatorios para efectos intrasujeto.** El error más común y el más costoso: errores tipo I muy por encima del nominal (Barr et al., 2013). En el ejemplo, el ET baja un 35 %.
+2. **Contrastes $z$ o LRT frente a $\chi^2$ con pocos grupos.** Liberales. Usa Satterthwaite, Kenward-Roger o bootstrap paramétrico.
+3. **Comparar con LRT modelos REML que difieren en los efectos fijos.** Las verosimilitudes REML no son comparables entre modelos con distintos efectos fijos; reajusta con ML (`anova()` de `lme4` lo hace por defecto).
+4. **Ignorar la frontera al contrastar varianzas,** con p conservadores; o, al revés, eliminar una pendiente aleatoria porque su LRT «no es significativo» en un estudio sin potencia para detectarla.
+5. **Ignorar avisos de convergencia o de singularidad,** o simplificar la estructura aleatoria de forma no declarada hasta que «converge».
+6. **Tratar como aleatorio un factor con dos o tres niveles** (por ejemplo, sexo o dos centros): la varianza no se puede estimar.
+7. **No modelar los estímulos.** En experimentos con palabras, imágenes o caras, promediar sobre ítems o tratarlos como fijos impide generalizar a otros estímulos (Clark, 1973; Judd, Westfall y Kenny, 2012).
+8. **Mezclar efectos intra y entre grupos** en un predictor sin centrarlo en la media del grupo.
+9. **Interpretar los BLUP como estimaciones independientes** de cada grupo: están encogidos hacia la media.
+10. **Informar un único R²** sin decir cuál (marginal o condicional) ni cómo se calculó.
+
+## Variantes, extensiones y estado del arte
+
+- **Modelos generalizados mixtos (GLMM):** respuestas binarias, recuentos, proporciones, ordinales (`glmer`, `glmmTMB`, `ordinal::clmm`); la estimación usa aproximaciones de Laplace o cuadratura.
+- **Efectos cruzados** de sujetos e ítems (Baayen et al., 2008), anidados (alumnos en aulas en colegios) y estructuras de covarianza residual (AR(1), espaciales) con `nlme` y `glmmTMB`.
+- **Modelos aditivos mixtos (GAMM):** trayectorias no lineales con splines (`mgcv`).
+- **Bayesianos** (`brms`, `rstanarm`): evitan los problemas de convergencia y de frontera con priors débilmente informativas, dan distribuciones posteriores de todos los parámetros y son cada vez más habituales en psicolingüística.
+- **Inferencia con pocos grupos:** Kenward-Roger, bootstrap paramétrico y errores típicos robustos con corrección para muestras pequeñas (CR2 de Bell y McCaffrey; paquete `clubSandwich`).
+- **R² y ICC generalizados** para GLMM (Nakagawa, Johnson y Schielzeth, 2017).
+- **[GEE](/tests/gee/)** como alternativa de efectos poblacionales: estiman el efecto promedio sin modelar la distribución de los efectos de grupo, con errores típicos robustos que requieren muchos conglomerados (o correcciones como la de Mancl y DeRouen, 2001). En modelos lineales, el efecto fijo del mixto y el del GEE estiman la misma cantidad; en modelos no lineales (logísticos), el mixto da efectos condicionales al grupo y el GEE efectos marginales, que no coinciden (Hubbard et al., 2010).
+
+## Uso en la literatura
+
+Los modelos mixtos son hoy el análisis por defecto para medidas repetidas en psicolingüística, psicología cognitiva, ecología y evolución, educación y ensayos longitudinales. En psicolingüística, la adopción fue rápida tras Baayen et al. (2008) y Barr et al. (2013), y las guías de buenas prácticas (Meteyard y Davies, 2020; Brauer y Curtin, 2018) insisten en declarar la estructura aleatoria, el método de gl y los problemas de ajuste. Las revisiones de esa literatura encontraron que muchos artículos no informaban de la estructura aleatoria completa ni del método de inferencia, lo que motivó esas guías. En ensayos clínicos con mediciones repetidas, los modelos mixtos para medidas repetidas (MMRM, con día o visita como factor y covarianza no estructurada) son el análisis primario habitual para respuestas continuas. En ecología, los GLMM son el estándar para datos de campo con estructura espacial o temporal.
+
+## Referencias
+
+- Baayen, R. H., Davidson, D. J., y Bates, D. M. (2008). Mixed-effects modeling with crossed random effects for subjects and items. *Journal of Memory and Language, 59*(4), 390–412.
+- Barr, D. J., Levy, R., Scheepers, C., y Tily, H. J. (2013). Random effects structure for confirmatory hypothesis testing: Keep it maximal. *Journal of Memory and Language, 68*(3), 255–278.
+- Bates, D., Kliegl, R., Vasishth, S., y Baayen, H. (2015). Parsimonious mixed models. *arXiv:1506.04967*.
+- Bates, D., Mächler, M., Bolker, B., y Walker, S. (2015). Fitting linear mixed-effects models using lme4. *Journal of Statistical Software, 67*(1), 1–48.
+- Brauer, M., y Curtin, J. J. (2018). Linear mixed-effects models and the analysis of nonindependent data: A unified framework to analyze categorical and continuous independent variables that vary within-subjects and/or within-items. *Psychological Methods, 23*(3), 389–411.
+- Clark, H. H. (1973). The language-as-fixed-effect fallacy: A critique of language statistics in psychological research. *Journal of Verbal Learning and Verbal Behavior, 12*(4), 335–359.
+- Fisher, R. A. (1918). The correlation between relatives on the supposition of Mendelian inheritance. *Transactions of the Royal Society of Edinburgh, 52*(2), 399–433.
+- Green, P., y MacLeod, C. J. (2016). SIMR: An R package for power analysis of generalized linear mixed models by simulation. *Methods in Ecology and Evolution, 7*(4), 493–498.
+- Hartley, H. O., y Rao, J. N. K. (1967). Maximum-likelihood estimation for the mixed analysis of variance model. *Biometrika, 54*(1–2), 93–108.
+- Harville, D. A. (1977). Maximum likelihood approaches to variance component estimation and to related problems. *Journal of the American Statistical Association, 72*(358), 320–338.
+- Henderson, C. R. (1953). Estimation of variance and covariance components. *Biometrics, 9*(2), 226–252.
+- Hubbard, A. E., et al. (2010). To GEE or not to GEE: Comparing population average and mixed models for estimating the associations between neighborhood risk factors and health. *Epidemiology, 21*(4), 467–474.
+- Johnson, P. C. D. (2014). Extension of Nakagawa & Schielzeth's R²GLMM to random slopes models. *Methods in Ecology and Evolution, 5*(9), 944–946.
+- Judd, C. M., Westfall, J., y Kenny, D. A. (2012). Treating stimuli as a random factor in social psychology: A new and comprehensive solution to a pervasive but largely ignored problem. *Journal of Personality and Social Psychology, 103*(1), 54–69.
+- Kenward, M. G., y Roger, J. H. (1997). Small sample inference for fixed effects from restricted maximum likelihood. *Biometrics, 53*(3), 983–997.
+- Kumle, L., Võ, M. L.-H., y Draschkow, D. (2021). Estimating power in (generalized) linear mixed models: An open introduction and tutorial in R. *Behavior Research Methods, 53*(6), 2528–2543.
+- Kuznetsova, A., Brockhoff, P. B., y Christensen, R. H. B. (2017). lmerTest package: Tests in linear mixed effects models. *Journal of Statistical Software, 82*(13), 1–26.
+- Laird, N. M., y Ware, J. H. (1982). Random-effects models for longitudinal data. *Biometrics, 38*(4), 963–974.
+- Luke, S. G. (2017). Evaluating significance in linear mixed-effects models in R. *Behavior Research Methods, 49*(4), 1494–1502.
+- Mancl, L. A., y DeRouen, T. A. (2001). A covariance estimator for GEE with improved small-sample properties. *Biometrics, 57*(1), 126–134.
+- Matuschek, H., Kliegl, R., Vasishth, S., Baayen, H., y Bates, D. (2017). Balancing Type I error and power in linear mixed models. *Journal of Memory and Language, 94*, 305–315.
+- McNeish, D. (2017). Small sample methods for multilevel modeling: A colloquial elucidation of REML and the Kenward-Roger correction. *Multivariate Behavioral Research, 52*(5), 661–670.
+- Meteyard, L., y Davies, R. A. I. (2020). Best practice guidance for linear mixed-effects models in psychological science. *Journal of Memory and Language, 112*, 104092.
+- Nakagawa, S., Johnson, P. C. D., y Schielzeth, H. (2017). The coefficient of determination R² and intra-class correlation coefficient from generalized linear mixed-effects models revisited and expanded. *Journal of the Royal Society Interface, 14*(134), 20170213.
+- Nakagawa, S., y Schielzeth, H. (2013). A general and simple method for obtaining R² from generalized linear mixed-effects models. *Methods in Ecology and Evolution, 4*(2), 133–142.
+- Patterson, H. D., y Thompson, R. (1971). Recovery of inter-block information when block sizes are unequal. *Biometrika, 58*(3), 545–554.
+- Pinheiro, J. C., y Bates, D. M. (2000). *Mixed-Effects Models in S and S-PLUS*. Springer.
+- Satterthwaite, F. E. (1946). An approximate distribution of estimates of variance components. *Biometrics Bulletin, 2*(6), 110–114.
+- Schielzeth, H., et al. (2020). Robustness of linear mixed-effects models to violations of distributional assumptions. *Methods in Ecology and Evolution, 11*(9), 1141–1152.
+- Self, S. G., y Liang, K.-Y. (1987). Asymptotic properties of maximum likelihood estimators and likelihood ratio tests under nonstandard conditions. *Journal of the American Statistical Association, 82*(398), 605–610.
+- Stram, D. O., y Lee, J. W. (1994). Variance components testing in the longitudinal mixed effects model. *Biometrics, 50*(4), 1171–1177.
+- Westfall, J., Kenny, D. A., y Judd, C. M. (2014). Statistical power and optimal design in experiments in which samples of participants respond to samples of stimuli. *Journal of Experimental Psychology: General, 143*(5), 2020–2045.

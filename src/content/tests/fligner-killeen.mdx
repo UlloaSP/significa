@@ -1,0 +1,274 @@
+---
+titulo: "Test de Fligner-Killeen (homogeneidad de varianzas por rangos)"
+corto: "Fligner-Killeen"
+alias: ["Fligner-Killeen test", "Fligner-Killeen:med", "FK:med X²", "test de escala de Fligner-Killeen"]
+familia: supuestos
+orden: 100
+tipo: no paramétrico
+anio: 1976
+autores: "Michael A. Fligner y Timothy J. Killeen (1976); versión de k muestras centrada en la mediana, Conover, Johnson y Johnson (1981)"
+pregunta: "¿Difieren en dispersión dos o más grupos independientes, usando rangos en lugar de los valores?"
+resumen: "Centra cada grupo en su mediana, ordena las desviaciones absolutas de todos los datos y las convierte en puntuaciones normales; si un grupo es más disperso, acumula puntuaciones altas. Es de los tests de varianzas más robustos frente a la no normalidad y a los atípicos."
+respuesta: "Cuantitativa continua (o al menos ordinal con escala de distancias interpretable)"
+escala: [continua]
+predictor: "Factor con dos o más niveles independientes"
+diseno: "k grupos independientes, entre sujetos"
+uso: 2
+usoNota: "Disponible en R base (fligner.test) y SciPy; recomendado en comparaciones metodológicas, pero se reporta mucho menos que Levene."
+requisitos:
+  - texto: "Observaciones independientes dentro de cada grupo y entre grupos"
+    critico: true
+    comprobar: "Por diseño."
+    siFalla: "Modela la dependencia; para medidas repetidas, esfericidad (Mauchly)."
+  - texto: "Variable continua (pocos empates en las desviaciones absolutas)"
+    critico: true
+    comprobar: "Cuenta los valores repetidos; los empates se resuelven con rangos medios."
+    siFalla: "Con muchos empates, la aproximación χ² empeora: usa permutación."
+  - texto: "Distribuciones de los grupos de la misma forma salvo posición y escala (para leer el rechazo como diferencia de varianzas)"
+    critico: false
+    comprobar: "Cajas o QQ por grupo."
+    siFalla: "El test sigue detectando diferencias de dispersión en sentido amplio, no necesariamente de varianza."
+  - texto: "Tamaño suficiente para la aproximación χ² (orientativamente, 5 o más por grupo)"
+    critico: false
+    comprobar: "Cuenta las observaciones por grupo."
+    siFalla: "Calcula el valor p por permutación (coin::fligner_test, scipy.stats.permutation_test)."
+efecto: "Cociente de DE o de desviaciones absolutas respecto a la mediana entre grupos; puntuación media por grupo como medida descriptiva."
+alternativas: ["brown-forsythe", "levene", "bartlett", "permutacion"]
+graficas: ["Cajas", "Barras"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const gA = [5, 5.5, 6, 6, 6.5, 7];
+export const gB = [4, 5, 5.5, 6, 7, 11.5];
+export const gC = [2.5, 4.5, 5.5, 7, 10, 15.5];
+export const absA = gA.map((v) => Math.abs(v - 6));
+export const absB = gB.map((v) => Math.abs(v - 5.75));
+export const absC = gC.map((v) => Math.abs(v - 6.25));
+
+## Qué pregunta responde
+
+El test de Fligner-Killeen contrasta si varios grupos independientes tienen la misma dispersión, sin suponer normalidad y con poca sensibilidad a los valores extremos. Responde a la misma pregunta que [Levene](/tests/levene/), [Brown-Forsythe](/tests/brown-forsythe/) y [Bartlett](/tests/bartlett/), pero trabaja con **rangos** de las desviaciones, no con sus valores.
+
+Es útil cuando:
+
+- los datos tienen colas pesadas o atípicos que dominarían un test basado en desviaciones (como Levene) o en varianzas (como Bartlett);
+- se quiere un test de escala con propiedades conocidas bajo cualquier distribución continua;
+- se estudia la variabilidad como resultado (heterogeneidad de respuesta a tratamientos, estabilidad de procesos, variabilidad fenotípica en biología).
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto (datos ilustrativos): el nivel valle de tacrolimus en sangre total (ng/mL) a las 4 semanas del trasplante hepático en 18 receptores, 6 por formulación: liberación inmediata en dos tomas diarias (LI), liberación prolongada en una toma (LP) y un genérico de liberación inmediata. Se quiere saber si alguna formulación da niveles más dispersos de un paciente a otro.
+
+<Galeria>
+
+<Cajas titulo="Nivel valle de tacrolimus por formulación" grupos={[{ nombre: "LI", valores: gA }, { nombre: "LP", valores: gB }, { nombre: "Genérico", valores: gC }]} modo="violin" puntos etiquetaY="Nivel valle (ng/mL)" simulado={false} pie="Cada punto es un paciente; el violín muestra la forma completa. LI es compacto; LP y el genérico tienen una cola superior (11.5 y 15.5 ng/mL). Fligner-Killeen pesa esa cola por su puesto en la ordenación, no por su distancia." />
+
+<Barras titulo="Puntuación normal media por formulación" categorias={["LI", "LP", "Genérico"]} series={[{ nombre: "Puntuación media", valores: [0.41, 0.7666, 1.1271] }]} etiquetaY="Puntuación media" simulado={false} pie="Lo que compara el test: cada distancia a la mediana se convierte en una puntuación que crece con su puesto en la ordenación conjunta, y se promedia por grupo. Bajo H₀, las tres barras serían parecidas (en torno a 0.77)." />
+
+<Cajas titulo="Distancia de cada nivel a la mediana de su formulación" grupos={[{ nombre: "LI", valores: absA }, { nombre: "LP", valores: absB }, { nombre: "Genérico", valores: absC }]} modo="caja" puntos etiquetaY="|nivel − mediana| (ng/mL)" simulado={false} pie="Estos 18 valores son los que se ordenan conjuntamente. El genérico concentra los puestos altos; las distancias 5.75 (LP) y 9.25 ng/mL (genérico) son las dos mayores, pero en la ordenación solo se diferencian en un puesto." />
+
+</Galeria>
+
+## Origen e historia
+
+Los tests de rangos para la escala tienen una larga tradición: Mood (1954), Ansari y Bradley (1960), Siegel y Tukey (1960) y Klotz (1962, con puntuaciones normales) propusieron tests para dos muestras. Todos suponen que los grupos tienen la **misma posición** (mediana); si no la tienen, confunden diferencias de posición con diferencias de escala.
+
+Michael Fligner y Timothy Killeen (1976) propusieron ordenar las **desviaciones absolutas** respecto a un centro común y asignarles puntuaciones normales, de modo que el test funcionara sin conocer las medianas. Conover, Johnson y Johnson (1981), en su comparación de 56 tests de homogeneidad de varianzas, introdujeron la versión de k muestras que centra **cada grupo en su propia mediana** y la denominaron "FK:med X²". Junto con Brown-Forsythe, fue la que mejor combinaba robustez y potencia. Es la versión que implementan R (`fligner.test`) y SciPy (`scipy.stats.fligner`).
+
+## Intuición
+
+Si un grupo es más disperso, sus datos estarán, en promedio, más lejos de su centro. Si mezclamos las distancias absolutas de todos los grupos y las ordenamos de menor a mayor, el grupo más disperso tendrá muchos rangos altos.
+
+Fligner y Killeen no usan los rangos directamente, sino **puntuaciones normales**: cada rango $r$ se transforma en el cuantil de una semi-normal, de modo que los rangos más altos pesan más que en una escala lineal (como lo haría la desviación absoluta de una normal). Así se recupera potencia cuando los datos son aproximadamente normales, sin perder la robustez de los rangos: un atípico extremo recibe la misma puntuación tanto si está a 5 DE como a 50.
+
+## Hipótesis
+
+$$
+H_0:\ \text{las } k \text{ distribuciones, centradas en sus medianas, son idénticas}
+\qquad
+H_1:\ \text{difieren en escala}
+$$
+
+Si las distribuciones tienen la misma forma salvo posición y escala, $H_0$ equivale a $\sigma_1^2 = \dots = \sigma_k^2$. Al centrar cada grupo en su mediana, las diferencias de posición no afectan al test.
+
+## Estadístico de contraste
+
+1. Centrar cada grupo en su mediana: $e_{ij} = Y_{ij} - \tilde Y_i$.
+2. Ordenar los $N$ valores $\lvert e_{ij} \rvert$ conjuntamente y obtener sus rangos $r_{ij}$ (rangos medios en caso de empate).
+3. Transformar cada rango en una puntuación normal:
+
+$$
+a_{ij} = \Phi^{-1}\!\left(\frac{1}{2} + \frac{r_{ij}}{2(N + 1)}\right).
+$$
+
+$a_{ij}$ es el cuantil de la normal estándar de orden $\frac12 + \frac{r}{2(N+1)}$, es decir, el valor esperado aproximado del $r$-ésimo menor de $N$ valores absolutos de una normal.
+
+4. Con $\bar A_i$ la puntuación media del grupo $i$, $\bar a$ la media global y $V$ la varianza muestral de todas las puntuaciones:
+
+$$
+X^2 = \frac{\sum_{i=1}^{k} n_i\left(\bar{A}_i - \bar{a}\right)^2}{V}, \qquad V = \frac{1}{N - 1}\sum_{i,j}\left(a_{ij} - \bar a\right)^2 .
+$$
+
+Bajo $H_0$, $X^2 \sim \chi^2_{k-1}$ aproximadamente. Es la misma estructura que el test de [Kruskal-Wallis](/tests/kruskal-wallis/), aplicado a puntuaciones de las desviaciones absolutas en lugar de a los rangos de los datos.
+
+**Exacto frente a asintótico.** Como test de rangos, su distribución de permutación es exacta si los datos centrados fueran intercambiables. El centrado con medianas estimadas rompe ligeramente esa propiedad, por lo que el test es aproximadamente (no exactamente) de distribución libre.
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** Como en Kruskal-Wallis.
+
+**Continuidad y empates.** Los empates en $\lvert e_{ij} \rvert$ se tratan con rangos medios. Hay empates estructurales: en grupos de tamaño impar, la mediana es un dato y su desviación es 0; en grupos pares con datos centrales simétricos, como en el ejemplo, aparecen desviaciones iguales por pares.
+
+**Calibración.** En la simulación propia de Significa (10 000 réplicas, 3 grupos de 10, varianzas iguales, $\alpha = 0.05$), el error tipo I fue 0.031 con datos normales, 0.036 con t de 4 gl, 0.076 con exponenciales y 0.097 con lognormales (σ = 1). Es muy robusto a las colas pesadas, pero con asimetría fuerte se vuelve algo liberal, más que Brown-Forsythe (0.048 y 0.042 en esas mismas condiciones). Con asimetría intensa, Brown-Forsythe es preferible.
+
+## Cómo comprobar los supuestos
+
+Independencia, por diseño; empates, contando. Para la forma de las distribuciones, cajas o gráficos QQ por grupo.
+
+Como **test previo** para decidir entre ANOVA clásico y Welch, Fligner-Killeen hereda todos los problemas de los tests previos de homocedasticidad: poca potencia con grupos pequeños (es el menos potente de la familia con datos normales) y un procedimiento en dos etapas que no controla el error tipo I. Ver [Levene](/tests/levene/#el-test-previo-de-homocedasticidad-como-filtro) y [supuestos y diagnóstico](/conceptos/supuestos/). La recomendación es usar Welch por defecto y reservar Fligner-Killeen para cuando la dispersión sea la pregunta.
+
+## Robustez y qué hacer si fallan
+
+- **Asimetría fuerte**: [Brown-Forsythe](/tests/brown-forsythe/), mejor calibrado en ese caso.
+- **Grupos pequeños o muchos empates**: valor p por permutación.
+- **Dos grupos con la misma mediana conocida**: Ansari-Bradley o Mood, algo más potentes en ese caso particular.
+- **Si interesa comparar medias**: [ANOVA de Welch](/tests/anova-welch/), sin test previo.
+
+## Tamaño del efecto e intervalos
+
+El test no define un tamaño del efecto propio. Informa las DE por grupo y su cociente, o, coherente con el centrado en la mediana, la desviación absoluta mediana (MAD) por grupo. Las puntuaciones medias $\bar A_i$ sirven como descripción ordinal de la dispersión relativa. Para un IC del cociente de dispersiones, bootstrap.
+
+## Potencia y tamaño muestral
+
+Con datos normales, Fligner-Killeen es algo menos potente que Brown-Forsythe y bastante menos que Bartlett: en la simulación propia de Significa (3 grupos normales de 10, DE 1, 1 y 2), detectó la diferencia en el 30 % de las muestras, frente al 36 % de Brown-Forsythe y el 56 % de Bartlett. Con colas pesadas, en cambio, su potencia relativa mejora, porque los valores extremos no inflan la variabilidad dentro de los grupos. No hay fórmulas cerradas de tamaño muestral; simula con la distribución esperada.
+
+## Ejemplo resuelto
+
+Los datos del ejemplo de [Levene](/tests/levene/#ejemplo-resuelto): nivel valle de tacrolimus (ng/mL) a las 4 semanas del trasplante hepático, 6 receptores por formulación (datos ilustrativos).
+
+- LI (liberación inmediata): 5, 5.5, 6, 6, 6.5, 7
+- LP (liberación prolongada): 4, 5, 5.5, 6, 7, 11.5
+- Genérico: 2.5, 4.5, 5.5, 7, 10, 15.5
+
+**Paso 1. Centrar en la mediana y tomar valores absolutos.** Medianas: LI = 6, LP = 5.75, genérico = 6.25.
+
+**Paso 2. Rangos conjuntos de los 18 valores absolutos y puntuaciones normales**, con $N + 1 = 19$:
+
+<div className="tabla-desplazable">
+
+| Grupo | $\lvert e_{ij} \rvert$ | Rangos | Puntuaciones $a_{ij}$ | $\bar A_i$ |
+|---|---|---|---|---|
+| LI | 1, 0.5, 0, 0, 0.5, 1 | 10.5, 5.5, 1.5, 1.5, 5.5, 10.5 | 0.760, 0.371, 0.099, 0.099, 0.371, 0.760 | 0.4100 |
+| LP | 1.75, 0.75, 0.25, 0.25, 1.25, 5.75 | 13.5, 8, 3.5, 3.5, 12, 17 | 1.059, 0.555, 0.233, 0.233, 0.899, 1.620 | 0.7666 |
+| Genérico | 3.75, 1.75, 0.75, 0.75, 3.75, 9.25 | 15.5, 13.5, 8, 8, 15.5, 18 | 1.328, 1.059, 0.555, 0.555, 1.328, 1.938 | 1.1271 |
+
+</div>
+
+Por ejemplo, para el rango 18 (la distancia 9.25 del genérico): $a = \Phi^{-1}(0.5 + 18/38) = \Phi^{-1}(0.9737) = 1.938$. A la distancia 5.75 de LP le corresponde el rango 17 y la puntuación 1.620: en la escala de rangos, el nivel de 15.5 ng/mL del genérico y el de 11.5 ng/mL de LP quedan solo un puesto aparte, aunque sus distancias a la mediana (9.25 y 5.75 ng/mL) difieren mucho.
+
+**Paso 3. Estadístico.** Media global $\bar a = 0.7679$; varianza de las 18 puntuaciones $V = 0.28394$.
+
+$$
+X^2 = \frac{6\left[(0.4100 - 0.7679)^2 + (0.7666 - 0.7679)^2 + (1.1271 - 0.7679)^2\right]}{0.28394} = \frac{6 \times 0.25713}{0.28394} = 5.43
+$$
+
+$$
+p = P\left(\chi^2_2 \ge 5.43\right) = e^{-5.43/2} = 0.066 .
+$$
+
+Con 20 000 permutaciones de los datos entre grupos, $p \approx 0.09$.
+
+**Decisión e interpretación.** No se rechaza al 5 %. El orden de las puntuaciones medias (LI menor que LP, LP menor que el genérico) coincide con el de las DE, pero con 6 pacientes por grupo el test no tiene potencia para confirmarlo. El resultado queda entre Brown-Forsythe ($p = 0.12$) y Levene con medias ($p = 0.041$), y lejos de Bartlett ($p = 0.003$), cuyo valor p está inflado por las colas de LP y del genérico.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy
+import numpy as np
+from scipy import stats
+
+# Nivel valle de tacrolimus (ng/mL) a las 4 semanas, por formulación
+li = np.array([5, 5.5, 6, 6, 6.5, 7])
+lp = np.array([4, 5, 5.5, 6, 7, 11.5])
+gen = np.array([2.5, 4.5, 5.5, 7, 10, 15.5])
+
+print(stats.fligner(li, lp, gen))     # X2 = 5.4335, p = 0.0661
+
+# A mano
+gs = (li, lp, gen)
+e = np.concatenate([np.abs(g - np.median(g)) for g in gs])
+N = len(e)
+r = stats.rankdata(e)                                   # rangos medios
+s = stats.norm.ppf(0.5 + r/(2*(N + 1)))                 # puntuaciones normales
+idx = np.repeat([0, 1, 2], 6)
+A = np.array([s[idx == i].mean() for i in range(3)])
+X2 = np.sum(6*(A - s.mean())**2)/s.var(ddof=1)
+print(np.round(A, 4), round(X2, 4), stats.chi2.sf(X2, 2))  # [0.41 0.7666 1.1271] 5.4335 0.0661
+
+# Valor p por permutación
+perm = stats.permutation_test(gs, lambda *g: stats.fligner(*g).statistic,
+                              permutation_type="independent", n_resamples=20000,
+                              alternative="greater", rng=np.random.default_rng(1))
+print(perm.pvalue)                # ~0.093
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+d <- data.frame(
+  nivel = c(5, 5.5, 6, 6, 6.5, 7,  4, 5, 5.5, 6, 7, 11.5,  2.5, 4.5, 5.5, 7, 10, 15.5),
+  form = factor(rep(c("LI", "LP", "Gen"), each = 6))
+)
+
+fligner.test(nivel ~ form, data = d)
+# Fligner-Killeen:med chi-squared = 5.4335, df = 2, p-value = 0.06609
+
+# Valor p por permutación: install.packages("coin")
+library(coin)
+fligner_test(nivel ~ form, data = d, distribution = approximate(nresample = 20000))
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> La dispersión del nivel valle de tacrolimus a las 4 semanas no difirió significativamente entre formulaciones según el test de Fligner-Killeen, χ²(2) = 5.43, p = .066 (DE: liberación inmediata = 0.71, liberación prolongada = 2.65, genérico = 4.66 ng/mL; n = 6 por grupo).
+
+Qué no omitir: las DE (o MAD) por grupo, el tamaño de los grupos y, si son pequeños, el valor p por permutación.
+
+## Errores frecuentes
+
+- **Tomar la no significación como igualdad de varianzas**, sobre todo con grupos pequeños.
+- **Usarlo como filtro** antes de un ANOVA.
+- **Confundirlo con tests de escala que suponen igual mediana** (Ansari-Bradley, Siegel-Tukey, Mood): si las medianas difieren, esos tests no contrastan solo la escala; Fligner-Killeen sí, porque centra cada grupo.
+- **Esperar robustez total ante la asimetría**: con asimetría fuerte es algo liberal.
+
+## Variantes, extensiones y estado del arte
+
+- **Fligner-Killeen original (1976)**: dos muestras, centrado en una mediana común.
+- **Puntuaciones alternativas**: rangos simples (análogo de escala del Kruskal-Wallis) o rangos al cuadrado (test de rangos cuadrados de Conover).
+- **Ansari-Bradley, Mood, Siegel-Tukey y Klotz**: tests de escala para dos muestras con igual posición; Klotz usa puntuaciones normales al cuadrado y tiene buena eficiencia bajo normalidad.
+- **Permutación**: `coin::fligner_test` en R y `scipy.stats.permutation_test` en Python dan valores p de permutación.
+- **Diseños más complejos**: no hay una extensión estándar a diseños factoriales; se usan modelos de localización y escala o permutaciones de residuos.
+
+## Uso en la literatura
+
+Fligner-Killeen se cita sobre todo en trabajos metodológicos y en ecología y biología evolutiva, donde la variabilidad es a menudo objeto de estudio y los datos rara vez son normales. En la literatura aplicada se reporta mucho menos que Levene, aunque la comparación de Conover, Johnson y Johnson (1981), muy citada, lo sitúa entre los tests de homogeneidad de varianzas recomendables, y está disponible en R base sin paquetes adicionales.
+
+## Referencias
+
+- Ansari, A. R., y Bradley, R. A. (1960). Rank-sum tests for dispersions. *The Annals of Mathematical Statistics, 31*(4), 1174–1189.
+- Conover, W. J., Johnson, M. E., y Johnson, M. M. (1981). A comparative study of tests for homogeneity of variances, with applications to the outer continental shelf bidding data. *Technometrics, 23*(4), 351–361.
+- Fligner, M. A., y Killeen, T. J. (1976). Distribution-free two-sample tests for scale. *Journal of the American Statistical Association, 71*(353), 210–213.
+- Klotz, J. (1962). Nonparametric tests for scale. *The Annals of Mathematical Statistics, 33*(2), 498–512.
+- Mood, A. M. (1954). On the asymptotic efficiency of certain nonparametric two-sample tests. *The Annals of Mathematical Statistics, 25*(3), 514–522.
+- Siegel, S., y Tukey, J. W. (1960). A nonparametric sum of ranks procedure for relative spread in unpaired samples. *Journal of the American Statistical Association, 55*(291), 429–445.

@@ -1,0 +1,389 @@
+---
+titulo: "Coeficiente de correlación de concordancia de Lin (CCC)"
+corto: "CCC de Lin"
+alias: ["Lin's concordance correlation coefficient", "CCC", "ρc", "coeficiente de concordancia"]
+familia: concordancia
+orden: 40
+tipo: paramétrico
+anio: 1989
+autores: "Lawrence I-Kuei Lin (1989; corrección de 2000)"
+pregunta: "¿Cuánto se apartan los pares de mediciones de la recta de identidad y = x, combinando en un solo índice la falta de correlación y el desplazamiento de media y escala?"
+resumen: "Mide la concordancia entre dos mediciones continuas como el grado en que los pares caen sobre la recta de identidad. Se factoriza en precisión (la r de Pearson) por exactitud (C_b, que penaliza diferencias de media y de escala). Su IC se obtiene con la transformación z de Fisher. Es un buen resumen, pero depende de la amplitud de valores de la muestra y no sustituye a los límites de concordancia."
+respuesta: "Cuantitativa continua medida por dos métodos u observadores en las mismas unidades"
+escala: [continua]
+predictor: "Método u observador (dos; extensiones para más)"
+diseno: "Pares de mediciones sobre los mismos sujetos"
+uso: 3
+usoNota: "Frecuente en química clínica, ciencias veterinarias y agronómicas, teledetección e imagen médica; menos usado que Bland-Altman o el ICC en medicina clínica, a menudo como complemento de ambos."
+requisitos:
+  - texto: "Ambas mediciones en la misma escala y unidades"
+    critico: true
+    comprobar: "Por la naturaleza de las medidas."
+    siFalla: "El CCC penalizará la diferencia de unidades como falta de exactitud; calibra antes o usa una medida de asociación si solo interesa el orden."
+  - texto: "Pares independientes entre sí (un par por sujeto)"
+    critico: true
+    comprobar: "Por diseño."
+    siFalla: "CCC para medidas repetidas mediante componentes de varianza (Carrasco y Jover, 2003) o modelos mixtos."
+  - texto: "Normalidad bivariante aproximada (para el IC por z de Fisher)"
+    critico: false
+    comprobar: "Dispersión con elipse, QQ de ambas variables y de las diferencias; atención a atípicos."
+    siFalla: "IC bootstrap por pares; la estimación puntual sigue siendo válida como estadístico descriptivo."
+  - texto: "Rango de valores representativo de la población de uso"
+    critico: true
+    comprobar: "Comparar la DE de la muestra con la de la población en que se usará el método."
+    siFalla: "El CCC no es trasladable a otra amplitud de valores; reporta además los límites de concordancia, que dependen mucho menos del rango."
+  - texto: "Relación lineal entre ambos métodos"
+    critico: false
+    comprobar: "Dispersión con suavizado; gráfico de Bland-Altman."
+    siFalla: "Con relación curva, el CCC promedia desacuerdos de distinto signo; describe el desacuerdo por tramos o transforma."
+  - texto: "Tamaño muestral suficiente para la aproximación asintótica"
+    critico: false
+    comprobar: "Como orientación, más de 20–30 pares; con menos, el IC asintótico es poco fiable."
+    siFalla: "IC bootstrap o bayesiano."
+efecto: "ρc con IC 95 % (z de Fisher); descomposición en r (precisión) y C_b (exactitud), con los desplazamientos de escala v y de posición u"
+alternativas: ["bland-altman", "icc", "pearson", "tost"]
+graficas: ["Dispersion", "BlandAltman", "Barras"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import BlandAltman from "../../components/graficas/BlandAltman.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import { correlacionados } from "../../lib/estadistica";
+import Galeria from "../../components/Galeria.astro";
+
+export const lcms = [3.4, 4.1, 4.8, 5.2, 5.9, 6.3, 6.8, 7.2, 7.7, 8.1, 8.9, 9.6, 10.4, 11.8, 13.5];
+export const inmuno = [3.7, 5.4, 6.3, 6.5, 7.5, 7.2, 7.0, 8.1, 8.8, 9.2, 9.5, 9.5, 12.3, 12.7, 14.6];
+export const sim = correlacionados(80, 0.9, 11, 8, 2.5, 8, 2.5);
+
+## Qué pregunta responde
+
+Cuando dos métodos miden lo mismo, la concordancia perfecta significa que todos los pares caen sobre la recta $y = x$. La correlación de Pearson solo pregunta si caen sobre **alguna** recta. El coeficiente de correlación de concordancia (CCC) de Lin pregunta cuánto se apartan de **esa** recta concreta y lo expresa en una escala de −1 a 1 parecida a la de una correlación.
+
+Ejemplos de uso:
+
+- **Química clínica y laboratorio:** comparar un analizador portátil con el de referencia, o la reproducibilidad de un ensayo entre lotes. Fue el contexto original de Lin.
+- **Imagen médica:** volumen tumoral segmentado por un algoritmo frente a la segmentación manual; fracción de eyección por dos técnicas.
+- **Ciencias agronómicas y ambientales:** valores predichos por un modelo de cultivo frente a valores observados en campo; estimaciones por teledetección frente a mediciones en tierra.
+- **Ciencias del deporte:** potencia medida por un sensor portátil frente a un ergómetro de laboratorio.
+
+El CCC es también un índice natural para evaluar la calidad de predicciones continuas (predicho frente a observado), donde un modelo puede estar muy correlacionado con lo observado y, aun así, sistemáticamente desplazado.
+
+## Gráficas habituales
+
+El caso de esta página (datos ilustrativos) es el mismo del [análisis de Bland-Altman](/tests/bland-altman/): en 15 receptores de trasplante hepático se mide la concentración valle de tacrolimus en sangre total (ng/mL) en la misma muestra con LC-MS/MS, la técnica de referencia, y con un inmunoensayo. Las tres primeras gráficas usan esos 15 pares; la última es una simulación aparte.
+
+<Galeria>
+
+<Dispersion titulo="Inmunoensayo frente a LC-MS/MS (tacrolimus, ng/mL)" x={lcms} y={inmuno} etiquetaX="LC-MS/MS (ng/mL)" etiquetaY="Inmunoensayo (ng/mL)" simulado={false} pie="Cada punto es un paciente. La recta dibujada es la de mínimos cuadrados (r = 0.982: precisión). La recta de identidad y = x quedaría casi 1 ng/mL por debajo y paralela a ella: 14 de los 15 puntos están por encima. Esa separación entre la recta ajustada y la identidad es lo que mide C_b, la exactitud. Lo preocupante sería que la recta ajustada cortara a la identidad con otra pendiente (desplazamiento de escala, v distinto de 1)." />
+
+<BlandAltman titulo="Bland-Altman: inmunoensayo − LC-MS/MS" a={inmuno} b={lcms} etiquetaX="Media de ambas técnicas (ng/mL)" etiquetaY="Inmunoensayo − LC-MS/MS (ng/mL)" simulado={false} pie="Diferencia entre técnicas frente a su media. Sesgo de 0.97 ng/mL y límites de concordancia de −0.09 y 2.04 ng/mL. El CCC resume en un número lo que este gráfico muestra en unidades: el sesgo es el responsable de que ρc (0.926) quede por debajo de r (0.982)." />
+
+<Barras titulo="Precisión, exactitud y concordancia" categorias={["r (precisión)", "C_b (exactitud)", "ρc = r × C_b"]} series={[{ nombre: "Estimación", valores: [0.982, 0.943, 0.926] }]} etiquetaY="Valor" simulado={false} pie="Los tres coeficientes del ejemplo resuelto, todos en escala de 0 a 1. La concordancia (ρc) es el producto de la precisión (r, cuán ceñidos están los puntos a su recta) y la exactitud (C_b, cuán cerca está esa recta de la identidad). Aquí la pérdida procede sobre todo de la exactitud: un desplazamiento de posición (u = 0.349). Si C_b fuera alto y r bajo, el problema sería de ruido, no de calibración." />
+
+<Dispersion titulo="Simulación: correlación alta, misma media" x={sim.x} y={sim.y} etiquetaX="Técnica A (ng/mL)" etiquetaY="Técnica B (ng/mL)" pie="80 pares simulados de concentraciones en torno a 8 ng/mL, con r ≈ 0.9 y medias y DE iguales (C_b ≈ 1): la nube se reparte alrededor de la identidad y = x y la recta ajustada casi coincide con ella; ρc ≈ r. Sumar una constante a B no cambiaría r, pero desplazaría la nube por encima de la identidad y bajaría ρc." />
+
+</Galeria>
+
+## Origen e historia
+
+Lawrence Lin, estadístico de la industria farmacéutica, publicó el coeficiente en *Biometrics* en 1989 con el título "A concordance correlation coefficient to evaluate reproducibility". Buscaba un índice que combinara en un solo número los dos fallos que interesan al validar un ensayo: la falta de precisión (dispersión alrededor de una recta) y la falta de exactitud (que la recta no sea la de identidad). En 2000 publicó una corrección de la fórmula del error típico.
+
+Nickerson (1997) señaló que, con dos métodos, el CCC es prácticamente idéntico a la [correlación intraclase](/tests/icc/) de acuerdo absoluto, y Carrasco y Jover (2003) mostraron que el CCC puede escribirse como un ICC a partir de componentes de varianza, lo que abrió la puerta a las versiones con medidas repetidas y con más de dos métodos. Barnhart, Haber y Song (2002) propusieron el CCC global para varios observadores, y King y Chinchilli (2001) un CCC generalizado para datos continuos y categóricos.
+
+Las críticas llegaron pronto: Atkinson y Nevill (1997) mostraron que, como cualquier correlación, el CCC aumenta con la heterogeneidad de la muestra. McBride (2005), en un informe técnico del instituto neozelandés NIWA, propuso la escala de interpretación más citada.
+
+## Intuición
+
+Si $X$ e $Y$ son las dos mediciones, una forma natural de medir el desacuerdo es el error cuadrático medio respecto a la identidad, $E[(Y - X)^2]$. Ese valor se puede descomponer:
+
+$$
+E[(Y - X)^2] = (\mu_Y - \mu_X)^2 + (\sigma_Y - \sigma_X)^2 + 2(1 - \rho)\,\sigma_X \sigma_Y .
+$$
+
+Los tres sumandos son las tres maneras de desacordar: medias distintas (desplazamiento de posición), varianzas distintas (desplazamiento de escala) y falta de correlación. Lin normaliza el desacuerdo dividiéndolo por el que habría si $X$ e $Y$ fueran independientes con sus mismas medias y varianzas, $\sigma_X^2 + \sigma_Y^2 + (\mu_X - \mu_Y)^2$:
+
+$$
+\rho_c = 1 - \frac{E[(Y - X)^2]}{\sigma_X^2 + \sigma_Y^2 + (\mu_X - \mu_Y)^2} .
+$$
+
+Con concordancia perfecta el numerador es 0 y $\rho_c = 1$; con independencia, $\rho_c = 0$; con discordancia perfecta ($Y = -X$ alrededor de la media común), $\rho_c = -1$.
+
+La virtud didáctica del CCC es su factorización: $\rho_c = r \times C_b$. La $r$ de Pearson mide la **precisión** (cuán ceñidos están los puntos a su recta) y $C_b$ mide la **exactitud** (cuán cerca está esa recta de la identidad). Un CCC bajo se puede diagnosticar mirando cuál de los dos factores falla.
+
+## Hipótesis
+
+Con un mínimo aceptable $\rho_{c0}$ (por ejemplo, 0.90 o 0.95) fijado de antemano, el planteamiento útil es unilateral:
+
+$$
+H_0:\ \rho_c \le \rho_{c0} \qquad \text{frente a} \qquad H_1:\ \rho_c > \rho_{c0} .
+$$
+
+Se rechaza $H_0$ si el límite inferior del IC unilateral del 95 % supera $\rho_{c0}$. Esta es también la lógica que McBride (2005) propone para su escala: clasificar según el límite inferior, no según la estimación puntual.
+
+$H_0: \rho_c = 0$ carece de interés: dos métodos que miden lo mismo siempre concordarán más que dos variables independientes.
+
+## Estadístico de contraste
+
+### Estimador
+
+Con $n$ pares, Lin usa los momentos muestrales con divisor $n$:
+
+$$
+\bar x,\ \bar y, \qquad s_x^2 = \frac{1}{n}\sum (x_i - \bar x)^2, \qquad s_y^2 = \frac{1}{n}\sum (y_i - \bar y)^2, \qquad s_{xy} = \frac{1}{n}\sum (x_i - \bar x)(y_i - \bar y),
+$$
+
+$$
+\hat\rho_c = \frac{2\, s_{xy}}{s_x^2 + s_y^2 + (\bar x - \bar y)^2} .
+$$
+
+Con divisor $n - 1$ el valor cambia ligeramente; conviene decir cuál se usa (DescTools y epiR usan el de Lin).
+
+### Descomposición
+
+$$
+\hat\rho_c = r \cdot C_b, \qquad C_b = \frac{2}{v + 1/v + u^2}, \qquad v = \frac{s_y}{s_x}, \qquad u = \frac{\bar y - \bar x}{\sqrt{s_x s_y}} .
+$$
+
+$v$ es el **desplazamiento de escala** (1 si las DE son iguales) y $u$ el **desplazamiento de posición** (0 si las medias son iguales), medido en unidades de la media geométrica de las DE. $C_b = 1$ solo si $v = 1$ y $u = 0$.
+
+### Error típico
+
+Lin (1989, corregido en 2000) obtuvo por el método delta, bajo normalidad bivariante:
+
+$$
+\widehat{\operatorname{Var}}(\hat\rho_c) = \frac{1}{n - 2}\left[ \frac{(1 - r^2)\,\hat\rho_c^2\,(1 - \hat\rho_c^2)}{r^2} + \frac{2\,\hat\rho_c^3\,(1 - \hat\rho_c)\,u^2}{r} - \frac{\hat\rho_c^4\, u^4}{2\, r^2} \right] .
+$$
+
+### IC por la transformación z de Fisher
+
+La distribución de $\hat\rho_c$ es asimétrica cerca de 1, que es justamente donde suele estar. Lin recomienda trabajar con
+
+$$
+\hat Z = \operatorname{atanh}(\hat\rho_c) = \frac{1}{2}\ln\frac{1 + \hat\rho_c}{1 - \hat\rho_c}, \qquad
+\text{ET}(\hat Z) = \frac{\text{ET}(\hat\rho_c)}{1 - \hat\rho_c^2},
+$$
+
+y construir el IC como $\tanh\bigl(\hat Z \pm z_{1-\alpha/2}\,\text{ET}(\hat Z)\bigr)$. La transformación estabiliza la varianza y hace la distribución más próxima a la normal, de modo que el IC respeta el límite de 1 y es asimétrico como corresponde. Para el contraste de $H_0: \rho_c \le \rho_{c0}$:
+
+$$
+z = \frac{\hat Z - \operatorname{atanh}(\rho_{c0})}{\text{ET}(\hat Z)} \ \sim\ N(0, 1) \ \text{bajo}\ H_0 \ (\text{asintóticamente}).
+$$
+
+### Relación con el ICC
+
+Con dos métodos, el CCC estima el mismo parámetro que el [ICC de acuerdo absoluto](/tests/icc/) de medida única, ICC(A,1), salvo diferencias de orden $1/n$ en los estimadores (Nickerson, 1997; Carrasco y Jover, 2003). La diferencia práctica es de presentación: el CCC trae la descomposición en precisión y exactitud y el IC por z de Fisher.
+
+## Requisitos y supuestos en detalle
+
+**Misma escala.** El CCC penaliza cualquier diferencia de media o varianza. Si un método mide en otras unidades, el CCC será bajo aunque la relación sea perfecta: eso es lo que debe hacer, pero no informa de nada útil.
+
+**Independencia de los pares.** El error típico supone $n$ pares independientes. Con réplicas por sujeto, hay que usar las versiones de componentes de varianza.
+
+**Normalidad bivariante.** Afecta al error típico y al IC, no al estimador puntual. Los atípicos influyen mucho, porque el CCC se basa en momentos de segundo orden: un único par muy discordante puede bajarlo varias centésimas.
+
+**Rango de valores.** Es la limitación central. El CCC, como $r$ y como el ICC, crece con la varianza entre sujetos. Dos estudios con el mismo par de métodos y el mismo error de medida darán CCC distintos si uno incluye un rango de valores más amplio. Por eso el CCC no es una propiedad del método, sino del método en una población.
+
+**Linealidad.** Si la relación es curva, el CCC mezcla desacuerdos en distintos tramos y los resume mal.
+
+## Cómo comprobar los supuestos
+
+- **Dispersión de $y$ frente a $x$ con la recta de identidad** y la recta ajustada: muestra a la vez precisión (dispersión) y exactitud (distancia entre ambas rectas).
+- **Gráfico de Bland-Altman**: detecta sesgo proporcional, heterocedasticidad y atípicos que el CCC resume en un número.
+- **QQ de las diferencias** y de cada variable.
+- **DE de la muestra frente a la de la población de uso**: si la muestra es más heterogénea, el CCC estará inflado respecto al que se obtendría en la práctica.
+
+## Robustez y qué hacer si fallan
+
+- **Atípicos o colas pesadas:** IC bootstrap por pares; versiones robustas del CCC basadas en estimadores robustos de posición y dispersión (por ejemplo, con medianas y MAD o estimadores M), propuestas en la literatura de concordancia; y, sobre todo, examinar el gráfico de Bland-Altman.
+- **No normalidad:** el estimador puntual sigue siendo un descriptivo válido; el IC por z de Fisher puede tener cobertura deficiente. Bootstrap BCa por pares es la alternativa práctica.
+- **Dependencia del rango:** no tiene arreglo dentro del CCC. Reporta la DE de la muestra y los límites de concordancia, que dependen mucho menos de la heterogeneidad. Con los datos del ejemplo resuelto se ve con claridad: si se conservan solo los siete pacientes centrales (LC-MS/MS entre 5.9 y 8.9 ng/mL), el sesgo apenas cambia (0.91 frente a 0.97 ng/mL) y la DE de las diferencias incluso baja (0.44 frente a 0.54 ng/mL), es decir, el desacuerdo entre técnicas no empeora; pero el CCC cae de 0.926 a 0.620, porque la varianza entre pacientes, que actúa como denominador, es mucho menor.
+- **Medidas repetidas o más de dos métodos:** CCC por componentes de varianza (Carrasco y Jover, 2003) o CCC global (Barnhart et al., 2002).
+
+## Tamaño del efecto e intervalos
+
+El CCC es el tamaño del efecto, con su IC. McBride (2005) propuso esta escala, pensada para aplicarse al **límite inferior** del IC unilateral del 95 %:
+
+<div className="tabla-desplazable">
+
+| Límite inferior de ρc | Concordancia |
+|---|---|
+| menor que 0.90 | Pobre |
+| 0.90–0.95 | Moderada |
+| 0.95–0.99 | Sustancial |
+| mayor que 0.99 | Casi perfecta |
+
+</div>
+
+Es mucho más exigente que las escalas de correlación habituales, porque está pensada para validar métodos de medida que se pretenden intercambiables. Como todas las escalas, es una convención: no tiene en cuenta el rango de la muestra ni el uso clínico.
+
+Reporta siempre los componentes: $r$, $C_b$, $v$ y $u$. Un CCC de 0.90 por falta de precisión ($r$ bajo) pide otra solución que uno de 0.90 por un sesgo de calibración ($C_b$ bajo, corregible).
+
+## Potencia y tamaño muestral
+
+No hay una fórmula cerrada estándar; se planifica con el error típico asintótico o por simulación. Lin (1992) trató el diseño de estudios de validación de ensayos con el CCC. Un cálculo aproximado: para concluir $\rho_c$ mayor que 0.90 con una potencia del 80 % ($\alpha = 0.05$ unilateral) cuando se espera $r = 0.97$, $v = 1$ y $u = 0.1$ (es decir, $\rho_c \approx 0.965$), hay que encontrar el menor $n$ con
+
+$$
+\operatorname{atanh}(0.965) - (1.645 + 0.842)\,\text{ET}_n(\hat Z) \ \ge\ \operatorname{atanh}(0.90),
+$$
+
+que da $n \approx 23$ pares. Con muestras tan pequeñas conviene confirmar por simulación, porque la aproximación asintótica es optimista cuando $\rho_c$ está cerca de 1.
+
+## Ejemplo resuelto
+
+Se usan los 15 receptores de trasplante hepático del [ejemplo de Bland-Altman](/tests/bland-altman/): concentración valle de tacrolimus (ng/mL) medida en la misma muestra con LC-MS/MS ($x$, referencia) y con un inmunoensayo ($y$). Datos ilustrativos.
+
+<div className="tabla-desplazable">
+
+| Paciente | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| LC-MS/MS ($x$) | 3.4 | 4.1 | 4.8 | 5.2 | 5.9 | 6.3 | 6.8 | 7.2 | 7.7 | 8.1 | 8.9 | 9.6 | 10.4 | 11.8 | 13.5 |
+| Inmunoensayo ($y$) | 3.7 | 5.4 | 6.3 | 6.5 | 7.5 | 7.2 | 7.0 | 8.1 | 8.8 | 9.2 | 9.5 | 9.5 | 12.3 | 12.7 | 14.6 |
+| $y - x$ | 0.3 | 1.3 | 1.5 | 1.3 | 1.6 | 0.9 | 0.2 | 0.9 | 1.1 | 1.1 | 0.6 | −0.1 | 1.9 | 0.9 | 1.1 |
+
+</div>
+
+**Paso 1: momentos (divisor $n$).**
+
+$$
+\bar x = 7.580, \quad \bar y = 8.553, \quad s_x^2 = 7.6736, \quad s_y^2 = 7.8945, \quad s_{xy} = 7.6457 .
+$$
+
+**Paso 2: CCC.**
+
+$$
+\hat\rho_c = \frac{2 \times 7.6457}{7.6736 + 7.8945 + (7.580 - 8.553)^2} = \frac{15.2915}{7.6736 + 7.8945 + 0.9474} = \frac{15.2915}{16.5155} = 0.926 .
+$$
+
+**Paso 3: descomposición.** $r = 7.6457/\sqrt{7.6736 \times 7.8945} = 0.982$. $v = \sqrt{7.8945/7.6736} = 1.014$; $u = 0.973/(7.6736 \times 7.8945)^{1/4} = 0.349$, $u^2 = 0.1217$:
+
+$$
+C_b = \frac{2}{1.014 + 0.986 + 0.1217} = \frac{2}{2.122} = 0.943, \qquad r \times C_b = 0.982 \times 0.943 = 0.926 .
+$$
+
+**Paso 4: error típico.** Sustituyendo $r = 0.9823$, $\hat\rho_c = 0.9259$ y $u^2 = 0.1217$ en la fórmula de Lin:
+
+$$
+\text{ET}(\hat\rho_c) = 0.0321, \qquad \hat Z = \operatorname{atanh}(0.9259) = 1.629, \qquad \text{ET}(\hat Z) = \frac{0.0321}{1 - 0.9259^2} = 0.225 .
+$$
+
+**Paso 5: IC 95 %.** $1.629 \pm 1.96 \times 0.225 = [1.188,\ 2.069]$, y deshaciendo la transformación, $[\tanh(1.188),\ \tanh(2.069)] = [0.830,\ 0.969]$. El límite inferior del IC unilateral del 95 % es $\tanh(1.629 - 1.645 \times 0.225) = 0.851$.
+
+**Paso 6: interpretación.** La precisión es muy alta ($r = 0.982$), pero el inmunoensayo da de media 0.97 ng/mL más (14 de las 15 diferencias son positivas, hasta 1.9 ng/mL), y ese desplazamiento baja la exactitud a $C_b = 0.943$. La estimación puntual (0.926) sería "moderada" en la escala de McBride, pero el límite inferior del IC (0.851) solo garantiza concordancia "pobre". Con 15 pares no se puede afirmar más. Si el sesgo de 0.97 ng/mL fuera estable, recalibrar el inmunoensayo acercaría el CCC al valor de $r$. El IC bootstrap percentil por pares (5000 réplicas) da [0.820, 0.960], parecido al de z de Fisher.
+
+## Código
+
+<Codigo titulo="CCC de Lin con IC por z de Fisher">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy
+import numpy as np
+from scipy import stats
+
+# Tacrolimus valle (ng/mL) en 15 receptores de trasplante hepático; datos ilustrativos
+x = np.array([3.4, 4.1, 4.8, 5.2, 5.9, 6.3, 6.8, 7.2, 7.7, 8.1, 8.9, 9.6, 10.4, 11.8, 13.5])  # LC-MS/MS
+y = np.array([3.7, 5.4, 6.3, 6.5, 7.5, 7.2, 7.0, 8.1, 8.8, 9.2, 9.5, 9.5, 12.3, 12.7, 14.6])  # inmunoensayo
+
+def ccc_lin(x, y, nivel=0.95):
+    n = len(x)
+    mx, my = x.mean(), y.mean()
+    sx2, sy2 = x.var(), y.var()                 # divisor n, como Lin (1989)
+    sxy = ((x - mx) * (y - my)).mean()
+    rc = 2 * sxy / (sx2 + sy2 + (mx - my) ** 2)
+    r = sxy / np.sqrt(sx2 * sy2)
+    v = np.sqrt(sy2 / sx2)
+    u = (my - mx) / (sx2 * sy2) ** 0.25
+    cb = 2 / (v + 1 / v + u ** 2)
+    var_rc = ((1 - r**2) * rc**2 * (1 - rc**2) / r**2
+              + 2 * rc**3 * (1 - rc) * u**2 / r
+              - rc**4 * u**4 / (2 * r**2)) / (n - 2)
+    z, et_z = np.arctanh(rc), np.sqrt(var_rc) / (1 - rc**2)
+    q = stats.norm.ppf(1 - (1 - nivel) / 2)
+    ic = np.tanh([z - q * et_z, z + q * et_z])
+    inf_unilateral = np.tanh(z - stats.norm.ppf(nivel) * et_z)
+    return dict(rc=rc, r=r, cb=cb, v=v, u=u, et=np.sqrt(var_rc), ic=ic, inf_uni=inf_unilateral)
+
+res = ccc_lin(x, y)
+for k, val in res.items():
+    print(k, np.round(val, 4))
+# rc 0.9259 | r 0.9823 | cb 0.9425 | v 1.0143 | u 0.3489 | et 0.0321
+# ic [0.83   0.9686] | inf_uni 0.8508
+
+# IC bootstrap por pares (alternativa sin normalidad)
+rng = np.random.default_rng(1)
+boot = []
+for _ in range(5000):
+    i = rng.integers(0, len(x), len(x))
+    boot.append(ccc_lin(x[i], y[i])["rc"])
+print(np.round(np.percentile(boot, [2.5, 97.5]), 3))  # [0.82 0.96]
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("DescTools", "epiR"))
+library(DescTools)
+
+# Tacrolimus valle (ng/mL); datos ilustrativos
+x <- c(3.4, 4.1, 4.8, 5.2, 5.9, 6.3, 6.8, 7.2, 7.7, 8.1, 8.9, 9.6, 10.4, 11.8, 13.5)  # LC-MS/MS
+y <- c(3.7, 5.4, 6.3, 6.5, 7.5, 7.2, 7.0, 8.1, 8.8, 9.2, 9.5, 9.5, 12.3, 12.7, 14.6)  # inmunoensayo
+
+res <- CCC(x, y, ci = "z-transform", conf.level = 0.95)
+res$rho.c    # est 0.926, lwr.ci 0.830, upr.ci 0.969
+res$C.b      # 0.943 (exactitud)
+res$s.shift  # desplazamiento de escala v
+res$l.shift  # desplazamiento de posición u
+head(res$blalt)  # medias y diferencias para el gráfico de Bland-Altman
+
+# Alternativa con epiR
+library(epiR)
+epi.ccc(x, y, ci = "z-transform", conf.level = 0.95)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> La concordancia entre el inmunoensayo y la LC-MS/MS en la medición de la concentración valle de tacrolimus (n = 15 receptores de trasplante hepático; LC-MS/MS de 3.4 a 13.5 ng/mL, DE 2.87) se evaluó con el coeficiente de correlación de concordancia de Lin. La concordancia fue ρc = .926, IC 95 % [.830, .969] (transformación z de Fisher), con un límite inferior unilateral del 95 % de .851, concordancia pobre según los criterios de McBride (2005). La precisión fue alta (r = .982) y la pérdida de concordancia se debió a un desplazamiento de posición (C_b = .943): el inmunoensayo dio de media 0.97 ng/mL más que la LC-MS/MS (límites de concordancia −0.09 a 2.04 ng/mL).
+
+No omitas: el IC (y el límite inferior unilateral si se usa McBride), los componentes $r$ y $C_b$, el rango o la DE de la muestra, y el análisis de Bland-Altman con los límites en unidades de la medida.
+
+## Errores frecuentes
+
+1. **Presentar el CCC como sustituto de Bland-Altman.** Un CCC de 0.98 puede ocultar desacuerdos individuales inaceptables si el rango de la muestra es amplio.
+2. **Comparar CCC entre estudios con rangos distintos.** El mismo par de métodos da CCC mayores en muestras heterogéneas.
+3. **Aplicar la escala de McBride a la estimación puntual.** Su propuesta es usar el límite inferior del IC.
+4. **Usar escalas de correlación** ("0.8 es alto") para el CCC de una validación de métodos, donde las exigencias son mucho mayores.
+5. **No reportar $r$ y $C_b$**, lo que impide saber si el problema es de precisión o de calibración.
+6. **Calcular el IC con la fórmula directa** ($\hat\rho_c \pm 1.96\,\text{ET}$) cerca de 1: puede superar 1. En el ejemplo no llega a superarlo, [0.863, 0.989], pero es simétrico, mientras que el de z de Fisher, [0.830, 0.969], se alarga hacia abajo como corresponde.
+7. **Tratar réplicas como pares independientes.**
+
+## Variantes, extensiones y estado del arte
+
+- **CCC por componentes de varianza** para medidas repetidas y diseños con varios métodos (Carrasco y Jover, 2003), equivalente a un ICC de acuerdo absoluto en un modelo mixto.
+- **CCC global** para más de dos observadores (Barnhart et al., 2002) y **CCC generalizado** para datos categóricos y continuos (King y Chinchilli, 2001).
+- **Índices complementarios de Lin**: desviación total (*total deviation index*, TDI) y probabilidad de cobertura (CP), que dicen qué proporción de diferencias cae dentro de un margen aceptable y se interpretan en unidades de la medida (Lin et al., 2002).
+- **CCC bayesiano** y **CCC robusto**, útiles con muestras pequeñas o con atípicos.
+- **Revisiones de conjunto**: Barnhart, Haber y Lin (2007) comparan CCC, ICC, límites de concordancia, TDI y CP y recomiendan combinarlos.
+
+## Uso en la literatura
+
+El CCC es habitual en validación de ensayos de laboratorio, en ciencias veterinarias y agronómicas, en evaluación de modelos de predicción ambiental (predicho frente a observado) y en imagen médica cuantitativa. En medicina clínica aparece sobre todo como complemento del análisis de Bland-Altman o del ICC. La escala de McBride se cita con frecuencia, aunque suele aplicarse a la estimación puntual y no al límite inferior. Las guías de reporte de estudios de concordancia (GRRAS; Kottner et al., 2011) no prescriben un índice concreto, pero piden reportar el IC y la información sobre la muestra que condiciona su interpretación.
+
+## Referencias
+
+- Atkinson, G., y Nevill, A. (1997). Comment on the use of concordance correlation to assess the agreement between two variables. *Biometrics, 53*(2), 775–777.
+- Barnhart, H. X., Haber, M., y Lin, L. I. (2007). An overview on assessing agreement with continuous measurements. *Journal of Biopharmaceutical Statistics, 17*(4), 529–569.
+- Barnhart, H. X., Haber, M., y Song, J. (2002). Overall concordance correlation coefficient for evaluating agreement among multiple observers. *Biometrics, 58*(4), 1020–1027.
+- Carrasco, J. L., y Jover, L. (2003). Estimating the generalized concordance correlation coefficient through variance components. *Biometrics, 59*(4), 849–858.
+- King, T. S., y Chinchilli, V. M. (2001). A generalized concordance correlation coefficient for continuous and categorical data. *Statistics in Medicine, 20*(14), 2131–2147.
+- Kottner, J., Audigé, L., Brorson, S., et al. (2011). Guidelines for Reporting Reliability and Agreement Studies (GRRAS) were proposed. *Journal of Clinical Epidemiology, 64*(1), 96–106.
+- Lin, L. I. (1989). A concordance correlation coefficient to evaluate reproducibility. *Biometrics, 45*(1), 255–268.
+- Lin, L. I. (1992). Assay validation using the concordance correlation coefficient. *Biometrics, 48*(2), 599–604.
+- Lin, L. I. (2000). A note on the concordance correlation coefficient. *Biometrics, 56*(1), 324–325.
+- Lin, L., Hedayat, A. S., Sinha, B., y Yang, M. (2002). Statistical methods in assessing agreement: Models, issues, and tools. *Journal of the American Statistical Association, 97*(457), 257–270.
+- McBride, G. B. (2005). *A proposal for strength-of-agreement criteria for Lin's concordance correlation coefficient* (NIWA Client Report HAM2005-062). National Institute of Water & Atmospheric Research.
+- Nickerson, C. A. E. (1997). A note on "A concordance correlation coefficient to evaluate reproducibility". *Biometrics, 53*(4), 1503–1507.

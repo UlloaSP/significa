@@ -1,0 +1,47 @@
+---
+// Funciones de distribución empíricas; con dos grupos marca la distancia máxima D (Kolmogorov-Smirnov).
+import Figura from "./Figura.astro";
+import Lienzo from "./Lienzo.astro";
+import { crearMarco, dominio, serie, fmt, ruta, rango } from "../../lib/svg";
+import { pnorm, media, de } from "../../lib/estadistica";
+
+interface Props {
+  titulo: string;
+  grupos: { nombre: string; valores: number[] }[];
+  normal?: boolean;
+  etiquetaX?: string;
+  pie?: string;
+  simulado?: boolean;
+}
+const { titulo, grupos, normal = false, etiquetaX, pie, simulado } = Astro.props;
+const todos = grupos.flatMap((g) => g.valores);
+const [lo, hi] = dominio(todos, { pad: 0.03 });
+const k = crearMarco({ x: { dominio: [lo, hi], etiqueta: etiquetaX }, y: { dominio: [0, 1], etiqueta: "Proporción acumulada", formato: (v) => `${Math.round(v * 100)} %` } });
+const F = (v: number[], x: number) => v.filter((u) => u <= x).length / v.length;
+const esc = (v: number[]) => {
+  const s = [...v].sort((a, b) => a - b);
+  let d = `M${k.sx(lo)},${k.sy(0)}`;
+  s.forEach((x, i) => (d += `H${k.sx(x)}V${k.sy((i + 1) / s.length)}`));
+  return d + `H${k.sx(hi)}`;
+};
+let D: { x: number; a: number; b: number } | undefined;
+if (grupos.length === 2 || normal) {
+  const ref = normal ? (x: number) => pnorm((x - media(grupos[0].valores)) / de(grupos[0].valores)) : (x: number) => F(grupos[1].valores, x);
+  let best = { x: lo, a: 0, b: 0, d: -1 };
+  [...todos].sort((a, b) => a - b).forEach((x) => {
+    for (const eps of [0, -1e-9]) {
+      const a = F(grupos[0].valores, x + eps), b = ref(x + eps);
+      if (Math.abs(a - b) > best.d) best = { x, a, b, d: Math.abs(a - b) };
+    }
+  });
+  D = best;
+}
+const xs = rango(lo, hi, 150);
+---
+<Figura titulo={titulo} pie={pie ?? (D ? `Segmento rojo: distancia vertical máxima D = ${fmt(Math.abs(D.a - D.b), 3)}, el estadístico de Kolmogorov-Smirnov.` : undefined)} simulado={simulado} leyenda={grupos.length > 1 ? grupos.map((g) => g.nombre) : []}>
+  <Lienzo marco={k} descripcion={`${titulo}.${D ? ` D = ${fmt(Math.abs(D.a - D.b), 3)}.` : ""}`}>
+    {normal && <path d={ruta(xs.map((x) => [k.sx(x), k.sy(pnorm((x - media(grupos[0].valores)) / de(grupos[0].valores)))]))} fill="none" stroke="var(--tinta)" stroke-dasharray="5 4" stroke-width="1.5" />}
+    {grupos.map((g, i) => <path d={esc(g.valores)} fill="none" stroke={serie(i)} stroke-width="2" />)}
+    {D && <line x1={k.sx(D.x)} x2={k.sx(D.x)} y1={k.sy(D.a)} y2={k.sy(D.b)} stroke="var(--rojo)" stroke-width="3" stroke-linecap="round" />}
+  </Lienzo>
+</Figura>

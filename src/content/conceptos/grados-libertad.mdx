@@ -1,0 +1,302 @@
+---
+titulo: "Grados de libertad"
+corto: "Grados de libertad"
+seccion: fundamentos
+orden: 90
+resumen: "Qué miden los grados de libertad, por qué se dividen por n − 1 al estimar una varianza, cómo se cuentan en la t, la χ², la F y la regresión, de dónde salen los grados de libertad fraccionarios de Welch-Satterthwaite y Kenward-Roger, y qué significan los grados de libertad efectivos de los modelos flexibles."
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Densidades from "../../components/graficas/Densidades.astro";
+
+Los grados de libertad (gl) aparecen en casi todos los resultados estadísticos, entre paréntesis detrás de la letra del estadístico: $t(18)$, $F(2, 27)$, $\chi^2(4)$. Se aprenden como una receta ("$n$ menos el número de parámetros estimados") que funciona en los casos simples y falla en cuanto el diseño se complica. Esta página explica qué cuentan realmente, con la intuición geométrica que hay detrás de la receta, y por qué a veces no son números enteros.
+
+## La idea: cuántos valores pueden variar libremente
+
+<Nota tipo="definicion">
+Los **grados de libertad** de un conjunto de cantidades son el número de ellas que pueden tomar valores arbitrarios una vez impuestas las restricciones del problema. En inferencia, los gl de un estadístico son, en la mayoría de los casos, el número de dimensiones independientes de información que intervienen en él: típicamente, las observaciones menos los parámetros que hubo que estimar antes.
+</Nota>
+
+Ejemplo mínimo: cinco niveles valle de tacrolimus (ng/mL) de un receptor de trasplante hepático, 4, 7, 5, 9 y 10, con media $\bar{x} = 7$. Sus desviaciones respecto a la media son −3, 0, −2, 2 y 3, y suman cero. No es casualidad: por la definición de la media,
+
+$$
+\sum_{i=1}^n (x_i - \bar{x}) = \sum_{i=1}^n x_i - n\bar{x} = 0 .
+$$
+
+Si se conocen cuatro desviaciones cualesquiera, la quinta queda determinada. Las cinco desviaciones solo tienen **cuatro** grados de libertad. Al calcular la varianza a partir de ellas, se trabaja con cuatro piezas de información sobre la dispersión, no con cinco: una se "gastó" en estimar la media.
+
+## La intuición geométrica
+
+La definición anterior tiene una formulación geométrica precisa que explica de dónde sale cada fórmula (Walker, 1940).
+
+Una muestra de $n$ observaciones es un vector $\mathbf{y} = (y_1, \dots, y_n)$ en el espacio $\mathbb{R}^n$. Estimar la media equivale a **proyectar** $\mathbf{y}$ sobre la recta generada por el vector de unos $\mathbf{1} = (1, \dots, 1)$:
+
+$$
+\mathbf{y} = \underbrace{\bar{y}\,\mathbf{1}}_{\text{ajuste}} + \underbrace{(\mathbf{y} - \bar{y}\,\mathbf{1})}_{\text{residuo}} .
+$$
+
+El ajuste vive en un subespacio de dimensión 1 (la recta). El residuo es perpendicular a esa recta (por eso sus componentes suman cero: su producto escalar con $\mathbf{1}$ es nulo), y vive en el subespacio ortogonal, de dimensión $n - 1$. Por el teorema de Pitágoras, las sumas de cuadrados se descomponen:
+
+$$
+\underbrace{\sum y_i^2}_{n \text{ dimensiones}} = \underbrace{n\bar{y}^2}_{1 \text{ dimensión}} + \underbrace{\sum (y_i - \bar{y})^2}_{n - 1 \text{ dimensiones}} .
+$$
+
+Los grados de libertad son las **dimensiones de cada subespacio**. La pieza clave es este resultado (una forma del teorema de Cochran):
+
+<Nota tipo="definicion">
+Si $\mathbf{y}$ tiene componentes independientes $N(\mu_i, \sigma^2)$ y $P$ es la proyección ortogonal sobre un subespacio de dimensión $k$ que contiene al vector de medias en su complemento, entonces $\lVert P\mathbf{y} \rVert^2/\sigma^2 \sim \chi^2_k$. Las proyecciones sobre subespacios ortogonales son además independientes entre sí.
+</Nota>
+
+De ahí sale, por ejemplo, que $(n-1)s^2/\sigma^2 = \sum(y_i - \bar{y})^2/\sigma^2 \sim \chi^2_{n-1}$, y que $\bar{y}$ y $s^2$ son independientes (están en subespacios ortogonales). Todo el resto de la teoría lineal (regresión, ANOVA) generaliza esta imagen: el modelo define un subespacio de ajuste de dimensión $p$ (número de parámetros de la media), y los residuos viven en el complemento ortogonal, de dimensión $n - p$.
+
+<Nota tipo="idea">
+Piensa en los gl de los residuos como el número de **direcciones** en las que los datos pueden desviarse del modelo. Cada parámetro que se ajusta "aplana" una dirección: el modelo la absorbe y ya no queda información sobre el ruido en ella. Con tantos parámetros como observaciones, el modelo pasa por todos los puntos, los residuos son cero y no queda ninguna dirección para estimar la variabilidad.
+</Nota>
+
+## Por qué n − 1 en la varianza
+
+Si se conociera la media poblacional $\mu$, el estimador natural de $\sigma^2$ sería $\frac{1}{n}\sum(x_i - \mu)^2$, que es insesgado. Pero $\mu$ es desconocida y se sustituye por $\bar{x}$, que está, por construcción, en el centro de los datos. Las desviaciones respecto a $\bar{x}$ son en promedio **más pequeñas** que respecto a $\mu$:
+
+$$
+\sum (x_i - \mu)^2 = \sum (x_i - \bar{x})^2 + n(\bar{x} - \mu)^2 .
+$$
+
+Tomando esperanzas, $n\sigma^2 = E\left[\sum(x_i - \bar{x})^2\right] + n \cdot \sigma^2/n$, así que
+
+$$
+E\left[\sum_{i=1}^n (x_i - \bar{x})^2\right] = (n - 1)\sigma^2 .
+$$
+
+Dividir por $n$ da un estimador con esperanza $\frac{n-1}{n}\sigma^2$, sesgado a la baja; dividir por $n - 1$ lo corrige. Es la **corrección de Bessel**:
+
+$$
+s^2 = \frac{1}{n - 1}\sum_{i=1}^n (x_i - \bar{x})^2, \qquad E[s^2] = \sigma^2 .
+$$
+
+En el ejemplo, la suma de cuadrados es 26; con divisor $n - 1 = 4$, $s^2 = 6.5$; con divisor $n = 5$, 5.2. La derivación no exige normalidad, solo independencia y varianza finita. Una simulación con datos normales de varianza 1 lo confirma:
+
+<div className="tabla-desplazable">
+
+| $n$ | Media de la varianza con divisor $n$ | Media con divisor $n - 1$ | Media de $s$ | $c_4(n)$ teórico |
+|---|---|---|---|---|
+| 2 | 0.500 | 0.999 | 0.797 | 0.798 |
+| 5 | 0.800 | 1.001 | 0.940 | 0.940 |
+| 10 | 0.899 | 0.999 | 0.972 | 0.973 |
+
+</div>
+
+Tres matices que suelen pasarse por alto:
+
+- **$s$ sigue siendo sesgado** para $\sigma$, aunque $s^2$ no lo sea, porque la raíz cuadrada es cóncava. Bajo normalidad, $E[s] = c_4(n)\,\sigma$ con $c_4(n) = \sqrt{2/(n-1)}\;\Gamma(n/2)/\Gamma\big((n-1)/2\big)$. Para $n = 5$, $c_4 = 0.940$: $s$ subestima $\sigma$ un 6 %. Este factor se usa en control de calidad.
+- **Insesgado no significa mejor.** Bajo normalidad, el estimador que minimiza el error cuadrático medio de $\sigma^2$ divide por $n + 1$, y el de máxima verosimilitud divide por $n$. Se prefiere $n - 1$ porque es el que encaja con la distribución $\chi^2_{n-1}$ y con la t exacta.
+- **La corrección se generaliza**: con $p$ parámetros estimados en la media, el estimador insesgado de la varianza del error divide por $n - p$. Es el **cuadrado medio del error** de la regresión y el ANOVA.
+
+<Nota tipo="cuidado">
+Las funciones de software no coinciden en el divisor por defecto. En Python, `numpy.var` y `numpy.std` dividen por $n$ (`ddof=0`) salvo que se indique `ddof=1`; `pandas` y R (`var`, `sd`) dividen por $n - 1$. Un error de `ddof` produce t y d de Cohen ligeramente incorrectas, sobre todo con muestras pequeñas.
+</Nota>
+
+## Los grados de libertad de las distribuciones de referencia
+
+Las distribuciones t, χ² y F tienen los gl como parámetro, y en cada una significan algo concreto (ver [distribuciones muestrales](/conceptos/distribuciones-muestrales/)):
+
+- **χ² con $k$ gl**: suma de $k$ normales estándar independientes al cuadrado, es decir, la longitud al cuadrado de la proyección de un vector normal sobre un subespacio de dimensión $k$. Su media es $k$.
+- **t con $\nu$ gl**: una normal estándar dividida por $\sqrt{\chi^2_\nu/\nu}$. Los gl son los de la **estimación de la varianza** del denominador. Con pocos gl, $s$ es una estimación ruidosa de $\sigma$ y la t tiene colas más pesadas.
+- **F con $(d_1, d_2)$ gl**: cociente de dos χ² divididas por sus gl. El numerador tiene los gl de la hipótesis (cuántas restricciones impone $H_0$); el denominador, los del error.
+
+<Densidades titulo="La t según los grados de libertad del denominador" curvas={[{ nombre: "Normal estándar", dist: "normal" }, { nombre: "t con 24 gl", dist: "t", gl: 24 }, { nombre: "t con 5.27 gl", dist: "t", gl: 5.27 }, { nombre: "t con 2 gl", dist: "t", gl: 2 }]} desde={-5} hasta={5} etiquetaX="t" pie="Los gl no tienen por qué ser enteros: la densidad de la t está definida para cualquier ν positivo. Las curvas con 24 y 5.27 gl corresponden al ejemplo de Welch más abajo: el mismo problema con o sin suponer varianzas iguales." />
+
+## Cómo se cuentan en los tests habituales
+
+<div className="tabla-desplazable">
+
+| Test | Grados de libertad | Por qué |
+|---|---|---|
+| [t de una muestra](/tests/t-una-muestra/) | $n - 1$ | Se estima una media para calcular $s$ |
+| [t pareada](/tests/t-pareada/) | $n - 1$ ($n$ pares) | Es una t de una muestra sobre las diferencias |
+| [t de Student](/tests/t-student/) (dos grupos) | $n_1 + n_2 - 2$ | Se estiman dos medias para la varianza combinada |
+| [t de Welch](/tests/t-welch/) | $\nu$ de Welch-Satterthwaite (fraccionario) | Ver más abajo |
+| [ANOVA de una vía](/tests/anova-una-via/), $k$ grupos, $N$ total | Entre: $k - 1$; dentro: $N - k$; total: $N - 1$ | $k$ medias, una de ellas fijada por la media global; $k$ medias estimadas para el error |
+| [ANOVA factorial](/tests/anova-factorial/) $a \times b$ | A: $a - 1$; B: $b - 1$; A×B: $(a-1)(b-1)$; error: $N - ab$ | Cada efecto es un subespacio de esa dimensión |
+| [ANOVA de medidas repetidas](/tests/anova-medidas-repetidas/), $n$ sujetos, $k$ condiciones | Condición: $k - 1$; error: $(n-1)(k-1)$ | Se descuentan las $n - 1$ dimensiones de las diferencias entre sujetos |
+| [Regresión lineal](/tests/regresion-lineal/) con $p$ predictores e intercepto | Modelo: $p$; residuos: $n - p - 1$ | $p + 1$ coeficientes estimados |
+| Coeficiente individual de una regresión | $n - p - 1$ | Los del error estimado |
+| [Correlación de Pearson](/tests/pearson/) | $n - 2$ | Equivale a una regresión simple (pendiente e intercepto) |
+| [χ² de bondad de ajuste](/tests/chi-cuadrado-bondad/), $k$ categorías | $k - 1 - m$ | Los recuentos suman $n$; se resta además cada parámetro $m$ estimado de los datos |
+| [χ² de independencia](/tests/chi-cuadrado-independencia/), $r \times c$ | $(r - 1)(c - 1)$ | Con los márgenes fijados, solo esa cantidad de casillas puede variar |
+| Cociente de verosimilitudes entre modelos anidados | Diferencia en número de parámetros | Teorema de Wilks |
+
+</div>
+
+<Nota tipo="historia">
+Karl Pearson, al proponer el χ² en 1900, usó $rc - 1$ gl para las tablas de contingencia, sin descontar los parámetros estimados a partir de los márgenes. Fisher (1922) mostró que los gl correctos son $(r - 1)(c - 1)$: en una tabla 2 × 2, 1 gl en lugar de 3. La corrección afectaba a muchos resultados publicados y desató una larga polémica entre ambos. Fue uno de los primeros usos explícitos del concepto de grados de libertad en estadística.
+</Nota>
+
+### Un ejemplo: la tabla del ANOVA
+
+Nivel valle de tacrolimus (ng/mL) en tres grupos de 10 receptores de trasplante hepático ($N = 30$): sin antifúngico y con dos antifúngicos azólicos distintos, que inhiben su metabolismo. Las medias son 13.0, 14.8 y 15.0 (datos ilustrativos). La tabla del ANOVA reparte la variabilidad total, y con ella los gl, en dos subespacios ortogonales:
+
+<div className="tabla-desplazable">
+
+| Fuente | Suma de cuadrados | gl | Cuadrado medio | F |
+|---|---|---|---|---|
+| Entre grupos | 24.27 | $k - 1 = 2$ | $24.27/2 = 12.13$ | $12.13/3.84 = 3.16$ |
+| Dentro de grupos (error) | 103.60 | $N - k = 27$ | $103.60/27 = 3.84$ | |
+| Total | 127.87 | $N - 1 = 29$ | | |
+
+</div>
+
+Las sumas de cuadrados se suman (Pitágoras) y los gl también ($2 + 27 = 29$). El vector de medias de grupo, descontada la media global, vive en un subespacio de dimensión 2: tres medias con una restricción (su media ponderada es la media global). Los residuos de cada receptor respecto a la media de su grupo tienen 9 dimensiones libres por grupo, $3 \times 9 = 27$. Cada cuadrado medio es una suma de cuadrados dividida por la dimensión de su subespacio y, bajo $H_0$, ambos estiman la misma varianza $\sigma^2$; por eso su cociente sigue una $F(2, 27)$, que da $p = 0.058$.
+
+### El conteo correcto empieza por la unidad de análisis
+
+Los gl del error deben contarse en las **unidades que se asignaron de forma independiente** a los tratamientos, no en las mediciones. Si se asignan dos protocolos de preservación del injerto a cuatro hospitales (dos por protocolo) y se mide la ALT de 20 receptores en cada uno, hay 80 mediciones pero solo $4 - 2 = 2$ gl para el error del efecto del protocolo, porque los receptores de un mismo hospital comparten todo lo que diferencia a ese hospital (equipo quirúrgico, selección de donantes, cuidados posoperatorios). Tratar las 80 mediciones como independientes (78 gl) es la **pseudorreplicación** descrita por Hurlbert (1984), y produce valores p mucho más pequeños de lo que corresponde. Los [modelos mixtos](/tests/modelos-mixtos/) resuelven el problema y, con los métodos de la sección siguiente, asignan los gl adecuados.
+
+## Grados de libertad fraccionarios
+
+### Welch-Satterthwaite
+
+Cuando dos grupos tienen varianzas distintas, el ET de la diferencia de medias es $\sqrt{s_1^2/n_1 + s_2^2/n_2}$, una combinación lineal de dos varianzas estimadas. Su distribución no es una χ² escalada exacta, y por tanto el cociente no sigue exactamente una t. Satterthwaite (1946) propuso aproximar la combinación por una χ² escalada con la **misma media y la misma varianza**, lo que da unos gl efectivos:
+
+$$
+\nu = \frac{\left(\dfrac{s_1^2}{n_1} + \dfrac{s_2^2}{n_2}\right)^2}{\dfrac{(s_1^2/n_1)^2}{n_1 - 1} + \dfrac{(s_2^2/n_2)^2}{n_2 - 1}} .
+$$
+
+Welch (1938, 1947) la aplicó al problema de dos medias (el problema de Behrens-Fisher), y es la base de la [t de Welch](/tests/t-welch/). La fórmula general para $\sum_i a_i s_i^2$ con $\nu_i$ gl cada una es $\nu = \left(\sum a_i s_i^2\right)^2 / \sum \left[(a_i s_i^2)^2/\nu_i\right]$.
+
+**Ejemplo.** Un grupo de 8 observaciones con $s_1 = 3.482$ y otro de 9 con $s_2 = 3.734$: $s_1^2/n_1 = 1.5156$ y $s_2^2/n_2 = 1.5494$.
+
+$$
+\nu = \frac{(1.5156 + 1.5494)^2}{\dfrac{1.5156^2}{7} + \dfrac{1.5494^2}{8}} = \frac{9.394}{0.3282 + 0.3001} = 14.95 .
+$$
+
+Con varianzas parecidas, $\nu$ queda cerca de $n_1 + n_2 - 2 = 15$.
+
+**Un caso extremo.** Un grupo de 6 observaciones con DE 10 y otro de 20 con DE 3. La t de Student usaría 24 gl; la de Welch,
+
+$$
+\nu = \frac{(100/6 + 9/20)^2}{(100/6)^2/5 + (9/20)^2/19} = 5.27 .
+$$
+
+Casi toda la incertidumbre del ET viene del grupo pequeño y variable, así que los gl efectivos se acercan a los de ese grupo ($n_1 - 1 = 5$). En general, $\min(n_1, n_2) - 1 \le \nu \le n_1 + n_2 - 2$. El valor crítico bilateral al 5 % pasa de 2.064 (24 gl) a 2.531 (5.27 gl). En una simulación de este escenario con $H_0$ cierta, la t de Student rechaza en un 25 % de las muestras con $\alpha = 0.05$, mientras que la de Welch rechaza en un 5.2 %. Los gl no son un detalle técnico: elegirlos mal multiplica por cinco la tasa de falsos positivos.
+
+<Nota tipo="literatura">
+Por este comportamiento, muchos autores recomiendan usar la t de Welch por defecto en lugar de la de Student (Delacre, Lakens y Leys, 2017). Cuando las varianzas son iguales pierde muy poca potencia, y cuando no lo son protege del error tipo I. R la usa por defecto en `t.test`; `scipy.stats.ttest_ind` requiere `equal_var=False`.
+</Nota>
+
+### Satterthwaite y Kenward-Roger en modelos mixtos
+
+En un modelo lineal mixto (ver [modelos mixtos](/tests/modelos-mixtos/)), el ET de un efecto fijo combina varias componentes de varianza estimadas (entre sujetos, entre ítems, residual), y no hay una forma única de contar gl. Las opciones habituales para los contrastes t y F de los efectos fijos son:
+
+- **Satterthwaite**: generaliza la fórmula anterior. Aproxima los gl a partir de la varianza estimada del ET, obtenida por el método delta sobre las componentes de varianza.
+- **Kenward-Roger** (Kenward y Roger, 1997): además de ajustar los gl, corrige la matriz de covarianzas de los efectos fijos, que con muestras pequeñas subestima la incertidumbre porque trata las componentes de varianza como conocidas. Es exacto en los diseños equilibrados en que existe una F exacta.
+- **Aproximación normal o χ²** (gl infinitos): adecuada solo con muchas unidades en cada nivel de agrupamiento; con pocas, es liberal.
+
+Las simulaciones de Luke (2017) con diseños típicos de psicología mostraron que Kenward-Roger y Satterthwaite mantienen tasas de error tipo I cercanas a la nominal, mientras que tratar el estadístico t como normal o usar contrastes de cociente de verosimilitudes infla el error con muestras pequeñas. En R, `lmerTest` y `pbkrtest` implementan ambos métodos para `lme4`; SAS los ofrece en `PROC MIXED` (`DDFM=SATTERTHWAITE` o `DDFM=KR`).
+
+## Grados de libertad efectivos de modelos flexibles
+
+En los modelos que no se ajustan por mínimos cuadrados ordinarios, el número de parámetros deja de medir la complejidad. Un modelo de suavizado, una regresión *ridge* o un lasso tienen muchos coeficientes, pero restringidos o penalizados. La noción se generaliza a través de la definición de Efron (2004):
+
+$$
+\text{gl} = \frac{1}{\sigma^2}\sum_{i=1}^n \operatorname{Cov}(\hat{y}_i, y_i),
+$$
+
+que mide cuánto "sigue" cada valor ajustado a su propia observación. Para un ajuste lineal $\hat{\mathbf{y}} = H\mathbf{y}$, los gl son la **traza** de la matriz $H$:
+
+- En mínimos cuadrados con $p$ columnas, $\operatorname{tr}(H) = p$: se recupera la definición clásica.
+- En suavizados (splines, regresión local), $\operatorname{tr}(H)$ es un número no entero que crece al reducir el suavizado; es el que informan los modelos aditivos generalizados (Hastie y Tibshirani, 1990) junto a cada término suave.
+- En la regresión ridge con penalización $\lambda$, $\operatorname{gl}(\lambda) = \sum_j d_j^2/(d_j^2 + \lambda)$, con $d_j$ los valores singulares de la matriz de diseño: va de $p$ (sin penalización) a 0.
+- En el lasso, el número de coeficientes distintos de cero es un estimador insesgado de los gl (Zou, Hastie y Tibshirani, 2007).
+
+Ye (1998) propuso los **grados de libertad generalizados** para procedimientos arbitrarios (incluida la selección de modelos), estimados por perturbación de los datos. Su mensaje es útil más allá de la técnica: seleccionar variables mirando los datos consume grados de libertad que no aparecen en la tabla final, y por eso los modelos seleccionados por pasos sobreajustan.
+
+## Errores frecuentes
+
+- **No informar los gl.** Sin ellos no se puede comprobar el valor p ni reconstruir el tamaño del efecto. "$t = 2.31$, $p = 0.03$" debe ser "$t(28) = 2.31$, $p = 0.028$".
+- **Contar mediciones en lugar de unidades independientes** (pseudorreplicación).
+- **Usar gl de Student con varianzas distintas** y grupos de tamaño desigual.
+- **Olvidar restar parámetros estimados** en la χ² de bondad de ajuste (por ejemplo, al contrastar normalidad con media y varianza estimadas).
+- **Redondear los gl de Welch** al entero inferior por costumbre de las tablas impresas; el software usa el valor fraccionario y así debe informarse: $t(14.95) = 3.37$.
+
+## Código
+
+<Codigo titulo="Corrección de Bessel, gl de Welch y error tipo I con gl equivocados">
+<Fragment slot="python">
+
+```python
+# Requiere: pip install numpy scipy
+import numpy as np
+from scipy import stats, special
+
+x = np.array([4, 7, 5, 9, 10.])
+res = x - x.mean()
+print(res, res.sum())                        # [-3 0 -2 2 3] 0
+print(np.var(x), np.var(x, ddof=1))          # 5.2 6.5  (¡numpy divide por n por defecto!)
+
+# Sesgo del divisor n y del estimador s
+rng = np.random.default_rng(5)
+for n in [2, 5, 10]:
+    y = rng.normal(0, 1, (200_000, n))
+    c4 = np.sqrt(2 / (n - 1)) * special.gamma(n / 2) / special.gamma((n - 1) / 2)
+    print(n, y.var(1).mean(), y.var(1, ddof=1).mean(), y.std(1, ddof=1).mean(), c4)
+
+# gl de Welch-Satterthwaite
+def gl_welch(s1, n1, s2, n2):
+    v1, v2 = s1**2 / n1, s2**2 / n2
+    return (v1 + v2)**2 / (v1**2 / (n1 - 1) + v2**2 / (n2 - 1))
+print(gl_welch(3.482, 8, 3.734, 9))          # 14.95
+print(gl_welch(10, 6, 3, 20))                # 5.27
+
+# Error tipo I con H0 cierta: grupo pequeño y muy variable
+y1 = rng.normal(0, 10, (200_000, 6)); y2 = rng.normal(0, 3, (200_000, 20))
+p_student = stats.ttest_ind(y1, y2, axis=1).pvalue
+p_welch = stats.ttest_ind(y1, y2, axis=1, equal_var=False).pvalue
+print((p_student < 0.05).mean(), (p_welch < 0.05).mean())   # aprox. 0.25 y 0.05
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+x <- c(4, 7, 5, 9, 10)
+x - mean(x); var(x)                         # R divide por n - 1: 6.5
+
+gl_welch <- function(s1, n1, s2, n2) {
+  v1 <- s1^2 / n1; v2 <- s2^2 / n2
+  (v1 + v2)^2 / (v1^2 / (n1 - 1) + v2^2 / (n2 - 1))
+}
+gl_welch(3.482, 8, 3.734, 9)                # 14.95
+gl_welch(10, 6, 3, 20)                      # 5.27
+
+set.seed(5)
+sim <- replicate(20000, {
+  y1 <- rnorm(6, 0, 10); y2 <- rnorm(20, 0, 3)
+  c(t.test(y1, y2, var.equal = TRUE)$p.value, t.test(y1, y2)$p.value)
+})
+rowMeans(sim < 0.05)                        # aprox. 0.25 (Student) y 0.05 (Welch)
+
+# Modelos mixtos con gl de Satterthwaite o Kenward-Roger
+# install.packages(c("lme4", "lmerTest", "pbkrtest"))
+# library(lmerTest)
+# m <- lmer(y ~ tratamiento + (1 | sujeto), data = datos)
+# anova(m, ddf = "Satterthwaite"); anova(m, ddf = "Kenward-Roger")
+```
+
+</Fragment>
+</Codigo>
+
+## Referencias
+
+- Delacre, M., Lakens, D., y Leys, C. (2017). Why psychologists should by default use Welch's t-test instead of Student's t-test. *International Review of Social Psychology*, 30(1), 92–101.
+- Efron, B. (2004). The estimation of prediction error: Covariance penalties and cross-validation. *Journal of the American Statistical Association*, 99(467), 619–632.
+- Fisher, R. A. (1922). On the interpretation of χ² from contingency tables, and the calculation of P. *Journal of the Royal Statistical Society*, 85(1), 87–94.
+- Hastie, T. J., y Tibshirani, R. J. (1990). *Generalized Additive Models*. Chapman and Hall.
+- Hurlbert, S. H. (1984). Pseudoreplication and the design of ecological field experiments. *Ecological Monographs*, 54(2), 187–211.
+- Kenward, M. G., y Roger, J. H. (1997). Small sample inference for fixed effects from restricted maximum likelihood. *Biometrics*, 53(3), 983–997.
+- Luke, S. G. (2017). Evaluating significance in linear mixed-effects models in R. *Behavior Research Methods*, 49(4), 1494–1502.
+- Satterthwaite, F. E. (1946). An approximate distribution of estimates of variance components. *Biometrics Bulletin*, 2(6), 110–114.
+- Walker, H. M. (1940). Degrees of freedom. *Journal of Educational Psychology*, 31(4), 253–269.
+- Welch, B. L. (1938). The significance of the difference between two means when the population variances are unequal. *Biometrika*, 29(3/4), 350–362.
+- Welch, B. L. (1947). The generalization of "Student's" problem when several different population variances are involved. *Biometrika*, 34(1/2), 28–35.
+- Ye, J. (1998). On measuring and correcting the effects of data mining and model selection. *Journal of the American Statistical Association*, 93(441), 120–131.
+- Zou, H., Hastie, T., y Tibshirani, R. (2007). On the "degrees of freedom" of the lasso. *The Annals of Statistics*, 35(5), 2173–2192.

@@ -1,0 +1,393 @@
+---
+titulo: "Test de Scheirer-Ray-Hare"
+corto: "Scheirer-Ray-Hare"
+alias: ["Scheirer-Ray-Hare test", "extensión de Kruskal-Wallis a dos factores", "ANOVA de dos vías por rangos", "SRH"]
+familia: factoriales
+orden: 60
+tipo: no paramétrico
+anio: 1976
+autores: "Charles James Scheirer, William S. Ray y Nathan Hare (1976); difundido por Sokal y Rohlf en Biometry"
+pregunta: "¿Hay efectos de dos factores y de su interacción sobre una respuesta ordinal o no normal, usando solo los rangos de los datos?"
+resumen: "Asigna rangos a todos los datos, calcula las sumas de cuadrados de un ANOVA factorial sobre esos rangos y divide cada una por el cuadrado medio total de los rangos para obtener estadísticos H que se comparan con la ji cuadrado. Es la extensión directa del Kruskal-Wallis a dos factores, pero tiene poca potencia y contrasta mal la interacción; hoy se prefieren el ART o los modelos ordinales."
+respuesta: "Ordinal o cuantitativa no normal"
+escala: [ordinal, continua]
+predictor: "Dos factores categóricos cruzados, entre sujetos"
+diseno: "Factorial completo entre sujetos, idealmente equilibrado (mismo n por celda)"
+uso: 2
+usoNota: "Aparece sobre todo en ecología y biología, por su presencia en el manual Biometry de Sokal y Rohlf; en otras áreas es poco frecuente y las revisiones metodológicas lo desaconsejan."
+requisitos:
+  - texto: "Observaciones independientes dentro y entre celdas"
+    critico: true
+    comprobar: "Por diseño: sin medidas repetidas ni agrupamiento."
+    siFalla: "No hay versión con medidas repetidas; usa ART con término de error, modelos ordinales mixtos o métodos de efectos relativos longitudinales (nparLD)."
+  - texto: "Respuesta al menos ordinal"
+    critico: true
+    comprobar: "Por la naturaleza de la variable."
+    siFalla: "Si es nominal, modelos log-lineales o regresión logística multinomial."
+  - texto: "Diseño equilibrado (o casi), con todas las celdas observadas"
+    critico: true
+    comprobar: "Tabla de frecuencias por celda."
+    siFalla: "Con celdas desiguales las sumas de cuadrados de los rangos dejan de ser únicas y el reparto entre efectos depende del tipo de SS; usa ART o modelos ordinales."
+  - texto: "Distribuciones de las celdas con la misma forma y dispersión (modelo de desplazamiento)"
+    critico: true
+    comprobar: "Cajas o puntos por celda; comparar dispersión entre celdas."
+    siFalla: "Con dispersiones distintas los H no contrastan diferencias de localización; métodos de efectos relativos (rankFD) o modelos robustos."
+  - texto: "Tamaño suficiente para la aproximación ji cuadrado"
+    critico: false
+    comprobar: "Al menos 5 observaciones por celda como orientación."
+    siFalla: "Con celdas muy pequeñas, versiones de permutación del mismo estadístico."
+  - texto: "Interacción interpretable en la escala de los rangos brutos"
+    critico: true
+    comprobar: "Si hay efectos principales grandes, la interacción sobre rangos brutos está contaminada por ellos."
+    siFalla: "Para contrastar la interacción, ART o modelos ordinales con término de interacción."
+efecto: "ε² o η² basados en rangos (H/(N − 1)) para cada efecto; diferencias de rangos medios; probabilidad de superioridad entre celdas"
+alternativas: ["art-anova", "kruskal-wallis", "anova-factorial", "regresion-ordinal", "permutacion", "dunn"]
+graficas: ["Cajas", "Interaccion", "Barras", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import Interaccion from "../../components/graficas/Interaccion.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+## Qué pregunta responde
+
+El test de Scheirer-Ray-Hare (SRH) intenta responder a las preguntas de un [ANOVA factorial](/tests/anova-factorial/) de dos factores, efectos principales e interacción, sin suponer normalidad, trabajando solo con los rangos de los datos. Es la extensión natural del [Kruskal-Wallis](/tests/kruskal-wallis/): si el Kruskal-Wallis es un ANOVA de una vía sobre rangos con un estadístico ji cuadrado, el SRH es un ANOVA de dos vías sobre rangos con un estadístico ji cuadrado para cada efecto.
+
+Se ha usado en ecología (abundancia de una especie según hábitat y estación), en etología (frecuencia de una conducta según sexo y tratamiento), en agronomía (puntuaciones de daño según variedad y tratamiento) y, en general, cuando una respuesta ordinal o muy asimétrica se mide en un diseño de dos factores.
+
+Esta página existe sobre todo para explicar **por qué hoy no se recomienda**. El SRH tiene dos problemas conocidos: su potencia es baja, porque divide por la varianza total de los rangos en lugar de por la varianza de error, y su contraste de la interacción hereda los defectos de asignar rangos a los datos brutos. Para la misma pregunta, el [ANOVA de rangos alineados](/tests/art-anova/) y la [regresión ordinal](/tests/regresion-ordinal/) son mejores opciones.
+
+## Gráficas habituales
+
+Las gráficas usan el mismo caso que la página del [ART](/tests/art-anova/), con datos ilustrativos: las horas de ventilación mecánica tras el trasplante hepático en 16 receptores, clasificados según el tipo de donante (muerte encefálica, ME, o asistolia controlada) y según dónde esperaban el trasplante (hospitalizados o en su domicilio), cuatro por combinación. La gráfica de potencia procede de una simulación aparte.
+
+<Galeria>
+
+<Cajas titulo="Horas de ventilación por celda" grupos={[{ nombre: "ME, hospitalizado", valores: [12, 15, 14, 31] }, { nombre: "ME, domicilio", valores: [8, 9, 11, 10] }, { nombre: "Asistolia, hospitalizado", valores: [18, 22, 25, 48] }, { nombre: "Asistolia, domicilio", valores: [9, 12, 10, 14] }]} etiquetaY="Ventilación (h)" pie="Datos de cada combinación. Sirven para comprobar que las celdas tienen forma y dispersión parecidas, lo que suponen los métodos de rangos. Aquí no: hay asimetría y dos atípicos (31 y 48 h) entre los hospitalizados, y dispersiones muy distintas entre celdas." />
+
+<Interaccion titulo="Rangos medios por situación del receptor y tipo de donante" nivelesA={["Hospitalizado", "Domicilio"]} lineas={[{ nombre: "Donante ME", medias: [10.75, 3.5] }, { nombre: "Asistolia", medias: [13.75, 6.0] }]} etiquetaX="Situación antes del trasplante" etiquetaY="Rango medio (1 a 16)" pie="Lo que contrasta el SRH: las 16 horas ordenadas de 1 a 16 y promediadas por celda. Sobre estos rangos, las líneas son casi paralelas. En la escala original, en cambio, la diferencia entre hospitalizados y no hospitalizados es de 8.5 h con donante ME y de 17 h con asistolia. Cuando los dos gráficos cuentan historias distintas, la asignación de rangos está deformando la interacción." />
+
+<Barras titulo="Potencia para el factor A según el método (simulación, errores lognormales)" categorias={["ANOVA F", "ART", "SRH"]} series={[{ nombre: "Sin efecto de B", valores: [0.72, 0.93, 0.95] }, { nombre: "Con efecto grande de B", valores: [0.74, 0.94, 0.43] }]} etiquetaY="Proporción de rechazos (α = 0.05)" pie="Proporción de veces que cada método detecta un efecto real del factor A en un diseño 2 × 2 simulado, con 8 observaciones por celda y 3000 réplicas. El SRH pierde más de la mitad de su potencia cuando el otro factor también tiene efecto; el ART y el F no." />
+
+<DistribucionNula titulo="Ji cuadrado con 1 gl: H de la situación del receptor" dist="chi2" gl={1} observado={9.99} pie="Valores que tomaría el estadístico H si la situación del receptor no influyera. El valor crítico al 5 % es 3.84; H = 9.99 deja a su derecha un área de 0.0016, que es el valor p." />
+
+</Galeria>
+
+## Origen e historia
+
+Scheirer, Ray y Hare publicaron el método en *Biometrics* en 1976, con el objetivo de extender el Kruskal-Wallis a diseños factoriales completamente aleatorizados. Su propuesta aprovechaba que, sin empates, la varianza de los rangos 1 a $N$ es conocida, $N(N+1)/12$, así que cualquier suma de cuadrados de rangos dividida por esa varianza da un estadístico con distribución asintótica ji cuadrado bajo la nula.
+
+El método se popularizó al incluirlo Sokal y Rohlf en las ediciones de *Biometry* de 1981 y 1995, un manual de referencia en biología, lo que explica su uso desproporcionado en ecología. En paralelo, la literatura sobre la «transformación de rangos» de Conover e Iman (1981), que aplica el ANOVA paramétrico a los rangos, mostró que el contraste de la interacción sobre rangos brutos no es fiable cuando hay efectos principales; Sawilowsky (1990) recogió la evidencia. El SRH comparte ese problema porque usa las mismas sumas de cuadrados. Toothaker y Newman (1994) compararon varios competidores no paramétricos del ANOVA de dos vías y encontraron que el SRH es muy conservador y poco potente.
+
+## Intuición
+
+Asigna rangos de 1 a $N$ a todos los datos, sin mirar a qué celda pertenecen. Si ningún factor influye, los rangos se reparten al azar entre las celdas y las medias de rangos de filas, columnas y celdas son parecidas. Si un factor influye, los rangos altos se concentran en algunos de sus niveles.
+
+Para medir esa concentración se calculan sobre los rangos las mismas sumas de cuadrados que en un ANOVA factorial. Hasta aquí es la transformación de rangos. La diferencia está en el denominador: en lugar de dividir por el cuadrado medio del error (lo que daría un F), el SRH divide por el **cuadrado medio total** de los rangos, que es una cantidad conocida bajo la nula. Ese cociente sigue aproximadamente una ji cuadrado.
+
+Ahí está la raíz de su baja potencia. El cuadrado medio total incluye la variabilidad debida a todos los efectos. Si el factor B tiene un efecto grande, la varianza total de los rangos es la misma (los rangos siempre son 1 a $N$), pero la parte atribuible a B ya no es ruido. Al contrastar A, el SRH no descuenta lo que explica B: compara SS(A) con toda la variabilidad, incluida la de B. En un diseño equilibrado, el H de un efecto principal es idéntico al Kruskal-Wallis de ese factor ignorando el otro. Es como si el otro factor no existiera.
+
+## Hipótesis
+
+Bajo el modelo de desplazamiento (las distribuciones de las celdas tienen la misma forma y solo difieren en localización), con
+
+$$
+y_{ijk} = \mu + \alpha_i + \beta_j + (\alpha\beta)_{ij} + \varepsilon_{ijk}, \qquad \varepsilon_{ijk} \text{ i.i.d. con distribución continua},
+$$
+
+las hipótesis son:
+
+$$
+H_0^{A}: \alpha_i = 0 \ \forall i, \qquad H_0^{B}: \beta_j = 0 \ \forall j, \qquad H_0^{AB}: (\alpha\beta)_{ij} = 0 \ \forall i, j.
+$$
+
+Hay un matiz importante. Las sumas de cuadrados se calculan sobre los rangos, y la asignación de rangos es una transformación no lineal. Un modelo aditivo en la escala original no es aditivo en la escala de los rangos. Por tanto, $H_0^{AB}$ en la escala original no implica ausencia de interacción en los rangos cuando hay efectos principales: el contraste de interacción del SRH no contrasta exactamente la hipótesis que se le atribuye. Los contrastes de efectos principales sí son válidos bajo su nula en un diseño equilibrado, pero solo como contrastes «marginales», sin descontar el otro factor.
+
+## Estadístico de contraste
+
+Sea $R_{ijk}$ el rango de $y_{ijk}$ entre las $N = abn$ observaciones (rangos medios en caso de empate), $\bar R$ la media global de los rangos, $(N + 1)/2$, y $\bar R_{i\cdot\cdot}$, $\bar R_{\cdot j\cdot}$, $\bar R_{ij\cdot}$ sus medias de fila, columna y celda.
+
+**Sumas de cuadrados de los rangos,** iguales a las del ANOVA factorial equilibrado:
+
+$$
+SS_A = bn \sum_i (\bar R_{i\cdot\cdot} - \bar R)^2, \qquad SS_B = an \sum_j (\bar R_{\cdot j\cdot} - \bar R)^2, \qquad SS_{AB} = n \sum_{i,j} (\bar R_{ij\cdot} - \bar R_{i\cdot\cdot} - \bar R_{\cdot j\cdot} + \bar R)^2.
+$$
+
+**Cuadrado medio total de los rangos:**
+
+$$
+MS_T = \frac{\sum_{i,j,k} (R_{ijk} - \bar R)^2}{N - 1},
+$$
+
+que sin empates vale exactamente $N(N + 1)/12$. Calcularlo a partir de los rangos observados incorpora automáticamente la corrección por empates.
+
+**Estadísticos:**
+
+$$
+H_A = \frac{SS_A}{MS_T}, \qquad H_B = \frac{SS_B}{MS_T}, \qquad H_{AB} = \frac{SS_{AB}}{MS_T},
+$$
+
+con distribución asintótica bajo $H_0$:
+
+$$
+H_A \sim \chi^2_{a-1}, \qquad H_B \sim \chi^2_{b-1}, \qquad H_{AB} \sim \chi^2_{(a-1)(b-1)}.
+$$
+
+El [valor p](/conceptos/valor-p/) es la cola derecha. Con un solo factor, $H_A$ es exactamente el Kruskal-Wallis con corrección por empates.
+
+**Por qué ji cuadrado.** Bajo la nula de A, los rangos de cada nivel de A son una muestra sin reemplazamiento de $1, \dots, N$; las medias de rangos por nivel son aproximadamente normales con varianza conocida, y la suma ponderada de sus desviaciones al cuadrado dividida por esa varianza es asintóticamente una ji cuadrado, el mismo argumento del Kruskal-Wallis. La aproximación es razonable con unas cinco observaciones por celda.
+
+### Por qué pierde potencia: la relación con el F sobre rangos
+
+En un diseño equilibrado, la suma de cuadrados total de los rangos se descompone como $SS_T = SS_A + SS_B + SS_{AB} + SS_E$. El SRH divide $SS_A$ por $SS_T/(N - 1)$; la transformación de rangos de Conover e Iman lo divide por $SS_E/(N - ab)$. La relación entre ambos es
+
+$$
+H_A = \frac{SS_A}{SS_T/(N-1)} = (N - 1)\,\frac{SS_A}{SS_A + SS_B + SS_{AB} + SS_E}.
+$$
+
+Si B no tiene efecto, $SS_B$ es pequeño y $H_A$ se parece a $(a - 1)F_A$ escalado por $(N-1)/(N-ab)$: las dos versiones son casi equivalentes. Si B tiene un efecto grande, $SS_B$ ocupa buena parte de $SS_T$ y $H_A$ se encoge, aunque el efecto de A y el ruido sean los mismos. El F, en cambio, no cambia, porque $SS_B$ no entra en su denominador. Esa es toda la pérdida de potencia del SRH, y explica también por qué sus contrastes de efectos principales son conservadores cuando el otro factor tiene efecto: bajo $H_0^A$, $H_A$ es estocásticamente menor que una $\chi^2_{a-1}$.
+
+Una consecuencia directa: en un diseño equilibrado, $SS_A$ calculada sobre los rangos de todos los datos es la misma que en un Kruskal-Wallis de A que ignore B, y el denominador es el mismo. Por tanto, **$H_A$ coincide exactamente con el Kruskal-Wallis de un factor** aplicado a A. El SRH no aprovecha el diseño factorial para los efectos principales.
+
+**Diseños desequilibrados.** Con $n_{ij}$ distintos, las sumas de cuadrados de rangos no son ortogonales y no suman la total. Algunas implementaciones (por ejemplo, `rcompanion` en R) calculan las sumas con tipo II o III, pero la justificación de la ji cuadrado se debilita y la interpretación se complica aún más.
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** Como en cualquier contraste entre sujetos. No hay versión del SRH para medidas repetidas.
+
+**Mismo modelo de desplazamiento.** Las distribuciones de las celdas deben tener la misma forma y dispersión. Si no, un H grande puede deberse a diferencias de dispersión o de forma, no de localización. Es la misma condición que permite leer el Kruskal-Wallis como test de diferencias de localización.
+
+**Equilibrio.** El método se diseñó para celdas de igual tamaño. Con desequilibrio fuerte, los efectos se confunden y el resultado depende de cómo se repartan las sumas de cuadrados.
+
+**Interpretación de la interacción.** Es el problema más serio y no se resuelve con más datos. Los rangos comprimen las diferencias en los extremos: si A y B tienen efectos grandes y aditivos en la escala original, la celda con ambos niveles altos no puede acumular rangos por encima de $N$, y la interacción sobre rangos queda distorsionada. La dirección del sesgo depende del diseño y de los efectos: unas veces se inventa una interacción, otras se esconde una que existe.
+
+## Cómo comprobar los supuestos
+
+1. **Cajas o puntos por celda:** forma y dispersión parecidas entre celdas; atípicos.
+2. **Tabla de frecuencias por celda:** comprobar el equilibrio.
+3. **Gráfico de interacción con medias de rangos y con medianas:** si los efectos principales son grandes, desconfía de cualquier conclusión sobre la interacción.
+4. **Tamaño de los efectos principales:** compara las medias de rangos marginales. Si un factor separa casi por completo los rangos (como la situación del receptor en el ejemplo), el contraste del otro factor y el de la interacción serán muy conservadores; es una señal para cambiar de método antes de interpretar.
+5. **Empates:** con muchos empates (escalas con pocas categorías), la aproximación ji cuadrado empeora; considera una regresión ordinal.
+
+## Robustez y qué hacer si fallan
+
+El SRH es «robusto» en un sentido pobre: rara vez rechaza de más, porque es conservador. Una simulación propia ilustra el comportamiento (diseño 2 × 2, ocho observaciones por celda, 3000 réplicas, α = 0.05, efectos de desplazamiento en unidades de DE del error):
+
+<div className="tabla-desplazable">
+
+| Escenario | Errores | ANOVA F | ART | SRH |
+|---|---|---|---|---|
+| Potencia para A (A = 0.8, sin otros efectos) | Normales | 0.58 | 0.56 | 0.56 |
+| Potencia para A (A = 0.8, B = 2) | Normales | 0.58 | 0.56 | 0.21 |
+| Potencia para A (A = 0.8, sin otros efectos) | Lognormales | 0.72 | 0.93 | 0.95 |
+| Potencia para A (A = 0.8, B = 2) | Lognormales | 0.74 | 0.94 | 0.43 |
+| Error tipo I de la interacción (A = B = 2) | Normales | 0.056 | 0.058 | 0.000 |
+| Error tipo I de la interacción (A = B = 2) | Lognormales | 0.034 | 0.049 | 0.000 |
+
+</div>
+
+Tres lecciones. Primera: cuando solo hay un efecto, el SRH funciona como un Kruskal-Wallis y es tan potente como el ART, más que el F con errores asimétricos. Segunda: en cuanto el otro factor tiene un efecto apreciable, la potencia del SRH se desploma (de 0.95 a 0.43 con errores lognormales), porque no descuenta ese efecto del denominador. Tercera: con efectos principales grandes, el contraste de interacción sobre rangos brutos deja de tener su nivel nominal; en este escenario se vuelve casi incapaz de rechazar, y en otros diseños la transformación de rangos simple puede inflar el error tipo I (Sawilowsky, 1990).
+
+Qué hacer en su lugar:
+
+- **[ART](/tests/art-anova/)** para efectos principales e interacciones bajo el modelo de desplazamiento.
+- **[Regresión ordinal](/tests/regresion-ordinal/)** con los dos factores y su interacción para respuestas ordinales, incluidas escalas con pocas categorías.
+- **Métodos de efectos relativos** (Akritas, Arnold y Brunner, 1997; paquete `rankFD`) cuando las dispersiones difieren.
+- **ANOVA sobre una transformación** (logaritmo para tiempos o concentraciones) o modelos lineales generalizados.
+- **Tests de permutación factoriales** (paquete `permuco`).
+
+## Tamaño del efecto e intervalos
+
+Para cada efecto, el análogo del épsilon cuadrado del Kruskal-Wallis es
+
+$$
+\varepsilon^2_{\text{efecto}} = \frac{H_{\text{efecto}}}{N - 1} = \frac{SS_{\text{efecto}}}{SS_T},
+$$
+
+la proporción de la variabilidad total de los rangos atribuible al efecto. Comparte las limitaciones de cualquier proporción de varianza: no indica dirección y no es comparable entre diseños. Para comunicar la magnitud, usa diferencias de medianas con IC bootstrap o la probabilidad de superioridad entre celdas. Para las comparaciones por pares de niveles, el test de [Dunn](/tests/dunn/) sobre los rangos de un factor es la opción habitual tras un Kruskal-Wallis, pero hereda la limitación de ignorar el otro factor.
+
+## Potencia y tamaño muestral
+
+No hay fórmulas específicas. Si los dos factores tienen efectos, el SRH puede necesitar muchas más observaciones que el ART o el F para la misma potencia (la simulación de la sección anterior lo cuantifica en un caso). Si aun así vas a usarlo, simula el diseño con efectos y distribuciones plausibles. Pero la conclusión práctica de cualquier cálculo de potencia será la misma: elige otro método.
+
+## Ejemplo resuelto
+
+Se usan los mismos datos que en la página del [ART](/tests/art-anova/): horas de ventilación mecánica tras el trasplante hepático en 16 receptores, según el tipo de donante (muerte encefálica, ME, o asistolia controlada) y su situación antes del trasplante (hospitalizados o en su domicilio), cuatro por celda (datos ilustrativos).
+
+<div className="tabla-desplazable">
+
+| | Hospitalizado | Domicilio |
+|---|---|---|
+| Donante ME | 12, 15, 14, 31 | 8, 9, 11, 10 |
+| Asistolia | 18, 22, 25, 48 | 9, 12, 10, 14 |
+
+</div>
+
+**Paso 1. Rangos.** Ordenando los 16 datos, con rangos medios en los empates (dos 9, dos 10, dos 12 y dos 14):
+
+<div className="tabla-desplazable">
+
+| | Hospitalizado | Domicilio |
+|---|---|---|
+| Donante ME | 7.5, 11, 9.5, 15 | 1, 2.5, 6, 4.5 |
+| Asistolia | 12, 13, 14, 16 | 2.5, 7.5, 4.5, 9.5 |
+
+</div>
+
+**Paso 2. Medias de rangos.** Celdas: ME-hospitalizado 10.75, ME-domicilio 3.50, asistolia-hospitalizado 13.75, asistolia-domicilio 6.00. Filas: ME 7.125, asistolia 9.875. Columnas: hospitalizado 12.25, domicilio 4.75. Global: 8.5.
+
+**Paso 3. Sumas de cuadrados.**
+
+$$
+SS_A = 2 \cdot 4 \left[(7.125 - 8.5)^2 + (9.875 - 8.5)^2\right] = 8 \times 3.781 = 30.25,
+$$
+
+$$
+SS_B = 2 \cdot 4 \left[(12.25 - 8.5)^2 + (4.75 - 8.5)^2\right] = 8 \times 28.125 = 225.
+$$
+
+El término de interacción de cada celda es $\pm 0.125$ (por ejemplo, ME-hospitalizado: $10.75 - 7.125 - 12.25 + 8.5 = -0.125$), así que $SS_{AB} = 4 \times 4 \times 0.125^2 = 0.25$.
+
+**Paso 4. Cuadrado medio total.** La suma de cuadrados total de los rangos es 338, de modo que $MS_T = 338/15 = 22.533$. Sin empates sería $16 \times 17/12 = 22.667$.
+
+**Paso 5. Estadísticos H.**
+
+<div className="tabla-desplazable">
+
+| Efecto | SS | gl | H | p |
+|---|---|---|---|---|
+| Donante | 30.25 | 1 | 1.34 | 0.247 |
+| Situación del receptor | 225.00 | 1 | 9.99 | 0.0016 |
+| Donante × situación | 0.25 | 1 | 0.011 | 0.916 |
+
+</div>
+
+El valor crítico de $\chi^2_1$ al 5 % es 3.84. Solo la situación del receptor es significativa.
+
+**Paso 6. Lo que revela la comparación.** El H de la situación del receptor, 9.99, es exactamente el Kruskal-Wallis de hospitalizados frente a no hospitalizados ignorando el donante (también 9.99, $p = 0.0016$): el SRH no ha aprovechado la información del segundo factor. El ART sobre los mismos datos da para la situación del receptor $F(1, 12) = 29.88$, $p = 0.0001$, y para el donante, $p = 0.080$ frente a 0.247. La interacción sobre rangos brutos es prácticamente nula (0.25 de 338), mientras que sobre rangos alineados es $F(1, 12) = 2.37$: los rangos brutos, dominados por el gran efecto de la situación del receptor, han comprimido cualquier interacción.
+
+**Interpretación.** Los receptores hospitalizados antes del trasplante necesitaron más horas de ventilación que los que esperaban en su domicilio. El SRH no permite afirmar nada sobre el tipo de donante ni sobre la interacción, en parte por falta de datos y en parte por la baja potencia del propio método.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: Scheirer-Ray-Hare">
+<Fragment slot="python">
+
+```python
+# pip install numpy pandas scipy statsmodels
+# No hay función estándar en Python: el cálculo es un ANOVA sobre rangos.
+import numpy as np
+import pandas as pd
+from scipy import stats
+import statsmodels.formula.api as smf
+from statsmodels.stats.anova import anova_lm
+
+# Horas de ventilación mecánica tras el trasplante por tipo de donante ×
+# situación del receptor antes del trasplante, 4 pacientes por celda (datos ilustrativos)
+d = pd.DataFrame({
+    "donante":   ["ME"] * 8 + ["Asistolia"] * 8,
+    "situacion": (["Hospitalizado"] * 4 + ["Domicilio"] * 4) * 2,
+    "horas": [12, 15, 14, 31, 8, 9, 11, 10, 18, 22, 25, 48, 9, 12, 10, 14],
+})
+
+def scheirer_ray_hare(d, y, a, b):
+    """Scheirer-Ray-Hare (1976): ANOVA sobre rangos, H = SS / MS_total de los rangos."""
+    dd = d.assign(R=stats.rankdata(d[y]))                 # rangos medios en empates
+    m = smf.ols(f"R ~ C({a}, Sum) * C({b}, Sum)", data=dd).fit()
+    tabla = anova_lm(m, typ=2)                            # diseño equilibrado: tipo I = II = III
+    ms_total = dd["R"].var(ddof=1)                        # SS_total / (N − 1); incluye empates
+    efectos = tabla.drop(index="Residual")
+    H = efectos["sum_sq"] / ms_total
+    p = stats.chi2.sf(H, efectos["df"])
+    return pd.DataFrame({"gl": efectos["df"], "SS": efectos["sum_sq"], "H": H, "p": p})
+
+print(scheirer_ray_hare(d, "horas", "donante", "situacion").round(4))
+#                      gl     SS       H       p
+# donante            1.0   30.25  1.3425  0.2466
+# situacion          1.0  225.00  9.9852  0.0016
+# donante:situacion  1.0    0.25  0.0111  0.9161
+print(stats.rankdata(d["horas"]).var(ddof=1))   # MS_total = 22.533 (sin empates sería 22.667)
+
+# Comparación: Kruskal-Wallis de un factor (ignorando el otro)
+print(stats.kruskal(d.horas[d.situacion == "Hospitalizado"], d.horas[d.situacion == "Domicilio"]))
+# H = 9.99 (con corrección por empates), p = 0.0016
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages("rcompanion")
+# Horas de ventilación mecánica tras el trasplante (datos ilustrativos)
+d <- data.frame(
+  donante   = factor(rep(c("ME", "Asistolia"), each = 8)),
+  situacion = factor(rep(rep(c("Hospitalizado", "Domicilio"), each = 4), times = 2)),
+  horas     = c(12, 15, 14, 31, 8, 9, 11, 10, 18, 22, 25, 48, 9, 12, 10, 14)
+)
+
+# Con rcompanion (la fórmula con dos factores incluye la interacción)
+rcompanion::scheirerRayHare(horas ~ donante + situacion, data = d)
+# donante            H = 1.34   p = 0.247
+# situacion          H = 9.99   p = 0.0016
+# donante:situacion  H = 0.011  p = 0.916
+
+# A mano: ANOVA sobre rangos y división por el MS total
+d$R <- rank(d$horas)
+tab <- anova(lm(R ~ donante * situacion, data = d))
+MS_total <- var(d$R)                       # 22.533
+H <- tab[1:3, "Sum Sq"] / MS_total
+data.frame(efecto = rownames(tab)[1:3], gl = tab[1:3, "Df"], H = H,
+           p = pchisq(H, tab[1:3, "Df"], lower.tail = FALSE))
+
+# Alternativa recomendada: ANOVA de rangos alineados
+m <- ARTool::art(horas ~ donante * situacion, data = d)
+anova(m)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+Si el análisis ya está hecho con SRH (por ejemplo, para replicar un estudio anterior), informa todos los efectos y la advertencia:
+
+> Se analizaron las horas de ventilación mecánica tras el trasplante con el test de Scheirer-Ray-Hare (2 × 2, cuatro receptores por celda). La situación del receptor antes del trasplante tuvo un efecto significativo, $H(1) = 9.99$, $p = .002$, $\varepsilon^2 = .67$; el tipo de donante, $H(1) = 1.34$, $p = .247$, y la interacción, $H(1) = 0.01$, $p = .916$, no lo fueron. Dado que este test tiene baja potencia cuando ambos factores tienen efectos y no contrasta adecuadamente las interacciones, se repitió el análisis con un ANOVA de rangos alineados, con conclusiones coincidentes para la situación del receptor, $F(1, 12) = 29.88$, $p < .001$.
+
+Indica: rangos con o sin corrección por empates, el tipo de suma de cuadrados si el diseño está desequilibrado, el número de observaciones por celda y las medianas por celda.
+
+## Errores frecuentes
+
+1. **Interpretar un H de interacción no significativo como ausencia de interacción.** Con efectos principales grandes, el SRH casi nunca detecta interacciones, existan o no.
+2. **Interpretar un H de interacción significativo como interacción en la escala original.** Puede ser un artefacto de la compresión de rangos.
+3. **Elegirlo por defecto porque «es el Kruskal-Wallis de dos vías».** Hay alternativas mejores en todos los escenarios con dos efectos.
+4. **Aplicarlo a diseños con medidas repetidas.** No tiene versión para ellos.
+5. **Aplicarlo a diseños muy desequilibrados** sin declarar cómo se repartieron las sumas de cuadrados.
+6. **Leer los H como tests de medianas** cuando las dispersiones de las celdas difieren.
+
+## Variantes, extensiones y estado del arte
+
+- **Transformación de rangos con F** (Conover e Iman, 1981): mismo numerador, denominador con el MS de error de los rangos. Más potente para efectos principales que el SRH, con el mismo problema en la interacción.
+- **[ART](/tests/art-anova/)** (Higgins y Tashtoush, 1994; Wobbrock et al., 2011): alinea antes de asignar rangos y resuelve el problema de la interacción bajo el modelo de desplazamiento.
+- **Estadísticos de tipo ANOVA y de tipo Wald sobre efectos relativos** (Akritas, Arnold y Brunner, 1997; Brunner y Puri, 2001): definen los efectos no paramétricos como probabilidades de superioridad y admiten heterocedasticidad y desequilibrio. Paquete `rankFD`.
+- **Regresión ordinal** de odds proporcionales: modela directamente una respuesta ordinal con factores e interacciones.
+- **Permutación** de residuos de modelos reducidos para contrastes factoriales exactos bajo intercambiabilidad (`permuco`).
+
+## Uso en la literatura
+
+El SRH se encuentra sobre todo en artículos de ecología, etología y agronomía, una huella directa de su presencia en *Biometry* de Sokal y Rohlf. En psicología, educación e interacción persona-ordenador apenas se usa; en esta última, el ART lo ha sustituido. Los textos de referencia sobre métodos no paramétricos factoriales y las comparaciones por simulación (Toothaker y Newman, 1994) lo describen como conservador y poco potente, y el propio manual en línea de Mangiafico, que mantiene la implementación más usada en R, lo presenta junto a alternativas preferibles. No conviene usarlo en análisis nuevos salvo para replicar uno anterior.
+
+## Referencias
+
+- Akritas, M. G., Arnold, S. F., y Brunner, E. (1997). Nonparametric hypotheses and rank statistics for unbalanced factorial designs. *Journal of the American Statistical Association, 92*(437), 258–265.
+- Brunner, E., y Puri, M. L. (2001). Nonparametric methods in factorial designs. *Statistical Papers, 42*(1), 1–52.
+- Conover, W. J., e Iman, R. L. (1981). Rank transformations as a bridge between parametric and nonparametric statistics. *The American Statistician, 35*(3), 124–129.
+- Higgins, J. J., y Tashtoush, S. (1994). An aligned rank transform test for interaction. *Nonlinear World, 1*(2), 201–211.
+- Mangiafico, S. S. *Summary and Analysis of Extension Program Evaluation in R* [manual en línea] y paquete de R *rcompanion*.
+- Sawilowsky, S. S. (1990). Nonparametric tests of interaction in experimental design. *Review of Educational Research, 60*(1), 91–126.
+- Scheirer, C. J., Ray, W. S., y Hare, N. (1976). The analysis of ranked data derived from completely randomized factorial designs. *Biometrics, 32*(2), 429–434.
+- Sokal, R. R., y Rohlf, F. J. (1995). *Biometry: The Principles and Practice of Statistics in Biological Research* (3.ª ed.). W. H. Freeman.
+- Toothaker, L. E., y Newman, D. (1994). Nonparametric competitors to the two-way ANOVA. *Journal of Educational and Behavioral Statistics, 19*(3), 237–273.
+- Wobbrock, J. O., Findlater, L., Gergle, D., y Higgins, J. J. (2011). The aligned rank transform for nonparametric factorial analyses using only ANOVA procedures. En *Proceedings of the SIGCHI Conference on Human Factors in Computing Systems (CHI '11)* (pp. 143–146). ACM.

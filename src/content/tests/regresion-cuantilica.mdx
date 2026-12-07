@@ -1,0 +1,374 @@
+---
+titulo: "Regresión cuantílica"
+corto: "Regresión cuantílica"
+alias: ["quantile regression", "regresión de cuantiles", "regresión mediana", "LAD", "least absolute deviations", "mínimas desviaciones absolutas", "rq"]
+familia: regresion
+orden: 80
+tipo: modelo
+anio: 1978
+autores: "Roger Koenker y Gilbert Bassett (1978); la regresión mediana (mínimas desviaciones absolutas) se remonta a Ruđer Bošković (1757), Pierre-Simon Laplace y Francis Y. Edgeworth (1888)"
+pregunta: "¿Cómo cambia un cuantil concreto (la mediana, el percentil 90…) de una respuesta continua con los predictores, y difiere ese efecto entre cuantiles?"
+resumen: "Modela cuantiles condicionales de la respuesta, no su media, minimizando una suma de desviaciones absolutas ponderadas asimétricamente (pérdida check). No supone normalidad ni homocedasticidad, es robusta a atípicos en la respuesta y permite ver si un predictor afecta de forma distinta a la parte baja y alta de la distribución."
+respuesta: "Cuantitativa continua (o con muchos valores distintos)"
+escala: [continua]
+predictor: "Uno o varios predictores cuantitativos y/o categóricos"
+diseno: "Observaciones independientes; transversal o experimental (hay extensiones para datos longitudinales)"
+uso: 3
+usoNota: "Consolidada en economía (salarios, desigualdad), creciente en epidemiología (peso al nacer, curvas de crecimiento) y ecología (factores limitantes); poco frecuente aún en psicología."
+requisitos:
+  - texto: "Respuesta continua, sin grandes acumulaciones de valores repetidos"
+    critico: true
+    comprobar: "Frecuencias de los valores de Y; con muchos empates o una escala discreta corta, los cuantiles no son únicos."
+    siFalla: "Para respuestas discretas, añadir ruido uniforme (jittering de Machado y Santos Silva) o usar modelos ordinales o de recuento."
+  - texto: "Observaciones independientes"
+    critico: true
+    comprobar: "Por diseño: sin agrupamiento ni medidas repetidas."
+    siFalla: "Bootstrap por clúster o modelos cuantílicos mixtos (lqmm)."
+  - texto: "Cuantil condicional lineal en los parámetros para cada τ estudiado"
+    critico: true
+    comprobar: "Comparar con splines en el predictor; residuos de cada ajuste frente al predictor."
+    siFalla: "Splines (rqss, bs dentro de rq), transformaciones del predictor."
+  - texto: "Densidad condicional de la respuesta positiva en el cuantil y suficientes datos en esa zona"
+    critico: false
+    comprobar: "Número de observaciones esperadas por debajo (τ·n) o por encima ((1−τ)·n) del cuantil; con cuantiles extremos y n pequeño, la estimación es inestable."
+    siFalla: "Elegir cuantiles menos extremos, aumentar n o usar teoría de valores extremos."
+  - texto: "Tamaño muestral suficiente para la inferencia asintótica o el bootstrap"
+    critico: false
+    comprobar: "Con n pequeño, comparar métodos de inferencia (rango, sándwich, bootstrap)."
+    siFalla: "Intervalos por inversión del test de rangos (por defecto en quantreg con n ≤ 1000) o bootstrap."
+efecto: "Coeficiente de cada cuantil (cambio en el cuantil τ de Y por unidad del predictor) con IC; diferencia de coeficientes entre cuantiles; pseudo-R¹ de Koenker y Machado"
+alternativas: ["regresion-lineal", "breusch-pagan", "bootstrap", "mann-whitney", "mediana-mood", "t-yuen"]
+graficas: ["Dispersion", "Forest", "Histograma", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Histograma from "../../components/graficas/Histograma.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const meld = [9, 13, 30, 23, 9, 19, 20, 11, 28, 9, 18, 22, 19, 24, 28, 35, 15, 25, 27, 15, 6, 35, 15, 15, 33, 24, 20, 29, 7, 27, 17, 9, 26, 34, 12, 25, 15, 28, 28, 13];
+export const horas = [52, 94, 240, 154, 49, 121, 125, 93, 281, 65, 145, 182, 84, 158, 217, 162, 79, 150, 76, 116, 54, 120, 88, 93, 221, 123, 102, 259, 70, 82, 89, 68, 122, 252, 72, 259, 64, 350, 175, 81];
+export const residMCO = [-9.8, 6.7, 44.3, 2.9, -12.8, -4.6, -7.0, 18.4, 98.0, 3.2, 25.8, 37.3, -41.6, 0.5, 34.0, -65.6, -21.1, -13.8, -100.6, 15.9, 11.3, -107.6, -12.1, -7.1, 6.2, -34.5, -30.0, 69.7, 20.9, -94.6, -23.8, 6.2, -48.2, 30.8, -9.0, 95.2, -36.1, 167.0, -8.0, -6.3];
+
+## Qué pregunta responde
+
+La [regresión lineal](/tests/regresion-lineal/) describe cómo cambia la **media** de una respuesta con los predictores. Pero muchas preguntas son sobre otras partes de la distribución: ¿afecta un programa de formación igual a los salarios bajos que a los altos? ¿reduce un tratamiento el riesgo de bajo peso al nacer (el percentil 10) aunque apenas mueva la media? ¿qué factores limitan la abundancia máxima de una especie? La regresión cuantílica estima el cuantil $\tau$ condicional de la respuesta, $Q_Y(\tau \mid \mathbf{x})$, para cualquier $\tau$ entre 0 y 1, y permite contrastar si un coeficiente es nulo en ese cuantil o si difiere entre cuantiles.
+
+Usos típicos:
+
+- **Economía**: rendimientos de la educación a lo largo de la distribución salarial, brecha salarial de género en la parte alta (el "techo de cristal"), desigualdad.
+- **Epidemiología y pediatría**: determinantes del peso al nacer (Koenker y Hallock, 2001, mostraron, con datos de Abrevaya, que el efecto negativo del tabaquismo materno es mayor en la cola inferior), curvas de crecimiento de referencia (Wei et al., 2006).
+- **Ecología**: relaciones de "factor limitante", donde el predictor fija un techo pero no la media (Cade y Noon, 2003).
+- **Como alternativa robusta**: la regresión mediana ($\tau = 0.5$) es resistente a atípicos en la respuesta y no requiere normalidad ni homocedasticidad.
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto (datos ilustrativos): 40 receptores de un trasplante hepático, con su puntuación MELD en el momento del trasplante (de 6 a 35 puntos) y las horas que pasaron en la UCI después de la intervención (de 49 a 350 h). La pregunta es si un MELD más alto alarga por igual las estancias cortas, las típicas y las largas.
+
+<Galeria>
+
+<Dispersion titulo="Horas en UCI frente al MELD" x={meld} y={horas} etiquetaX="MELD en el trasplante (puntos)" etiquetaY="Estancia en UCI (horas)" simulado={false} pie="Cada punto es un receptor; la recta es la de mínimos cuadrados, que describe la estancia media. La nube se abre hacia la derecha: con MELD alto hay estancias cortas y también muy largas. Las rectas de cada cuantil irían de 2.7 h por punto de MELD (percentil 10) a 10.3 h (percentil 90)." />
+
+<Dispersion titulo="Residuos de MCO frente a ajustados" x={meld} y={horas} modo="residuos" simulado={false} pie="Diferencia entre la estancia observada y la que predice la recta de medias. El embudo abierto a la derecha y los residuos positivos más extremos que los negativos indican que la variabilidad crece con el MELD y que hay una cola de estancias largas: es lo que motiva mirar los cuantiles." />
+
+<Histograma titulo="Distribución de los residuos de MCO" grupos={[{ nombre: "Residuos", valores: residMCO }]} normal etiquetaX="Residuo (horas)" simulado={false} pie="La cola derecha es más larga que la izquierda (asimetría 0.63): unos pocos receptores pasan mucho más tiempo en UCI de lo previsto, así que la media no resume bien el centro y los cuantiles altos se separan más." />
+
+<Forest titulo="Pendiente del MELD por cuantil (IC 95 % bootstrap)" filas={[{ etiqueta: "τ = 0.10", est: 2.73, li: 0.94, ls: 4.9 }, { etiqueta: "τ = 0.25", est: 4.06, li: 2.0, ls: 6.91 }, { etiqueta: "τ = 0.50", est: 6.67, li: 3.67, ls: 8.18 }, { etiqueta: "τ = 0.75", est: 7.41, li: 5.82, ls: 10.37 }, { etiqueta: "τ = 0.90", est: 10.32, li: 7.0, ls: 14.84 }, { etiqueta: "MCO (media)", est: 6.38, li: 4.35, ls: 8.4, resumen: true }]} referencia={0} etiquetaX="Horas de UCI por punto de MELD" pie="El gráfico característico de la regresión cuantílica: cuántas horas añade cada punto de MELD en cada parte de la distribución. El efecto crece del percentil 10 al 90: el MELD alarga sobre todo las estancias largas. Los IC de los extremos no se solapan." simulado={false} />
+
+<DistribucionNula titulo="Normal estándar y diferencia de pendientes entre τ = 0.75 y τ = 0.25" dist="normal" observado={2.41} pie="Contraste de si el efecto del MELD es igual en el tercer cuartil y en el primero. Diferencia de pendientes 3.35 h por punto, ET bootstrap 1.39: z = 2.41, p bilateral = 0.016." />
+
+</Galeria>
+
+## Origen e historia
+
+La idea de ajustar una recta minimizando las desviaciones **absolutas** es anterior a los mínimos cuadrados. Ruđer Bošković la propuso en 1757 para estimar la elipticidad de la Tierra a partir de mediciones de arcos de meridiano; Laplace la estudió en 1789 y Edgeworth (1888) la defendió como "método de la mediana plural". Quedó relegada porque no tenía solución cerrada y era difícil de calcular a mano.
+
+La programación lineal la hizo práctica en los años cincuenta (Charnes, Cooper y Ferguson, 1955), y Barrodale y Roberts (1973) dieron el algoritmo símplex especializado que aún usa por defecto el paquete `quantreg`. Roger Koenker y Gilbert Bassett (1978) generalizaron la mediana a cualquier cuantil con la función de pérdida asimétrica y establecieron la teoría asintótica. En 1982 propusieron con ella tests de heterocedasticidad. Gutenbrunner y Jurečková (1992) desarrollaron los **rank scores de regresión**, base del test de rangos que `quantreg` usa por defecto en muestras pequeñas. El libro de Koenker (2005) es la referencia de la disciplina.
+
+## Intuición
+
+La media minimiza la suma de cuadrados; la **mediana** minimiza la suma de valores absolutos: es el punto que deja la mitad de las observaciones a cada lado, sin importar lo lejos que estén. Para el cuantil 0.9 basta con penalizar asimétricamente: los residuos positivos (observaciones por encima) pesan 0.9 y los negativos 0.1. El óptimo deja entonces el 90 % de las observaciones por debajo.
+
+Esa es la **función de pérdida check**:
+
+$$
+\rho_\tau(u) = u\,\big(\tau - \mathbb{1}(u \lt 0)\big) = \begin{cases} \tau\,u & u \ge 0, \\ (\tau - 1)\,u & u \lt 0. \end{cases}
+$$
+
+Su gráfica es una V inclinada. Minimizar $\sum_i \rho_\tau(y_i - \mathbf{x}_i^\top\boldsymbol\beta)$ da una recta (o hiperplano) que deja aproximadamente una proporción $\tau$ de los puntos por debajo.
+
+Ajustando varios cuantiles se obtiene una imagen de toda la distribución condicional. Si todas las rectas son paralelas, los predictores solo desplazan la distribución (el modelo lineal clásico con errores homocedásticos la describiría bien). Si las rectas se abren en abanico, el predictor cambia la dispersión: hay heterocedasticidad, y el efecto en la parte alta es mayor que en la baja.
+
+Dos propiedades la distinguen de la regresión de medias:
+
+- **Robustez en la respuesta**: mover un punto muy por encima de la recta no la cambia mientras no cruce al otro lado. Pero no es robusta a puntos de alto apalancamiento en los predictores.
+- **Equivariancia a transformaciones monótonas**: el cuantil de $\log Y$ es el logaritmo del cuantil de $Y$. Un modelo para el logaritmo de la estancia da directamente cuantiles de la estancia al deshacer la transformación, algo que la media no permite.
+
+## Hipótesis
+
+Modelo para el cuantil $\tau$: $Q_Y(\tau \mid \mathbf{x}) = \mathbf{x}^\top\boldsymbol\beta(\tau)$.
+
+- **Coeficiente en un cuantil**: $H_0\colon \beta_j(\tau) = 0$ frente a $H_1\colon \beta_j(\tau) \neq 0$ (o unilaterales).
+- **Igualdad entre cuantiles** (por ejemplo, $\tau_1 = 0.25$ y $\tau_2 = 0.75$): $H_0\colon \beta_j(\tau_1) = \beta_j(\tau_2)$. Si se rechaza, el predictor afecta a la dispersión y no solo a la posición; es el test de heterocedasticidad de Koenker y Bassett (1982).
+- **Bloques de coeficientes** en un cuantil: $H_0\colon \boldsymbol\beta_q(\tau) = \mathbf{0}$.
+
+## Estadístico de contraste
+
+### Estimación
+
+$$
+\hat{\boldsymbol\beta}(\tau) = \arg\min_{\boldsymbol\beta}\sum_{i=1}^n \rho_\tau(y_i - \mathbf{x}_i^\top\boldsymbol\beta).
+$$
+
+Es un problema de programación lineal. Propiedades de la solución: con $p$ parámetros, existe una solución que **interpola exactamente $p$ observaciones** (un vértice del poliedro), y si $N_-$, $N_0$ son el número de residuos negativos y nulos, se cumple $N_- \le n\tau \le N_- + N_0$. Puede no ser única cuando $n\tau$ es entero; el software lo avisa.
+
+### Distribución asintótica
+
+Bajo condiciones de regularidad,
+
+$$
+\sqrt n\big(\hat{\boldsymbol\beta}(\tau) - \boldsymbol\beta(\tau)\big) \xrightarrow{d} \mathcal{N}\big(\mathbf{0},\ \tau(1-\tau)\,\mathbf{D}_1^{-1}\mathbf{D}_0\mathbf{D}_1^{-1}\big), \qquad \mathbf{D}_0 = \mathrm{E}(\mathbf{x}\mathbf{x}^\top), \quad \mathbf{D}_1 = \mathrm{E}\big[f_i(\xi_i)\,\mathbf{x}\mathbf{x}^\top\big],
+$$
+
+donde $f_i(\xi_i)$ es la densidad condicional de $Y$ en el cuantil $\tau$ para la observación $i$. Si los errores son iid, se simplifica a $\tau(1-\tau)\,s(\tau)^2\,\mathbf{D}_0^{-1}$, con $s(\tau) = 1/f(F^{-1}(\tau))$ la **función de escasez** (*sparsity*). La varianza depende de la densidad en el cuantil: hay poca información donde hay pocos datos, y por eso los cuantiles extremos son imprecisos.
+
+### Tres familias de inferencia
+
+1. **Sándwich**: estima $\mathbf{D}_1$ con un núcleo (Powell) o con diferencias de cuantiles (estimador de Siddiqui con el ancho de banda de Hall-Sheather o Bofinger; Hendricks y Koenker, 1992, opción `"nid"` de `quantreg`). Da ET y contrastes de Wald $z = \hat\beta_j(\tau)/\mathrm{ET}$. Sensible a la elección del ancho de banda con n pequeño.
+2. **Test de rangos (rank score)**: basado en los rank scores de regresión de Gutenbrunner y Jurečková (1992) y Gutenbrunner et al. (1993). No necesita estimar la densidad; se invierte para obtener IC, que no son simétricos. Es el método por defecto de `summary.rq` con $n \le 1000$ y no da ET ni valores p, solo intervalos.
+3. **Bootstrap**: de pares $(y_i, \mathbf{x}_i)$, *wild* bootstrap, o métodos específicos como el de Parzen, Wei y Ying (1994) o el MCMB de He y Hu (2002). Es la opción más sencilla para contrastes entre cuantiles y para datos agrupados (remuestreando clústeres).
+
+### Contraste entre cuantiles
+
+Con el bootstrap o con la covarianza asintótica conjunta de $\hat\beta_j(\tau_1)$ y $\hat\beta_j(\tau_2)$, un Wald
+
+$$
+z = \frac{\hat\beta_j(\tau_2) - \hat\beta_j(\tau_1)}{\mathrm{ET}\big(\hat\beta_j(\tau_2) - \hat\beta_j(\tau_1)\big)}
+$$
+
+compara la normal estándar. `quantreg::anova.rq` implementa la versión asintótica (Koenker y Bassett, 1982).
+
+### Bondad de ajuste
+
+Koenker y Machado (1999) propusieron el análogo del $R^2$:
+
+$$
+R^1(\tau) = 1 - \frac{\sum_i\rho_\tau\big(y_i - \mathbf{x}_i^\top\hat{\boldsymbol\beta}(\tau)\big)}{\sum_i\rho_\tau\big(y_i - \hat q_\tau\big)},
+$$
+
+con $\hat q_\tau$ el cuantil incondicional. Es una medida local (para ese $\tau$), entre 0 y 1.
+
+## Requisitos y supuestos en detalle
+
+**Lo que no hace falta.** Ni normalidad ni homocedasticidad: la regresión cuantílica no tiene un "error" con una distribución supuesta. Por eso es útil precisamente cuando esos supuestos fallan.
+
+**Linealidad para cada $\tau$.** El modelo supone que cada cuantil es lineal en los predictores. Si varios cuantiles se ajustan por separado con rectas, estas pueden **cruzarse** dentro del rango de los datos (un percentil 90 predicho por debajo del 75), lo que es imposible: es señal de mala especificación o de imprecisión en los extremos. La reordenación de Chernozhukov, Fernández-Val y Galichon (2010) lo corrige a posteriori.
+
+**Continuidad.** Con muchos empates en $Y$ (escalas discretas) el cuantil no es único y la teoría asintótica falla. Para recuentos, Machado y Santos Silva (2005) propusieron suavizar con ruido uniforme.
+
+**Densidad en el cuantil.** Los cuantiles extremos necesitan muchos datos: con $n = 40$, el percentil 10 se apoya en unas 4 observaciones por debajo; el ancho de banda de los ET sándwich puede salirse de (0, 1) y el software devuelve valores no definidos.
+
+**Apalancamiento.** Un punto con un valor extremo del predictor puede arrastrar la recta, como en MCO.
+
+## Cómo comprobar los supuestos
+
+- **Diagrama de dispersión con varias rectas cuantílicas** superpuestas (por ejemplo, $\tau$ = 0.1, 0.25, 0.5, 0.75, 0.9): muestra a la vez linealidad, abanico y cruces.
+- **Gráfico del proceso de cuantiles**: $\hat\beta_j(\tau)$ con su banda de confianza frente a $\tau$, con la estimación de MCO y su IC como referencia horizontal. Una curva plana indica efecto de posición pura; una creciente, que el predictor separa más la parte alta.
+- **Residuos de cada ajuste** frente al predictor y comparación con splines.
+- **Comprobar la proporción de residuos negativos** en cada ajuste (debe ser cercana a $\tau$).
+
+## Robustez y qué hacer si fallan
+
+**Eficiencia frente a MCO.** Con errores normales y homocedásticos, la regresión mediana es menos eficiente que MCO: su varianza asintótica es $\tau(1-\tau)s(\tau)^2 = \pi\sigma^2/2 \approx 1.57\sigma^2$ frente a $\sigma^2$ (eficiencia relativa asintótica $2/\pi \approx 0.64$). Con errores de colas pesadas la situación se invierte: con errores de Laplace, la mediana es el doble de eficiente. Para los cuantiles extremos, la varianza crece mucho: bajo normalidad el factor es 1.86 en $\tau = 0.75$, 2.92 en $\tau = 0.9$ y 4.47 en $\tau = 0.95$.
+
+**Inferencia con muestras pequeñas.** Los ET sándwich dependen del ancho de banda y pueden ser inestables; el test de rangos tiene mejor nivel en muestras pequeñas; el bootstrap de pares es razonable con n moderado. Si los métodos discrepan, informa del más conservador.
+
+**Datos agrupados o longitudinales.** Bootstrap por clúster; modelos cuantílicos mixtos (Geraci y Bottai, 2014, paquete `lqmm`).
+
+**Cruce de cuantiles.** Reordenación, estimación simultánea con restricciones de no cruce, o modelos de localización-escala.
+
+## Tamaño del efecto e intervalos
+
+El tamaño del efecto es el propio **coeficiente cuantílico** $\hat\beta_j(\tau)$, en unidades de la respuesta: "cada punto de MELD aumenta el percentil 90 de la estancia en UCI en 10.3 horas". Lo más informativo es presentar el **proceso de cuantiles** completo con sus IC. Para comparar cuantiles, la diferencia $\hat\beta_j(0.9) - \hat\beta_j(0.1)$ mide cuánto aumenta la dispersión interdecílica por unidad del predictor. $R^1(\tau)$ resume el ajuste local, con valores habitualmente menores que los $R^2$ de MCO.
+
+Cuidado con la interpretación: el coeficiente describe el cambio en el **cuantil condicional** de la distribución, no el cambio para el individuo que está en ese cuantil (eso exigiría un supuesto adicional de conservación de rangos). Para efectos sobre los cuantiles **incondicionales** (de toda la población), Firpo, Fortin y Lemieux (2009) propusieron la regresión sobre la función de influencia recentrada (RIF).
+
+## Potencia y tamaño muestral
+
+No hay software de potencia estándar; la vía práctica es la simulación. Una aproximación útil, con errores iid de densidad conocida, es multiplicar el tamaño muestral necesario para MCO por el factor $\tau(1-\tau)s(\tau)^2/\sigma^2$: bajo normalidad, 1.57 para la mediana, 1.86 para el cuartil superior y 2.92 para el percentil 90. Si el objetivo es detectar una **diferencia** entre los coeficientes de dos cuantiles, la potencia es todavía menor, porque los dos estimadores están positivamente correlacionados y el efecto suele ser pequeño. En la práctica, estudios con cientos o miles de observaciones son habituales para cuantiles extremos.
+
+## Ejemplo resuelto
+
+Cuarenta receptores de un trasplante hepático (datos ilustrativos): puntuación MELD en el momento del trasplante ($x$) y estancia en la UCI tras la intervención, en horas ($y$). Los datos completos están en el código; los primeros cinco pares son (9, 52), (13, 94), (30, 240), (23, 154), (9, 49).
+
+**Paso 1. MCO como referencia.** $\hat y = 4.5 + 6.38\,x$ (ET de la pendiente 1.00, IC 95 % 4.35 a 8.40). Breusch-Pagan studentizado: $\chi^2(1) = 7.82$, $p = 0.005$: la dispersión de la estancia crece con el MELD. Los residuos son asimétricos a la derecha (asimetría 0.63).
+
+**Paso 2. Regresión mediana a mano (comprobación).** La solución óptima pasa exactamente por dos observaciones: (MELD 13, 81 h) y (MELD 19, 121 h). Pendiente $= (121 - 81)/(19 - 13) = 40/6 = 6.67$; ordenada $= 121 - 19 \times 6.667 = -5.67$ (el valor extrapolado a MELD 0, fuera del rango observado, sin interpretación clínica). Condición de optimalidad: 19 residuos negativos, 2 nulos y 19 positivos; con $n\tau = 20$, se cumple $19 \le 20 \le 21$. Suma de desviaciones absolutas = 1377.7, así que la pérdida es $\sum\rho_{0.5} = 688.8$. La recta de MCO, evaluada con la misma pérdida, da 694.2: peor, como debe ser. La mediana incondicional de la estancia es 118 h, con pérdida 1122.5, de modo que $R^1(0.5) = 1 - 688.8/1122.5 = 0.386$.
+
+**Paso 3. Cinco cuantiles.**
+
+<div className="tabla-desplazable">
+
+| $\tau$ | Ordenada (MELD 0) | Pendiente (h/punto) | ET sándwich | IC 95 % bootstrap (percentil) | $R^1(\tau)$ |
+|---|---|---|---|---|---|
+| 0.10 | 24.4 | 2.73 | no definido | 0.94 a 4.90 | 0.19 |
+| 0.25 | 20.1 | 4.06 | 1.04 | 2.00 a 6.91 | 0.27 |
+| 0.50 | −5.7 | 6.67 | 1.01 | 3.67 a 8.18 | 0.39 |
+| 0.75 | 9.5 | 7.41 | 1.14 | 5.82 a 10.37 | 0.46 |
+| 0.90 | −7.9 | 10.32 | no definido | 7.00 a 14.84 | 0.42 |
+| MCO (media) | 4.5 | 6.38 | 1.00 | 4.35 a 8.40 (t) | 0.52 ($R^2$) |
+
+</div>
+
+Bootstrap de pares con 2000 réplicas. Las ordenadas son extrapolaciones a MELD 0 y solo sirven para dibujar las rectas. Los ET sándwich (núcleo con ancho de Hall-Sheather, como en statsmodels) no se pueden calcular en $\tau = 0.1$ y 0.9 con $n = 40$ porque el ancho de banda sale del intervalo (0, 1).
+
+**Paso 4. ¿Difiere el efecto entre cuantiles?** Diferencia de pendientes $\hat\beta(0.75) - \hat\beta(0.25) = 3.35$ h por punto, con ET bootstrap 1.39: $z = 2.41$, $p = 0.016$; IC 95 % percentil 1.05 a 6.81. Entre los percentiles 90 y 10: 7.59 (ET 2.09), $z = 3.62$, $p = 0.0003$.
+
+**Interpretación.** Cada punto de MELD se asocia con unas 6.7 horas más de estancia mediana en UCI (IC 95 % 3.7 a 8.2), pero el efecto es muy distinto según la parte de la distribución: unas 2.7 h en el percentil 10 y unas 10.3 h en el percentil 90. Un MELD más alto no solo alarga la estancia típica: hace más probable una estancia muy larga. La regresión de medias (6.4 h por punto) promedia esa heterogeneidad y la oculta. Con 40 receptores, las estimaciones en los extremos son imprecisas y deben leerse como orientativas.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: regresión cuantílica, pérdida check, bootstrap y contraste entre cuantiles">
+<Fragment slot="python">
+
+```python
+# pip install numpy pandas statsmodels scipy
+import numpy as np
+import pandas as pd
+import statsmodels.formula.api as smf
+from scipy import stats
+
+d = pd.DataFrame({
+    "meld": [9, 13, 30, 23, 9, 19, 20, 11, 28, 9, 18, 22, 19, 24, 28, 35, 15, 25, 27, 15,
+             6, 35, 15, 15, 33, 24, 20, 29, 7, 27, 17, 9, 26, 34, 12, 25, 15, 28, 28, 13],
+    "horas": [52, 94, 240, 154, 49, 121, 125, 93, 281, 65, 145, 182, 84, 158,
+              217, 162, 79, 150, 76, 116, 54, 120, 88, 93, 221, 123, 102, 259,
+              70, 82, 89, 68, 122, 252, 72, 259, 64, 350, 175, 81],
+})
+y = d.horas.to_numpy(float)
+check = lambda u, t: np.sum(u * (t - (u < 0)))          # pérdida check
+
+ols = smf.ols("horas ~ meld", data=d).fit()
+print(ols.params.round(2).to_list())                    # [4.46, 6.38]
+
+taus = [0.1, 0.25, 0.5, 0.75, 0.9]
+coef = {}
+for t in taus:
+    r = smf.quantreg("horas ~ meld", data=d).fit(q=t, max_iter=5000)
+    coef[t] = r.params["meld"]
+    u = y - r.fittedvalues.to_numpy()
+    R1 = 1 - check(u, t) / check(y - np.quantile(y, t, method="inverted_cdf"), t)
+    print(t, r.params.round(2).to_list(), round(R1, 3))
+# 0.1 [24.42, 2.73] 0.194 | 0.25 [20.06, 4.06] 0.271 | 0.5 [-5.67, 6.67] 0.386
+# 0.75 [9.55, 7.41] 0.46 | 0.9 [-7.91, 10.32] 0.416
+
+# ET sándwich (núcleo, ancho de Hall-Sheather) en la mediana
+r50 = smf.quantreg("horas ~ meld", data=d).fit(q=0.5)
+print(r50.bse["meld"], r50.conf_int().loc["meld"].to_list())   # 1.01 [4.62, 8.71]
+
+# Bootstrap de pares: IC por percentiles y contraste entre cuantiles
+rng = np.random.default_rng(2024)
+boot = {t: [] for t in taus}
+for _ in range(2000):
+    db = d.iloc[rng.integers(0, len(d), len(d))]
+    for t in taus:
+        boot[t].append(smf.quantreg("horas ~ meld", data=db).fit(q=t, max_iter=5000).params["meld"])
+for t in taus:
+    print(t, np.percentile(boot[t], [2.5, 97.5]).round(1))
+dif = np.array(boot[0.75]) - np.array(boot[0.25])
+z = (coef[0.75] - coef[0.25]) / dif.std(ddof=1)
+print(round(z, 2), 2 * stats.norm.sf(abs(z)))           # 2.41 0.016 (varía algo con la semilla)
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages("quantreg")
+library(quantreg)
+d <- data.frame(
+  meld = c(9, 13, 30, 23, 9, 19, 20, 11, 28, 9, 18, 22, 19, 24, 28, 35, 15, 25, 27, 15,
+           6, 35, 15, 15, 33, 24, 20, 29, 7, 27, 17, 9, 26, 34, 12, 25, 15, 28, 28, 13),
+  horas = c(52, 94, 240, 154, 49, 121, 125, 93, 281, 65, 145, 182, 84, 158,
+            217, 162, 79, 150, 76, 116, 54, 120, 88, 93, 221, 123, 102, 259,
+            70, 82, 89, 68, 122, 252, 72, 259, 64, 350, 175, 81)
+)
+taus <- c(0.1, 0.25, 0.5, 0.75, 0.9)
+fit <- rq(horas ~ meld, tau = taus, data = d)
+coef(fit)                       # pendientes 2.73 4.06 6.67 7.41 10.32
+
+summary(rq(horas ~ meld, tau = 0.5, data = d))                 # IC por inversión del test de rangos
+summary(rq(horas ~ meld, tau = 0.5, data = d), se = "nid")     # sándwich de Hendricks-Koenker
+summary(rq(horas ~ meld, tau = 0.5, data = d), se = "boot", R = 2000)
+
+# ¿Igual pendiente en los cuartiles? (Wald de Koenker y Bassett)
+f25 <- rq(horas ~ meld, tau = 0.25, data = d)
+f75 <- rq(horas ~ meld, tau = 0.75, data = d)
+anova(f25, f75)
+
+# Proceso de cuantiles con bandas y la estimación de MCO como referencia
+plot(summary(rq(horas ~ meld, tau = seq(0.1, 0.9, by = 0.05), data = d)))
+```
+
+</Fragment>
+</Codigo>
+
+Los IC de R por defecto (inversión del test de rangos) y los de `se = "nid"` no coincidirán con los del bootstrap de Python, ni entre sí: son métodos distintos. Las estimaciones puntuales sí coinciden, porque la solución es única en los cinco cuantiles.
+
+## Cómo reportarlo
+
+> Dado que la dispersión de la estancia en UCI aumentaba con el MELD (Breusch-Pagan studentizado $\chi^2(1) = 7.82$, $p = .005$), se estimaron regresiones cuantílicas para $\tau$ = 0.10, 0.25, 0.50, 0.75 y 0.90, con IC 95 % por bootstrap de pares (2000 réplicas). Cada punto de MELD se asoció con un aumento de la estancia mediana de 6.67 h (IC 95 % [3.67, 8.18]); el efecto fue de 2.73 h en el percentil 10 (IC [0.94, 4.90]) y de 10.32 h en el percentil 90 (IC [7.00, 14.84]). La pendiente del tercer cuartil superó a la del primero en 3.35 h (ET bootstrap = 1.39, $z = 2.41$, $p = .016$).
+
+No omitas: los cuantiles analizados y por qué; el método de inferencia (rangos, sándwich con su ancho de banda, tipo de bootstrap y réplicas); el gráfico del proceso de cuantiles; la comparación con MCO; el contraste formal si se afirma que el efecto difiere entre cuantiles.
+
+## Errores frecuentes
+
+1. **Afirmar que el efecto difiere entre cuantiles porque uno es significativo y otro no**, sin contrastar la diferencia.
+2. **Interpretar el coeficiente del percentil 90 como el efecto sobre "las personas del percentil 90"**: es el cambio del cuantil condicional, no de individuos concretos.
+3. **Dividir la muestra por la respuesta** (analizar por separado a los de estancia larga) en lugar de usar regresión cuantílica: eso condiciona a la variable dependiente y sesga.
+4. **Confundir cuantiles condicionales e incondicionales** al hablar de efectos "sobre la distribución" de la población.
+5. **Estimar cuantiles extremos con muestras pequeñas** y presentarlos como precisos.
+6. **No informar del método de inferencia**, que cambia mucho los IC con n pequeño.
+7. **Ignorar el cruce de cuantiles** en las predicciones.
+8. **Creer que es robusta a todo**: no lo es a puntos de alto apalancamiento en los predictores.
+
+## Variantes, extensiones y estado del arte
+
+- **Cuantílica no paramétrica y aditiva**: splines (`quantreg::rqss`), modelos aditivos cuantílicos (`qgam`).
+- **Datos longitudinales**: modelos lineales cuantílicos mixtos (Geraci y Bottai, 2014); efectos fijos en paneles.
+- **Variables instrumentales y causalidad**: regresión cuantílica IV (Chernozhukov y Hansen) y efectos de tratamiento cuantílicos.
+- **Cuantiles incondicionales**: regresión RIF (Firpo, Fortin y Lemieux, 2009).
+- **Cuantiles mediante momentos**: Machado y Santos Silva (2019) estiman cuantiles con un modelo de localización-escala que evita cruces y admite efectos fijos.
+- **Bayesiana**: verosimilitud de Laplace asimétrica (Yu y Moyeed, 2001), `brms` con `family = asym_laplace()`.
+- **Alta dimensión**: regresión cuantílica penalizada (lasso $\ell_1$).
+- **Expectiles**: análogo con pérdida cuadrática asimétrica, más fácil de estimar pero menos interpretable.
+- **Curvas de crecimiento**: el método LMS y GAMLSS compiten con la regresión cuantílica para tablas de referencia pediátricas.
+
+## Uso en la literatura
+
+La regresión cuantílica es una herramienta estándar en economía laboral y del bienestar (desigualdad salarial, brechas de género y raza a lo largo de la distribución) y se ha extendido en epidemiología (peso al nacer, presión arterial, índice de masa corporal, donde interesa la cola de riesgo), en ecología (Cade y Noon, 2003) y en ciencias ambientales (cuantiles altos de contaminación o caudales). En psicología y educación su uso es todavía escaso, aunque crece en estudios de rendimiento con efectos heterogéneos. Las revisiones metodológicas insisten en presentar el proceso de cuantiles completo y en contrastar formalmente las diferencias entre cuantiles.
+
+## Referencias
+
+- Barrodale, I., & Roberts, F. D. K. (1973). An improved algorithm for discrete $\ell_1$ linear approximation. *SIAM Journal on Numerical Analysis, 10*(5), 839–848.
+- Cade, B. S., & Noon, B. R. (2003). A gentle introduction to quantile regression for ecologists. *Frontiers in Ecology and the Environment, 1*(8), 412–420.
+- Chernozhukov, V., Fernández-Val, I., & Galichon, A. (2010). Quantile and probability curves without crossing. *Econometrica, 78*(3), 1093–1125.
+- Edgeworth, F. Y. (1888). On a new method of reducing observations relating to several quantities. *Philosophical Magazine, 25*(154), 184–191.
+- Firpo, S., Fortin, N. M., & Lemieux, T. (2009). Unconditional quantile regressions. *Econometrica, 77*(3), 953–973.
+- Geraci, M., & Bottai, M. (2014). Linear quantile mixed models. *Statistics and Computing, 24*(3), 461–479.
+- Gutenbrunner, C., & Jurečková, J. (1992). Regression rank scores and regression quantiles. *Annals of Statistics, 20*(1), 305–330.
+- Gutenbrunner, C., Jurečková, J., Koenker, R., & Portnoy, S. (1993). Tests of linear hypotheses based on regression rank scores. *Journal of Nonparametric Statistics, 2*(4), 307–331.
+- He, X., & Hu, F. (2002). Markov chain marginal bootstrap. *Journal of the American Statistical Association, 97*(459), 783–795.
+- Hendricks, W., & Koenker, R. (1992). Hierarchical spline models for conditional quantiles and the demand for electricity. *Journal of the American Statistical Association, 87*(417), 58–68.
+- Koenker, R. (2005). *Quantile regression*. Cambridge University Press.
+- Koenker, R., & Bassett, G. (1978). Regression quantiles. *Econometrica, 46*(1), 33–50.
+- Koenker, R., & Bassett, G. (1982). Robust tests for heteroscedasticity based on regression quantiles. *Econometrica, 50*(1), 43–61.
+- Koenker, R., & Hallock, K. F. (2001). Quantile regression. *Journal of Economic Perspectives, 15*(4), 143–156.
+- Koenker, R., & Machado, J. A. F. (1999). Goodness of fit and related inference processes for quantile regression. *Journal of the American Statistical Association, 94*(448), 1296–1310.
+- Machado, J. A. F., & Santos Silva, J. M. C. (2005). Quantiles for counts. *Journal of the American Statistical Association, 100*(472), 1226–1237.
+- Machado, J. A. F., & Santos Silva, J. M. C. (2019). Quantiles via moments. *Journal of Econometrics, 213*(1), 145–173.
+- Parzen, M. I., Wei, L. J., & Ying, Z. (1994). A resampling method based on pivotal estimating functions. *Biometrika, 81*(2), 341–350.
+- Wei, Y., Pere, A., Koenker, R., & He, X. (2006). Quantile regression methods for reference growth charts. *Statistics in Medicine, 25*(8), 1369–1382.
+- Yu, K., & Moyeed, R. A. (2001). Bayesian quantile regression. *Statistics & Probability Letters, 54*(4), 437–447.

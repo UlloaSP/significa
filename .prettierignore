@@ -1,0 +1,4 @@
+# El contenido se escribe a mano (MDX con LaTeX y tablas): un formateador puede escapar _ y * dentro de las fórmulas.
+src/content/
+docs/
+pnpm-lock.yaml

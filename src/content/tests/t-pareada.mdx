@@ -1,0 +1,467 @@
+---
+titulo: "t pareada para dos medidas relacionadas"
+corto: "t pareada"
+alias: ["paired t-test", "dependent samples t-test", "t para muestras relacionadas", "t de medidas repetidas", "prueba t de diferencias"]
+familia: dos-pareados
+orden: 10
+tipo: paramétrico
+anio: 1908
+autores: "William Sealy Gosset («Student», 1908), cuyo ejemplo principal eran ya datos pareados; forma moderna de Ronald A. Fisher (1925)"
+pregunta: "¿Es distinta de cero la diferencia media entre dos medidas tomadas en las mismas unidades (o en parejas emparejadas)?"
+resumen: "Calcula la diferencia dentro de cada par y aplica una t de una muestra a esas diferencias. Elimina la variabilidad entre sujetos, por lo que es mucho más potente que una t de grupos independientes cuando las dos medidas están correlacionadas positivamente. Requiere que las diferencias sean aproximadamente normales o que haya suficientes pares."
+respuesta: "Cuantitativa continua medida dos veces en cada unidad (o en cada miembro de un par)"
+escala: [continua]
+predictor: "Condición o momento con dos niveles, intra-sujeto"
+diseno: "Medidas repetidas (antes-después, dos condiciones en el mismo sujeto, diseño cruzado) o pares emparejados (gemelos, parejas igualadas, ojo izquierdo y derecho)"
+uso: 5
+usoNota: "Omnipresente en diseños antes-después, experimentos intra-sujeto y ensayos cruzados; también es uno de los contrastes peor aplicados, sobre todo en estudios antes-después sin grupo control."
+requisitos:
+  - texto: "Emparejamiento real y definido antes de medir: cada valor de una condición corresponde a un valor concreto de la otra"
+    critico: true
+    comprobar: "Por diseño: mismo sujeto, gemelos, pares igualados por criterios fijados de antemano."
+    siFalla: "Si no hay emparejamiento, t de Welch para grupos independientes."
+  - texto: "Pares independientes entre sí"
+    critico: true
+    comprobar: "Por diseño: cada par procede de una unidad distinta, sin agrupamiento (familias, centros) ni medidas repetidas del mismo par."
+    siFalla: "Modelos mixtos con efectos aleatorios para el sujeto y el clúster."
+  - texto: "Variable cuantitativa en escala de intervalo, con diferencias interpretables"
+    critico: true
+    comprobar: "Por el instrumento: que una diferencia de 2 puntos signifique lo mismo en cualquier zona de la escala."
+    siFalla: "Wilcoxon de rangos con signo si las diferencias son ordenables pero no promediables; prueba del signo si solo importa la dirección."
+  - texto: "Diferencias aproximadamente normales (no hace falta que lo sean las medidas originales)"
+    critico: false
+    comprobar: "QQ e histograma de las diferencias. Lo que importa es la asimetría de las diferencias y los atípicos; con 30 pares o más y asimetría moderada la t es fiable."
+    siFalla: "Wilcoxon de rangos con signo, permutación de signos, bootstrap de la media de las diferencias o t recortada sobre las diferencias."
+  - texto: "Sin efectos de orden ni de arrastre que confundan la comparación"
+    critico: true
+    comprobar: "Por diseño: contrabalancear el orden de las condiciones, periodos de lavado en ensayos cruzados, grupo control en diseños antes-después."
+    siFalla: "Análisis de diseño cruzado que incluya el periodo (Hills y Armitage); ANCOVA con grupo control para diseños antes-después."
+  - texto: "Sin datos faltantes en uno de los miembros del par (o faltantes completamente al azar)"
+    critico: false
+    comprobar: "Contar pares incompletos y examinar si la pérdida depende de la respuesta."
+    siFalla: "Modelos mixtos, que usan toda la información disponible bajo el supuesto de pérdida al azar."
+efecto: "Diferencia media con IC 95 %; d_z (diferencia media / DE de las diferencias) con IC por t no central; d_av y g_av para comparar con diseños entre sujetos; d_rm"
+alternativas: ["wilcoxon-signo-rango", "prueba-signo", "permutacion", "bootstrap", "modelos-mixtos", "t-yuen"]
+graficas: ["Pareados", "Histograma", "QQ", "MediasIC", "DistribucionNula", "Forest", "Potencia"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Pareados from "../../components/graficas/Pareados.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import Histograma from "../../components/graficas/Histograma.astro";
+import QQ from "../../components/graficas/QQ.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Potencia from "../../components/graficas/Potencia.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const antes = [6.9, 5.8, 6.1, 5.1, 4.9, 9.4, 10.5, 6.6, 9.6, 8.4];
+export const despues = [5.7, 3.4, 4.8, 3.8, 4.9, 8.4, 8.7, 5.8, 5.0, 7.0];
+export const dif = [1.2, 2.4, 1.3, 1.3, 0.0, 1.0, 1.8, 0.8, 4.6, 1.4];
+
+## Qué pregunta responde
+
+La t pareada contrasta si la **diferencia media** entre dos medidas tomadas en las mismas unidades es distinta de cero. Cada unidad actúa como su propio control: lo que se analiza no son las dos medidas, sino la diferencia dentro de cada par. Aparece en diseños como estos:
+
+- **Antes y después** de una intervención en los mismos sujetos (con las cautelas que se verán).
+- **Experimentos intra-sujeto** en psicología: cada participante pasa por las dos condiciones en orden contrabalanceado.
+- **Ensayos clínicos cruzados**: cada paciente recibe los dos tratamientos en periodos distintos, con un periodo de lavado.
+- **Pares naturales o emparejados**: gemelos, ojo izquierdo frente a derecho, parcelas vecinas en agronomía, pacientes igualados por edad y sexo.
+- **Comparación de dos métodos de medida** sobre las mismas muestras, cuando la pregunta es si hay un sesgo sistemático (si la pregunta es la concordancia, véase [Bland-Altman](/tests/bland-altman/)).
+
+## Gráficas habituales
+
+El caso de esta página (datos ilustrativos): 10 receptores de trasplante hepático estables pasan de tacrolimus de liberación inmediata en dos tomas diarias a la formulación de liberación prolongada en una toma diaria, con la misma dosis diaria total. Se mide el nivel valle de tacrolimus (ng/mL) antes de la conversión y cuatro semanas después. Cada paciente aporta un par de valores, y lo que se analiza es su diferencia, antes − después: positiva si el nivel bajó.
+
+<Galeria>
+
+<Pareados titulo="Nivel valle de tacrolimus antes y después de la conversión" antes={antes} despues={despues} nombres={["Dos tomas", "Una toma"]} etiquetaY="Nivel valle (ng/mL)" pie="Cada línea es un paciente. Casi todas bajan, así que el cambio es consistente, y las líneas casi paralelas reflejan que el nivel de cada paciente antes predice bien el de después. Preocuparían líneas cruzadas en todas direcciones (cambio inconsistente) o una sola línea muy distinta que arrastre la media." />
+
+<Cajas titulo="Distribución de las diferencias (antes − después)" grupos={[{ nombre: "Diferencia", valores: dif }]} modo="nube" etiquetaY="Descenso del nivel valle (ng/mL)" pie="Nueve pacientes bajan y uno se queda igual. El descenso de 4.6 ng/mL del paciente 9 es el único valor alejado del resto." />
+
+<Histograma titulo="Histograma de las diferencias" grupos={[{ nombre: "Antes − después", valores: dif }]} clases={6} etiquetaX="Descenso del nivel valle (ng/mL)" lineas={[{ valor: 0, etiqueta: "Sin cambio" }, { valor: 1.58, etiqueta: "Media" }]} pie="El supuesto de normalidad de la t pareada se refiere a esta distribución, no a la de los niveles antes o después de la conversión." />
+
+<QQ titulo="QQ normal de las diferencias" valores={dif} etiquetaY="Descenso (ng/mL)" pie="Si las diferencias fueran normales, los puntos seguirían la recta. Nueve se alinean y el mayor (4.6) se sale por arriba: una cola derecha que aconseja confirmar el resultado con un método no paramétrico." />
+
+<MediasIC titulo="Descenso medio con IC 95 %" grupos={[{ nombre: "Antes − después", valores: dif }]} referencia={0} etiquetaY="Descenso medio (ng/mL)" pie="En un diseño pareado el intervalo que importa es el de la diferencia media, no el de cada momento por separado. Dos intervalos por momento que se solapan mucho son compatibles con un cambio pareado muy claro." />
+
+<DistribucionNula titulo="t con 9 gl bajo H₀ y estadístico observado" dist="t" gl={9} observado={4.062} etiquetaX="t" pie="Curva de lo que cabría esperar si la conversión no cambiara el nivel medio. El valor observado (4.06) queda muy lejos de los valores críticos (±2.262): valor p bilateral = 0.0028. Véase el ejemplo resuelto." />
+
+<Forest titulo="Descenso medio: análisis pareado frente a independiente" filas={[{ etiqueta: "t pareada (correcto)", est: 1.58, li: 0.70, ls: 2.46 }, { etiqueta: "Welch ignorando el emparejamiento", est: 1.58, li: -0.21, ls: 3.37 }]} referencia={0} etiquetaX="Descenso medio (ng/mL) con IC 95 %" pie="La misma estimación puntual con un intervalo el doble de ancho: tratar los dos momentos como grupos independientes desperdicia la correlación entre las medidas de cada paciente." />
+
+</Galeria>
+
+Para presentar las medias de cada condición en diseños intra-sujeto, los IC ordinarios son engañosos porque incluyen la variabilidad entre sujetos que el contraste elimina. Las alternativas son los IC intra-sujeto de Loftus y Masson (1994) o el método de normalización de Cousineau (2005) con la corrección de Morey (2008).
+
+## Origen e historia
+
+El primer ejemplo del artículo de «Student» (1908) ya era un diseño pareado. Gosset usó datos de los farmacólogos A. R. Cushny y A. R. Peebles (1905), que habían medido las horas de sueño adicionales que producían dos hipnóticos en los mismos diez pacientes. Calculó la diferencia en cada paciente y aplicó su nueva distribución a esas diez diferencias. Esos datos siguen en R como `datasets::sleep`. Senn y Richardson (1994) reconstruyeron la historia de este primer contraste t y señalaron errores en cómo Student describió los fármacos y los datos originales.
+
+La teoría matemática es la de la [t de una muestra](/tests/t-una-muestra/): la t pareada no es un test distinto, sino ese mismo test aplicado a las diferencias. Fisher (1925) generalizó y popularizó su uso. En el siglo XX el diseño pareado se convirtió en una de las herramientas básicas del diseño experimental, como caso más simple del diseño en bloques, y la discusión se ha desplazado hacia cuándo el emparejamiento es legítimo (efectos de orden, regresión a la media) y cómo expresar el tamaño del efecto (Dunlap et al., 1996; Lakens, 2013).
+
+## Intuición
+
+Con la misma dosis de tacrolimus, un paciente puede tener un nivel valle de 4 ng/mL y otro de 10, por diferencias de absorción y de metabolismo. Si un cambio de formulación baja el nivel 1.5 ng/mL en ambos, comparar un grupo convertido con otro sin convertir obliga a detectar ese descenso en medio de una variabilidad de varios ng/mL entre pacientes. Medir a los mismos pacientes antes y después elimina esa variabilidad: lo que se compara es el cambio de cada uno, y si la conversión baja el nivel, todos o casi todos los cambios irán en la misma dirección.
+
+Formalmente, la varianza de la diferencia entre dos medidas correlacionadas es
+
+$$
+\sigma_D^2 = \sigma_1^2 + \sigma_2^2 - 2\rho\,\sigma_1\sigma_2
+$$
+
+Cuanto mayor es la correlación $\rho$ entre las dos medidas, menor es $\sigma_D$ y mayor la potencia. Con $\sigma_1 = \sigma_2 = \sigma$, $\sigma_D = \sigma\sqrt{2(1 - \rho)}$: con $\rho = 0.5$ la DE de las diferencias iguala la de las medidas originales, y con $\rho = 0.9$ se reduce a menos de la mitad.
+
+## Hipótesis
+
+Sea $\mu_D = E[X_2 - X_1]$ la media poblacional de las diferencias y $\Delta_0$ su valor bajo $H_0$ (casi siempre 0):
+
+- **Bilateral:** $H_0: \mu_D = \Delta_0$ frente a $H_1: \mu_D \neq \Delta_0$.
+- **Unilateral derecha:** $H_0: \mu_D \le \Delta_0$ frente a $H_1: \mu_D > \Delta_0$.
+- **Unilateral izquierda:** $H_0: \mu_D \ge \Delta_0$ frente a $H_1: \mu_D < \Delta_0$.
+
+Como la media de las diferencias es la diferencia de las medias, $\mu_D = \mu_2 - \mu_1$: la hipótesis es la misma que en la t de dos muestras, pero la información con que se contrasta es mucho mayor.
+
+## Estadístico de contraste
+
+Con $n$ pares y diferencias $D_i = x_{2i} - x_{1i}$:
+
+$$
+\bar{D} = \frac{1}{n}\sum_{i=1}^{n} D_i, \qquad s_D = \sqrt{\frac{1}{n - 1}\sum_{i=1}^{n}(D_i - \bar{D})^2}
+$$
+
+$$
+t = \frac{\bar{D} - \Delta_0}{s_D/\sqrt{n}} \sim t_{n-1} \text{ bajo } H_0
+$$
+
+- $\bar{D}$: diferencia media, estimador de $\mu_D$.
+- $s_D$: DE de las diferencias, que incorpora la correlación entre medidas: $s_D^2 = s_1^2 + s_2^2 - 2 r s_1 s_2$, con $r$ la correlación de Pearson muestral entre las dos medidas.
+- $s_D/\sqrt{n}$: error típico de $\bar{D}$.
+- **Grados de libertad:** $n - 1$, porque hay $n$ diferencias y se estima una media.
+
+### Distribución bajo H₀ y por qué
+
+Si las diferencias son una muestra aleatoria de una normal $N(\mu_D, \sigma_D^2)$, se aplica la derivación de Gosset (véase la [t de una muestra](/tests/t-una-muestra/)): $\bar{D}$ es normal, $(n - 1)s_D^2/\sigma_D^2$ es una ji cuadrado con $n - 1$ gl independiente de $\bar{D}$, y su cociente estandarizado sigue una $t_{n-1}$. **Solo hace falta que las diferencias sean normales**, no las medidas originales: dos medidas muy asimétricas pueden dar diferencias simétricas si la asimetría es común a ambas.
+
+### IC de la diferencia media
+
+$$
+\bar{D} \pm t_{1-\alpha/2,\,n-1}\,\frac{s_D}{\sqrt{n}}
+$$
+
+### Equivalencias
+
+- Es exactamente la t de una muestra sobre las diferencias.
+- Es el ANOVA de medidas repetidas con dos niveles ($F = t^2$ con $(1, n - 1)$ gl); con dos niveles la esfericidad se cumple siempre.
+- Es el contraste del efecto de la condición en un modelo mixto con intercepto aleatorio por sujeto y datos completos.
+
+### Comparación con la t independiente
+
+Con los mismos datos, el estadístico independiente usa $\sqrt{s_1^2/n + s_2^2/n}$ como ET; el pareado, $\sqrt{(s_1^2 + s_2^2 - 2 r s_1 s_2)/n}$. Si $r > 0$, el ET pareado es menor; los gl, en cambio, bajan de $2n - 2$ a $n - 1$. Con correlaciones pequeñas (menores que 0.1–0.2, según n) la pérdida de gl puede compensar la ganancia, pero en la práctica las medidas repetidas casi siempre correlacionan bastante más.
+
+## Requisitos y supuestos en detalle
+
+**Emparejamiento real.** El test usa la correspondencia entre $x_{1i}$ y $x_{2i}$. Si esa correspondencia es arbitraria (por ejemplo, ordenar dos grupos y emparejar por posición), el análisis es inválido. El emparejamiento debe estar decidido por el diseño antes de ver los datos.
+
+**Independencia entre pares.** Las diferencias deben ser independientes entre sí. Si hay varios pares por sujeto, o sujetos agrupados en centros, hace falta un modelo mixto.
+
+**Normalidad de las diferencias.** La t pareada hereda la robustez, y los puntos débiles, de la t de una muestra: es razonablemente robusta frente a colas moderadas y poco robusta frente a la **asimetría** de las diferencias con n pequeños, sobre todo en contrastes unilaterales. Hay un matiz útil: si $H_0$ significa que las dos condiciones son intercambiables (el orden de las etiquetas dentro de cada par no importa), la distribución de $D$ bajo $H_0$ es simétrica alrededor de 0, y la t se comporta mejor de lo que sugeriría la asimetría de las medidas originales.
+
+**Efectos de orden y arrastre.** Si todos los sujetos reciben primero la condición A y luego la B, la diferencia confunde el efecto de la condición con el paso del tiempo, la práctica, la fatiga o el aprendizaje. Hay que contrabalancear el orden; en ensayos cruzados, además, prever un periodo de lavado y analizar el periodo (Hills y Armitage, 1979; Senn, 2002).
+
+**Regresión a la media en diseños antes-después.** Si se seleccionan sujetos por tener valores extremos en la medida previa (presión alta, puntuación baja), su segunda medida tenderá a acercarse a la media aunque no se haga nada. Una t pareada antes-después sin grupo control no distingue eso de un efecto del tratamiento.
+
+## Cómo comprobar los supuestos
+
+- **Gráfico de pares** (líneas que unen las dos medidas de cada sujeto): muestra a la vez el emparejamiento, la dirección y la homogeneidad de los cambios, y sujetos que van en contra de la tendencia.
+- **Histograma y QQ de las diferencias**: el supuesto se refiere a ellas. Asimetría marcada o un atípico en las diferencias son las señales relevantes.
+- **Diferencia frente a media del par** (gráfico de Bland-Altman): si la diferencia crece con el nivel, el efecto es multiplicativo y puede convenir analizar el logaritmo del cociente.
+- **Correlación entre medidas**: explica la ganancia de potencia y es necesaria para comparar tamaños del efecto.
+
+<Nota tipo="cuidado">
+No apliques un test de normalidad a cada condición por separado: el supuesto no es sobre ellas. Y no uses un Shapiro-Wilk sobre las diferencias como filtro para elegir entre t y Wilcoxon: con 10 pares tiene poca potencia y el procedimiento en dos pasos altera el error tipo I. Mira el QQ y, si hay dudas razonables, reporta también un método robusto como análisis de sensibilidad.
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+La robustez de la t pareada es la de la t de una muestra aplicada a $D$. En simulación propia de Significa (100 000 réplicas, α = 0.05) con diferencias exponenciales (asimetría fuerte), el error tipo I bilateral fue 0.101 con 10 pares, 0.081 con 20 y 0.066 con 50, y en el contraste unilateral izquierdo llegó a 0.135 con 10 pares. Con diferencias simétricas de colas pesadas (t con 3 gl) el test fue algo conservador (0.041 con 10 pares). Las cifras completas están en la página de la [t de una muestra](/tests/t-una-muestra/).
+
+En la práctica:
+
+- **Un atípico en las diferencias** (como el 4.6 del ejemplo): comprobar si es un error; reportar además Wilcoxon, una permutación de signos o una t recortada sobre las diferencias.
+- **Diferencias asimétricas por un efecto multiplicativo:** analizar $\log(x_2/x_1)$ y reportar la razón geométrica media.
+- **n pequeño y asimetría:** permutación exacta de signos (exacta bajo intercambiabilidad) o bootstrap-t de la media de las diferencias.
+- **Interés en el cambio típico más que en el medio:** [Wilcoxon de rangos con signo](/tests/wilcoxon-signo-rango/), que contrasta la simetría de las diferencias alrededor de 0 y estima la pseudomediana de Hodges-Lehmann; su eficiencia relativa asintótica frente a la t con diferencias normales es $3/\pi \approx 0.955$.
+- **Solo interesa la dirección:** [prueba del signo](/tests/prueba-signo/), mucho menos potente.
+- **Faltantes o más de dos medidas:** [modelos mixtos](/tests/modelos-mixtos/).
+- **Comparación de medias recortadas marginales:** versión pareada de [Yuen](/tests/t-yuen/).
+
+## Tamaño del efecto e intervalos
+
+En diseños pareados hay varias d posibles y no son intercambiables. Lakens (2013) las ordenó y dio recomendaciones que hoy son la referencia. Sea $\bar{D}$ la diferencia media, $s_1$ y $s_2$ las DE de cada condición y $r$ su correlación.
+
+**$d_z$: diferencia en unidades de la DE de las diferencias.**
+
+$$
+d_z = \frac{\bar{D}}{s_D} = \frac{t}{\sqrt{n}}
+$$
+
+Es el tamaño del efecto que determina la potencia de la t pareada y el que hay que usar para planificar n. Su IC exacto se obtiene invirtiendo la t no central con $n - 1$ gl y parámetro de no centralidad $\lambda = \delta_z\sqrt{n}$. Pero $d_z$ depende de la correlación: el mismo cambio medio da una $d_z$ mucho mayor si las medidas correlacionan mucho. Por eso no es comparable con la d de un diseño entre sujetos.
+
+**$d_{av}$: diferencia en unidades de la DE media de las condiciones.**
+
+$$
+d_{av} = \frac{\bar{D}}{(s_1 + s_2)/2}, \qquad g_{av} = J(n - 1)\, d_{av}
+$$
+
+Ignora la correlación y expresa el efecto en la misma escala que una d entre sujetos. Lakens (2013) recomienda $g_{av}$ para comunicar el efecto y para metaanálisis que combinen diseños intra y entre sujetos. Su distribución no tiene forma pivotal exacta; hay IC aproximados (Algina y Keselman, 2003) y el bootstrap es una alternativa práctica.
+
+**$d_{rm}$: corrección por la correlación.**
+
+$$
+d_{rm} = d_z\sqrt{2(1 - r)}
+$$
+
+Recupera la escala de una d entre sujetos a partir de $d_z$ y suele quedar muy cerca de $d_{av}$; es la recomendada por Dunlap et al. (1996) para metaanálisis cuando se parte del estadístico t pareado.
+
+<div className="tabla-desplazable">
+
+| Medida | Denominador | Uso recomendado | Ejemplo |
+|---|---|---|---|
+| $d_z$ | $s_D$ | potencia y planificación del n de pares | 1.28 |
+| $d_{av}$ ($g_{av}$) | $(s_1 + s_2)/2$ | comunicar y comparar con diseños entre sujetos | 0.83 (0.76) |
+| $d_{rm}$ | $s_D / \sqrt{2(1 - r)}$ | metaanálisis a partir de t pareadas | 0.82 |
+
+</div>
+
+<Nota tipo="cuidado">
+El software no siempre indica cuál calcula. `pingouin.ttest(..., paired=True)` devuelve como `cohen_d` la diferencia dividida por $\sqrt{(s_1^2 + s_2^2)/2}$ (0.832 en el ejemplo), no $d_z$; `effectsize::cohens_d` aplicado a las diferencias devuelve $d_z$. Di siempre qué d reportas. Calcular la d «como si fueran grupos independientes» a partir del t pareado (por ejemplo, $d = 2t/\sqrt{gl}$) sobrestima el efecto (Dunlap et al., 1996).
+</Nota>
+
+## Potencia y tamaño muestral
+
+La potencia de la t pareada depende de $\delta_z = \mu_D/\sigma_D$:
+
+$$
+1 - \beta = P\!\left(\lvert T'_{n-1,\,\lambda} \rvert \ge t_{1-\alpha/2,\,n-1}\right), \qquad \lambda = \delta_z\sqrt{n}
+$$
+
+Para $\delta_z = 0.5$, α = 0.05 bilateral y potencia 0.80 hacen falta 34 pares (33.37 exactos); para $\delta_z = 0.3$, 90; para $\delta_z = 0.8$, 15.
+
+**La correlación lo cambia todo.** Si se planifica a partir de un efecto expresado como d entre sujetos ($\delta_s$, por ejemplo tomado de la literatura), $\delta_z = \delta_s / \sqrt{2(1 - \rho)}$. Para $\delta_s = 0.5$:
+
+<div className="tabla-desplazable">
+
+| Correlación ρ | $\delta_z$ | Potencia con 20 pares | Pares para 80 % |
+|---|---|---|---|
+| 0 | 0.35 | 0.32 | 65 |
+| 0.3 | 0.42 | 0.43 | 46 |
+| 0.5 | 0.50 | 0.56 | 34 |
+| 0.7 | 0.65 | 0.78 | 21 |
+| 0.9 | 1.12 | 1.00 | 9 |
+
+</div>
+
+Un diseño entre sujetos necesitaría 64 personas por grupo (128 en total) para el mismo $\delta_s = 0.5$. Con $\rho = 0.7$, típico de medidas repetidas de rasgos estables, el diseño intra-sujeto lo consigue con 21. La $\rho$ hay que tomarla de estudios previos o de un piloto, y conviene ser prudente: sobreestimarla produce estudios con poca potencia.
+
+<Potencia titulo="Potencia de la t pareada según el número de pares" tipo="t1" efectos={[0.3, 0.5, 0.8]} nMax={150} pie="Efectos expresados como d_z. α = 0.05 bilateral; aproximación normal. Para planificar, convierte primero el efecto esperado a d_z con la correlación prevista." />
+
+Software: `pwr.t.test(type = "paired")` en R (con d = $d_z$), `TTestPower` en statsmodels, G*Power («Means: difference between two dependent means»), que permite introducir la correlación.
+
+## Ejemplo resuelto
+
+Diez receptores de trasplante hepático estables pasan de tacrolimus de liberación inmediata en dos tomas diarias a liberación prolongada en una toma diaria, con la misma dosis diaria total. Se mide el nivel valle (ng/mL) en la última visita antes de la conversión y a las cuatro semanas. Datos ilustrativos; $D$ = antes − después, de modo que un valor positivo es un descenso:
+
+<div className="tabla-desplazable">
+
+| Paciente | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Antes (dos tomas) | 6.9 | 5.8 | 6.1 | 5.1 | 4.9 | 9.4 | 10.5 | 6.6 | 9.6 | 8.4 |
+| Después (una toma) | 5.7 | 3.4 | 4.8 | 3.8 | 4.9 | 8.4 | 8.7 | 5.8 | 5.0 | 7.0 |
+| $D$ = antes − después | 1.2 | 2.4 | 1.3 | 1.3 | 0.0 | 1.0 | 1.8 | 0.8 | 4.6 | 1.4 |
+
+</div>
+
+**Paso 1. Diferencia media.** $\sum D_i = 15.8$, $\bar{D} = 1.58$ ng/mL.
+
+**Paso 2. DE de las diferencias.** $\sum (D_i - 1.58)^2 = 13.616$; $s_D^2 = 13.616/9 = 1.5129$; $s_D = 1.230$ ng/mL.
+
+**Paso 3. Error típico.** $s_D/\sqrt{10} = 1.230/3.1623 = 0.3890$.
+
+**Paso 4. Estadístico.** $t = 1.58/0.3890 = 4.062$, con $10 - 1 = 9$ gl.
+
+**Paso 5. Valor p y decisión.** $t_{0.975,\,9} = 2.262$. Como $4.062 > 2.262$, se rechaza $H_0$. Valor p bilateral: $2\,P(T_9 \ge 4.062) = 0.0028$.
+
+**Paso 6. IC 95 %.** $1.58 \pm 2.262 \times 0.3890 = 1.58 \pm 0.880$: $[0.70,\ 2.46]$ ng/mL.
+
+**Paso 7. Tamaños del efecto.** Medias: 7.33 ng/mL antes y 5.75 después; DE: 2.002 y 1.789; correlación entre los dos momentos $r = 0.795$.
+
+- $d_z = 1.58/1.230 = 1.28$, IC 95 % por t no central $[0.41,\ 2.12]$.
+- $d_{av} = 1.58/[(2.002 + 1.789)/2] = 1.58/1.896 = 0.83$; con $J(9) \approx 1 - 3/35 = 0.914$, $g_{av} = 0.76$.
+- $d_{rm} = 1.28 \times \sqrt{2(1 - 0.795)} = 0.82$.
+
+**Paso 8. Qué habría pasado sin emparejar.** Tratando las 20 medidas como dos grupos independientes, Welch da $t(17.78) = 1.86$, $p = .079$, IC 95 % $[-0.21,\ 3.37]$. La alta correlación entre los dos momentos ($r = 0.80$) es lo que hace que el diseño pareado tenga un ET de 0.39 en lugar de 0.85.
+
+**Paso 9. Análisis de sensibilidad.** El descenso del paciente 9 (4.6 ng/mL) se aleja del resto (Shapiro-Wilk sobre las diferencias: $p = .033$). El Wilcoxon de rangos con signo (que descarta la diferencia nula del paciente 5) da $p = .004$, y la permutación exacta de signos (las $2^{10} = 1024$ reasignaciones) da también $p = .004$. La conclusión no depende del supuesto de normalidad.
+
+**Interpretación.** Cuatro semanas después de la conversión, el nivel valle era en promedio 1.58 ng/mL más bajo que antes en los mismos pacientes (IC 95 %: 0.70 a 2.46 ng/mL). Bajó en nueve de los diez pacientes y no cambió en uno. En la escala de la variabilidad entre pacientes el cambio es considerable ($g_{av} = 0.76$); en la escala de la variabilidad de los cambios es mucho mayor ($d_z = 1.28$), porque los cambios son muy homogéneos. El IC de $d_z$, de 0.41 a 2.12, recuerda que con 10 pares la magnitud está poco determinada. Al ser un diseño antes-después sin grupo control, el contraste describe el cambio en estos pacientes; no separa la conversión de otros cambios ocurridos en esas cuatro semanas.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pingouin statsmodels
+import numpy as np
+from scipy import stats, optimize
+import pingouin as pg
+from statsmodels.stats.power import TTestPower
+
+# Nivel valle de tacrolimus (ng/mL) en los mismos 10 pacientes antes y 4 semanas
+# después de pasar de dos tomas diarias a una (datos ilustrativos)
+antes   = np.array([6.9, 5.8, 6.1, 5.1, 4.9, 9.4, 10.5, 6.6, 9.6, 8.4])
+despues = np.array([5.7, 3.4, 4.8, 3.8, 4.9, 8.4, 8.7, 5.8, 5.0, 7.0])
+D = np.round(antes - despues, 1)             # descenso; redondeo para evitar falsos no empates
+n = len(D)
+
+# 1. t pareada = t de una muestra sobre las diferencias
+r = stats.ttest_rel(antes, despues)
+print(r.statistic, r.df, r.pvalue)           # 4.062  9  0.00283
+print(r.confidence_interval())               # (0.700, 2.460)
+print(stats.ttest_1samp(D, 0).statistic)     # 4.062 (idéntico)
+
+# 2. Error frecuente: analizarlo como si fueran grupos independientes
+print(stats.ttest_ind(antes, despues, equal_var=False).pvalue)   # 0.0794
+
+# 3. Tamaños del efecto
+s1, s2 = antes.std(ddof=1), despues.std(ddof=1)
+rho = np.corrcoef(antes, despues)[0, 1]
+d_z = D.mean() / D.std(ddof=1)
+d_av = D.mean() / ((s1 + s2) / 2)
+d_rm = d_z * np.sqrt(2 * (1 - rho))
+J = 1 - 3 / (4 * (n - 1) - 1)                # corrección aproximada de Hedges
+print(rho, d_z, d_av, d_rm, J * d_av)         # 0.795  1.285  0.833  0.822  0.762
+
+# IC 95 % de d_z invirtiendo la t no central (gl = n - 1)
+t = r.statistic
+lo = optimize.brentq(lambda nc: stats.nct.sf(t, n - 1, nc) - 0.025, -30, 30)
+hi = optimize.brentq(lambda nc: stats.nct.cdf(t, n - 1, nc) - 0.025, -30, 30)
+print(lo / np.sqrt(n), hi / np.sqrt(n))       # 0.415  2.118
+
+# 4. pingouin (su cohen_d pareado usa la raíz de la media de las varianzas, no d_z)
+print(pg.ttest(antes, despues, paired=True).round(4))
+#              T  dof alternative   p_val         CI95  cohen_d  power    BF10
+# T_test  4.0621    9   two-sided  0.0028  [0.7, 2.46]   0.8322   0.65  17.258
+
+# 5. Alternativas: Wilcoxon de rangos con signo y permutación exacta de signos
+print(stats.wilcoxon(D).pvalue)               # 0.0039 (descarta la diferencia nula)
+perm = stats.permutation_test((D,), np.mean, permutation_type="samples",
+                              n_resamples=np.inf)
+print(perm.pvalue)                            # 0.0039 (exacto, 2^10 = 1024 reasignaciones)
+
+# 6. Potencia: n de pares para d_z = 0.5, alfa = 0.05, potencia 0.80
+print(TTestPower().solve_power(effect_size=0.5, alpha=0.05, power=0.80))   # 33.37 -> 34
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# Nivel valle de tacrolimus (ng/mL) antes y 4 semanas después de la conversión
+antes   <- c(6.9, 5.8, 6.1, 5.1, 4.9, 9.4, 10.5, 6.6, 9.6, 8.4)
+despues <- c(5.7, 3.4, 4.8, 3.8, 4.9, 8.4, 8.7, 5.8, 5.0, 7.0)
+D <- round(antes - despues, 1)
+
+# t pareada. Desde R 4.4.0 la interfaz de fórmula no admite paired = TRUE:
+# usa vectores (o Pair(antes, despues) ~ 1).
+t.test(antes, despues, paired = TRUE)
+# t = 4.0621, df = 9, p-value = 0.002833
+# 95 percent confidence interval: 0.7001142 2.4598858
+# mean difference: 1.58
+
+t.test(D, mu = 0)                    # idéntico: t de una muestra sobre las diferencias
+t.test(antes, despues)               # ERROR de diseño (independientes): t = 1.8608, df = 17.776, p = 0.07939
+
+# Tamaños del efecto
+# install.packages(c("effectsize", "pwr"))
+library(effectsize)
+cohens_d(D)                          # d_z = 1.28, IC 95 % [0.41, 2.12]
+d_av <- mean(D) / mean(c(sd(antes), sd(despues)))           # 0.83
+r    <- cor(antes, despues)                                 # 0.795
+d_rm <- mean(D) / sd(D) * sqrt(2 * (1 - r))                 # 0.82
+
+# Alternativas
+wilcox.test(D)                       # avisa de empates/ceros y usa aproximación normal
+
+# Potencia (d = d_z)
+library(pwr)
+pwr.t.test(d = 0.5, sig.level = 0.05, power = 0.80, type = "paired")   # n = 33.37 pares
+
+# Factor de Bayes JZS (Rouder et al., 2009)
+# install.packages("BayesFactor")
+library(BayesFactor)
+ttestBF(x = antes, y = despues, paired = TRUE)   # BF10 aprox. 17
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> En 10 receptores de trasplante hepático convertidos de tacrolimus en dos tomas diarias a una toma diaria con la misma dosis total, el nivel valle fue menor a las cuatro semanas (*M* = 5.75 ng/mL, *DE* = 1.79) que antes de la conversión (*M* = 7.33 ng/mL, *DE* = 2.00). El descenso medio fue de 1.58 ng/mL, IC 95 % [0.70, 2.46], *t*(9) = 4.06, *p* = .003, $d_z$ = 1.28, IC 95 % [0.41, 2.12]; $g_{av}$ = 0.76. La correlación entre momentos fue *r* = .80. Un Wilcoxon de rangos con signo dio la misma conclusión (*p* = .004).
+
+Qué no omitir:
+
+- Que el análisis es pareado y qué define el par.
+- Media y DE de cada condición, y además media y DE de las diferencias (o la correlación entre condiciones), imprescindibles para metaanálisis y cálculos de potencia futuros.
+- Qué d se reporta ($d_z$, $d_{av}$, $d_{rm}$) y por qué.
+- En ensayos cruzados, el orden de las condiciones y el periodo de lavado.
+
+## Errores frecuentes
+
+1. **Analizar como independientes datos pareados.** En el ejemplo, Welch da $p = .079$ frente a $p = .003$: ignorar el emparejamiento tira la información de la correlación.
+2. **Analizar como pareados datos que no lo están**, por ejemplo emparejando por orden de llegada o por posición tras ordenar.
+3. **Antes-después sin grupo control.** El cambio puede deberse a regresión a la media, maduración, efectos de la práctica o efecto placebo. Con un grupo control, la comparación correcta es entre grupos, idealmente con ANCOVA sobre la medida final ajustando por la inicial (Vickers y Altman, 2001).
+4. **Comparar significaciones entre brazos.** Hacer una t pareada antes-después en cada grupo y concluir que el tratamiento funciona porque el cambio es significativo en el grupo tratado y no en el control es un error muy extendido en ensayos clínicos (Bland y Altman, 2011). Es un caso del error general de que la diferencia entre «significativo» y «no significativo» no es en sí misma significativa (Gelman y Stern, 2006).
+5. **Juzgar el efecto por el solapamiento de los IC de cada condición.** En diseños intra-sujeto esos IC incluyen la variabilidad entre sujetos y pueden solaparse casi por completo con una diferencia pareada clarísima. Muestra el IC de la diferencia media.
+6. **Comprobar la normalidad de cada condición** en lugar de la de las diferencias, o usar un test de normalidad como filtro.
+7. **Reportar $d_z$ como si fuera comparable con una d entre sujetos**, o calcular d a partir del t pareado con fórmulas de grupos independientes (Dunlap et al., 1996).
+8. **Ignorar el orden** en diseños intra-sujeto sin contrabalancear, o el periodo en ensayos cruzados.
+
+## Variantes, extensiones y estado del arte
+
+- **[Wilcoxon de rangos con signo](/tests/wilcoxon-signo-rango/)** y **[prueba del signo](/tests/prueba-signo/)**: alternativas no paramétricas sobre las diferencias.
+- **Permutación de signos:** bajo $H_0$ de intercambiabilidad dentro de cada par, cambiar al azar el signo de cada diferencia genera la distribución nula exacta del estadístico. Con $n$ pares hay $2^n$ asignaciones. Véase [test de permutación](/tests/permutacion/).
+- **[Bootstrap](/tests/bootstrap/)** de la media de las diferencias (percentil, BCa o bootstrap-t).
+- **t recortada sobre las diferencias** (Tukey-McLaughlin) y **Yuen pareado** sobre medias recortadas marginales; véase [t de Yuen](/tests/t-yuen/).
+- **Bayesiano:** el factor de Bayes JZS de Rouder et al. (2009) para una muestra se aplica a las diferencias; en el ejemplo, $BF_{10} \approx 17$. Véase [factor de Bayes](/tests/factor-bayes/).
+- **Equivalencia:** el [TOST](/tests/tost/) pareado contrasta si la diferencia media cae dentro de unos márgenes; es el procedimiento estándar en bioequivalencia con diseños cruzados (Schuirmann, 1987), aplicado a los logaritmos.
+- **Ensayos cruzados AB/BA:** el análisis de Hills y Armitage (1979) compara entre secuencias las diferencias por periodo y separa el efecto del tratamiento del efecto del periodo (Senn, 2002).
+- **[ANOVA de medidas repetidas](/tests/anova-medidas-repetidas/)** y **[modelos mixtos](/tests/modelos-mixtos/)**: más de dos medidas, covariables, datos faltantes.
+- **[T² de Hotelling](/tests/hotelling-t2/)** para una muestra: varias diferencias pareadas a la vez.
+
+## Uso en la literatura
+
+La t pareada es omnipresente en psicología experimental (diseños intra-sujeto), fisiología, farmacología clínica (ensayos cruzados y bioequivalencia), agronomía y ciencias del deporte. Sus problemas más documentados no son técnicos sino de diseño: los análisis antes-después sin grupo control y las comparaciones de cambios intra-grupo entre brazos de un ensayo, criticadas repetidamente en la literatura médica (Vickers y Altman, 2001; Bland y Altman, 2011). En psicología, el trabajo de Lakens (2013) ha generalizado la práctica de indicar qué d se reporta y de usar $d_z$ para la planificación. CONSORT tiene una extensión específica para ensayos cruzados (Dwan et al., 2019).
+
+## Referencias
+
+- Algina, J. y Keselman, H. J. (2003). Approximate confidence intervals for effect sizes. *Educational and Psychological Measurement, 63*(4), 537–553.
+- Bland, J. M. y Altman, D. G. (2011). Comparisons against baseline within randomised groups are often used and can be highly misleading. *Trials, 12*, 264.
+- Cousineau, D. (2005). Confidence intervals in within-subject designs: A simpler solution to Loftus and Masson's method. *Tutorials in Quantitative Methods for Psychology, 1*(1), 42–45.
+- Cushny, A. R. y Peebles, A. R. (1905). The action of optical isomers: II. Hyoscines. *The Journal of Physiology, 32*, 501–510.
+- Dunlap, W. P., Cortina, J. M., Vaslow, J. B. y Burke, M. J. (1996). Meta-analysis of experiments with matched groups or repeated measures designs. *Psychological Methods, 1*(2), 170–177.
+- Dwan, K., Li, T., Altman, D. G. y Elbourne, D. (2019). CONSORT 2010 statement: Extension to randomised crossover trials. *BMJ, 366*, l4378.
+- Fisher, R. A. (1925). *Statistical methods for research workers*. Oliver and Boyd.
+- Gelman, A. y Stern, H. (2006). The difference between «significant» and «not significant» is not itself statistically significant. *The American Statistician, 60*(4), 328–331.
+- Hills, M. y Armitage, P. (1979). The two-period cross-over clinical trial. *British Journal of Clinical Pharmacology, 8*(1), 7–20.
+- Lakens, D. (2013). Calculating and reporting effect sizes to facilitate cumulative science: A practical primer for t-tests and ANOVAs. *Frontiers in Psychology, 4*, 863.
+- Loftus, G. R. y Masson, M. E. J. (1994). Using confidence intervals in within-subject designs. *Psychonomic Bulletin & Review, 1*(4), 476–490.
+- Morey, R. D. (2008). Confidence intervals from normalized data: A correction to Cousineau (2005). *Tutorials in Quantitative Methods for Psychology, 4*(2), 61–64.
+- Rouder, J. N., Speckman, P. L., Sun, D., Morey, R. D. e Iverson, G. (2009). Bayesian t tests for accepting and rejecting the null hypothesis. *Psychonomic Bulletin & Review, 16*(2), 225–237.
+- Schuirmann, D. J. (1987). A comparison of the two one-sided tests procedure and the power approach for assessing the equivalence of average bioavailability. *Journal of Pharmacokinetics and Biopharmaceutics, 15*(6), 657–680.
+- Senn, S. (2002). *Cross-over trials in clinical research* (2.ª ed.). Wiley.
+- Senn, S. y Richardson, W. (1994). The first t-test. *Statistics in Medicine, 13*(8), 785–803.
+- Student. (1908). The probable error of a mean. *Biometrika, 6*(1), 1–25.
+- Vickers, A. J. y Altman, D. G. (2001). Analysing controlled trials with baseline and follow up measurements. *BMJ, 323*(7321), 1123–1124.

@@ -1,0 +1,383 @@
+---
+titulo: "Test G (razón de verosimilitudes para recuentos)"
+corto: "Test G"
+alias: ["G-test", "log-likelihood ratio test", "G² de razón de verosimilitudes", "test de la razón de verosimilitudes para tablas de contingencia"]
+familia: categoricos
+orden: 50
+tipo: no paramétrico
+anio: 1957
+autores: "Fundamento en el teorema de Samuel S. Wilks (1938); difusión como «G-test» por Barnet Woolf (1957), Solomon Kullback (1959) y Robert R. Sokal y F. James Rohlf (1969); corrección de D. A. Williams (1976)"
+pregunta: "¿Se ajustan los recuentos a un modelo teórico, o son independientes dos variables categóricas, medido con la razón de verosimilitudes?"
+resumen: "Alternativa a la χ² de Pearson basada en la razón de verosimilitudes, G = 2 Σ O ln(O/E). Es asintóticamente equivalente a la χ², se interpreta como divergencia de Kullback-Leibler o información mutua y es exactamente aditiva al particionar tablas, lo que la hace popular en ecología y genética."
+respuesta: "Categórica (nominal) con recuentos"
+escala: [nominal]
+predictor: "Ninguno (bondad de ajuste) o categórico (independencia)"
+diseno: "Observaciones independientes clasificadas en una o dos variables categóricas"
+uso: 3
+usoNota: "Estándar en biometría ecológica y genética siguiendo a Sokal y Rohlf; en modelos log-lineales y regresión es el estadístico de desviación (deviance), aunque en ciencias de la salud y sociales predomina la χ² de Pearson."
+requisitos:
+  - texto: "Observaciones independientes, cada una en una sola categoría"
+    critico: true
+    comprobar: "Por diseño: sin medidas repetidas, sin conglomerados, categorías exhaustivas y mutuamente excluyentes."
+    siFalla: "McNemar o Q de Cochran para datos pareados; GEE o modelos mixtos con conglomerados."
+  - texto: "Recuentos, no porcentajes"
+    critico: true
+    comprobar: "Los observados deben sumar N, el número de unidades."
+    siFalla: "Volver a los recuentos originales."
+  - texto: "Frecuencias esperadas suficientes (más exigente que para la χ² de Pearson)"
+    critico: true
+    comprobar: "Calcular las esperadas; con esperadas medias por debajo de 5, G tiende a apartarse de la χ² más que el estadístico de Pearson."
+    siFalla: "Corrección de Williams, test exacto (multinomial, Fisher o Freeman-Halton) o Monte Carlo; la χ² de Pearson o Cressie-Read (λ = 2/3) aproximan mejor."
+  - texto: "Hipótesis y particiones fijadas antes de ver los datos"
+    critico: false
+    comprobar: "Que los contrastes de la partición respondan a preguntas planificadas y sean ortogonales."
+    siFalla: "Si las particiones se eligen a posteriori, corregir por multiplicidad o tratarlas como exploratorias."
+efecto: "Información mutua (G / 2N, en nats) o su versión normalizada; V de Cramér; w de Cohen; residuos de desviación por celda"
+alternativas: ["chi-cuadrado-independencia", "chi-cuadrado-bondad", "fisher-exacto", "regresion-logistica", "wald-rv-score"]
+graficas: ["Mosaico", "Barras", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Mosaico from "../../components/graficas/Mosaico.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+## Qué pregunta responde
+
+El test G contesta las mismas preguntas que las dos versiones de la χ² de Pearson:
+
+- **Bondad de ajuste:** ¿se reparten los recuentos de $k$ categorías según unas proporciones teóricas? Por ejemplo, una proporción de sexos 1:1, proporciones mendelianas o una distribución uniforme de nidos entre orientaciones.
+- **Independencia u homogeneidad:** ¿están asociadas dos variables categóricas? Por ejemplo, especie y microhábitat, genotipo y población, o tratamiento y desenlace.
+
+Lo que cambia es la forma de medir la discrepancia entre observado y esperado. En lugar de sumar diferencias al cuadrado, el test G compara la verosimilitud de los datos bajo el modelo de $H_0$ con la verosimilitud bajo el modelo que reproduce exactamente las frecuencias observadas. Esa elección tiene tres consecuencias prácticas:
+
+1. el estadístico es el mismo que se usa en todos los modelos log-lineales y de regresión logística (la desviación o *deviance*), de modo que el test G conecta con ellos de forma natural;
+2. es **exactamente aditivo**: al descomponer una tabla en subtablas independientes, los G de las partes suman el G total, cosa que no ocurre con la χ² de Pearson;
+3. tiene una lectura en teoría de la información: es $2N$ veces la divergencia de Kullback-Leibler entre las proporciones observadas y las esperadas.
+
+En ecología, biología evolutiva y genética de poblaciones es el test de tablas de contingencia preferido por la tradición de Sokal y Rohlf, cuyo manual *Biometry* lo adoptó como método principal.
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto (datos ilustrativos): 110 receptores de un trasplante hepático, 70 hombres y 40 mujeres, clasificados por la indicación principal del trasplante en tres grupos (cirrosis alcohólica, enfermedad hepática asociada a disfunción metabólica o MASLD, y hepatopatía colestásica o autoinmune). La pregunta es si la distribución de indicaciones difiere entre sexos.
+
+<Galeria>
+
+<Mosaico titulo="Indicación del trasplante según el sexo" filas={["Hombres", "Mujeres"]} columnas={["Alcohólica", "MASLD", "Colestásica/autoinmune"]} tabla={[[38, 22, 10], [10, 14, 16]]} residuos pie="El color indica el signo y la magnitud del residuo de Pearson de cada celda: exceso de hombres en la cirrosis alcohólica y de mujeres en la hepatopatía colestásica o autoinmune. Los residuos de desviación, propios del test G, tienen el mismo signo y una magnitud parecida en esta tabla." />
+
+<Barras titulo="Receptores observados y esperados por indicación" categorias={["Alcohólica", "MASLD", "Colestásica/autoinmune"]} series={[{ nombre: "Hombres observados", valores: [38, 22, 10] }, { nombre: "Hombres esperados", valores: [30.55, 22.91, 16.55] }, { nombre: "Mujeres observadas", valores: [10, 14, 16] }, { nombre: "Mujeres esperadas", valores: [17.45, 13.09, 9.45] }]} etiquetaY="Número de receptores" pie="Esperados: los recuentos que habría si la indicación no dependiera del sexo. La discrepancia se concentra en los extremos (alcohólica y colestásica o autoinmune); en MASLD lo observado coincide casi con lo esperado." />
+
+<Barras titulo="Perfil de indicaciones en cada sexo" modo="apiladas100" categorias={["Hombres", "Mujeres"]} series={[{ nombre: "Alcohólica", valores: [38, 10] }, { nombre: "MASLD", valores: [22, 14] }, { nombre: "Colestásica/autoinmune", valores: [10, 16] }]} pie="Barras apiladas al 100 %: la cirrosis alcohólica es el 54 % de las indicaciones en hombres y el 25 % en mujeres; la hepatopatía colestásica o autoinmune, el 14 % y el 40 %." />
+
+<DistribucionNula titulo="Distribución χ² con 2 gl bajo H₀" dist="chi2" gl={2} observado={12.32} etiquetaX="G" pie="Distribución del estadístico si la indicación fuera independiente del sexo. El valor crítico al 5 % es 5.99; G = 12.32 deja a su derecha un área de 0.0021, el valor p." />
+
+</Galeria>
+
+## Origen e historia
+
+El fundamento es el teorema de Wilks (1938): bajo condiciones de regularidad, $-2\ln\Lambda$, donde $\Lambda$ es el cociente entre la verosimilitud máxima bajo $H_0$ y la verosimilitud máxima sin restricciones, sigue asintóticamente una χ² con tantos gl como restricciones impone $H_0$. Aplicado a datos multinomiales, ese estadístico es $2\sum O \ln(O/E)$. Ya Neyman y Pearson habían propuesto la razón de verosimilitudes como principio general para construir contrastes en 1928.
+
+El nombre "G" se popularizó en los años cincuenta. Woolf (1957) presentó el "log likelihood ratio test (the G-test)" con tablas y métodos para tablas de contingencia en genética humana. Kullback (1959), en *Information Theory and Statistics*, desarrolló la conexión con la información discriminante (la divergencia que hoy lleva su nombre) y su aditividad. Sokal y Rohlf lo adoptaron en la primera edición de *Biometry* (1969) como test por defecto para frecuencias, y su influencia explica que siga siendo el estándar en revistas de ecología y evolución.
+
+Williams (1976) propuso un factor de corrección que mejora la aproximación χ² con muestras pequeñas. Cressie y Read (1984) mostraron que G y la χ² de Pearson son dos miembros de una misma familia de estadísticos de divergencia de potencia.
+
+## Intuición
+
+Supón que los datos son multinomiales. Bajo el modelo saturado (sin restricciones), la mejor estimación de la probabilidad de cada celda es la proporción observada, $O/N$. Bajo $H_0$, es $E/N$. La razón de verosimilitudes compara lo bien que cada modelo explica los datos:
+
+$$
+\Lambda = \prod_{\text{celdas}} \left(\frac{E}{O}\right)^{O}.
+$$
+
+Si $H_0$ es cierta, ambos modelos explican los datos casi igual y $\Lambda$ está cerca de 1. Si no lo es, el modelo restringido explica mucho peor y $\Lambda$ se acerca a 0. Tomar $-2\ln\Lambda$ convierte ese cociente en una cantidad positiva que crece con la discrepancia y cuya distribución conocemos.
+
+La lectura informacional es igual de útil. $\sum (O/N) \ln[(O/N)/(E/N)]$ es la divergencia de Kullback-Leibler $D_{\text{KL}}(\hat p \,\|\, p_0)$: cuánta información se pierde, en promedio por observación, al describir los datos con el modelo de $H_0$. G es esa pérdida multiplicada por $2N$. En independencia, la divergencia es la **información mutua** entre las dos variables: cuánto se reduce la incertidumbre sobre una al conocer la otra.
+
+## Hipótesis
+
+**Bondad de ajuste**, con $k$ categorías:
+
+$$
+H_0:\ p_j = p_{0j}\ \ \forall j \qquad\text{frente a}\qquad H_1:\ p_j \neq p_{0j}\ \text{para algún } j.
+$$
+
+**Independencia** en una tabla $r \times c$:
+
+$$
+H_0:\ \pi_{ij} = \pi_{i\cdot}\,\pi_{\cdot j}\ \ \forall i, j \qquad\text{frente a}\qquad H_1:\ \text{no independencia}.
+$$
+
+Igual que con la χ², la alternativa no tiene dirección salvo en el caso de una sola proporción o una tabla 2 × 2, donde existen versiones con signo (la raíz con signo de G).
+
+## Estadístico de contraste
+
+### Definición
+
+$$
+G = 2\sum_{\text{celdas}} O \,\ln\!\left(\frac{O}{E}\right),
+$$
+
+con el convenio $0 \ln 0 = 0$ (las celdas con $O = 0$ no aportan nada). Las esperadas son $E_j = N p_{0j}$ en bondad de ajuste y $E_{ij} = R_i C_j / N$ en independencia, igual que en la χ². En la notación de modelos lineales generalizados, G es la **desviación** del modelo de $H_0$ respecto al saturado, y por eso a veces se escribe $G^2$.
+
+### Distribución bajo H₀
+
+Por el teorema de Wilks, bajo $H_0$ y con esperadas grandes,
+
+$$
+G \ \dot\sim\ \chi^2_\nu,
+$$
+
+con los mismos grados de libertad que la χ² de Pearson: $\nu = k - 1 - m$ en bondad de ajuste ($m$ parámetros estimados) y $\nu = (r-1)(c-1)$ en independencia.
+
+### Relación con la χ² de Pearson
+
+Desarrollando $O \ln(O/E)$ en serie de Taylor alrededor de $O = E$:
+
+$$
+O\ln\frac{O}{E} = (O - E) + \frac{(O - E)^2}{2E} - \frac{(O-E)^3}{6E^2} + \dots
+$$
+
+Como $\sum (O - E) = 0$, queda $G = X^2 + O\big((O-E)^3/E^2\big)$. Los dos estadísticos son asintóticamente equivalentes bajo $H_0$ y difieren por términos que se anulan con $N$ grande. Cuando discrepan mucho, es señal de que alguna esperada es pequeña y la aproximación χ² es dudosa para ambos.
+
+### Corrección de Williams
+
+Williams (1976) propuso dividir G por un factor $q > 1$ que acerca su media a la de la χ²:
+
+- bondad de ajuste con $k$ categorías: $q = 1 + \dfrac{k + 1}{6N}$;
+- independencia en $r \times c$:
+$$
+q = 1 + \frac{\left(N\sum_i \frac{1}{R_i} - 1\right)\left(N\sum_j \frac{1}{C_j} - 1\right)}{6N(r-1)(c-1)}.
+$$
+
+El estadístico corregido es $G_{\text{adj}} = G/q$. Sokal y Rohlf recomiendan aplicarlo siempre; con muestras grandes, $q \approx 1$ y no cambia nada.
+
+### Aditividad
+
+Si una tabla $r \times c$ se descompone en subtablas según una partición ortogonal (por ejemplo, comparando primero las columnas 1 y 2, y después la suma de ambas con la columna 3), los G de las subtablas suman exactamente el G total, y lo mismo ocurre con los gl. Es consecuencia de que el logaritmo convierte productos de verosimilitudes en sumas. Con la χ² de Pearson, la suma de las partes solo coincide con el total de forma aproximada.
+
+Esta propiedad permite tres usos frecuentes en biometría:
+
+- **descomponer una asociación** en contrastes planificados con interpretación sustantiva;
+- **test de heterogeneidad entre réplicas**: con varias réplicas de un experimento de bondad de ajuste, $G_{\text{total}} = G_{\text{agrupado}} + G_{\text{heterogeneidad}}$, y el último contrasta si las réplicas son homogéneas antes de agruparlas;
+- **modelos log-lineales jerárquicos**: la diferencia de desviaciones entre modelos anidados es un test G con gl igual a la diferencia de parámetros.
+
+### Exacto frente a asintótico
+
+El valor p exacto se obtiene como en la χ²: test multinomial exacto en bondad de ajuste, Fisher o Freeman-Halton en independencia, o Monte Carlo condicionado a los márgenes usando G como estadístico de ordenación.
+
+## Requisitos y supuestos en detalle
+
+**Independencia y recuentos.** Los mismos que en la χ²: cada unidad aporta una sola observación, y la tabla contiene recuentos, no porcentajes ni medias.
+
+**Esperadas suficientes.** Aquí está la principal diferencia práctica. Con esperadas pequeñas, la aproximación χ² es peor para G que para $X^2$. Larntz (1978) comparó niveles exactos de ambos estadísticos y encontró que G tiende a rechazar demasiado cuando hay esperadas pequeñas, mientras que $X^2$ se mantiene más cerca del nivel nominal. Agresti (2013) resume que la aproximación de G suele ser deficiente cuando $N/(rc)$ es menor que 5. Por eso Sokal y Rohlf acompañan siempre el test G de la corrección de Williams, y McDonald (2014) recomienda un test exacto cuando $N$ es menor que unos mil.
+
+**Particiones planificadas.** La aditividad no convierte en confirmatorio un análisis exploratorio. Si las subtablas se eligen después de mirar la tabla completa, los G parciales son contrastes a posteriori y deben corregirse por multiplicidad.
+
+## Cómo comprobar los supuestos
+
+Igual que en la χ²: la independencia se comprueba en el diseño y las esperadas se calculan. Un diagnóstico sencillo es calcular G y $X^2$ a la vez. Si difieren poco, la aproximación es fiable para ambos; si difieren mucho (por ejemplo, uno da $p = 0.03$ y el otro $p = 0.08$), alguna celda tiene una esperada demasiado pequeña y conviene un test exacto.
+
+Con tablas grandes, revisar los **residuos de desviación** por celda, $\operatorname{sign}(O - E)\sqrt{2\lvert O\ln(O/E) - (O - E)\rvert}$, cuya suma de cuadrados es G, ayuda a localizar las celdas que dominan el estadístico.
+
+## Robustez y qué hacer si fallan
+
+**Esperadas pequeñas.** Por orden de preferencia: test exacto o de Monte Carlo; G con corrección de Williams; χ² de Pearson o Cressie-Read con $\lambda = 2/3$, que se aproximan mejor a la χ² con muestras pequeñas.
+
+**Falta de independencia.** Como en cualquier test de recuentos, no hay robustez: los valores p son demasiado pequeños. En modelos log-lineales y logísticos, la sobredispersión se corrige con un parámetro de escala (cuasi-verosimilitud) o con GEE.
+
+**Categorías ordenadas.** El test G ómnibus ignora el orden. Para alternativas de tendencia, [Cochran-Armitage](/tests/cochran-armitage/) o un modelo log-lineal con puntuaciones (asociación lineal por lineal).
+
+## Tamaño del efecto e intervalos
+
+La medida natural es la **información mutua** estimada:
+
+$$
+\hat I(X; Y) = \frac{G}{2N} = \sum_{ij} \hat\pi_{ij}\ln\frac{\hat\pi_{ij}}{\hat\pi_{i\cdot}\hat\pi_{\cdot j}} \quad\text{(nats)},
+$$
+
+que vale 0 bajo independencia y se puede expresar en bits dividiendo por $\ln 2$. Para comparar entre tablas se normaliza, por ejemplo dividiendo por la entropía de una de las variables (coeficiente de incertidumbre de Theil). La información mutua muestral está sesgada al alza; con tablas pequeñas, conviene comparar con su valor esperado bajo $H_0$, aproximadamente $(r-1)(c-1)/(2N)$.
+
+También pueden usarse las medidas de la χ², la [V de Cramér](/tests/chi-cuadrado-independencia/) o la w de Cohen, que son más conocidas fuera de la teoría de la información. En tablas 2 × 2, la odds ratio con IC sigue siendo la medida más interpretable.
+
+## Potencia y tamaño muestral
+
+Bajo una alternativa fija, G sigue aproximadamente una χ² no central con $\nu$ gl y no centralidad $\lambda = 2N\,D_{\text{KL}}(p_1 \,\|\, p_0)$. Para alternativas cercanas a $H_0$, $2D_{\text{KL}} \approx w^2$, así que el tamaño muestral es prácticamente el mismo que para la χ² de Pearson (véase [χ² de independencia](/tests/chi-cuadrado-independencia/)): por ejemplo, unas 108 observaciones para $w = 0.3$ con 2 gl, $\alpha = 0.05$ y potencia 0.80. Para alternativas alejadas, las dos aproximaciones difieren, y la vía más segura es simular: generar muchas tablas bajo la alternativa y contar en qué proporción se rechaza.
+
+## Ejemplo resuelto
+
+Un programa de trasplante hepático clasifica a 110 receptores (datos ilustrativos) por sexo y por la indicación principal del trasplante: cirrosis alcohólica, MASLD o hepatopatía colestásica o autoinmune. ¿Difiere la distribución de indicaciones entre hombres y mujeres?
+
+<div className="tabla-desplazable">
+
+| | Alcohólica | MASLD | Colestásica/autoinmune | Total |
+|---|---|---|---|---|
+| Hombres | 38 | 22 | 10 | 70 |
+| Mujeres | 10 | 14 | 16 | 40 |
+| Total | 48 | 36 | 26 | 110 |
+
+</div>
+
+**Paso 1. Esperadas.** $E_{ij} = R_i C_j/N$: 30.545, 22.909 y 16.545 en hombres; 17.455, 13.091 y 9.455 en mujeres.
+
+**Paso 2. Contribuciones** $O\ln(O/E)$:
+
+<div className="tabla-desplazable">
+
+| Celda | $O$ | $E$ | $O/E$ | $O\ln(O/E)$ |
+|---|---|---|---|---|
+| Hombres, alcohólica | 38 | 30.545 | 1.244 | 8.298 |
+| Hombres, MASLD | 22 | 22.909 | 0.960 | −0.891 |
+| Hombres, colestásica/autoinmune | 10 | 16.545 | 0.604 | −5.035 |
+| Mujeres, alcohólica | 10 | 17.455 | 0.573 | −5.570 |
+| Mujeres, MASLD | 14 | 13.091 | 1.069 | 0.940 |
+| Mujeres, colestásica/autoinmune | 16 | 9.455 | 1.692 | 8.417 |
+| Suma | | | | 6.159 |
+
+</div>
+
+**Paso 3. Estadístico.** $G = 2 \times 6.159 = 12.32$, con $\nu = (2-1)(3-1) = 2$ gl. Con 2 gl, $p = e^{-G/2} = e^{-6.159} = 0.0021$.
+
+**Paso 4. Corrección de Williams.**
+
+$$
+q = 1 + \frac{\big(110(\tfrac{1}{70} + \tfrac{1}{40}) - 1\big)\big(110(\tfrac{1}{48} + \tfrac{1}{36} + \tfrac{1}{26}) - 1\big)}{6 \times 110 \times 1 \times 2} = 1 + \frac{3.321 \times 8.578}{1320} = 1.0216.
+$$
+
+$G_{\text{adj}} = 12.32/1.0216 = 12.06$, $p = 0.0024$.
+
+**Paso 5. Comparación con Pearson.** $X^2 = 12.22$, $p = 0.0022$. Los dos estadísticos coinciden en lo esencial, como corresponde a una tabla con todas las esperadas por encima de 9.
+
+**Paso 6. Partición aditiva.** Se plantean dos preguntas ortogonales:
+
+1. ¿Difieren los sexos en el reparto entre cirrosis alcohólica y MASLD? Subtabla [[38, 22], [10, 14]]: $G_1 = 3.27$, 1 gl, $p = 0.071$.
+2. ¿Difieren en el peso de la hepatopatía colestásica o autoinmune frente al resto? Subtabla [[60, 10], [24, 16]]: $G_2 = 9.05$, 1 gl, $p = 0.0026$.
+
+$G_1 + G_2 = 3.27 + 9.05 = 12.32 = G$, y $1 + 1 = 2$ gl. Con la χ² de Pearson, las partes darían $3.29 + 9.32 = 12.61$, distinto del total de 12.22.
+
+**Paso 7. Tamaño del efecto.** Información mutua $\hat I = 12.32/(2 \times 110) = 0.056$ nats $= 0.081$ bits. La V de Cramér, calculada con $X^2$, es $\sqrt{12.22/110} = 0.33$.
+
+**Interpretación.** La distribución de indicaciones difiere entre sexos ($G_{\text{adj}}(2) = 12.06$, $p = 0.002$). En los hombres predomina la cirrosis alcohólica (54 %); en las mujeres, la hepatopatía colestásica o autoinmune (40 %). La partición atribuye la mayor parte de la asociación a esta segunda componente; la diferencia en el reparto entre cirrosis alcohólica y MASLD no alcanza la significación con esta muestra.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# Requisitos: pip install numpy scipy
+import numpy as np
+from scipy import stats
+
+O = np.array([[38, 22, 10],    # Hombres: alcohólica, MASLD, colestásica/autoinmune
+              [10, 14, 16]])   # Mujeres
+N = O.sum()
+
+# Test G de independencia (lambda_="log-likelihood")
+g = stats.chi2_contingency(O, lambda_="log-likelihood")
+print(g.statistic, g.dof, g.pvalue)          # 12.319  2  0.00211
+E = g.expected_freq                          # [[30.55 22.91 16.55] [17.45 13.09 9.45]]
+
+# Corrección de Williams
+R, C = O.sum(axis=1), O.sum(axis=0)
+r, c = O.shape
+q = 1 + (N * np.sum(1 / R) - 1) * (N * np.sum(1 / C) - 1) / (6 * N * (r - 1) * (c - 1))
+G_adj = g.statistic / q
+print(q, G_adj, stats.chi2.sf(G_adj, g.dof))  # 1.0216  12.058  0.00241
+
+# Pearson para comparar
+print(stats.chi2_contingency(O).statistic)    # 12.223
+
+# Partición aditiva
+O1 = O[:, :2]                                  # alcohólica frente a MASLD
+O2 = np.column_stack([O[:, :2].sum(axis=1), O[:, 2]])  # (alcohólica+MASLD) frente a colestásica/autoinmune
+g1 = stats.chi2_contingency(O1, lambda_="log-likelihood", correction=False)
+g2 = stats.chi2_contingency(O2, lambda_="log-likelihood", correction=False)
+print(g1.statistic, g2.statistic, g1.statistic + g2.statistic)  # 3.268 9.050 12.319
+
+# Información mutua (nats y bits)
+I = g.statistic / (2 * N)
+print(I, I / np.log(2))                        # 0.0560  0.0808
+
+# Bondad de ajuste con G: scipy.stats.power_divergence
+print(stats.power_divergence([38, 22, 10], lambda_="log-likelihood"))  # G = 17.53 frente a uniforme
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages("DescTools")
+library(DescTools)
+O <- matrix(c(38, 22, 10,
+              10, 14, 16), nrow = 2, byrow = TRUE,
+            dimnames = list(Sexo = c("Hombre", "Mujer"),
+                            Indicacion = c("Alcoholica", "MASLD", "Colestasica_autoinmune")))
+
+GTest(O)                          # G = 12.319, X-squared df = 2, p = 0.0021
+GTest(O, correct = "williams")    # G = 12.058, p = 0.0024
+
+# A mano, como desviación de un modelo log-lineal de independencia
+E <- outer(rowSums(O), colSums(O)) / sum(O)
+G <- 2 * sum(O * log(O / E))      # 12.319
+pchisq(G, df = 2, lower.tail = FALSE)
+
+# Equivalente con un GLM de Poisson: la desviación residual es G
+d <- as.data.frame(as.table(O))
+m <- glm(Freq ~ Sexo + Indicacion, family = poisson, data = d)
+deviance(m)                       # 12.319 con df.residual(m) = 2
+
+# Partición aditiva
+G1 <- GTest(O[, 1:2])$statistic                         # 3.268
+G2 <- GTest(cbind(rowSums(O[, 1:2]), O[, 3]))$statistic  # 9.050
+G1 + G2                                                  # 12.319
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> La distribución de indicaciones del trasplante difirió entre sexos (test G con corrección de Williams, $G_{\text{adj}}(2, N = 110) = 12.06$, $p = .002$; información mutua = 0.08 bits). La partición ortogonal, planificada de antemano, atribuyó la diferencia sobre todo al peso de la hepatopatía colestásica o autoinmune frente al resto ($G(1) = 9.05$, $p = .003$); el reparto entre cirrosis alcohólica y MASLD no difirió de forma significativa ($G(1) = 3.27$, $p = .071$).
+
+No omitas: si se aplicó la corrección de Williams, las esperadas mínimas, los gl y, si hay partición, que era planificada.
+
+## Errores frecuentes
+
+1. **Usar G sin corrección con esperadas pequeñas.** Es más sensible que $X^2$ a esa situación.
+2. **Creer que la aditividad legitima cualquier partición.** Las particiones deben ser ortogonales y, para ser confirmatorias, planificadas.
+3. **Sumar χ² de Pearson de subtablas** esperando que coincidan con el total.
+4. **Olvidar la corrección por continuidad de SciPy.** `chi2_contingency` aplica Yates por defecto cuando $\nu = 1$, también con `lambda_="log-likelihood"`; para G sin corrección hay que pasar `correction=False`.
+5. **Agrupar réplicas sin contrastar antes su heterogeneidad.** El G de heterogeneidad existe precisamente para eso.
+6. **Aplicarlo a datos no independientes**, por ejemplo, contando el mismo individuo en varias observaciones.
+
+## Variantes, extensiones y estado del arte
+
+**Familia de Cressie-Read.** $2\sum O[(O/E)^\lambda - 1]/[\lambda(\lambda+1)]$ incluye $X^2$ ($\lambda = 1$), G ($\lambda \to 0$), el G de Kullback "inverso" o mínima información discriminante ($\lambda \to -1$) y el de Freeman-Tukey ($\lambda = -1/2$). Cressie y Read (1984) recomendaron $\lambda = 2/3$.
+
+**Modelos log-lineales.** G es la desviación de cualquier modelo log-lineal o logístico. Comparar modelos anidados por diferencia de desviaciones generaliza el test a tablas multidimensionales, interacciones de orden superior y covariables. Véase [Wald, RV y score](/tests/wald-rv-score/).
+
+**Test G de heterogeneidad.** Con varias réplicas, $G_{\text{total}} = G_{\text{agrupado}} + G_{\text{heterogeneidad}}$ (Sokal y Rohlf, 2012).
+
+**Tests exactos y de Monte Carlo** con G como estadístico de ordenación, cuando las esperadas son pequeñas.
+
+**Teoría de la información.** La conexión con la información mutua hace de G la base de tests de independencia en selección de variables, redes bayesianas (algoritmo PC con test G) y análisis de secuencias.
+
+## Uso en la literatura
+
+En ecología, evolución y comportamiento animal, el test G con corrección de Williams es el procedimiento estándar para recuentos, por herencia de *Biometry* (Sokal y Rohlf) y del manual de McDonald (2014). En genética de poblaciones se usa para comparar frecuencias alélicas y genotípicas entre poblaciones. En medicina y ciencias sociales es mucho menos común que la χ² de Pearson, aunque aparece de forma implícita en toda regresión logística (el test de razón de verosimilitudes) y en los modelos log-lineales.
+
+La recomendación metodológica general es que, con muestras grandes, G y $X^2$ son intercambiables, y con muestras pequeñas ninguno de los dos sustituye a un test exacto.
+
+## Referencias
+
+- Agresti, A. (2013). *Categorical data analysis* (3.ª ed.). Wiley.
+- Cressie, N., y Read, T. R. C. (1984). Multinomial goodness-of-fit tests. *Journal of the Royal Statistical Society: Series B*, 46(3), 440–464.
+- Kullback, S. (1959). *Information theory and statistics*. Wiley.
+- Larntz, K. (1978). Small-sample comparisons of exact levels for chi-squared goodness-of-fit statistics. *Journal of the American Statistical Association*, 73(362), 253–263.
+- McDonald, J. H. (2014). *Handbook of biological statistics* (3.ª ed.). Sparky House Publishing.
+- Neyman, J., y Pearson, E. S. (1928). On the use and interpretation of certain test criteria for purposes of statistical inference. *Biometrika*, 20A(1/2), 175–240.
+- Sokal, R. R., y Rohlf, F. J. (2012). *Biometry: The principles and practice of statistics in biological research* (4.ª ed.). W. H. Freeman.
+- Wilks, S. S. (1938). The large-sample distribution of the likelihood ratio for testing composite hypotheses. *Annals of Mathematical Statistics*, 9(1), 60–62.
+- Williams, D. A. (1976). Improved likelihood ratio tests for complete contingency tables. *Biometrika*, 63(1), 33–37.
+- Woolf, B. (1957). The log likelihood ratio test (the G-test): Methods and tables for tests of heterogeneity in contingency tables. *Annals of Human Genetics*, 21(4), 397–409.

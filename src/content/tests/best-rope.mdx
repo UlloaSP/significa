@@ -1,0 +1,407 @@
+---
+titulo: "BEST: estimación bayesiana de dos grupos con HDI y ROPE"
+corto: "BEST y ROPE"
+alias: ["Bayesian Estimation Supersedes the t test", "BEST", "HDI+ROPE", "región de equivalencia práctica", "region of practical equivalence"]
+familia: equivalencia-bayes
+orden: 30
+tipo: bayesiano
+anio: 2013
+autores: "John K. Kruschke (2013); regla HDI+ROPE desarrollada en Kruschke (2011, 2015, 2018)"
+pregunta: "¿Qué valores de la diferencia entre dos grupos son creíbles a la vista de los datos, y caen dentro o fuera de una región de equivalencia práctica?"
+resumen: "Ajusta un modelo t con media, escala y normalidad propias para cada grupo y obtiene por MCMC la distribución posterior de la diferencia de medias, de las DE y del tamaño del efecto. Decide comparando el intervalo HDI al 95 % con una región de equivalencia práctica (ROPE)."
+respuesta: "Cuantitativa continua (intervalo o razón)"
+escala: [continua]
+predictor: "Factor con dos niveles independientes (hay versiones para una muestra y para datos pareados)"
+diseno: "Dos grupos independientes, entre sujetos"
+uso: 2
+usoNota: "Muy citado como alternativa al t; en la práctica, la regla HDI+ROPE se aplica con más frecuencia sobre modelos de brms o rstanarm (con bayestestR) que con el modelo BEST original."
+requisitos:
+  - texto: "Observaciones independientes dentro y entre grupos"
+    critico: true
+    comprobar: "Por diseño: aleatorización, ausencia de agrupamiento o medidas repetidas."
+    siFalla: "Modelo jerárquico (brms con efectos aleatorios) o versión pareada de BEST sobre las diferencias."
+  - texto: "Respuesta cuantitativa continua, con distribución unimodal y aproximadamente simétrica en cada grupo"
+    critico: true
+    comprobar: "Histogramas por grupo y comprobación predictiva posterior (curvas t superpuestas a los datos)."
+    siFalla: "Modelos con verosimilitud asimétrica (skew-normal, log-normal, gamma) o modelos ordinales si la escala es Likert."
+  - texto: "Colas no más pesadas que las de una t (el modelo absorbe atípicos moderados mediante ν)"
+    critico: false
+    comprobar: "Posterior de ν y comprobación predictiva posterior; un ν posterior bajo indica colas pesadas ya acomodadas."
+    siFalla: "Si hay contaminación extrema o mezclas, modelar el proceso que la genera."
+  - texto: "ROPE definida antes de ver los datos y justificada sustantivamente"
+    critico: true
+    comprobar: "Preregistro o protocolo con los límites de la ROPE (en escala bruta o en tamaño del efecto)."
+    siFalla: "Informar la posterior completa y el porcentaje en varias ROPE razonables; tratar la decisión como exploratoria."
+  - texto: "Convergencia y precisión de las cadenas MCMC"
+    critico: true
+    comprobar: "R-hat ≤ 1.01, ESS (bulk y tail) suficiente (Kruschke sugiere unos 10 000 para límites del HDI estables), sin transiciones divergentes, gráficos de trazas y de rangos."
+    siFalla: "Más iteraciones, reparametrización o priors menos difusas; no interpretar resultados sin convergencia."
+  - texto: "Priors explícitas y poco informativas en la escala de los datos (o informadas y justificadas)"
+    critico: false
+    comprobar: "Comprobación predictiva previa; análisis de sensibilidad si n es pequeño."
+    siFalla: "Comparar la posterior bajo priors alternativas e informar si la conclusión cambia."
+efecto: "Diferencia de medias, diferencia de DE y tamaño del efecto (μ₁ − μ₂)/√((σ₁² + σ₂²)/2), cada uno con su distribución posterior, HDI al 95 % y porcentaje dentro de la ROPE"
+alternativas: ["t-welch", "tost", "factor-bayes", "t-yuen", "bootstrap"]
+graficas: ["Histograma", "Forest", "Densidades"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Histograma from "../../components/graficas/Histograma.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Densidades from "../../components/graficas/Densidades.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const posteriorDif = [-0.29, -0.77, -1.39, 0.2, -0.13, 1.16, 0.57, -0.04, 0.7, -0.68, -0.05, 0.46, 1.13, 0.82, 0.55, 0.91, 1.0, 0.71, -0.78, 0.86, 0.1, -0.09, 0.48, 0.43, 1.62, 0.59, 0.58, 0.3, 0.96, 0.69, 0.57, 1.21, 1.55, 0.28, 1.2, 0.5, -0.11, 0.28, 0.49, -1.18, 0.97, 1.14, 0.2, -0.44, 0.4, -0.3, 0.22, 0.51, 0.32, 0.25, 1.13, 0.11, 1.21, 0.16, 0.09, 0.95, 0.43, 1.33, 0.02, -0.07, 1.81, -1.0, -0.62, 0.97, 0.68, 0.75, 0.65, 0.99, -0.12, 0.92, 0.97, 0.78, 1.32, 0.66, 0.05, -0.15, 0.57, 0.73, -0.59, 0.07, 1.42, 0.49, 0.11, 0.07, 0.54, 0.12, 0.75, 1.45, -0.13, 1.03, 0.51, -0.18, -0.1, 2.09, 0.23, 0.4, -0.14, -0.11, 1.08, 0.25, 0.65, -0.41, -0.19, -0.41, 1.12, 2.17, -0.41, -1.06, 0.65, 0.54, 0.13, 1.18, 1.1, 0.96, 0.2, -0.19, 0.71, 1.34, -0.19, 0.58, 0.19, 1.23, 0.73, 0.0, 0.76, 0.86, -0.93, 0.35, -0.67, -0.19, 0.44, -0.46, 0.38, -0.43, 0.29, 0.57, 0.38, -0.16, -0.13, 1.17, 0.58, -0.83, 1.24, 0.88, 0.47, -0.39, 0.67, 0.86, 0.1, 0.99, 0.59, -0.35, 0.55, 1.11, -0.33, 1.74, 1.29, 0.59, 0.99, -0.28, -0.3, 0.47, 0.3, 0.96, 0.84, 0.28, 0.47, -0.69, -0.57, 0.12, 0.22, 0.83, 0.5, 0.06, 0.54, 0.81, 0.23, 0.38, 0.45, 0.54, -0.64, 0.16, 0.44, 0.47, 0.15, -0.35, 0.2, 0.56, 0.44, -1.17, -0.56, 0.62, 0.15, 0.25, 0.46, -1.01, 1.13, -0.24, 0.5, 0.64, 1.06, 0.12, 1.31, 0.3, 0.66, 0.53, 0.27, 1.0, 0.1, 0.32, -0.06, -0.27, 0.48, -0.36, -0.43, 0.57, -0.79, 1.27, 0.16, 0.66, 1.26, 0.27, 0.68, -0.61, 0.66, -0.38, 0.71, 0.66, 0.77, -0.48, 0.37, 0.79, 1.27, 0.51, 0.9, -0.11, 0.32, 0.4, -0.19, 0.92, 1.28, 0.36, -0.93, -0.26, -0.68, 0.58, 0.09, 0.17, 1.0, -0.16, 0.54, 0.35, 0.95, 0.44, 0.05, 0.14, 0.55, 0.58, 0.43, -0.18, -0.27, 0.26, -0.68, 0.37, 0.5, 0.28, 0.14, 0.41, 0.01, -0.26, 0.33, 0.62, 1.22, 0.41, 0.93, 0.32, 1.43, 0.97, 1.16, 1.47, -1.46, -0.83, 0.36, -0.32, -0.11, 0.41, 0.74, 0.38, 0.96, 0.56, 1.48, -0.91, -0.45, -0.28, 0.1, 0.86, 0.97, -0.57, -0.24, 0.76, 1.19, -0.12, 0.34, 0.01, -0.23, 2.44, 1.13, 1.07, 0.66, 1.43, -0.46, 0.76, -0.58, -0.15, -0.13, -0.21, 1.25, -0.15, -0.58, -0.19, -0.11, 0.62, 0.7, 0.22, 0.02, 0.59, 0.4, 1.06, -1.01, 0.65, -0.07, 0.58, -0.92, 1.66, 0.25, 0.82, -0.13, 0.06, 0.14, 0.26, 0.63, -1.17, 0.88, 0.66, 1.27, 0.25, -1.09, -0.05, 0.27, 0.62, 1.11, 0.75, 1.25, -0.63, -0.18, 0.11, 0.17, 1.12, 1.42, 0.29, 0.56, -0.02, -0.06, 0.03, 0.94, -0.08, 0.71, -0.05, 0.44, 0.51, 1.2, 0.37, -0.24, 0.09, 0.78, 0.86, 0.12, 0.71, -0.29, 0.85, -0.81, 0.69, -0.52, -0.14, -0.62, 0.2, 0.13, -0.18, 1.27, -0.14, 0.68, 0.13, 0.05, 0.38, 1.18, 1.25, -0.69, 0.33, 0.42, 0.79];
+
+## Qué pregunta responde
+
+El [test t](/tests/t-student/) responde si se puede rechazar que la diferencia de medias sea cero. BEST (*Bayesian Estimation Supersedes the t Test*, Kruschke, 2013) responde una pregunta más amplia: **qué valores de la diferencia, de las desviaciones típicas y del tamaño del efecto son creíbles a la vista de los datos**, y con qué probabilidad. Con esa distribución posterior pueden contestarse a la vez varias preguntas que en el enfoque clásico exigen tests distintos:
+
+- ¿Es la diferencia distinta de cero? (función del test t)
+- ¿Es la diferencia prácticamente irrelevante? (función del [TOST](/tests/tost/))
+- ¿Difieren las variabilidades de los grupos? (función de los tests de [Levene](/tests/levene/) o [F de varianzas](/tests/f-varianzas/))
+- ¿Hay atípicos o colas pesadas? (la posterior del parámetro de normalidad ν lo dice)
+
+Ejemplos de uso: comparar una intervención con un control en psicología o educación cuando interesa la magnitud y no solo la existencia del efecto; evaluar en ingeniería o informática si un algoritmo nuevo es prácticamente equivalente a uno de referencia (Benavoli et al., 2017, defendieron este enfoque para comparar clasificadores); en ecología o medicina, cuando se quiere expresar el resultado como "la probabilidad de que la mejora supere el umbral clínico es 0.93".
+
+## Gráficas habituales
+
+El caso de las gráficas (datos ilustrativos) es el de la página del [TOST](/tests/tost/): nivel valle de tacrolimus (ng/mL) a las 4 semanas en 32 receptores de trasplante hepático estables, asignados al azar a pasar a un tacrolimus genérico o a seguir con el de referencia (16 por brazo). La región de equivalencia práctica (ROPE), fijada en el protocolo, es una diferencia media de ±1.5 ng/mL. La tercera gráfica es teórica.
+
+<Galeria>
+
+<Histograma titulo="Posterior de la diferencia de medias con HDI al 95 % y ROPE" grupos={[{ nombre: "Muestras posteriores de μ₁ − μ₂", valores: posteriorDif }]} clases={30} lineas={[{ valor: -1.5, etiqueta: "ROPE −1.5" }, { valor: -0.9, etiqueta: "HDI −0.90" }, { valor: 1.5, etiqueta: "ROPE 1.5" }, { valor: 1.52, etiqueta: "HDI 1.52" }]} etiquetaX="Diferencia genérico − referencia (ng/mL)" pie="Valores creíbles de la diferencia de valles medios a la vista de los datos: 400 muestras (una de cada 50) de las 20 000 de la posterior; el HDI y los porcentajes se calcularon con las 20 000. El límite superior del HDI al 95 % (1.52) sobrepasa el de la ROPE (1.5): decisión indeterminada, aunque el 97 % de la masa posterior está dentro de la ROPE. Sería preocupante una posterior multimodal o con colas irregulares, síntoma de problemas de convergencia o de un modelo mal especificado." />
+
+<Forest titulo="Intervalos para la misma diferencia según el método" filas={[{ etiqueta: "ROPE / márgenes (±1.5)", est: 0, li: -1.5, ls: 1.5 }, { etiqueta: "TOST: IC 90 % (Student)", est: 0.36, li: -0.57, ls: 1.28 }, { etiqueta: "Welch: IC 90 %", est: 0.36, li: -0.57, ls: 1.28 }, { etiqueta: "BEST: HDI 90 %", est: 0.32, li: -0.70, ls: 1.30 }, { etiqueta: "BEST: HDI 95 %", est: 0.32, li: -0.90, ls: 1.52 }]} referencia={0} etiquetaX="Diferencia de valles genérico − referencia (ng/mL)" pie="La primera fila representa la ROPE, no una estimación; las demás son intervalos para la diferencia de valles medios según el método. Los intervalos al 90 % caben dentro de ±1.5 ng/mL; el HDI al 95 % de BEST, más exigente y algo más ancho por el modelo t con escalas separadas, la sobrepasa por arriba. El nivel del intervalo y la regla de decisión pesan más que el paradigma." />
+
+<Densidades titulo="Verosimilitud t con distintos ν frente a la normal" desde={-6} hasta={6} etiquetaX="(y − μ) / σ" curvas={[{ nombre: "Normal", dist: "normal" }, { nombre: "t con ν = 30", dist: "t", gl: 30 }, { nombre: "t con ν = 4", dist: "t", gl: 4 }, { nombre: "t con ν = 1", dist: "t", gl: 1 }]} pie="Con ν = 30 la t es casi indistinguible de la normal; con ν = 4 o ν = 1 las colas son mucho más gruesas, y un dato a 4 o 5 escalas del centro deja de ser casi imposible. BEST estima ν con los datos: si hay atípicos (por ejemplo, un valle muy alto por una interacción con un azol), la posterior de ν se desplaza hacia valores bajos y la media deja de seguirlos." />
+
+</Galeria>
+
+## Origen e historia
+
+John K. Kruschke, psicólogo cognitivo de la Universidad de Indiana, publicó *Doing Bayesian Data Analysis* en 2011 (2.ª ed. 2015) como manual de estadística bayesiana aplicada para ciencias del comportamiento. En "Bayesian estimation supersedes the t test" (*Journal of Experimental Psychology: General*, 2013) presentó un modelo concreto para dos grupos, con software (el programa original en R y JAGS, y el paquete de R BEST de Meredith y Kruschke), y defendió que la estimación con intervalos de credibilidad debía sustituir a los tests de significación.
+
+La idea de la **ROPE** (*region of practical equivalence*) procede de la bioequivalencia y de la noción de "indiferencia" de la teoría de la decisión; Kruschke la convirtió en una regla de decisión explícita junto al intervalo de mayor densidad posterior (HDI). En Kruschke (2018) y Kruschke y Liddell (2018), "The Bayesian New Statistics", comparó sistemáticamente esta regla con el factor de Bayes y con los métodos frecuentistas de estimación.
+
+Con la llegada de Stan (Carpenter et al., 2017) y de interfaces como brms y rstanarm en R y PyMC y bambi en Python, el modelo BEST se volvió un caso particular de modelos de regresión bayesianos con verosimilitud t y varianza por grupo. El paquete bayestestR (Makowski, Ben-Shachar y Lüdecke, 2019) generalizó la regla HDI+ROPE a cualquier modelo.
+
+## Intuición
+
+En lugar de preguntar "¿es cero la diferencia?", BEST describe toda la incertidumbre sobre ella. La distribución posterior es un histograma de valores creíbles: los más altos son más compatibles con los datos y la prior.
+
+Para decidir se usan dos elementos:
+
+1. **HDI (*highest density interval*)**: el intervalo más estrecho que contiene el 95 % de la probabilidad posterior. Todo valor dentro del HDI es más creíble que cualquier valor fuera de él.
+2. **ROPE**: el intervalo de valores del parámetro que se consideran prácticamente equivalentes al valor nulo, por ejemplo una diferencia de ±1.5 ng/mL en el nivel valle de tacrolimus o $\delta \in (-0.1, 0.1)$ en tamaño del efecto.
+
+La regla es geométrica: si el HDI queda **fuera** de la ROPE, se rechaza el valor nulo; si queda **dentro**, se acepta a efectos prácticos; si se solapan, se suspende el juicio.
+
+La parte "robusta" del modelo está en la verosimilitud: los datos de cada grupo siguen una distribución t, no una normal. Su parámetro ν (normalidad) se estima con los datos. Si hay atípicos, la posterior favorece ν pequeños y los atípicos pierden influencia sobre la media; si no los hay, ν es grande y el modelo se comporta como uno normal.
+
+## Hipótesis
+
+BEST no formula un par $H_0$/$H_1$ con un test de nivel α. Su objeto es la distribución posterior de los parámetros. Las "hipótesis" se traducen en regiones del espacio de parámetros, y las decisiones en relaciones entre el HDI y la ROPE:
+
+- **Rechazar el valor nulo** $\mu_1 - \mu_2 = 0$: HDI al 95 % de $\mu_1 - \mu_2$ completamente fuera de la ROPE.
+- **Aceptar el valor nulo a efectos prácticos**: HDI al 95 % completamente dentro de la ROPE (análogo bayesiano de la equivalencia).
+- **Indeterminado**: HDI y ROPE se solapan parcialmente.
+
+Los mismos criterios se aplican a $\sigma_1 - \sigma_2$ (comparación de variabilidad) y al tamaño del efecto.
+
+Además pueden informarse probabilidades directas, que el enfoque frecuentista no ofrece: $P(\mu_1 - \mu_2 > 0 \mid \text{datos})$ o $P(\lvert\mu_1 - \mu_2\rvert \lt 1.5 \mid \text{datos})$.
+
+## Estadístico de contraste
+
+**Modelo de datos.** Para el grupo $j \in \{1, 2\}$ y la observación $i$:
+
+$$
+y_{ij} \sim t\left(\nu,\ \mu_j,\ \sigma_j\right),
+$$
+
+una t de Student con $\nu$ gl, centro $\mu_j$ y escala $\sigma_j$. Las medias y las escalas son propias de cada grupo; $\nu$ es común. Para $\nu > 2$, la DE de la distribución es $\sigma_j\sqrt{\nu/(\nu-2)}$; con $\nu$ grande, $\sigma_j$ es prácticamente la DE.
+
+**Priors de Kruschke (2013).** Con $M_y$ y $S_y$ la media y la DE de los datos combinados:
+
+$$
+\mu_j \sim N\!\left(M_y,\ (1000\,S_y)^2\right),\qquad
+\sigma_j \sim \mathrm{Uniforme}\!\left(S_y/1000,\ 1000\,S_y\right),\qquad
+\nu - 1 \sim \mathrm{Exponencial}(1/29).
+$$
+
+Las dos primeras son extremadamente vagas en la escala de los datos (usan los datos solo para fijar la escala, una práctica pragmática que no altera la posterior de forma apreciable). La exponencial desplazada da a $\nu$ una media previa de 30 y reparte su probabilidad casi por igual entre "colas pesadas" ($\nu \lt 30$) y "casi normal" ($\nu > 30$).
+
+**Posterior.** Por el teorema de Bayes,
+
+$$
+p(\mu_1, \mu_2, \sigma_1, \sigma_2, \nu \mid y) \propto
+\prod_{j}\prod_{i} t\!\left(y_{ij} \mid \nu, \mu_j, \sigma_j\right)\;
+p(\mu_1)\,p(\mu_2)\,p(\sigma_1)\,p(\sigma_2)\,p(\nu).
+$$
+
+No tiene forma cerrada y se aproxima con **MCMC** (*Markov chain Monte Carlo*): el algoritmo genera una sucesión de valores de los parámetros cuya distribución converge a la posterior. El programa original usaba el muestreador de Gibbs de JAGS; las implementaciones actuales usan el muestreador NUTS (Hoffman y Gelman, 2014) de Stan o PyMC. De cada muestra conjunta se obtienen las cantidades derivadas:
+
+$$
+\Delta\mu = \mu_1 - \mu_2,\qquad
+\Delta\sigma = \sigma_1 - \sigma_2,\qquad
+\delta = \frac{\mu_1 - \mu_2}{\sqrt{(\sigma_1^2 + \sigma_2^2)/2}} .
+$$
+
+**HDI.** Con las $M$ muestras ordenadas $x_{(1)} \le \dots \le x_{(M)}$ y $k = \lfloor 0.95\,M \rfloor$, el HDI al 95 % es el intervalo $[x_{(i)}, x_{(i+k)}]$ de anchura mínima entre todos los $i$. Para posteriores simétricas coincide con el intervalo de colas iguales (percentiles 2.5 y 97.5); para posteriores asimétricas (por ejemplo, de $\sigma$ o de $\nu$) es más estrecho y está desplazado hacia la moda.
+
+**Porcentaje en la ROPE.** La proporción de muestras posteriores dentro de la ROPE estima $P(\text{parámetro} \in \text{ROPE} \mid \text{datos})$. Kruschke basa la decisión en el HDI completo; otros autores usan el porcentaje en la ROPE sobre toda la posterior (Makowski et al., 2019).
+
+**ROPE por defecto.** Cuando no hay un criterio sustantivo, Kruschke (2018) sugiere para el tamaño del efecto $\delta \in (-0.1, 0.1)$, la mitad de lo que Cohen llamó efecto "pequeño". Es una convención para empezar, no una justificación.
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** Como en cualquier modelo con verosimilitud producto, la dependencia no modelada da posteriores demasiado estrechas y un HDI engañosamente preciso.
+
+**Forma de la distribución.** El modelo t acomoda colas pesadas, pero supone simetría y unimodalidad dentro de cada grupo. Con datos fuertemente asimétricos (tiempos de reacción, concentraciones, ingresos), $\mu_j$ sigue siendo el centro de una t simétrica ajustada a datos que no lo son, y la diferencia de "medias" pierde significado. La solución es cambiar la verosimilitud.
+
+**ROPE previa.** Por la misma razón que los márgenes del TOST: si la ROPE se fija tras ver el HDI, la regla no tiene ningún control.
+
+**Convergencia MCMC.** Las conclusiones se basan en muestras de la posterior; si las cadenas no han convergido o son demasiado cortas, el HDI es inestable. Los límites del HDI están en las colas, que es donde menos muestras efectivas hay, por eso Kruschke recomienda un tamaño efectivo de muestra en torno a 10 000 para los parámetros que se usan en decisiones.
+
+**Priors.** Con 10–20 observaciones por grupo y priors tan vagas como las de Kruschke la posterior está dominada por los datos para $\mu$ y $\sigma$. El parámetro $\nu$ es distinto: los datos casi nunca informan bien de las colas, y su posterior se parece mucho a la prior salvo que haya atípicos claros. No es un defecto; significa que el modelo no se compromete con la normalidad cuando no hay datos para hacerlo.
+
+## Cómo comprobar los supuestos
+
+**Diagnóstico MCMC** (estándar actual, Vehtari et al., 2021):
+
+- **R-hat** (Gelman y Rubin, 1992, en su versión normalizada por rangos): compara la variabilidad entre y dentro de varias cadenas; debe ser ≤ 1.01.
+- **ESS** (*effective sample size*) **bulk** y **tail**: número de muestras independientes equivalentes para el centro y para las colas. Por encima de 400 basta para medias; para límites del HDI conviene mucho más.
+- **Transiciones divergentes** (específicas de NUTS): cualquier divergencia indica que el muestreador no exploró bien una región de la posterior; no deben ignorarse.
+- **Gráficos de trazas y de rangos**: las cadenas deben solaparse y parecer ruido estacionario, sin tendencias ni cadenas atascadas.
+- **Error Monte Carlo** (MCSE) de las cantidades informadas, pequeño en relación con la precisión con que se informan.
+
+**Ajuste del modelo**: comprobación predictiva posterior, superponiendo a los histogramas de cada grupo curvas t generadas con muestras de la posterior. Si los datos tienen una forma que ninguna curva reproduce (asimetría, bimodalidad), el modelo no es adecuado.
+
+**Priors**: comprobación predictiva previa (simular datos de la prior y ver si son concebibles) y, con n pequeño, repetir el análisis con priors alternativas.
+
+## Robustez y qué hacer si fallan
+
+El modelo BEST es robusto a atípicos por diseño: una t con $\nu$ pequeño asigna probabilidad apreciable a valores lejanos, así que no necesita desplazar la media para explicarlos. Kruschke (2013) mostró con ejemplos que, ante atípicos, la posterior de la diferencia de medias de BEST es más estable que la del t clásico, y que el modelo distingue entre diferencias de media y diferencias de variabilidad, que el t de Student mezcla.
+
+Si fallan los supuestos:
+
+- **Asimetría:** verosimilitud skew-normal, log-normal o gamma en brms (`family = skew_normal()`, `lognormal()`, `Gamma(link = "log")`); comparar medianas o medias en escala original con las cantidades derivadas correspondientes.
+- **Datos ordinales:** modelo ordinal acumulativo (Liddell y Kruschke, 2018, mostraron que tratar las escalas Likert como métricas produce errores sistemáticos).
+- **Agrupamiento:** modelo jerárquico con efectos aleatorios.
+- **Mala convergencia:** reparametrizar (por ejemplo, estandarizar los datos antes de ajustar), aumentar `target_accept` en NUTS o usar priors débilmente informativas en lugar de uniformes extremas.
+
+## Tamaño del efecto e intervalos
+
+BEST da la posterior completa de tres magnitudes: la diferencia bruta $\Delta\mu$, la diferencia de escalas $\Delta\sigma$ y el tamaño del efecto $\delta$, que usa la media cuadrática de las dos escalas (equivale a la d de Cohen cuando $\sigma_1 = \sigma_2$). Para cada una se informa la media o la mediana posterior, el HDI al 95 % y, si procede, el porcentaje dentro de la ROPE y $P(\text{parámetro} > 0)$.
+
+El **intervalo de credibilidad** (o HDI) tiene la interpretación que a menudo se atribuye por error al [intervalo de confianza](/conceptos/intervalos-confianza/): "dado el modelo, la prior y los datos, hay una probabilidad de 0.95 de que el parámetro esté en este intervalo". Con priors vagas y muestras moderadas ambos intervalos son numéricamente parecidos, pero su significado es distinto.
+
+## Potencia y tamaño muestral
+
+Kruschke (2013, 2015) planifica por simulación. Se elige una distribución de los parámetros (la "hipótesis de generación", idealmente una posterior de un estudio piloto), se simulan muchos conjuntos de datos con un $n$ dado, se ajusta BEST a cada uno y se calcula la proporción de simulaciones que cumplen un **objetivo**: HDI fuera de la ROPE, HDI dentro de la ROPE, o anchura del HDI menor que un valor (precisión como objetivo). El paquete BEST incluye `BESTpower` para esto; es computacionalmente costoso porque cada réplica requiere un MCMC.
+
+Una aproximación rápida para el objetivo de equivalencia: con priors vagas y verosimilitud casi normal, el HDI al 95 % se parece al IC al 95 %, así que "HDI dentro de ±Δ" se comporta como un TOST con α = 0.025 por cola. Con valles de tacrolimus de $\sigma \approx 1.8$ ng/mL, $\Delta = 1.5$ ng/mL y diferencia real cero,
+
+$$
+n \approx \frac{2\sigma^2(z_{0.975} + z_{0.90})^2}{\Delta^2} = \frac{2 \cdot 3.24 \cdot (1.960 + 1.282)^2}{2.25} = 30.3,
+$$
+
+unos 31 por grupo para una probabilidad de 0.80 de alcanzar la decisión de equivalencia, frente a 26 con el TOST al 5 %.
+
+## Ejemplo resuelto
+
+Datos de los valles de tacrolimus (véanse [TOST](/tests/tost/) y [factor de Bayes](/tests/factor-bayes/); datos ilustrativos): receptores de trasplante hepático estables asignados al azar a un tacrolimus genérico o al de referencia, 16 por brazo, con el nivel valle medido a las 4 semanas. Genérico: media 7.56 ng/mL, DE 1.23; referencia: media 7.20 ng/mL, DE 1.80. La ROPE para la diferencia, fijada de antemano, es $(-1.5, 1.5)$ ng/mL, con la misma justificación que los márgenes del TOST.
+
+**1. Constantes de las priors.** Datos combinados: $M_y = 7.378$, $S_y = 1.524$. Por tanto $\mu_j \sim N(7.378, 1524^2)$, $\sigma_j \sim U(0.001524, 1524)$, $\nu - 1 \sim \text{Exp}(1/29)$.
+
+**2. Muestreo.** NUTS con 4 cadenas, 2000 iteraciones de calentamiento y 5000 de muestreo cada una (20 000 muestras en total), semilla 2013.
+
+**3. Diagnóstico.** R-hat = 1.00 en todos los parámetros; ESS bulk entre 18 000 y 23 000; 0 transiciones divergentes. Las cadenas son utilizables.
+
+**4. Resumen posterior** (los decimales pueden variar ligeramente con otra semilla o versión de PyMC):
+
+<div className="tabla-desplazable">
+
+| Parámetro | Media posterior | DE posterior | HDI 95 % |
+|---|---|---|---|
+| $\mu_1$ (genérico) | 7.54 | 0.34 | — |
+| $\mu_2$ (referencia) | 7.22 | 0.51 | — |
+| $\sigma_1$ | 1.32 | 0.28 | — |
+| $\sigma_2$ | 1.93 | 0.41 | — |
+| $\nu$ | 39.6 (mediana 31) | 30.7 | [2.4, 100.1] |
+| $\Delta\mu = \mu_1 - \mu_2$ | 0.32 | 0.61 | [−0.90, 1.52] |
+| $\Delta\sigma = \sigma_1 - \sigma_2$ | −0.62 | 0.50 | [−1.62, 0.32] |
+| $\delta$ | 0.20 | 0.37 | [−0.50, 0.94] |
+
+</div>
+
+**5. Decisión sobre la diferencia.** El HDI al 95 % de $\Delta\mu$, $[-0.90, 1.52]$ ng/mL, contiene el cero (no se rechaza la ausencia de diferencia) y sobresale de la ROPE por arriba ($1.52 > 1.5$): **la regla HDI+ROPE no permite aceptar la equivalencia**. El resultado es indeterminado.
+
+**6. Probabilidades directas.** $P(-1.5 \lt \Delta\mu \lt 1.5 \mid \text{datos}) = 0.968$; $P(\Delta\mu > 1.5) = 0.029$; $P(\Delta\mu \lt -1.5) = 0.003$; $P(\Delta\mu > 0) = 0.70$.
+
+**7. Tamaño del efecto.** Con la ROPE convencional $(-0.1, 0.1)$ para $\delta$, solo el 19 % de la posterior queda dentro y el HDI $[-0.50, 0.94]$ es muy ancho: los datos son poco informativos en escala estandarizada.
+
+**8. Variabilidad.** El HDI de $\Delta\sigma$ incluye el cero; no hay evidencia clara de que los valles con la referencia sean más variables entre receptores, aunque la estimación apunta en esa dirección.
+
+**9. Normalidad.** La posterior de $\nu$ es casi la prior (mediana 31, HDI de 2.4 a 100): 16 receptores por brazo no informan sobre las colas.
+
+**Comparación con los otros enfoques.**
+
+- El **TOST** declaraba equivalencia porque su IC al 90 % ($[-0.57, 1.28]$) cabía en ±1.5.
+- El **HDI al 90 %** de BEST, $[-0.70, 1.30]$, también cabría. La diferencia de decisión procede sobre todo del nivel: el HDI al 95 % equivale a exigir α = 0.025 por cola. Contribuyen además las escalas separadas por grupo (como en Welch, cuyo IC al 90 % es $[-0.57, 1.28]$) y la incertidumbre adicional que introduce estimar $\nu$.
+- El **factor de Bayes** JZS daba $\mathrm{BF}_{01} = 2.52$: evidencia débil a favor de δ = 0.
+
+Las tres respuestas son coherentes una vez se ve que contestan preguntas distintas con criterios de exigencia distintos. Lo que BEST añade es la descripción completa: el 97 % de la probabilidad posterior está dentro de ±1.5 ng/mL, pero la cola superior todavía permite diferencias algo mayores que el margen.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo resuelto">
+<Fragment slot="python">
+
+```python
+# uv run --with pymc --with numpy python best.py
+# En Windows, el bloque if __name__ == "__main__" es necesario para el muestreo en paralelo.
+import numpy as np
+import pymc as pm
+import arviz as az
+
+# Nivel valle de tacrolimus (ng/mL) a las 4 semanas
+generico = np.array([6.0, 6.9, 6.6, 8.7, 7.8, 8.4, 9.6, 9.6, 9.0, 7.2, 6.6, 6.6, 7.5, 8.1, 6.3, 6.0])
+referencia = np.array([8.4, 4.5, 7.5, 8.7, 6.0, 5.7, 6.3, 9.0, 7.5, 4.5, 6.9, 9.6, 9.6, 9.0, 7.5, 4.5])
+
+def hdi(x, prob=0.95):
+    """Intervalo de mayor densidad a partir de muestras (el más estrecho que contiene prob)."""
+    x = np.sort(x)
+    n = len(x)
+    k = int(np.floor(prob * n))
+    anchuras = x[k:] - x[: n - k]
+    i = int(np.argmin(anchuras))
+    return x[i], x[i + k]
+
+def main():
+    y = np.r_[generico, referencia]
+    My, Sy = y.mean(), y.std(ddof=1)                 # 7.378, 1.524
+    with pm.Model():
+        mu = pm.Normal("mu", mu=My, sigma=1000 * Sy, shape=2)
+        sigma = pm.Uniform("sigma", lower=Sy / 1000, upper=Sy * 1000, shape=2)
+        nu_menos_1 = pm.Exponential("nu_menos_1", lam=1 / 29)
+        nu = pm.Deterministic("nu", nu_menos_1 + 1)
+        pm.StudentT("y_generico", nu=nu, mu=mu[0], sigma=sigma[0], observed=generico)
+        pm.StudentT("y_referencia", nu=nu, mu=mu[1], sigma=sigma[1], observed=referencia)
+        dif = pm.Deterministic("dif", mu[0] - mu[1])
+        pm.Deterministic("dif_sigma", sigma[0] - sigma[1])
+        pm.Deterministic("d", dif / pm.math.sqrt((sigma[0] ** 2 + sigma[1] ** 2) / 2))
+        idata = pm.sample(draws=5000, tune=2000, chains=4, cores=1,
+                          random_seed=2013, progressbar=False)
+
+    # Diagnóstico: r_hat, ess_bulk, ess_tail y divergencias
+    print(az.summary(idata, var_names=["mu", "sigma", "nu", "dif", "dif_sigma", "d"]))
+    print("divergencias:", int(idata.sample_stats["diverging"].sum()))   # 0
+
+    d = idata.posterior["dif"].values.ravel()
+    print(d.mean(), hdi(d))                       # 0.32  (-0.90, 1.52)
+    print(hdi(d, 0.90))                           # (-0.70, 1.30)
+    print(np.mean((d > -1.5) & (d < 1.5)))        # 0.968  (proporción dentro de la ROPE)
+    print(np.mean(d > 0))                         # 0.70
+    ef = idata.posterior["d"].values.ravel()
+    print(hdi(ef), np.mean(np.abs(ef) < 0.1))     # (-0.50, 0.94) 0.19
+
+if __name__ == "__main__":
+    main()
+
+# Alternativa con bambi (fórmula con varianza por grupo y familia t):
+# import bambi as bmb, pandas as pd
+# datos = pd.DataFrame({"valle": np.r_[generico, referencia],
+#                       "formulacion": ["generico"] * 16 + ["referencia"] * 16})
+# modelo = bmb.Model(bmb.Formula("valle ~ formulacion", "sigma ~ formulacion"), datos, family="t")
+# idata = modelo.fit(draws=5000, chains=4, random_seed=2013)
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# Opción 1: paquete BEST (requiere JAGS instalado en el sistema)
+# install.packages("BEST")
+library(BEST)
+
+# Nivel valle de tacrolimus (ng/mL) a las 4 semanas
+generico   <- c(6.0, 6.9, 6.6, 8.7, 7.8, 8.4, 9.6, 9.6, 9.0, 7.2, 6.6, 6.6, 7.5, 8.1, 6.3, 6.0)
+referencia <- c(8.4, 4.5, 7.5, 8.7, 6.0, 5.7, 6.3, 9.0, 7.5, 4.5, 6.9, 9.6, 9.6, 9.0, 7.5, 4.5)
+
+ajuste <- BESTmcmc(generico, referencia, numSavedSteps = 20000, rnd.seed = 2013)
+print(ajuste)                                  # Rhat y n.eff por parámetro
+summary(ajuste, credMass = 0.95, ROPEm = c(-1.5, 1.5), ROPEeff = c(-0.1, 0.1))
+plot(ajuste, which = "mean", ROPE = c(-1.5, 1.5))  # posterior de mu1 - mu2 con HDI y ROPE
+plotAll(ajuste)                                # incluye comprobación predictiva posterior
+# HDI 95 % de la diferencia aprox. [-0.9, 1.5]; % en la ROPE aprox. 97 %
+
+# Opción 2: brms (Stan) con varianza por grupo y verosimilitud t
+# install.packages(c("brms", "bayestestR"))
+library(brms)
+library(bayestestR)
+datos <- data.frame(valle = c(generico, referencia),
+                    formulacion = factor(rep(c("generico", "referencia"), each = 16),
+                                         levels = c("referencia", "generico")))
+fit <- brm(bf(valle ~ formulacion, sigma ~ formulacion), family = student(),
+           data = datos, chains = 4, iter = 7000, warmup = 2000, seed = 2013)
+summary(fit)                                   # Rhat, Bulk_ESS, Tail_ESS
+hdi(fit, parameters = "b_formulaciongenerico", ci = 0.95)
+rope(fit, parameters = "b_formulaciongenerico", range = c(-1.5, 1.5), ci = 1)
+equivalence_test(fit, parameters = "b_formulaciongenerico", range = c(-1.5, 1.5), ci = 0.95)
+# Las priors por defecto de brms no son las de Kruschke: los resultados serán parecidos, no idénticos.
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+Kruschke (2021) publicó unas guías específicas para informar de análisis bayesianos (BARG, *Bayesian Analysis Reporting Guidelines*). Modelo en estilo APA 7:
+
+> Se ajustó un modelo bayesiano de estimación para dos grupos (BEST; Kruschke, 2013) al nivel valle de tacrolimus, con verosimilitud t, medias y escalas propias de cada formulación y las priors vagas del modelo original, mediante NUTS en PyMC 6 (4 cadenas × 5000 muestras tras 2000 de calentamiento; R-hat ≤ 1.01, ESS ≥ 18 000, sin divergencias). La media posterior de la diferencia (genérico − referencia) fue de 0.32 ng/mL, HDI 95 % [−0.90, 1.52]. El HDI se solapó con la región de equivalencia práctica fijada de antemano (±1.5 ng/mL), por lo que no se pudo aceptar ni rechazar la equivalencia, aunque el 96.8 % de la distribución posterior quedó dentro de la ROPE. El tamaño del efecto fue δ = 0.20, HDI 95 % [−0.50, 0.94].
+
+No omitas: el modelo y las priors (con los valores numéricos), el software y la versión, los diagnósticos de convergencia, la ROPE y su justificación, el nivel del HDI, y la cantidad de interés con su HDI. Si se usa el porcentaje en la ROPE en lugar del HDI, dilo.
+
+## Errores frecuentes
+
+1. **Elegir la ROPE después de ver la posterior.** Anula la regla de decisión igual que fijar márgenes a posteriori en el TOST.
+2. **Interpretar sin diagnosticar las cadenas.** Un HDI calculado con cadenas que no han convergido no es un resultado.
+3. **Usar una ROPE estandarizada por defecto (±0.1) sin preguntarse si tiene sentido en la escala del problema.**
+4. **Confundir el HDI con el intervalo de colas iguales** en parámetros asimétricos (σ, ν, proporciones cerca de 0 o 1). bayestestR y ArviZ distinguen ambos; algunos programas informan por defecto el de colas iguales.
+5. **Leer la posterior de ν como evidencia de normalidad.** Con pocos datos solo refleja la prior.
+6. **Comparar el porcentaje en la ROPE con un umbral arbitrario** (por ejemplo, "más del 95 %") sin declararlo, mezclando dos reglas de decisión distintas.
+7. **Informar solo la decisión** (rechazo, aceptación, indeterminado) y no la posterior; se pierde lo que justifica el enfoque.
+
+## Variantes, extensiones y estado del arte
+
+- **BEST para una muestra o datos pareados:** el mismo modelo sobre las diferencias.
+- **Generalización con brms, rstanarm y bambi:** cualquier modelo de regresión con verosimilitud t, varianzas modeladas (`sigma ~ grupo`) y efectos aleatorios. La regla HDI+ROPE se aplica a cualquier coeficiente con bayestestR (`equivalence_test`, `rope`, `describe_posterior`).
+- **Índices alternativos** (Makowski et al., 2019): probabilidad de dirección (pd), porcentaje en la ROPE sobre toda la posterior, MAP-based p-value. La pd se relaciona casi biunívocamente con el valor p unilateral cuando la prior es vaga.
+- **Comparación de clasificadores** (Benavoli, Corani, Demšar y Zaffalon, 2017): test t bayesiano correlacionado con ROPE para comparar algoritmos en validación cruzada, y versiones jerárquicas para varios conjuntos de datos.
+- **Nulas de intervalo con factores de Bayes** (Morey y Rouder, 2011): la contrapartida de la ROPE en el enfoque de comparación de modelos; véase [factor de Bayes](/tests/factor-bayes/).
+- **Diagnóstico moderno:** R-hat normalizado por rangos y ESS de colas (Vehtari et al., 2021), y comprobaciones basadas en simulación del cálculo (*simulation-based calibration*, Talts et al., 2018).
+
+## Uso en la literatura
+
+El artículo de Kruschke (2013) se cita con mucha frecuencia en psicología, neurociencia, educación e informática como justificación de un análisis bayesiano de estimación. El uso literal del modelo BEST es menos frecuente que su influencia: muchos trabajos aplican la lógica HDI+ROPE a modelos de regresión estimados con brms o rstanarm, y bayestestR ha estandarizado esos informes. En aprendizaje automático, la crítica de Benavoli et al. (2017) a los tests de significación para comparar clasificadores difundió el uso de ROPE en ese campo.
+
+Las guías de la APA (JARS) contemplan los análisis bayesianos y piden describir priors, modelo, software y diagnósticos; las guías BARG de Kruschke (2021) concretan esos requisitos. En medicina, los análisis bayesianos de ensayos clínicos suelen informar probabilidades posteriores de beneficio clínico relevante, que son la misma idea que el porcentaje en la ROPE aplicada a un umbral unilateral.
+
+## Referencias
+
+- Benavoli, A., Corani, G., Demšar, J. y Zaffalon, M. (2017). Time for a change: A tutorial for comparing multiple classifiers through Bayesian analysis. *Journal of Machine Learning Research*, 18(77), 1–36.
+- Carpenter, B. et al. (2017). Stan: A probabilistic programming language. *Journal of Statistical Software*, 76(1), 1–32.
+- Gelman, A. y Rubin, D. B. (1992). Inference from iterative simulation using multiple sequences. *Statistical Science*, 7(4), 457–472.
+- Hoffman, M. D. y Gelman, A. (2014). The No-U-Turn sampler: Adaptively setting path lengths in Hamiltonian Monte Carlo. *Journal of Machine Learning Research*, 15, 1593–1623.
+- Kruschke, J. K. (2013). Bayesian estimation supersedes the t test. *Journal of Experimental Psychology: General*, 142(2), 573–603.
+- Kruschke, J. K. (2015). *Doing Bayesian data analysis: A tutorial with R, JAGS, and Stan* (2.ª ed.). Academic Press.
+- Kruschke, J. K. (2018). Rejecting or accepting parameter values in Bayesian estimation. *Advances in Methods and Practices in Psychological Science*, 1(2), 270–280.
+- Kruschke, J. K. (2021). Bayesian analysis reporting guidelines. *Nature Human Behaviour*, 5, 1282–1291.
+- Kruschke, J. K. y Liddell, T. M. (2018). The Bayesian New Statistics: Hypothesis testing, estimation, meta-analysis, and power analysis from a Bayesian perspective. *Psychonomic Bulletin & Review*, 25(1), 178–206.
+- Liddell, T. M. y Kruschke, J. K. (2018). Analyzing ordinal data with metric models: What could possibly go wrong? *Journal of Experimental Social Psychology*, 79, 328–348.
+- Makowski, D., Ben-Shachar, M. S., Chen, S. H. A. y Lüdecke, D. (2019). Indices of effect existence and significance in the Bayesian framework. *Frontiers in Psychology*, 10.
+- Makowski, D., Ben-Shachar, M. S. y Lüdecke, D. (2019). bayestestR: Describing effects and their uncertainty, existence and significance within the Bayesian framework. *Journal of Open Source Software*, 4(40), 1541.
+- Morey, R. D. y Rouder, J. N. (2011). Bayes factor approaches for testing interval null hypotheses. *Psychological Methods*, 16(4), 406–419.
+- Talts, S., Betancourt, M., Simpson, D., Vehtari, A. y Gelman, A. (2018). Validating Bayesian inference algorithms with simulation-based calibration. *arXiv:1804.06788*.
+- Vehtari, A., Gelman, A., Simpson, D., Carpenter, B. y Bürkner, P.-C. (2021). Rank-normalization, folding, and localization: An improved R-hat for assessing convergence of MCMC. *Bayesian Analysis*, 16(2), 667–718.

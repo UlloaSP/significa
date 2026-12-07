@@ -1,0 +1,428 @@
+---
+titulo: "t de Yuen para medias recortadas"
+corto: "t de Yuen (medias recortadas)"
+alias: ["Yuen's test", "Yuen-Welch test", "trimmed means t-test", "prueba t de medias recortadas", "test de Yuen"]
+familia: dos-independientes
+orden: 30
+tipo: robusto
+anio: 1974
+autores: "K. K. Yuen (1974), a partir de la t recortada de una muestra de John W. Tukey y Donald H. McLaughlin (1963); difundida y extendida por Rand R. Wilcox"
+pregunta: "¿Difieren las medias recortadas (el centro de la distribución sin sus colas) de dos poblaciones independientes?"
+resumen: "Compara las medias recortadas al 20 % de dos grupos independientes con un error típico basado en varianzas winsorizadas y gl de tipo Welch. Mantiene casi toda la potencia de la t con datos normales y la supera ampliamente con colas pesadas o atípicos; es la opción robusta por defecto para comparar dos grupos."
+respuesta: "Cuantitativa continua (escala de intervalo o de razón)"
+escala: [continua]
+predictor: "Factor con dos niveles independientes (hay versión pareada para dos medidas del mismo sujeto)"
+diseno: "Dos grupos independientes, entre sujetos; admite varianzas y tamaños distintos"
+uso: 2
+usoNota: "Recomendada en la literatura de estadística robusta (Wilcox) y cada vez más presente en psicología y neurociencia gracias al paquete WRS2, aunque sigue siendo minoritaria frente a las t clásicas."
+requisitos:
+  - texto: "Observaciones independientes dentro y entre grupos"
+    critico: true
+    comprobar: "Por diseño: sin medidas repetidas ni agrupamiento."
+    siFalla: "Versión pareada de Yuen (yuend) para dos medidas del mismo sujeto; modelos mixtos robustos si hay agrupamiento."
+  - texto: "Variable cuantitativa continua, con pocos empates"
+    critico: true
+    comprobar: "Por el instrumento; con muchos valores repetidos la winsorización puede dejar varianzas winsorizadas casi nulas."
+    siFalla: "Brunner-Munzel o Mann-Whitney para respuestas ordinales o muy discretas."
+  - texto: "La media recortada debe ser un parámetro de interés"
+    critico: true
+    comprobar: "Por la pregunta de investigación. Con distribuciones simétricas coincide con la media; con asimétricas es otro parámetro, más cercano a la mediana."
+    siFalla: "Si la pregunta es sobre la media (por ejemplo, costes totales), usa Welch con bootstrap; si es sobre la mediana, un contraste de medianas."
+  - texto: "Al menos unas 10 observaciones por grupo con recorte del 20 %"
+    critico: false
+    comprobar: "Con n = 10 quedan h = 6 valores tras el recorte. Con menos, los gl son muy bajos y el test es algo liberal."
+    siFalla: "Bootstrap-t (yuenbt) o un recorte menor; reportar datos individuales."
+  - texto: "Proporción de recorte fijada antes de ver los datos"
+    critico: true
+    comprobar: "Por el plan de análisis: el estándar es 20 %. Elegir el recorte que da el menor valor p invalida el test."
+    siFalla: "Volver al 20 % prerregistrado o corregir por la búsqueda."
+efecto: "Diferencia de medias recortadas con IC 95 %; d robusta de Algina, Keselman y Penfield (AKP) con IC bootstrap; medida explicativa ξ de Wilcox y Tian"
+alternativas: ["t-welch", "brunner-munzel", "mann-whitney", "bootstrap", "permutacion"]
+graficas: ["Cajas", "Histograma", "QQ", "MediasIC", "DistribucionNula", "Forest", "Potencia"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import Histograma from "../../components/graficas/Histograma.astro";
+import QQ from "../../components/graficas/QQ.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Potencia from "../../components/graficas/Potencia.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const local = [412, 398, 455, 430, 401, 389, 420, 446, 415, 405, 690, 428];
+export const remoto = [455, 470, 438, 492, 461, 447, 480, 459, 512, 466, 449, 820];
+
+## Qué pregunta responde
+
+La t de Yuen compara el **centro** de dos distribuciones independientes cuando unos pocos valores extremos podrían dominar la media y, sobre todo, la DE. En lugar de la media usa la **media recortada al 20 %**: se ordenan los datos, se descarta el 20 % más bajo y el 20 % más alto, y se promedia el 60 % central. El resultado es un estimador que se comporta casi como la media cuando los datos son normales y como algo próximo a la mediana cuando hay colas pesadas.
+
+Situaciones típicas:
+
+- **Tiempos de reacción** en psicología cognitiva, con colas largas a la derecha y ensayos de desatención.
+- **Medidas fisiológicas y de neuroimagen** con artefactos ocasionales.
+- **Ingresos, costes o tiempos de estancia** cuando la pregunta es por el caso típico y no por el total.
+- **Cualquier comparación de dos grupos** en la que la inspección de los datos muestra colas más pesadas que las de la normal, o en la que se prefiere protegerse de ellas por diseño.
+
+Es la versión robusta de la [t de Welch](/tests/t-welch/): con recorte 0 se reduce exactamente a Welch.
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto: el tiempo de isquemia fría (min) de 24 injertos hepáticos, 12 procedentes de donantes del propio hospital y 12 de donantes de otro hospital, que requieren traslado. Datos ilustrativos. En cada grupo hay un injerto con un retraso logístico excepcional (690 y 820 min).
+
+<Galeria>
+
+<Cajas titulo="Isquemia fría según el origen del injerto" grupos={[{ nombre: "Donante local", valores: local }, { nombre: "Otro hospital", valores: remoto }]} modo="nube" etiquetaY="Isquemia fría (min)" simulado={false} pie="Cada punto es un injerto. Qué mirar: el grueso de cada grupo está bien separado, pero un injerto de cada grupo queda muy por encima del resto. Ese patrón (núcleo compacto y pocos valores extremos) es el que justifica recortar." />
+
+<Histograma titulo="Distribución de la isquemia fría por origen" grupos={[{ nombre: "Donante local", valores: local }, { nombre: "Otro hospital", valores: remoto }]} clases={10} etiquetaX="Isquemia fría (min)" simulado={false} pie="Dos núcleos separados unos 50 min y una cola derecha muy larga en ambos grupos: la forma típica de un tiempo con retrasos ocasionales." />
+
+<QQ titulo="QQ normal de los injertos de otro hospital" valores={remoto} etiquetaY="Isquemia fría (min)" simulado={false} pie="Compara los 12 tiempos con lo que daría una normal. Los once primeros puntos siguen una recta; el último (820 min) se sale de la banda. Un solo punto así basta para inflar la DE y hundir la potencia de la t." />
+
+<MediasIC titulo="Medias completas con IC 95 % (t clásica)" grupos={[{ nombre: "Donante local", valores: local }, { nombre: "Otro hospital", valores: remoto }]} etiquetaY="Isquemia fría media (min)" simulado={false} pie="Los IC basados en medias y DE ordinarias son muy amplios porque incluyen el efecto de los dos retrasos extremos. Compáralos con el IC de la diferencia de medias recortadas en el gráfico de bosque." />
+
+<DistribucionNula titulo="t con 13.97 gl bajo H₀ y estadístico de Yuen" dist="t" gl={13.97} observado={4.241} etiquetaX="T de Yuen" pie="Lo que cabría esperar del estadístico si la isquemia típica fuera igual en ambos orígenes. El valor observado (4.241) queda muy lejos del valor crítico (±2.145); valor p = 0.0008 (véase el ejemplo resuelto)." />
+
+<Forest titulo="Diferencia otro hospital − local según el método" filas={[{ etiqueta: "Welch (medias)", est: 55.0, li: -24.2, ls: 134.2 }, { etiqueta: "Yuen (medias recortadas)", est: 46.9, li: 23.2, ls: 70.6 }, { etiqueta: "Yuen bootstrap-t", est: 46.9, li: 24.5, ls: 69.2 }]} referencia={0} etiquetaX="Diferencia (min) con IC 95 %" pie="La diferencia entre orígenes estimada con tres métodos. El IC de Welch es más de tres veces más ancho e incluye el 0 porque su error típico depende de dos injertos extremos." />
+
+</Galeria>
+
+## Origen e historia
+
+La idea de recortar los extremos antes de promediar es antigua, pero su teoría inferencial moderna nace con John W. Tukey y Donald H. McLaughlin (1963), que propusieron una t de una muestra para la media recortada usando la **varianza winsorizada** como base del error típico. Winsorizar (por Charles P. Winsor) significa sustituir los valores extremos por el valor más cercano que no se ha recortado, en lugar de eliminarlos.
+
+K. K. Yuen (1974) extendió la idea a dos muestras independientes con varianzas posiblemente distintas, en *Biometrika*, combinando la t recortada con la aproximación de gl de Welch. El artículo mostraba que el test conservaba el error tipo I con distribuciones de colas largas y ganaba potencia frente a la t de Welch.
+
+El trabajo de Peter Huber (1964, 1981) y de Frank Hampel y colaboradores en los años setenta y ochenta asentó la teoría de la estadística robusta, pero quien convirtió la t de Yuen en herramienta de uso habitual fue Rand R. Wilcox. Desde los años noventa sus manuales y sus funciones de R (hoy reunidas en el paquete WRS2, Mair y Wilcox, 2020) recomiendan el recorte del 20 % como opción por defecto, extienden el método a diseños pareados, factoriales y de bootstrap, y proponen medidas de tamaño del efecto acordes. Keselman, Othman, Wilcox y Fradette (2004) lo presentaron a un público amplio en *Psychological Science* con un título elocuente: «The new and improved two-sample t test».
+
+## Intuición
+
+La media tiene un [punto de ruptura](/conceptos/robustez/) de 0: un solo valor arbitrariamente grande la arrastra cuanto quiera. La DE es todavía más sensible, porque eleva al cuadrado las desviaciones. Cuando un grupo contiene un valor muy alejado, ocurren dos cosas a la vez: la diferencia de medias cambia, y la DE se infla. Como la t divide una cosa por la otra, el resultado neto suele ser una pérdida de potencia: el atípico aumenta mucho más el denominador que el numerador.
+
+La media recortada al 20 % tiene un punto de ruptura del 20 %: hay que contaminar más de una de cada cinco observaciones para que se vuelva arbitraria. Pero no basta con recortar y aplicar una t a los datos restantes: los valores que quedan tras el recorte no son una muestra aleatoria, porque se han seleccionado por su posición, y la varianza de ese 60 % central subestima la variabilidad de la media recortada. La varianza winsorizada corrige esto: conserva la información de que existían valores en las colas, aunque los «encoge» al borde del recorte.
+
+## Hipótesis
+
+Sea $\mu_{t j}$ la media recortada al 20 % de la población $j$, es decir, la media de la distribución condicionada a quedar entre sus percentiles 20 y 80.
+
+- **Bilateral:** $H_0: \mu_{t1} = \mu_{t2}$ frente a $H_1: \mu_{t1} \neq \mu_{t2}$.
+- **Unilateral derecha:** $H_0: \mu_{t1} \le \mu_{t2}$ frente a $H_1: \mu_{t1} > \mu_{t2}$.
+- **Unilateral izquierda:** $H_0: \mu_{t1} \ge \mu_{t2}$ frente a $H_1: \mu_{t1} < \mu_{t2}$.
+
+Si ambas distribuciones son simétricas, $\mu_t$ coincide con la media y con la mediana, y la hipótesis es la misma que la de Welch. Si son asimétricas, $\mu_t$ es un parámetro distinto. No es un defecto, pero sí obliga a formular la pregunta con precisión: «el tiempo de isquemia típico» y «el tiempo de isquemia medio» no son lo mismo en una distribución con cola derecha.
+
+## Estadístico de contraste
+
+Para cada grupo $j$, con $n_j$ observaciones y proporción de recorte $\gamma$ (habitualmente 0.2):
+
+1. **Número de valores recortados por cola:** $g_j = \lfloor \gamma n_j \rfloor$. **Valores que quedan:** $h_j = n_j - 2 g_j$.
+2. **Media recortada:** con los datos ordenados $x_{(1)} \le \dots \le x_{(n_j)}$,
+
+$$
+\bar{x}_{tj} = \frac{1}{h_j}\sum_{i = g_j + 1}^{n_j - g_j} x_{(i)}
+$$
+
+3. **Muestra winsorizada:** $w_{(i)} = x_{(g_j + 1)}$ si $i \le g_j$; $w_{(i)} = x_{(i)}$ si $g_j \lt i \le n_j - g_j$; $w_{(i)} = x_{(n_j - g_j)}$ si $i \gt n_j - g_j$.
+4. **Varianza winsorizada:** $s_{wj}^2 = \frac{1}{n_j - 1}\sum_i (w_i - \bar{w}_j)^2$.
+5. **Varianza estimada de la media recortada:**
+
+$$
+d_j = \frac{(n_j - 1)\, s_{wj}^2}{h_j\,(h_j - 1)}
+$$
+
+El estadístico y sus gl siguen la lógica de Welch:
+
+$$
+T_y = \frac{\bar{x}_{t1} - \bar{x}_{t2}}{\sqrt{d_1 + d_2}}, \qquad \hat{\nu}_y = \frac{(d_1 + d_2)^2}{\dfrac{d_1^2}{h_1 - 1} + \dfrac{d_2^2}{h_2 - 1}}
+$$
+
+Bajo $H_0$, $T_y$ se aproxima por una $t$ con $\hat{\nu}_y$ gl. El IC para la diferencia de medias recortadas es $(\bar{x}_{t1} - \bar{x}_{t2}) \pm t_{1-\alpha/2,\,\hat{\nu}_y}\sqrt{d_1 + d_2}$.
+
+### Por qué $d_j$ tiene esa forma
+
+La varianza asintótica de una media recortada es $\sigma_w^2 / \left[(1 - 2\gamma)^2 n\right]$, donde $\sigma_w^2$ es la varianza winsorizada poblacional (Tukey y McLaughlin, 1963). Con $1 - 2\gamma \approx h/n$, la estimación natural es $s_w^2 / \left[(h/n)^2 n\right] = n\,s_w^2/h^2$. La expresión $(n - 1)s_w^2/[h(h - 1)]$ es la versión con corrección de pequeñas muestras que propuso Yuen, y sus gl usan $h_j - 1$ en lugar de $n_j - 1$ porque la información efectiva sobre la variabilidad procede de unas $h_j$ observaciones.
+
+### Casos particulares
+
+- Con $\gamma = 0$: $h_j = n_j$, $s_w^2 = s^2$, $d_j = s_j^2/n_j$, y $T_y$ es exactamente la [t de Welch](/tests/t-welch/).
+- Con $\gamma \to 0.5$ el estimador tiende a la mediana, pero la aproximación de Yuen funciona mal con recortes extremos; para medianas hay métodos específicos.
+- **Una muestra (Tukey-McLaughlin):** $T_t = (\bar{x}_t - \mu_{t0}) / \left[s_w / ((1 - 2\gamma)\sqrt{n})\right]$, con $h - 1$ gl; con 20 % de recorte el denominador es $s_w/(0.6\sqrt{n})$.
+
+### Versión pareada (Yuen para medidas dependientes)
+
+Con dos medidas del mismo sujeto ($x_{i1}, x_{i2}$), se recorta y winsoriza **cada margen por separado** y se incorpora la covarianza winsorizada:
+
+$$
+d_{12} = \frac{(n - 1)\, s_{w12}}{h(h - 1)}, \qquad T_{yd} = \frac{\bar{x}_{t1} - \bar{x}_{t2}}{\sqrt{d_1 + d_2 - 2 d_{12}}}, \qquad \nu = h - 1
+$$
+
+donde $s_{w12}$ es la covarianza muestral de las dos variables winsorizadas. Este test compara las **medias recortadas marginales**, que no es lo mismo que la media recortada de las diferencias: para esto último se aplica la t de Tukey-McLaughlin a las diferencias. Con los datos de sueño de Student (1908) que se analizan en la [t pareada](/tests/t-pareada/), la versión marginal da $T = 2.73$ con 5 gl ($p = .041$; diferencia de medias recortadas 1.67 h), y la t recortada sobre las diferencias da $T = 7.57$ con 5 gl ($p$ menor que .001; media recortada de las diferencias 1.33 h). La segunda aprovecha la fuerte correlación entre medidas y responde a «¿cuánto cambia el sujeto típico?»; la primera, a «¿difiere el nivel típico de la condición A del de la B?».
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** Es tan crítica como en cualquier t. El recorte protege frente a valores extremos, no frente a dependencias.
+
+**Parámetro de interés.** Es el requisito conceptual más importante. Con datos asimétricos, Yuen no contrasta medias. Si la pregunta es económica (coste total de un programa = n × coste medio), la media es el parámetro relevante y recortar sería un error. Si la pregunta es por el comportamiento típico, la media recortada suele ser más informativa que la media.
+
+**Normalidad.** No se requiere. La teoría asintótica de la media recortada solo necesita que la distribución sea continua alrededor de los puntos de recorte; las colas pueden ser tan pesadas como se quiera, incluso sin varianza finita.
+
+**Varianzas.** No se exige igualdad: la versión estándar es heterocedástica. Existe una versión con varianza winsorizada combinada, pero no hay razón práctica para usarla.
+
+**Tamaño muestral.** Con 20 % de recorte y $n = 10$ quedan 6 valores, y los gl pueden bajar hasta 5. En simulación propia con datos normales y tamaños de 10 y 40, el error tipo I fue 0.060: algo liberal. Para muestras muy pequeñas Wilcox recomienda el bootstrap-t.
+
+**Empates.** Con datos muy discretos el recorte puede dejar casi todos los valores iguales y una varianza winsorizada próxima a cero. En ese caso el método no es apropiado.
+
+## Cómo comprobar los supuestos
+
+- **Nube de lluvia o cajas por grupo.** El indicador más directo de que conviene recortar: puntos alejados de los bigotes, colas largas, asimetría.
+- **QQ normal por grupo.** Colas pesadas aparecen como una S invertida (puntos por debajo de la recta a la izquierda y por encima a la derecha).
+- **Comparar media y media recortada.** Si difieren mucho, el resultado de las t clásicas depende de unos pocos valores.
+
+<Nota tipo="cuidado">
+No decidas el recorte, ni la decisión de recortar, después de ver qué opción da el menor valor p. La regla de Wilcox es fijar el 20 % de antemano. Tampoco elimines atípicos a mano y luego apliques una t clásica a los datos restantes: ese error típico ignora que se ha seleccionado la muestra y el error tipo I queda fuera de control.
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+### Potencia frente a la t clásica
+
+Simulación propia de Significa (20 000 réplicas, 20 observaciones por grupo, desplazamiento de 0.8 unidades en la escala de la normal base, α = 0.05):
+
+<div className="tabla-desplazable">
+
+| Distribución | Student | Welch | Yuen 20 % | Mann-Whitney |
+|---|---|---|---|---|
+| Normal | 0.70 | 0.70 | 0.62 | 0.67 |
+| t con 3 gl | 0.38 | 0.38 | 0.49 | 0.49 |
+| Normal contaminada (10 % con DE 10) | 0.20 | 0.19 | 0.51 | 0.50 |
+
+</div>
+
+Con datos normales Yuen pierde algo de potencia: la [eficiencia relativa asintótica](/conceptos/robustez/) de la media recortada al 20 % frente a la media en la normal es 0.87 (calculada a partir de la varianza asintótica $\sigma_w^2/(1 - 2\gamma)^2$), y con n pequeños se suma la pérdida de gl. A cambio, basta una contaminación del 10 % para que la potencia de Yuen más que duplique la de Welch. Ese es el argumento de Wilcox: un seguro barato contra una pérdida potencialmente grande.
+
+### Error tipo I
+
+Con distribuciones idénticas en ambos grupos ($H_0$ cierta), la misma simulación dio 0.053 (normal, 15 y 15), 0.046 (t con 3 gl), 0.048 (normal contaminada) y 0.034 (lognormal), y con tamaños desiguales (10 y 40) entre 0.051 y 0.061. Yuen controla el error tipo I con colas pesadas tan bien como las t clásicas, y su ligera tendencia liberal aparece solo cuando un grupo tiene unas 10 observaciones.
+
+### Qué hacer
+
+- **n pequeños (10 o menos por grupo):** bootstrap-t de Yuen (`yuenbt`).
+- **Asimetría fuerte e interés en la media:** Welch con bootstrap-t, no Yuen.
+- **Interés en la dominancia estocástica:** [Brunner-Munzel](/tests/brunner-munzel/).
+- **Diseños con más grupos o factores:** las extensiones de WRS2 (`t1way`, `t2way`, `lincon`) usan las mismas medias recortadas.
+
+## Tamaño del efecto e intervalos
+
+**Diferencia de medias recortadas con IC.** Es la medida principal: está en las unidades originales y el IC sale directamente del test.
+
+**d robusta de Algina, Keselman y Penfield (AKP, 2005).** Sustituye media y DE por media recortada y DE winsorizada combinada, y reescala para que coincida con la d de Cohen bajo normalidad:
+
+$$
+d_R = 0.642\,\frac{\bar{x}_{t1} - \bar{x}_{t2}}{S_W}, \qquad S_W^2 = \frac{(n_1 - 1)s_{w1}^2 + (n_2 - 1)s_{w2}^2}{n_1 + n_2 - 2}
+$$
+
+El factor 0.642 es la DE winsorizada al 20 % de una normal estándar: $\sqrt{0.412} = 0.642$. Con datos normales $d_R$ estima lo mismo que $\delta$; con colas pesadas no se hunde como la d clásica. Su IC se obtiene por bootstrap (función `akp.effect` de WRS2). Con varianzas muy distintas se puede usar la DE winsorizada de un grupo de referencia, al estilo de Glass.
+
+**Medida explicativa ξ (Wilcox y Tian, 2011).** Generaliza la idea de la correlación entre grupo y respuesta: es la raíz de la proporción de varianza explicada, estimada con medias recortadas y varianzas winsorizadas, y no supone homocedasticidad. Wilcox sugiere 0.15, 0.35 y 0.50 como referencias de efecto pequeño, mediano y grande, por analogía con los valores de Cohen. Su IC se obtiene por bootstrap (`yuen.effect.ci` en WRS2).
+
+**Probabilidad de superioridad.** $P(X_1 > X_2)$ es una alternativa sin parámetros que suele comunicarse mejor; la estima Brunner-Munzel.
+
+## Potencia y tamaño muestral
+
+No hay fórmulas cerradas de uso común para la potencia de Yuen. Dos aproximaciones prácticas:
+
+1. **Bajo normalidad**, multiplicar el n que requiere la t por $1/0.87 \approx 1.15$ (la ERA de la media recortada) y añadir un pequeño margen por la pérdida de gl. Para $\delta = 0.5$ y potencia 0.80, la t necesita 64 por grupo; Yuen, unos 74.
+2. **Con colas pesadas** (el caso que motiva el test), simular: generar datos con la distribución plausible, aplicar Yuen y contar rechazos. Con la normal contaminada de la tabla, Yuen consigue con 20 por grupo una potencia de 0.51; la t de Welch, con el doble de datos (40 por grupo), se queda en 0.25 (simulación propia, 20 000 réplicas).
+
+<Potencia titulo="Potencia de la t de dos muestras con datos normales (referencia para Yuen)" tipo="t2" efectos={[0.2, 0.5, 0.8]} nMax={200} pie="Curvas de la t clásica bajo normalidad. Con datos normales, Yuen necesita en torno a un 15 % más de observaciones; con colas pesadas, bastantes menos. Para un cálculo preciso, simula con la distribución que esperas." />
+
+## Ejemplo resuelto
+
+Un programa de trasplante hepático compara el tiempo de isquemia fría (min) de los injertos de donantes del propio hospital con el de los injertos de donantes de otro hospital de la región, que deben trasladarse. Hay 12 injertos en cada grupo. Datos ilustrativos:
+
+- **Donante local:** 412, 398, 455, 430, 401, 389, 420, 446, 415, 405, 690, 428
+- **Otro hospital:** 455, 470, 438, 492, 461, 447, 480, 459, 512, 466, 449, 820
+
+Cada grupo tiene un injerto con un retraso logístico excepcional (690 y 820 min).
+
+**Paso 1. Recorte.** $n = 12$, $g = \lfloor 0.2 \times 12 \rfloor = 2$, $h = 12 - 4 = 8$. Se ordenan los datos y se apartan los dos menores y los dos mayores:
+
+- Otro hospital: ~~438, 447~~, 449, 455, 459, 461, 466, 470, 480, 492, ~~512, 820~~
+- Donante local: ~~389, 398~~, 401, 405, 412, 415, 420, 428, 430, 446, ~~455, 690~~
+
+**Paso 2. Medias recortadas.** Otro hospital: $3732/8 = 466.5$ min. Donante local: $3357/8 = 419.625$ min. Diferencia: $46.875$ min.
+
+**Paso 3. Winsorización.** Los dos valores de cada cola se sustituyen por el valor más cercano que se conserva:
+
+- Otro hospital: 449, 449, 449, 455, 459, 461, 466, 470, 480, 492, 492, 492 (media 467.83)
+- Donante local: 401, 401, 401, 405, 412, 415, 420, 428, 430, 446, 446, 446 (media 420.92)
+
+**Paso 4. Varianzas winsorizadas.** Suma de cuadrados winsorizada: 3261.67 (otro hospital) y 3578.92 (local). Divididas entre $n - 1 = 11$: $s_{w1}^2 = 296.52$ ($s_{w1} = 17.22$) y $s_{w2}^2 = 325.36$ ($s_{w2} = 18.04$). Las DE ordinarias son 104.2 y 80.9: el atípico de cada grupo multiplica la DE por más de cinco.
+
+**Paso 5. Varianzas de las medias recortadas.** Como $(n - 1)s_w^2$ es la suma de cuadrados winsorizada, $d_1 = 3261.67/(8 \times 7) = 58.244$ y $d_2 = 3578.92/56 = 63.909$.
+
+**Paso 6. Estadístico.** $\sqrt{d_1 + d_2} = \sqrt{122.153} = 11.052$; $T_y = 46.875/11.052 = 4.241$.
+
+**Paso 7. Grados de libertad.**
+
+$$
+\hat{\nu}_y = \frac{122.153^2}{\dfrac{58.244^2}{7} + \dfrac{63.909^2}{7}} = \frac{14921.4}{484.62 + 583.48} = \frac{14921.4}{1068.1} = 13.97
+$$
+
+**Paso 8. Valor p, decisión e IC.** $t_{0.975,\,13.97} = 2.145$. Como $4.241 > 2.145$, se rechaza $H_0$. El valor p bilateral es 0.0008. IC 95 %: $46.875 \pm 2.145 \times 11.052 = 46.875 \pm 23.71$, es decir, $[23.2,\ 70.6]$ min.
+
+**Paso 9. Comparación con Welch.** Con las medias completas (495.75 y 440.75 min; diferencia de 55 min) y las DE ordinarias, Welch da $t(20.73) = 1.44$, $p = .163$. La diferencia bruta es incluso mayor, pero el error típico se ha multiplicado por cuatro por culpa de dos observaciones.
+
+**Paso 10. Tamaño del efecto.** $S_W = \sqrt{(11 \times 296.52 + 11 \times 325.36)/22} = 17.63$ y $d_R = 0.642 \times 46.875/17.63 = 1.71$. La d de Cohen clásica es 0.59: los dos atípicos reducen a un tercio el efecto estandarizado.
+
+**Paso 11. Bootstrap-t.** Con 9999 remuestreos (semilla 2026), el valor crítico simétrico es 2.02 y el IC 95 % de la diferencia de medias recortadas es aproximadamente $[24.5,\ 69.2]$ min, muy parecido al de la aproximación t.
+
+**Interpretación.** En el injerto típico, la isquemia fría es unos 47 min más larga cuando el donante está en otro hospital (IC 95 %: 23 a 71 min). Las t clásicas no detectan la diferencia porque dos retrasos extremos, uno en cada grupo, dominan la DE. Conviene informar también de que existen esos dos valores y de cómo se trataron.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy
+import numpy as np
+from scipy import stats
+
+# Isquemia fría (min), datos ilustrativos
+local = np.array([412, 398, 455, 430, 401, 389, 420, 446, 415, 405, 690, 428])   # donante local
+remoto = np.array([455, 470, 438, 492, 461, 447, 480, 459, 512, 466, 449, 820])  # otro hospital
+
+# 1. Yuen con scipy (>= 1.7): trim=0.2 y equal_var=False
+r = stats.ttest_ind(remoto, local, equal_var=False, trim=0.2)
+print(r.statistic, r.df, r.pvalue)          # 4.241  13.97  0.00083
+print(r.confidence_interval())              # (23.17, 70.58)
+
+# 2. Lo mismo a mano
+def winsorizar(x, tr=0.2):
+    x = np.sort(x); g = int(np.floor(tr * len(x)))
+    return np.clip(x, x[g], x[len(x) - g - 1])
+
+def partes_yuen(x, tr=0.2):
+    n = len(x); h = n - 2 * int(np.floor(tr * n))
+    sw2 = winsorizar(x, tr).var(ddof=1)               # varianza winsorizada
+    return stats.trim_mean(x, tr), (n - 1) * sw2 / (h * (h - 1)), h
+
+m1, d1, h1 = partes_yuen(remoto)
+m2, d2, h2 = partes_yuen(local)
+T = (m1 - m2) / np.sqrt(d1 + d2)
+gl = (d1 + d2) ** 2 / (d1 ** 2 / (h1 - 1) + d2 ** 2 / (h2 - 1))
+print(m1, m2, d1, d2, T, gl)                # 466.5  419.625  58.24  63.91  4.241  13.97
+
+# 3. Welch sobre las medias, para comparar
+print(stats.ttest_ind(remoto, local, equal_var=False).pvalue)   # 0.163
+
+# 4. Tamaño del efecto robusto AKP (Algina, Keselman y Penfield, 2005)
+n1, n2 = len(remoto), len(local)
+sw_comb = np.sqrt(((n1 - 1) * winsorizar(remoto).var(ddof=1) +
+                   (n2 - 1) * winsorizar(local).var(ddof=1)) / (n1 + n2 - 2))
+print(0.642 * (m1 - m2) / sw_comb)          # 1.71
+
+# 5. Bootstrap-t simétrico para la diferencia de medias recortadas
+rng = np.random.default_rng(2026)
+se = np.sqrt(d1 + d2); dif = m1 - m2
+T_b = []
+for _ in range(9999):
+    b1, b2 = rng.choice(remoto, n1), rng.choice(local, n2)
+    mb1, db1, _ = partes_yuen(b1); mb2, db2, _ = partes_yuen(b2)
+    T_b.append(abs((mb1 - mb2 - dif) / np.sqrt(db1 + db2)))
+c = np.quantile(T_b, 0.95)
+print(dif - c * se, dif + c * se)           # aprox. (24.5, 69.2); varía con la semilla
+print(np.mean(np.array(T_b) >= abs(T)))      # valor p bootstrap, aprox. 0.0007
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages("WRS2")
+library(WRS2)
+
+# Isquemia fría (min), datos ilustrativos
+local  <- c(412, 398, 455, 430, 401, 389, 420, 446, 415, 405, 690, 428)
+remoto <- c(455, 470, 438, 492, 461, 447, 480, 459, 512, 466, 449, 820)
+datos <- data.frame(isq = c(local, remoto),
+                    origen = factor(rep(c("local", "remoto"), each = 12)))
+
+# Test de Yuen (20 % por defecto). La diferencia sigue el orden de los niveles:
+# local - remoto, así que el signo sale negativo.
+yuen(isq ~ origen, data = datos, tr = 0.2)
+# |T| = 4.24, df = 13.97, p = 0.0008, diferencia = -46.875, IC [-70.58, -23.17]
+
+# Bootstrap-t
+yuenbt(isq ~ origen, data = datos, tr = 0.2, nboot = 2000, side = TRUE)
+
+# Tamaños del efecto robustos con IC bootstrap
+akp.effect(isq ~ origen, data = datos, EQVAR = TRUE, tr = 0.2)   # AKP (|d_R| = 1.71)
+yuen.effect.ci(isq ~ origen, data = datos, tr = 0.2)             # medida explicativa xi
+
+# Comparación con Welch
+t.test(remoto, local)   # t = 1.445, df = 20.73, p-value = 0.1634
+
+# Medias recortadas y varianzas winsorizadas en R base / WRS2
+mean(remoto, trim = 0.2)  # 466.5
+winvar(remoto, tr = 0.2)  # 296.52
+
+# Versión pareada (dos medidas del mismo sujeto): yuend(x, y, tr = 0.2)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Los tiempos de isquemia fría mostraron colas derechas largas en ambos grupos, por lo que, según el plan de análisis, se compararon medias recortadas al 20 % con el test de Yuen. La isquemia típica fue más larga con donante de otro hospital (media recortada = 466.5 min) que con donante local (419.6 min), diferencia = 46.9 min, IC 95 % [23.2, 70.6], $T_y$(13.97) = 4.24, *p* menor que .001, *d* robusta (AKP) = 1.71. Con medias completas, la t de Welch no fue significativa, *t*(20.73) = 1.44, *p* = .163, debido a dos injertos con retrasos extremos (690 y 820 min).
+
+Qué no omitir:
+
+- Que se usaron medias recortadas, con qué proporción, y que el recorte estaba previsto.
+- Las medias recortadas (y, como contexto, medias y DE ordinarias o medianas).
+- Los gl no enteros, el IC de la diferencia de medias recortadas y el tamaño del efecto con el método usado.
+- Si se informa también de la t clásica, explicar por qué difieren.
+
+## Errores frecuentes
+
+1. **Eliminar atípicos a mano y aplicar una t clásica a lo que queda.** El ET resultante es demasiado pequeño, porque trata como aleatoria una muestra seleccionada. La winsorización existe precisamente para corregir eso.
+2. **Elegir el recorte a posteriori** (10 %, 20 %, 25 %…) según el valor p.
+3. **Interpretar Yuen como un test de medias** con datos asimétricos. Contrasta medias recortadas.
+4. **Usar la DE ordinaria para estandarizar** la diferencia de medias recortadas.
+5. **Analizar con el Yuen independiente datos pareados**, o confundir la versión pareada marginal con la media recortada de las diferencias.
+6. **Aplicarlo con n muy pequeños** (menos de 8–10 por grupo) sin bootstrap.
+7. **Errores comunes a las t:** comparar significaciones entre subgrupos sin contrastar la interacción y leer el solapamiento de barras de error como contraste (Gelman y Stern, 2006; Cumming y Finch, 2005).
+
+## Variantes, extensiones y estado del arte
+
+- **Bootstrap-t de Yuen** (`yuenbt`): mejor control del error tipo I con n pequeños y asimetría.
+- **Bootstrap percentil de medias recortadas** (`pb2gen` en WRS2, con otros M-estimadores): útil sobre todo con recortes pequeños o estimadores M.
+- **Medianas:** comparaciones de medianas con estimadores de Harrell-Davis o con el método de McKean-Schrader; WRS2 incluye `medpb2`.
+- **Comparación de cuantiles completos** (función de desplazamiento, *shift function*): compara deciles uno a uno y muestra en qué parte de la distribución están las diferencias.
+- **Extensiones factoriales y de medidas repetidas:** `t1way`, `t2way`, `rmanova`, `bwtrim` en WRS2, todos basados en medias recortadas.
+- **Permutación:** combinar Yuen como estadístico con un test de permutación da validez exacta bajo intercambiabilidad.
+- **Bayesiano robusto:** modelos con verosimilitud t de Student (por ejemplo, [BEST](/tests/best-rope/) de Kruschke, 2013) persiguen el mismo objetivo desde otro marco: que unos pocos valores extremos no dominen la inferencia.
+
+## Uso en la literatura
+
+La t de Yuen se usa sobre todo en psicología experimental, neurociencia cognitiva y ciencias del deporte, a menudo por recomendación expresa de Wilcox y colaboradores (Wilcox, 2017; Wilcox y Rousselet, 2018). La disponibilidad de WRS2 en R y de `trim` en `scipy.stats.ttest_ind` ha facilitado su adopción, pero sigue siendo minoritaria frente a las t clásicas y a Mann-Whitney. Las guías generales de reporte no la mencionan, pero sí exigen describir con precisión cómo se trataron los valores extremos, y Yuen ofrece una forma principiada de hacerlo.
+
+## Referencias
+
+- Algina, J., Keselman, H. J. y Penfield, R. D. (2005). An alternative to Cohen's standardized mean difference effect size: A robust parameter and confidence interval in the two independent groups case. *Psychological Methods, 10*(3), 317–328.
+- Cumming, G. y Finch, S. (2005). Inference by eye: Confidence intervals and how to read pictures of data. *American Psychologist, 60*(2), 170–180.
+- Gelman, A. y Stern, H. (2006). The difference between «significant» and «not significant» is not itself statistically significant. *The American Statistician, 60*(4), 328–331.
+- Huber, P. J. (1964). Robust estimation of a location parameter. *The Annals of Mathematical Statistics, 35*(1), 73–101.
+- Huber, P. J. (1981). *Robust statistics*. Wiley.
+- Keselman, H. J., Othman, A. R., Wilcox, R. R. y Fradette, K. (2004). The new and improved two-sample t test. *Psychological Science, 15*(1), 47–51.
+- Kruschke, J. K. (2013). Bayesian estimation supersedes the t test. *Journal of Experimental Psychology: General, 142*(2), 573–603.
+- Mair, P. y Wilcox, R. R. (2020). Robust statistical methods in R using the WRS2 package. *Behavior Research Methods, 52*(2), 464–488.
+- Student. (1908). The probable error of a mean. *Biometrika, 6*(1), 1–25.
+- Tukey, J. W. y McLaughlin, D. H. (1963). Less vulnerable confidence and significance procedures for location based on a single sample: Trimming/Winsorization 1. *Sankhyā, Series A, 25*(3), 331–352.
+- Welch, B. L. (1947). The generalization of «Student's» problem when several different population variances are involved. *Biometrika, 34*(1–2), 28–35.
+- Wilcox, R. R. (2017). *Introduction to robust estimation and hypothesis testing* (4.ª ed.). Academic Press.
+- Wilcox, R. R. y Rousselet, G. A. (2018). A guide to robust statistical methods in neuroscience. *Current Protocols in Neuroscience, 82*(1), 8.42.1–8.42.30.
+- Wilcox, R. R. y Tian, T. S. (2011). Measuring effect size: A robust heteroscedastic approach for two or more groups. *Journal of Applied Statistics, 38*(7), 1359–1368.
+- Yuen, K. K. (1974). The two-sample trimmed t for unequal population variances. *Biometrika, 61*(1), 165–170.

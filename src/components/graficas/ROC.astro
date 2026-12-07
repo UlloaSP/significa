@@ -1,0 +1,40 @@
+---
+// Curva ROC empírica con AUC; uno o varios clasificadores. Opcionalmente marca un umbral.
+import Figura from "./Figura.astro";
+import Lienzo from "./Lienzo.astro";
+import { crearMarco, ruta, serie, fmt } from "../../lib/svg";
+import { curvaROC } from "../../lib/estadistica";
+
+interface Props {
+  titulo: string;
+  curvas: { nombre: string; puntajes: number[]; clases: number[] }[];
+  umbral?: number;
+  pie?: string;
+  simulado?: boolean;
+}
+const { titulo, curvas, umbral, pie, simulado } = Astro.props;
+const res = curvas.map((c) => curvaROC(c.puntajes, c.clases));
+const pct = (v: number) => `${Math.round(v * 100)} %`;
+const k = crearMarco({ alto: 380, x: { dominio: [0, 1], etiqueta: "1 − especificidad (tasa de falsos positivos)", formato: pct }, y: { dominio: [0, 1], etiqueta: "Sensibilidad (tasa de verdaderos positivos)", formato: pct }, margen: { derecha: 180 } });
+let marca: { fpr: number; tpr: number } | undefined;
+if (umbral !== undefined) {
+  const c = curvas[0];
+  const P = c.clases.filter((v) => v === 1).length, N = c.clases.length - P;
+  const vp = c.puntajes.filter((p, i) => p >= umbral && c.clases[i] === 1).length;
+  const fp = c.puntajes.filter((p, i) => p >= umbral && c.clases[i] === 0).length;
+  marca = { fpr: fp / N, tpr: vp / P };
+}
+---
+<Figura titulo={titulo} pie={pie ?? "La diagonal es un clasificador al azar (AUC = 0.5). Cuanto más se acerca la curva a la esquina superior izquierda, mejor discrimina."} simulado={simulado} leyenda={curvas.map((c, i) => `${c.nombre} (AUC ${fmt(res[i].auc, 3)})`)}>
+  <Lienzo marco={k} descripcion={`${titulo}. ` + curvas.map((c, i) => `${c.nombre}: AUC ${fmt(res[i].auc, 3)}`).join("; ")} rejillaX>
+    <line x1={k.sx(0)} y1={k.sy(0)} x2={k.sx(1)} y2={k.sy(1)} stroke="var(--tinta-suave)" stroke-dasharray="5 4" />
+    {res.map((r, i) => <path d={ruta(r.puntos.map((p) => [k.sx(p.fpr), k.sy(p.tpr)]))} fill="none" stroke={serie(i)} stroke-width="2" stroke-linejoin="round" />)}
+    {res.map((r, i) => <text x={k.x1 + 10} y={k.y1 + 16 + i * 18} class="anotacion">{`${curvas[i].nombre}: AUC = ${fmt(r.auc, 3)}`}</text>)}
+    {marca && (
+      <g>
+        <circle cx={k.sx(marca.fpr)} cy={k.sy(marca.tpr)} r="6" fill="var(--rojo)" stroke="var(--papel)" stroke-width="2" />
+        <text x={k.sx(marca.fpr) + 10} y={k.sy(marca.tpr) + 16} class="anotacion">{`umbral ${fmt(umbral!)}: Se ${pct(marca.tpr)}, Es ${pct(1 - marca.fpr)}`}</text>
+      </g>
+    )}
+  </Lienzo>
+</Figura>

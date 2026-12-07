@@ -1,0 +1,452 @@
+---
+titulo: "ANCOVA: análisis de la covarianza"
+corto: "ANCOVA"
+alias: ["analysis of covariance", "análisis de covarianza", "ANCOVA de pendientes paralelas", "ajuste por la línea base"]
+familia: factoriales
+orden: 20
+tipo: paramétrico
+anio: 1932
+autores: "Ronald A. Fisher (Statistical Methods for Research Workers, 4.ª ed., 1932)"
+pregunta: "¿Difieren las medias de los grupos en la respuesta una vez descontado el efecto lineal de una covariable continua?"
+resumen: "Compara las medias de varios grupos ajustando por una o más covariables continuas mediante un modelo lineal con pendientes comunes. En ensayos aleatorizados con medición basal es el análisis más eficiente; en estudios observacionales el ajuste no garantiza una comparación causal."
+respuesta: "Cuantitativa continua (intervalo o razón)"
+escala: [continua]
+predictor: "Uno o más factores categóricos y una o más covariables continuas"
+diseno: "Grupos independientes con una covariable medida antes de la asignación o del tratamiento; típicamente pretest-postest aleatorizado"
+uso: 4
+usoNota: "Es el análisis recomendado por las guías de la EMA (2015) y la FDA (2023) para ensayos con medición basal, aunque muchos ensayos siguen analizando puntuaciones de cambio o solo la medida final."
+requisitos:
+  - texto: "Observaciones independientes"
+    critico: true
+    comprobar: "Por diseño: aleatorización individual, sin agrupamiento ni medidas repetidas no modeladas."
+    siFalla: "Modelo mixto con la covariable como efecto fijo y el agrupamiento como efecto aleatorio."
+  - texto: "Covariable medida antes del tratamiento y no afectada por él"
+    critico: true
+    comprobar: "Por diseño y cronología: la covariable se registró antes de la asignación, o es una característica fija (edad, sexo)."
+    siFalla: "No la uses como covariable: ajustar por un mediador o por una consecuencia del tratamiento sesga el efecto. Analiza la variable como resultado secundario o recurre a análisis de mediación con supuestos explícitos."
+  - texto: "Relación lineal entre covariable y respuesta dentro de cada grupo"
+    critico: true
+    comprobar: "Diagrama de dispersión por grupo con suavizado (loess); residuos frente a la covariable."
+    siFalla: "Términos polinómicos o splines de la covariable; transformación de la covariable."
+  - texto: "Homogeneidad de pendientes (misma pendiente de la covariable en todos los grupos)"
+    critico: true
+    comprobar: "Término grupo × covariable en un modelo ampliado; gráfico de rectas por grupo."
+    siFalla: "Modelo con pendientes distintas y comparación de grupos en valores concretos de la covariable (técnica de Johnson-Neyman o medias marginales en varios puntos); centrar la covariable para que el efecto de grupo se interprete en su media."
+  - texto: "Covariable medida con fiabilidad razonable"
+    critico: false
+    comprobar: "Fiabilidad conocida del instrumento (α, test-retest)."
+    siFalla: "En ensayos aleatorizados el error de medida solo reduce la ganancia de precisión; en estudios observacionales deja confusión residual y sesga la comparación. Modelos de ecuaciones estructurales con variable latente o corrección por atenuación."
+  - texto: "Residuos con distribución aproximadamente normal"
+    critico: false
+    comprobar: "Gráfico QQ de los residuos del modelo ANCOVA."
+    siFalla: "Con n moderado el contraste del grupo es robusto; si no, transformación, regresión robusta, bootstrap o ANCOVA por rangos."
+  - texto: "Homocedasticidad: misma varianza residual en los grupos y a lo largo de la covariable"
+    critico: true
+    comprobar: "Residuos frente a ajustados y frente a la covariable, por grupo; Levene sobre los residuos."
+    siFalla: "Errores típicos robustos (HC3), sobre todo si los grupos tienen tamaños distintos; mínimos cuadrados generalizados con varianza por grupo."
+  - texto: "En estudios no aleatorizados: covariables suficientes para la comparabilidad y solapamiento entre grupos en su rango"
+    critico: true
+    comprobar: "Distribución de la covariable por grupo; diagrama causal de las variables."
+    siFalla: "El ANCOVA no corrige diferencias preexistentes de forma fiable; métodos de inferencia causal (puntuación de propensión, ponderación) con supuestos declarados y análisis de sensibilidad."
+efecto: "Diferencia de medias ajustadas con IC 95 %; d ajustado (diferencia ajustada dividida por la DE no ajustada de la respuesta); η² parcial"
+alternativas: ["anova-factorial", "anova-una-via", "regresion-lineal", "t-student", "modelos-mixtos", "art-anova"]
+graficas: ["Dispersion", "MediasIC", "Cajas", "QQ", "Forest", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import QQ from "../../components/graficas/QQ.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const pre = [42, 48, 50, 53, 55, 58, 61, 65, 40, 46, 49, 52, 56, 59, 60, 66];
+export const post = [43, 42, 51, 46, 55, 50, 56, 58, 46, 52, 48, 57, 54, 62, 58, 66];
+export const grupo = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1];
+export const ajustados = pre.map((x, i) => 11.3125 + 0.71875 * x + (grupo[i] === 1 ? 5.609375 : 0));
+export const residuos = post.map((y, i) => y - ajustados[i]);
+
+## Qué pregunta responde
+
+El análisis de la covarianza (ANCOVA) compara las medias de dos o más grupos en una respuesta continua después de ajustar por una o más **covariables** continuas relacionadas con la respuesta. La pregunta es: si todos los grupos tuvieran el mismo valor de la covariable, ¿diferirían sus medias?
+
+Sirve para dos fines muy distintos, y confundirlos es la fuente de la mayoría de los malentendidos:
+
+1. **Aumentar la precisión en un experimento aleatorizado.** En un ensayo con medición basal (presión arterial, puntuación de depresión, rendimiento lector antes del tratamiento), la aleatorización garantiza que los grupos sean comparables en promedio. La covariable no corrige sesgos, porque no los hay: absorbe la variabilidad entre individuos que ya existía al inicio y deja una varianza residual menor. El resultado es un contraste más potente y un intervalo más estrecho.
+2. **Intentar corregir diferencias preexistentes en un estudio observacional.** Comparar la nota de alumnos de dos colegios «ajustando por el nivel socioeconómico». Aquí el ANCOVA es un modelo de regresión con supuestos fuertes, y su resultado solo tiene lectura causal si la covariable recoge toda la confusión, se mide sin error y la relación es lineal en el rango común.
+
+Se usa en ensayos clínicos (cambio en HbA1c ajustado por el valor basal), en educación (postest ajustado por pretest), en ecología (masa de un órgano ajustada por el tamaño corporal, un uso que tiene sus propios problemas), en farmacología animal (peso final ajustado por el peso inicial) y en psicología experimental.
+
+## Gráficas habituales
+
+Todas las gráficas usan el mismo caso, con datos ilustrativos. Dieciséis receptores de trasplante hepático con el filtrado glomerular estimado (FGe) disminuido al mes del trasplante se aleatorizan, ocho por brazo, a mantener tacrolimus a la exposición estándar o a reducirla y añadir everolimus. La respuesta es el FGe a los 12 meses (mL/min/1.73 m²) y la covariable, el FGe medido justo antes de la aleatorización (basal).
+
+<Galeria>
+
+<Dispersion titulo="FGe a 12 meses frente al FGe basal, por brazo" x={pre} y={post} grupos={grupo} nombresGrupos={["Estándar", "Exposición reducida"]} ajuste={false} etiquetaX="FGe basal (mL/min/1.73 m²)" etiquetaY="FGe a 12 meses (mL/min/1.73 m²)" pie="Cada punto es un paciente. En los dos brazos, quien parte con mejor filtrado acaba con mejor filtrado, y las dos nubes son casi paralelas: la de exposición reducida queda unos 5.6 mL/min/1.73 m² por encima a cualquier valor basal. Es la imagen del modelo de pendientes paralelas. Preocuparían nubes con pendientes claramente distintas, curvatura, brazos que apenas se solapan en el basal (el ajuste extrapolaría) o un punto aislado que arrastre la recta." />
+
+<MediasIC titulo="FGe a 12 meses ajustado por el basal, con IC 95 %" grupos={[{ nombre: "Estándar", media: 49.945, li: 47.60, ls: 52.29 }, { nombre: "Exposición reducida", media: 55.555, li: 53.21, ls: 57.90 }]} etiquetaY="FGe ajustado (basal = 53.75)" pie="Media de cada brazo estimada como si los dos hubieran partido del FGe basal medio de la muestra (53.75). Es la forma habitual de presentar el resultado, siempre indicando en qué valor de la covariable se evalúa. Los intervalos son más estrechos que los de las medias sin ajustar porque el basal absorbe la variabilidad entre pacientes." />
+
+<Cajas titulo="FGe a 12 meses sin ajustar, por brazo" grupos={[{ nombre: "Estándar", valores: [43, 42, 51, 46, 55, 50, 56, 58] }, { nombre: "Exposición reducida", valores: [46, 52, 48, 57, 54, 62, 58, 66] }]} modo="nube" etiquetaY="FGe a 12 meses (mL/min/1.73 m²)" pie="Sin tener en cuenta el basal, las distribuciones de los dos brazos se solapan mucho: la variabilidad entre pacientes tapa la diferencia. Es lo que ve un análisis que compara solo el valor final." />
+
+<Dispersion titulo="Residuos del ANCOVA frente a ajustados" x={ajustados} y={post} modo="residuos" pie="Cada punto es lo que el modelo no explica de un paciente, frente a lo que predice. No hay curvatura ni embudo. Una curva en U indicaría que la relación con el basal no es lineal; un embudo, que la variabilidad crece con el filtrado." />
+
+<QQ titulo="Gráfico QQ de los residuos del ANCOVA" valores={residuos} etiquetaY="Residuos (mL/min/1.73 m²)" pie="Si los residuos fueran normales, los puntos seguirían la diagonal. Aquí lo hacen, sin colas que se alejen ni atípicos." />
+
+<Forest titulo="Efecto de la exposición reducida según el análisis" filas={[{ etiqueta: "Solo FGe a 12 meses", est: 5.25, li: -1.63, ls: 12.13 }, { etiqueta: "Cambio desde el basal", est: 5.75, li: 1.78, ls: 9.72 }, { etiqueta: "ANCOVA", est: 5.61, li: 2.30, ls: 8.92 }]} etiquetaX="Diferencia reducida − estándar (mL/min/1.73 m²) con IC 95 %" pie="Los mismos datos analizados de tres maneras: comparando solo el valor final, comparando el cambio desde el basal y con el ANCOVA. Las estimaciones son parecidas; la anchura de los intervalos, muy distinta (véase el ejemplo resuelto)." />
+
+<DistribucionNula titulo="Distribución F(1, 13) bajo H₀" dist="f" gl={1} gl2={13} observado={13.38} pie="Valores que tomaría el F del brazo si no hubiera diferencia ajustada entre pautas. El valor crítico al 5 % es 4.67; el F observado, 13.38, deja a su derecha un área de 0.0029, que es el valor p." />
+
+</Galeria>
+
+## Origen e historia
+
+Fisher introdujo el análisis de la covarianza en la cuarta edición de *Statistical Methods for Research Workers* (1932) para ajustar el rendimiento de parcelas experimentales por variables medidas antes del tratamiento. Su planteamiento era el del primer uso: en un experimento aleatorizado, la covariable reduce el error experimental. Cochran dedicó en 1957 un número monográfico de *Biometrics* al ANCOVA, donde ya advertía de los riesgos de usarlo para «igualar» grupos no aleatorizados.
+
+En 1967, Frederic Lord publicó dos páginas en *Psychological Bulletin* que se convirtieron en un clásico: la **paradoja de Lord**, según la cual dos análisis razonables de los mismos datos (diferencia de cambios frente a ANCOVA) llegan a conclusiones opuestas. La paradoja ha sido reexaminada por Holland y Rubin (1983) desde el marco de resultados potenciales, por Wainer (1991) y por Pearl (2016) con diagramas causales.
+
+En la investigación clínica, el debate práctico se centró en cómo analizar ensayos con medición basal. Vickers y Altman (2001) lo resumieron en una nota de estadística del *BMJ* que fijó la recomendación actual: ANCOVA mejor que puntuaciones de cambio y mejor que comparar solo la medida final. Senn (2006) y Van Breukelen (2006) lo formalizaron, y las guías de la Agencia Europea del Medicamento (2015) y de la FDA (2023) lo han incorporado.
+
+## Intuición
+
+Imagina dos grupos de receptores de trasplante hepático aleatorizados a dos pautas de inmunosupresión. De cada paciente se conoce el filtrado glomerular en el momento de la aleatorización (basal) y a los 12 meses. Quien partía con mejor función renal suele conservarla, sea cual sea su brazo: la correlación entre el basal y el valor final dentro de cada grupo es alta.
+
+Si comparas solo el valor final, esa variabilidad entre pacientes (unos tenían mucho mejor función renal que otros desde antes) entra en el error y diluye el efecto de la pauta. El ANCOVA ajusta una recta del valor final sobre el basal en cada grupo, con la **misma pendiente** en ambos, y compara la altura de las dos rectas. La distancia vertical entre rectas paralelas es la misma en cualquier punto del basal: es el efecto ajustado de la pauta. La variabilidad que queda es la dispersión de los puntos alrededor de su recta, mucho menor que la dispersión total del valor final.
+
+La **media ajustada** de cada grupo es el valor de su recta en la media global de la covariable: la media que tendría el grupo si su basal promedio fuera el de toda la muestra. Si un grupo empezó un poco por encima por azar, su media ajustada baja un poco, en proporción a la pendiente.
+
+Las puntuaciones de cambio (valor final menos basal) son un caso particular de esta idea: equivalen a imponer una pendiente igual a 1. El ANCOVA estima la pendiente a partir de los datos, y como la pendiente óptima casi nunca es exactamente 1, el ANCOVA es más eficiente.
+
+## Hipótesis
+
+El modelo de un factor con $g$ grupos y una covariable $x$ es
+
+$$
+y_{ij} = \mu + \tau_i + \beta (x_{ij} - \bar x_{\cdot\cdot}) + \varepsilon_{ij}, \qquad \varepsilon_{ij} \sim \mathcal{N}(0, \sigma^2) \text{ independientes},
+$$
+
+donde $\tau_i$ es el efecto del grupo $i$ (con $\sum_i \tau_i = 0$), $\beta$ la pendiente común y $\bar x_{\cdot\cdot}$ la media global de la covariable. La hipótesis principal es
+
+$$
+H_0: \tau_1 = \tau_2 = \dots = \tau_g = 0 \quad \Longleftrightarrow \quad \mu_1^{\text{aj}} = \mu_2^{\text{aj}} = \dots = \mu_g^{\text{aj}},
+$$
+
+frente a $H_1$: al menos una media ajustada distinta. Con dos grupos, el efecto es $\delta = \tau_2 - \tau_1$ y caben las alternativas unilaterales $H_1: \delta > 0$ o $H_1: \delta < 0$, contrastadas con el $t$ del coeficiente.
+
+Hay dos hipótesis auxiliares. La de la covariable, $H_0: \beta = 0$, rara vez interesa; la de homogeneidad de pendientes, que se formula en un modelo ampliado
+
+$$
+y_{ij} = \mu + \tau_i + \beta_i (x_{ij} - \bar x_{\cdot\cdot}) + \varepsilon_{ij}, \qquad H_0: \beta_1 = \dots = \beta_g,
+$$
+
+es una comprobación del supuesto, no la pregunta de investigación.
+
+## Estadístico de contraste
+
+Con $n_i$ observaciones en el grupo $i$ y $N = \sum n_i$, define las sumas de cuadrados y productos cruzados **dentro de grupos** (subíndice $W$) y **totales** (subíndice $T$):
+
+$$
+S_{xx}^{W} = \sum_{i,j} (x_{ij} - \bar x_{i\cdot})^2, \quad S_{xy}^{W} = \sum_{i,j} (x_{ij} - \bar x_{i\cdot})(y_{ij} - \bar y_{i\cdot}), \quad S_{yy}^{W} = \sum_{i,j} (y_{ij} - \bar y_{i\cdot})^2,
+$$
+
+y análogamente $S_{xx}^{T}$, $S_{xy}^{T}$, $S_{yy}^{T}$ con las medias globales. La pendiente común se estima con la información de dentro de los grupos:
+
+$$
+\hat\beta_W = \frac{S_{xy}^{W}}{S_{xx}^{W}}.
+$$
+
+La suma de cuadrados del error ajustada es la variabilidad que queda alrededor de rectas paralelas; la total ajustada, la que queda alrededor de una sola recta:
+
+$$
+SS_E^{\text{aj}} = S_{yy}^{W} - \frac{(S_{xy}^{W})^2}{S_{xx}^{W}}, \qquad SS_T^{\text{aj}} = S_{yy}^{T} - \frac{(S_{xy}^{T})^2}{S_{xx}^{T}}, \qquad SS_{\text{grupo}}^{\text{aj}} = SS_T^{\text{aj}} - SS_E^{\text{aj}}.
+$$
+
+El estadístico es
+
+$$
+F = \frac{SS_{\text{grupo}}^{\text{aj}}/(g - 1)}{SS_E^{\text{aj}}/(N - g - 1)} \sim F_{g-1,\, N-g-1} \text{ bajo } H_0.
+$$
+
+Se pierde un [grado de libertad](/conceptos/grados-libertad/) del error por cada covariable estimada. La distribución F exacta se sigue, como en cualquier modelo lineal normal, de que numerador y denominador son formas cuadráticas independientes de los errores; es equivalente a la $SS$ de tipo II (o III) del factor en `post ~ grupo + pre`.
+
+**Medias ajustadas.** Para el grupo $i$,
+
+$$
+\bar y_i^{\text{aj}} = \bar y_{i\cdot} - \hat\beta_W (\bar x_{i\cdot} - \bar x_{\cdot\cdot}), \qquad \text{ET}(\bar y_i^{\text{aj}}) = \sqrt{MS_E \left[\frac{1}{n_i} + \frac{(\bar x_{i\cdot} - \bar x_{\cdot\cdot})^2}{S_{xx}^{W}}\right]}.
+$$
+
+El segundo término del error típico crece con el desequilibrio en la covariable: si un grupo está lejos de la media global, su media ajustada es una extrapolación y es menos precisa.
+
+**Diferencia ajustada entre dos grupos:**
+
+$$
+\hat\delta = \bar y_2^{\text{aj}} - \bar y_1^{\text{aj}}, \qquad \text{ET}(\hat\delta) = \sqrt{MS_E \left[\frac{1}{n_1} + \frac{1}{n_2} + \frac{(\bar x_{2\cdot} - \bar x_{1\cdot})^2}{S_{xx}^{W}}\right]}, \qquad t = \frac{\hat\delta}{\text{ET}(\hat\delta)} \sim t_{N-3}.
+$$
+
+**Por qué gana precisión.** Si la correlación dentro de grupos entre covariable y respuesta es $\rho$, la varianza residual del ANCOVA es aproximadamente $\sigma^2(1 - \rho^2)$, frente a $\sigma^2$ si solo se compara la respuesta final y $2\sigma^2(1 - \rho)$ si se compara el cambio (con varianzas iguales en pre y post). Como $1 - \rho^2 \leq 2(1 - \rho)$ para todo $\rho$, con igualdad solo si $\rho = 1$, el ANCOVA nunca es menos eficiente que el cambio en un ensayo aleatorizado; y es mejor que la medida final siempre que $\rho \neq 0$. El cambio, en cambio, es peor que la medida final cuando $\rho \lt 0.5$.
+
+## Requisitos y supuestos en detalle
+
+**Covariable previa al tratamiento.** Es el supuesto conceptual más importante. Si la covariable puede verse afectada por el tratamiento (por ejemplo, la adherencia, una medida intermedia o el peso al final de un estudio de dieta), ajustar por ella elimina parte del efecto que quieres medir o introduce sesgo de colisionador. Miller y Chapman (2001) dedicaron un artículo entero a este error en psicopatología. La regla práctica: covariables medidas antes de la aleatorización, o características que el tratamiento no puede cambiar.
+
+**Linealidad.** El ajuste resta $\hat\beta(\bar x_i - \bar x)$. Si la relación es curva, la recta común ajusta mal en los extremos, y si los grupos difieren en la covariable, el ajuste será erróneo. En ensayos aleatorizados la falta de linealidad solo cuesta precisión; en estudios observacionales con grupos desequilibrados, sesga.
+
+**Homogeneidad de pendientes.** Si la pendiente difiere entre grupos, la distancia entre rectas depende del valor de la covariable: el efecto del tratamiento es mayor para unos pacientes que para otros. Un único «efecto ajustado» deja de describir los datos. En un ensayo aleatorizado, el modelo de pendientes paralelas sigue estimando sin sesgo el efecto medio, pero la interacción covariable × tratamiento puede ser un hallazgo en sí misma (heterogeneidad del efecto).
+
+**Fiabilidad de la covariable.** El error de medida en $x$ atenúa $\hat\beta$ hacia cero. En un ensayo aleatorizado eso solo reduce la ganancia de precisión. En un estudio observacional deja confusión residual: los grupos siguen sin ser comparables y la diferencia ajustada está sesgada en la dirección de la diferencia sin ajustar.
+
+**Normalidad y homocedasticidad de los residuos.** Las mismas consideraciones que en el [ANOVA de una vía](/tests/anova-una-via/): el F es robusto a la falta de normalidad con $n$ moderado, y sensible a la heterocedasticidad cuando los grupos tienen tamaños distintos.
+
+**Independencia.** Sin ella, el error típico es incorrecto. Si la pauta se asigna por centros (aleatorización por conglomerados), el ANCOVA individual sobrestima la precisión; la solución es un [modelo mixto](/tests/modelos-mixtos/) con efecto aleatorio del centro.
+
+<Nota tipo="cuidado" titulo="La paradoja de Lord">
+Lord (1967) planteó este escenario: una universidad pesa a sus estudiantes en septiembre y en junio, y compara dos comedores. En ambos comedores el peso medio de junio es igual al de septiembre, aunque los estudiantes de un comedor pesan más que los del otro. Un estadístico compara los cambios y concluye que el comedor no influye: ninguno cambió. Otro hace un ANCOVA del peso de junio ajustado por el de septiembre y encuentra un efecto del comedor: como la pendiente dentro de cada comedor es menor que 1 (regresión a la media), las rectas paralelas no coinciden y el comedor de los más pesados aparece con una media ajustada mayor. Los dos análisis son aritméticamente correctos; responden a preguntas distintas. El cambio pregunta si los grupos cambiaron de forma distinta; el ANCOVA pregunta si dos estudiantes con el mismo peso inicial, uno en cada comedor, acabarían con pesos distintos. En un estudio observacional, cuál de las dos preguntas tiene sentido causal depende de cómo se formaron los grupos, algo que ni los datos ni el modelo dicen. Holland y Rubin (1983) y Pearl (2016) muestran que la respuesta exige supuestos causales explícitos. En un ensayo aleatorizado la paradoja desaparece: ambos análisis estiman el mismo efecto, y el ANCOVA lo hace con menos varianza.
+</Nota>
+
+## Cómo comprobar los supuestos
+
+1. **Diagrama de dispersión de la respuesta frente a la covariable, con un color por grupo.** Añade una recta o un suavizado por grupo. Se ven a la vez la linealidad, la homogeneidad de pendientes, el solapamiento de los grupos en la covariable y los atípicos.
+2. **Contraste de homogeneidad de pendientes.** Ajusta `y ~ grupo * x` y examina el término de interacción. Con muestras pequeñas tiene poca potencia; con muestras grandes detecta diferencias de pendiente irrelevantes. Míralo junto con el gráfico y la magnitud de las pendientes estimadas.
+3. **Residuos frente a ajustados y frente a la covariable.** Buscan curvatura (no linealidad) y embudos (heterocedasticidad).
+4. **Gráfico QQ de los residuos.**
+5. **Distribución de la covariable por grupo.** En un ensayo aleatorizado, no hagas un contraste de igualdad de medias basales: si la aleatorización fue correcta, cualquier diferencia es azar por definición, y el valor p de ese contraste no informa sobre si conviene ajustar (Senn, 1994). Las covariables se eligen en el protocolo por su correlación pronóstica con la respuesta, no por su desequilibrio observado.
+
+## Robustez y qué hacer si fallan
+
+- **Pendientes heterogéneas.** Mantén la interacción en el modelo, centra la covariable y estima la diferencia entre grupos en varios valores de interés de la covariable (por ejemplo, percentiles 25, 50 y 75) con `emmeans(m, ~ grupo | pre, at = list(pre = c(...)))`. La técnica de Johnson y Neyman (1936) identifica la región de valores de la covariable en la que la diferencia es significativa.
+- **No linealidad.** Splines naturales de la covariable (`ns(pre, 3)`) o un término cuadrático.
+- **Heterocedasticidad.** Errores típicos HC3. En ensayos aleatorizados con dos grupos, el estimador con interacción completa entre grupo y covariable centrada y errores robustos es consistente incluso si el modelo lineal está mal especificado (Lin, 2013), lo que respondió a la crítica de Freedman (2008) sobre el ajuste por regresión en experimentos.
+- **Respuesta ordinal o muy asimétrica.** Regresión ordinal con la covariable; ANCOVA no paramétrico de Quade (1967), que aplica un ANOVA a los residuos de regresar los rangos de la respuesta sobre los rangos de la covariable; regresión cuantílica.
+- **Covariable medida con error en estudios observacionales.** Modelos de ecuaciones estructurales o corrección por fiabilidad; mejor aún, métodos de inferencia causal con análisis de sensibilidad.
+
+## Tamaño del efecto e intervalos
+
+El tamaño del efecto principal es la **diferencia de medias ajustadas con su intervalo de confianza**, en las unidades de la respuesta. Es lo que interesa clínicamente y lo que piden CONSORT y las guías regulatorias.
+
+Para estandarizar, divide la diferencia ajustada por la **DE de la respuesta sin ajustar** (combinada entre grupos), no por la raíz de $MS_E$. Dividir por la DE residual infla el efecto en proporción a $1/\sqrt{1 - \rho^2}$, que con $\rho = 0.9$ es más del doble, y lo hace incomparable con estudios que no ajustaron.
+
+El $\eta^2_p$ del grupo, $SS_{\text{grupo}}^{\text{aj}}/(SS_{\text{grupo}}^{\text{aj}} + SS_E^{\text{aj}})$, tiene el mismo problema: depende de cuánta varianza absorbe la covariable. Infórmalo si la revista lo pide, pero no lo compares con el $\eta^2$ de un ANOVA sin covariable.
+
+## Potencia y tamaño muestral
+
+Borm, Fransen y Lemmens (2007) dieron una aproximación sencilla: calcula el tamaño para un contraste $t$ sin covariable y multiplícalo por el **factor de diseño** $1 - \rho^2$, donde $\rho$ es la correlación entre la covariable y la respuesta. Para detectar $d = 0.5$ con $\alpha = 0.05$ y potencia 0.80 hacen falta 64 participantes por grupo con una t de Student; con una covariable de correlación 0.5 bastan unos 48, y con 0.7, unos 33. Una buena medida basal puede reducir el tamaño de un ensayo a la mitad.
+
+La correlación $\rho$ se toma de estudios previos con la misma medida y el mismo intervalo de tiempo. Si se sobrestima, el estudio queda sin potencia: usa un valor conservador. Para diseños con varias covariables, pendientes distintas o agrupamiento, simula.
+
+## Ejemplo resuelto
+
+Dieciséis receptores de trasplante hepático con el FGe disminuido al mes del trasplante se asignan al azar, ocho por brazo, a mantener tacrolimus a la exposición estándar o a reducir su exposición y añadir everolimus. Se mide el FGe (mL/min/1.73 m²) en el momento de la aleatorización y a los 12 meses (datos ilustrativos).
+
+<div className="tabla-desplazable">
+
+| | FGe basal | FGe a 12 meses |
+|---|---|---|
+| Estándar | 42, 48, 50, 53, 55, 58, 61, 65 | 43, 42, 51, 46, 55, 50, 56, 58 |
+| Exposición reducida | 40, 46, 49, 52, 56, 59, 60, 66 | 46, 52, 48, 57, 54, 62, 58, 66 |
+
+</div>
+
+**Paso 1. Descriptivos.** Basal: estándar 54.0, exposición reducida 53.5, media global 53.75. A los 12 meses: estándar 50.125 (DE 6.03), exposición reducida 55.375 (DE 6.78). La correlación entre el basal y el valor a 12 meses dentro de los brazos es 0.85 y 0.91.
+
+**Paso 2. Sumas de cuadrados y productos.** Dentro de grupos: $S_{xx}^{W} = 880$, $S_{xy}^{W} = 632.5$, $S_{yy}^{W} = 576.75$. Totales: $S_{xx}^{T} = 881$, $S_{xy}^{T} = 622$, $S_{yy}^{T} = 687$.
+
+**Paso 3. Pendiente común:** $\hat\beta_W = 632.5/880 = 0.7188$. Las pendientes de cada grupo por separado son 0.695 y 0.737, muy parecidas.
+
+**Paso 4. Sumas de cuadrados ajustadas.**
+
+$$
+SS_E^{\text{aj}} = 576.75 - \frac{632.5^2}{880} = 576.75 - 454.61 = 122.14,
+$$
+
+$$
+SS_T^{\text{aj}} = 687 - \frac{622^2}{881} = 687 - 439.14 = 247.86, \qquad SS_{\text{grupo}}^{\text{aj}} = 247.86 - 122.14 = 125.72.
+$$
+
+**Paso 5. Estadístico.** Con $g = 2$ y $N = 16$, el error tiene $16 - 2 - 1 = 13$ gl; $MS_E = 122.14/13 = 9.395$.
+
+$$
+F = \frac{125.72/1}{9.395} = 13.38, \qquad p = 0.0029.
+$$
+
+El valor crítico de $F_{1,13}$ al 5 % es 4.67. $\eta^2_p = 125.72/(125.72 + 122.14) = 0.51$.
+
+**Paso 6. Medias ajustadas.**
+
+$$
+\bar y_{E}^{\text{aj}} = 50.125 - 0.7188 \times (54.0 - 53.75) = 49.945, \qquad \bar y_{R}^{\text{aj}} = 55.375 - 0.7188 \times (53.5 - 53.75) = 55.555.
+$$
+
+El brazo estándar empezó 0.25 mL/min/1.73 m² por encima de la media y su media ajustada baja 0.18; el de exposición reducida, al revés. Cada media ajustada tiene ET $= \sqrt{9.395 \times (1/8 + 0.25^2/880)} = 1.084$ e IC 95 % de $\pm 2.160 \times 1.084$: estándar [47.60, 52.29], exposición reducida [53.21, 57.90].
+
+**Paso 7. Diferencia ajustada.**
+
+$$
+\hat\delta = 55.555 - 49.945 = 5.61, \qquad \text{ET} = \sqrt{9.395 \left(\frac{1}{8} + \frac{1}{8} + \frac{0.5^2}{880}\right)} = 1.533,
+$$
+
+$t(13) = 5.61/1.533 = 3.66$ (y $3.66^2 = 13.38$, el F), IC 95 % $5.61 \pm 2.160 \times 1.533 = [2.30, 8.92]$.
+
+**Paso 8. Supuestos.** El modelo con interacción brazo × basal da $F(1, 12) = 0.037$, $p = 0.85$, coherente con las pendientes casi iguales del paso 3. Shapiro-Wilk de los residuos: $W = 0.912$, $p = 0.13$; Levene sobre los residuos por grupo: $p = 0.72$.
+
+**Paso 9. Comparación con otros análisis de los mismos datos.**
+
+<div className="tabla-desplazable">
+
+| Análisis | Estimación | ET | IC 95 % | p |
+|---|---|---|---|---|
+| Solo FGe a 12 meses (t de Student) | 5.25 | 3.21 | [−1.63, 12.13] | 0.124 |
+| Cambio desde el basal (t de Student) | 5.75 | 1.85 | [1.78, 9.72] | 0.0077 |
+| ANCOVA | 5.61 | 1.53 | [2.30, 8.92] | 0.0029 |
+
+</div>
+
+Las tres estimaciones son parecidas porque la aleatorización equilibró el basal, pero la precisión difiere mucho. La DE residual pasa de 6.42 (solo valor final) a 3.70 (cambio) y a 3.07 (ANCOVA). Comparar solo el valor final no detecta el efecto; el ANCOVA da el intervalo más estrecho.
+
+**Interpretación.** A igualdad de FGe basal, los pacientes con exposición reducida tenían a los 12 meses un FGe 5.6 mL/min/1.73 m² mayor que los del brazo estándar, con un IC 95 % de 2.3 a 8.9. En unidades de la DE combinada del valor final (6.42), el efecto ajustado es $d \approx 0.87$.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: ANCOVA, pendientes y medias ajustadas">
+<Fragment slot="python">
+
+```python
+# pip install numpy pandas scipy statsmodels pingouin
+import numpy as np
+import pandas as pd
+import statsmodels.formula.api as smf
+from statsmodels.stats.anova import anova_lm
+import pingouin as pg
+from scipy import stats
+
+# FGe (mL/min/1.73 m²) basal (pre) y a 12 meses (post); datos ilustrativos
+# _e: tacrolimus a exposición estándar; _r: exposición reducida + everolimus
+pre_e = [42, 48, 50, 53, 55, 58, 61, 65]; post_e = [43, 42, 51, 46, 55, 50, 56, 58]
+pre_r = [40, 46, 49, 52, 56, 59, 60, 66]; post_r = [46, 52, 48, 57, 54, 62, 58, 66]
+d = pd.DataFrame({"grupo": ["Estándar"] * 8 + ["Reducida"] * 8,
+                  "pre": pre_e + pre_r, "post": post_e + post_r})
+
+# 1) Homogeneidad de pendientes: término brazo × basal
+m_int = smf.ols("post ~ C(grupo, Sum) * pre", data=d).fit()
+print(anova_lm(m_int, typ=3).round(4))     # C(grupo, Sum):pre  F = 0.037, p = 0.851
+
+# 2) ANCOVA (modelo de pendientes paralelas)
+m = smf.ols("post ~ C(grupo) + pre", data=d).fit()
+print(anova_lm(m, typ=2).round(4))         # grupo F(1, 13) = 13.38, p = 0.0029
+print(m.params.round(4))                   # efecto ajustado 5.6094; pendiente 0.7188
+print(m.conf_int().round(3))               # IC 95 % del efecto: [2.297, 8.922]
+
+# 3) Medias ajustadas (marginales estimadas) en la media global de pre
+xbar = d["pre"].mean()                      # 53.75
+for g in ["Estándar", "Reducida"]:
+    nuevo = pd.DataFrame({"grupo": [g], "pre": [xbar]})
+    pr = m.get_prediction(nuevo).summary_frame(alpha=0.05)
+    print(g, pr[["mean", "mean_se", "mean_ci_lower", "mean_ci_upper"]].round(3).values)
+# Estándar  49.945  ee 1.084  [47.603, 52.287]
+# Reducida  55.555  ee 1.084  [53.213, 57.897]
+
+# 4) Con pingouin
+print(pg.ancova(data=d, dv="post", covar="pre", between="grupo").round(4))  # np2 = 0.5072
+
+# 5) Comparación: solo el valor a 12 meses y cambio desde el basal
+print(stats.ttest_ind(post_r, post_e))      # t(14) = 1.64, p = 0.124
+cambio_e = np.subtract(post_e, pre_e); cambio_r = np.subtract(post_r, pre_r)
+print(stats.ttest_ind(cambio_r, cambio_e))  # t(14) = 3.11, p = 0.0077
+
+# 6) Supuestos sobre los residuos del ANCOVA
+print(stats.shapiro(m.resid))               # W = 0.912, p = 0.125
+print(stats.levene(m.resid[:8], m.resid[8:], center="median"))  # p = 0.717
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("car", "emmeans", "effectsize"))
+library(car)
+library(emmeans)
+
+d <- data.frame(
+  grupo = factor(rep(c("Estándar", "Reducida"), each = 8)),
+  pre   = c(42, 48, 50, 53, 55, 58, 61, 65, 40, 46, 49, 52, 56, 59, 60, 66),  # FGe basal
+  post  = c(43, 42, 51, 46, 55, 50, 56, 58, 46, 52, 48, 57, 54, 62, 58, 66)   # FGe a 12 meses
+)
+
+# 1) Homogeneidad de pendientes
+m_int <- lm(post ~ grupo * pre, data = d)
+Anova(m_int, type = 2)        # grupo:pre F = 0.037, p = 0.85
+
+# 2) ANCOVA: el orden importa en anova() (tipo I); Anova() usa tipo II
+m <- lm(post ~ grupo + pre, data = d)
+Anova(m, type = 2)            # grupo F(1, 13) = 13.38, p = 0.0029
+summary(m)                    # grupoReducida 5.609 (ET 1.533); pre 0.719
+confint(m)                    # [2.297, 8.922]
+
+# 3) Medias ajustadas en la media de pre (53.75)
+emm <- emmeans(m, ~ grupo)
+emm                           # 49.9 [47.6, 52.3]; 55.6 [53.2, 57.9]
+pairs(emm)                    # Estándar − Reducida = −5.61, t(13) = −3.66
+
+# η² parcial
+effectsize::eta_squared(Anova(m, type = 2), partial = TRUE)   # grupo 0.51
+
+# Si las pendientes difirieran: comparar en varios valores de pre
+m_het <- lm(post ~ grupo * pre, data = d)
+emmeans(m_het, pairwise ~ grupo | pre, at = list(pre = c(45, 54, 62)))
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Se comparó el FGe a los 12 meses entre brazos mediante un ANCOVA con el FGe en el momento de la aleatorización como covariable, especificada en el protocolo. Las pendientes fueron homogéneas entre brazos, $F(1, 12) = 0.04$, $p = .85$. Ajustando por el FGe basal, el brazo de exposición reducida tuvo un FGe 5.6 mL/min/1.73 m² mayor que el brazo estándar, IC 95 % [2.3, 8.9], $F(1, 13) = 13.38$, $p = .003$, $\eta^2_p = .51$. Las medias ajustadas (evaluadas en el FGe basal medio, 53.75) fueron 49.9, IC 95 % [47.6, 52.3], con exposición estándar y 55.6, IC 95 % [53.2, 57.9], con exposición reducida.
+
+No omitas: qué covariables se incluyeron y si estaban preespecificadas, cuándo se midieron, la pendiente estimada, si se comprobó la homogeneidad de pendientes, el valor de la covariable en que se evalúan las medias ajustadas, las medias brutas además de las ajustadas y, en un ensayo, el análisis tal como se registró. Si el análisis primario era otro, el ANCOVA es un análisis secundario y debe decirse.
+
+## Errores frecuentes
+
+1. **Ajustar por una variable posterior al tratamiento.** Covariables medidas después de la intervención, o que la intervención puede cambiar, sesgan el efecto. Es el error que Miller y Chapman (2001) consideran más extendido.
+2. **Usar el ANCOVA para «igualar» grupos preexistentes.** Comparar personas con y sin un diagnóstico ajustando por una variable con la que el diagnóstico está entrelazado (por ejemplo, la inteligencia en un trastorno del neurodesarrollo) no produce una comparación «limpia»: produce la comparación entre grupos hipotéticos que no existen.
+3. **Contrastar el equilibrio basal en un ensayo aleatorizado y decidir el ajuste según el valor p.** Senn (1994) mostró que esos contrastes carecen de sentido lógico. Las covariables se eligen por su valor pronóstico, en el protocolo.
+4. **Analizar la puntuación de cambio y además ajustar por el basal.** El modelo `cambio ~ grupo + pre` da exactamente el mismo efecto de grupo que `post ~ grupo + pre`; no es un error de cálculo, pero sí de razonamiento cuando se presenta como un análisis distinto. Lo que no es equivalente es el cambio sin ajustar.
+5. **Usar el `anova()` secuencial con la covariable al final.** En R, `anova(lm(post ~ grupo + pre))` da para el grupo la suma de cuadrados sin ajustar por la covariable (tipo I). El efecto ajustado exige poner la covariable primero o usar `car::Anova`.
+6. **Estandarizar con la DE residual.** Infla el tamaño del efecto.
+7. **Ignorar pendientes heterogéneas cuando son claras.** Un efecto medio puede ocultar que la pauta beneficia a quienes parten con peor función renal y no a los demás.
+8. **Dicotomizar la covariable** (por ejemplo, filtrado basal «bajo» y «alto») y analizar con un ANOVA factorial: pierde información y potencia, y deja confusión residual.
+
+## Variantes, extensiones y estado del arte
+
+- **ANCOVA con varios factores y covariables.** Es un modelo lineal general; las mismas reglas sobre tipos de suma de cuadrados del [ANOVA factorial](/tests/anova-factorial/) se aplican.
+- **ANCOVA con interacción completa y errores robustos.** Para ensayos con dos brazos, Lin (2013) mostró que incluir la interacción tratamiento × covariable centrada y usar errores HC garantiza que el ajuste no empeore la precisión asintótica, aunque el modelo esté mal especificado. La guía de la FDA (2023) recoge este tipo de estimadores robustos al modelo.
+- **Medidas repetidas.** Con varias mediciones tras el basal, el modelo mixto con el basal como covariable (o el modelo de datos longitudinales restringido, cLDA) generaliza el ANCOVA; ver [modelos mixtos](/tests/modelos-mixtos/).
+- **Respuestas no normales.** Modelos lineales generalizados con la covariable ([logística](/tests/regresion-logistica/), [Poisson](/tests/regresion-poisson/)); en estos modelos el ajuste cambia el estimando (efecto condicional frente a marginal), un matiz que la guía de la FDA aborda explícitamente.
+- **No paramétricos.** ANCOVA por rangos de Quade (1967); [ART](/tests/art-anova/) admite covariables en algunas implementaciones, con cautela.
+- **Inferencia causal.** En datos observacionales, la regresión con covariables es un caso particular de los métodos de ajuste por confusión; las alternativas modernas (ponderación por la puntuación de propensión, estimadores doblemente robustos) hacen explícitos los supuestos y comprueban el solapamiento.
+
+## Uso en la literatura
+
+En ensayos clínicos con una respuesta continua medida al inicio, el ANCOVA es el análisis recomendado: la guía de la EMA sobre ajuste por covariables basales (2015) y la de la FDA (2023) lo respaldan, y CONSORT pide declarar las covariables y si estaban preespecificadas. Aun así, sigue siendo habitual encontrar ensayos publicados que analizan el cambio desde el basal sin ajustar o comparan solo la medida final. En psicología y educación, el ANCOVA aparece tanto en experimentos (uso correcto) como en comparaciones de grupos naturales «controlando» variables, el uso que Miller y Chapman (2001) critican. En ecología, el ANCOVA de la masa de un órgano con la masa corporal como covariable sustituyó a los cocientes (masa del órgano / masa corporal), cuyos problemas estadísticos están bien documentados.
+
+## Referencias
+
+- Borm, G. F., Fransen, J., y Lemmens, W. A. J. G. (2007). A simple sample size formula for analysis of covariance in randomized clinical trials. *Journal of Clinical Epidemiology, 60*(12), 1234–1238.
+- Cochran, W. G. (1957). Analysis of covariance: Its nature and uses. *Biometrics, 13*(3), 261–281.
+- European Medicines Agency. (2015). *Guideline on adjustment for baseline covariates in clinical trials* (EMA/CHMP/295050/2013).
+- Fisher, R. A. (1932). *Statistical Methods for Research Workers* (4.ª ed.). Oliver and Boyd.
+- Food and Drug Administration. (2023). *Adjusting for Covariates in Randomized Clinical Trials for Drugs and Biological Products: Guidance for Industry*.
+- Freedman, D. A. (2008). On regression adjustments to experimental data. *Advances in Applied Mathematics, 40*(2), 180–193.
+- Holland, P. W., y Rubin, D. B. (1983). On Lord's paradox. En H. Wainer y S. Messick (Eds.), *Principals of Modern Psychological Measurement* (pp. 3–25). Lawrence Erlbaum.
+- Huitema, B. E. (2011). *The Analysis of Covariance and Alternatives* (2.ª ed.). Wiley.
+- Johnson, P. O., y Neyman, J. (1936). Tests of certain linear hypotheses and their application to some educational problems. *Statistical Research Memoirs, 1*, 57–93.
+- Lin, W. (2013). Agnostic notes on regression adjustments to experimental data: Reexamining Freedman's critique. *The Annals of Applied Statistics, 7*(1), 295–318.
+- Lord, F. M. (1967). A paradox in the interpretation of group comparisons. *Psychological Bulletin, 68*(5), 304–305.
+- Miller, G. A., y Chapman, J. P. (2001). Misunderstanding analysis of covariance. *Journal of Abnormal Psychology, 110*(1), 40–48.
+- Pearl, J. (2016). Lord's paradox revisited — (Oh Lord! Kumbaya!). *Journal of Causal Inference, 4*(2).
+- Quade, D. (1967). Rank analysis of covariance. *Journal of the American Statistical Association, 62*(320), 1187–1200.
+- Senn, S. (1994). Testing for baseline balance in clinical trials. *Statistics in Medicine, 13*(17), 1715–1726.
+- Senn, S. (2006). Change from baseline and analysis of covariance revisited. *Statistics in Medicine, 25*(24), 4334–4344.
+- Van Breukelen, G. J. P. (2006). ANCOVA versus change from baseline had more power in randomized studies and more bias in nonrandomized studies. *Journal of Clinical Epidemiology, 59*(9), 920–925.
+- Vickers, A. J., y Altman, D. G. (2001). Analysing controlled trials with baseline and follow up measurements. *BMJ, 323*(7321), 1123–1124.
+- Wainer, H. (1991). Adjusting for differential base rates: Lord's paradox again. *Psychological Bulletin, 109*(1), 147–151.

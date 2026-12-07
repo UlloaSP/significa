@@ -1,0 +1,630 @@
+---
+titulo: "Heterogeneidad en metaanálisis: Q de Cochran, I², τ² e intervalo de predicción"
+corto: "Heterogeneidad: Q e I²"
+alias: ["Cochran's Q test", "test de homogeneidad", "I-squared", "tau-squared", "between-study heterogeneity", "metaanálisis de efectos aleatorios"]
+familia: diagnostico
+orden: 20
+tipo: paramétrico
+anio: 1954
+autores: "William G. Cochran (Q, 1954); Rebecca DerSimonian y Nan Laird (efectos aleatorios, 1986); Julian Higgins y Simon Thompson (I², 2002)"
+pregunta: "¿Varían los efectos verdaderos de un estudio a otro más de lo que explicaría el error de muestreo, y cuánto?"
+resumen: "Q de Cochran contrasta si todos los estudios de un metaanálisis estiman el mismo efecto; I², τ² y el intervalo de predicción cuantifican cuánta variación real hay. Se usan juntos en todo metaanálisis, sabiendo que Q tiene poca potencia con pocos estudios y que I² no mide la heterogeneidad en términos absolutos."
+respuesta: "Un tamaño del efecto por estudio (diferencia de medias, g de Hedges, log OR, log RR, z de Fisher…) con su varianza de muestreo"
+escala: [efectos]
+predictor: "Ninguno (heterogeneidad total); moderadores en metarregresión o subgrupos"
+diseno: "Revisión sistemática con k estudios independientes"
+uso: 4
+usoNota: "Casi todo metaanálisis publicado informa Q e I²; el intervalo de predicción y τ² se informan mucho menos, aunque las guías metodológicas los recomiendan."
+requisitos:
+  - texto: "Estudios independientes: cada participante contribuye a un único tamaño del efecto"
+    critico: true
+    comprobar: "Por diseño de la revisión: detectar publicaciones duplicadas, varios brazos que comparten control y varios desenlaces por estudio."
+    siFalla: "Combinar brazos, dividir el grupo control compartido, modelos multinivel (metafor::rma.mv) o estimación robusta de la varianza."
+  - texto: "Tamaños del efecto comparables: misma métrica, misma dirección y mismo constructo"
+    critico: true
+    comprobar: "Codificación doble de los estudios; revisar signos, escalas y transformaciones (log OR, z de Fisher)."
+    siFalla: "Recodificar o convertir a una métrica común; excluir lo que no mida el mismo efecto."
+  - texto: "Varianzas de muestreo v_i conocidas o estimadas con precisión (estudios no demasiado pequeños)"
+    critico: true
+    comprobar: "Tamaños muestrales por estudio; recuentos de eventos en desenlaces binarios (ceros y eventos raros)."
+    siFalla: "Modelos exactos o de verosimilitud (binomial-normal, rma.glmm), métodos bayesianos; interpretar Q con cautela."
+  - texto: "Distribución de muestreo aproximadamente normal de cada y_i alrededor de su efecto verdadero"
+    critico: true
+    comprobar: "Usar escalas que normalizan (log OR, log RR, z de Fisher); comprobar tamaños muestrales y número de eventos."
+    siFalla: "Cambiar de métrica, modelos lineales generalizados mixtos o test de homogeneidad por permutación o bootstrap."
+  - texto: "Para el modelo de efectos aleatorios: efectos verdaderos aproximadamente normales alrededor de μ"
+    critico: false
+    comprobar: "Gráfico de residuos estandarizados, QQ de residuos, análisis de influencia; con pocos estudios apenas es comprobable."
+    siFalla: "Interpretar el intervalo de predicción con cautela; modelos con distribuciones flexibles o análisis de sensibilidad."
+  - texto: "Número suficiente de estudios (Q pierde potencia y τ² es muy imprecisa con menos de unos 10)"
+    critico: false
+    comprobar: "Contar k; informar siempre el IC de τ² e I²."
+    siFalla: "No concluir homogeneidad por un Q no significativo; usar priores informativas para τ (enfoque bayesiano) o informar solo descriptivamente."
+  - texto: "Sin relación artificial entre y_i y v_i (p. ej., diferencias de medias estandarizadas u odds ratios con eventos escasos)"
+    critico: false
+    comprobar: "Gráfico de embudo, correlación entre efectos y errores típicos."
+    siFalla: "Usar varianzas calculadas con el efecto medio o fórmulas que no dependan de y_i."
+  - texto: "Ausencia de sesgo de publicación o de selección de resultados"
+    critico: false
+    comprobar: "Gráfico de embudo, test de Egger, análisis de sensibilidad (ver la página de Egger)."
+    siFalla: "Modelos de selección, PET-PEESE, análisis de sensibilidad a la selección; discutir la limitación."
+efecto: "I² con IC, H², τ² y τ con IC (método del perfil Q), intervalo de predicción al 95 % del efecto en un estudio nuevo"
+alternativas: ["egger", "cochran-mantel-haenszel", "modelos-mixtos", "factor-bayes", "bootstrap"]
+graficas: ["Forest", "DistribucionNula", "Barras", "Dispersion"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const precision = [12.5, 10, 8.333, 7.143, 5.556, 5, 4, 3.571, 3.03, 2.632];
+export const residuosEst = [-1.38, 0.696, -1.753, 0.711, -0.447, 1.748, 0.518, 1.749, 0.241, 1.709];
+
+## Qué pregunta responde
+
+Un metaanálisis combina los resultados de varios estudios que abordan la misma pregunta. Antes de interpretar un efecto medio hay que preguntarse si todos los estudios miden el mismo efecto verdadero o si este cambia de un estudio a otro por diferencias de población, dosis, duración, instrumento de medida o calidad del diseño. Esa variación real entre estudios, que se suma al error de muestreo de cada uno, se llama **heterogeneidad**.
+
+Las herramientas de esta página responden a dos preguntas distintas:
+
+- **¿Hay heterogeneidad?** La responde la **Q de Cochran**, un contraste de hipótesis cuya H₀ es que todos los estudios comparten un único efecto verdadero.
+- **¿Cuánta hay y qué implica?** La responden **τ²** (la varianza de los efectos verdaderos, en la escala del efecto), **I²** (la proporción de la variabilidad observada que no se debe al azar) y el **intervalo de predicción** (el rango en que caería el efecto verdadero de un estudio nuevo y comparable).
+
+Ejemplos de uso:
+
+- En **medicina**, una revisión Cochrane combina diez ensayos de un antihipertensivo; un I² alto obliga a explicar por qué el beneficio varía (dosis, gravedad basal) antes de recomendar el fármaco.
+- En **psicología**, un metaanálisis de intervenciones educativas encuentra un g medio de 0.3, pero el intervalo de predicción va de −0.1 a 0.7: en algunos contextos la intervención podría no funcionar.
+- En **ecología**, los metaanálisis de respuestas de especies al calentamiento casi siempre muestran heterogeneidad enorme, y el interés se desplaza a explicarla con moderadores (latitud, taxón).
+- En **economía**, los metaanálisis de elasticidades combinan cientos de estimaciones y modelan la heterogeneidad con metarregresión.
+
+## Gráficas habituales
+
+El caso de esta página (datos simulados): un metaanálisis de 10 ensayos aleatorizados en trasplante hepático que comparan la inducción con basiliximab y la introducción diferida o a dosis reducida del tacrolimus frente al tacrolimus a dosis estándar sin inducción. El desenlace es la función renal a los 12 meses. Como los ensayos la miden de forma distinta (filtrado estimado con MDRD o con CKD-EPI, aclaramiento de creatinina), cada uno aporta una diferencia de medias estandarizada, la g de Hedges, con su error típico (ET); un valor positivo indica mejor función renal en el grupo con basiliximab. Los ensayos van numerados de mayor a menor precisión.
+
+<Galeria>
+
+<Forest titulo="Función renal a los 12 meses: g de Hedges por ensayo" etiquetaX="g de Hedges con IC 95 % (positivo = mejor con basiliximab)" filas={[
+  { etiqueta: "Ensayo 1", est: 0.12, li: -0.037, ls: 0.277, peso: 20.0 },
+  { etiqueta: "Ensayo 2", est: 0.30, li: 0.104, ls: 0.496, peso: 17.3 },
+  { etiqueta: "Ensayo 3", est: 0.02, li: -0.215, ls: 0.255, peso: 14.9 },
+  { etiqueta: "Ensayo 4", est: 0.33, li: 0.056, ls: 0.604, peso: 12.8 },
+  { etiqueta: "Ensayo 5", est: 0.15, li: -0.203, ls: 0.503, peso: 9.5 },
+  { etiqueta: "Ensayo 6", est: 0.58, li: 0.188, ls: 0.972, peso: 8.2 },
+  { etiqueta: "Ensayo 7", est: 0.36, li: -0.13, ls: 0.85, peso: 5.9 },
+  { etiqueta: "Ensayo 8", est: 0.72, li: 0.171, ls: 1.269, peso: 4.9 },
+  { etiqueta: "Ensayo 9", est: 0.31, li: -0.337, ls: 0.957, peso: 3.7 },
+  { etiqueta: "Ensayo 10", est: 0.88, li: 0.135, ls: 1.625, peso: 2.9 },
+  { etiqueta: "Efecto común", est: 0.230, li: 0.141, ls: 0.320, resumen: true },
+  { etiqueta: "Efectos aleatorios (REML, HKSJ)", est: 0.276, li: 0.117, ls: 0.436, resumen: true },
+  { etiqueta: "Intervalo de predicción", est: 0.276, li: -0.064, ls: 0.616, resumen: true }
+]} pie="Cada cuadrado es un ensayo con su IC 95 %; su tamaño es el peso en el modelo de efectos aleatorios (en %). Los rombos son las estimaciones combinadas y la última fila, el intervalo de predicción: dónde caería el efecto verdadero de un ensayo nuevo comparable. Qué mirar: si los IC de los ensayos se solapan con el rombo, si alguno queda claramente apartado y cuánto más ancho es el intervalo de predicción que el IC del efecto medio. Preocupa que muchos ensayos no se solapen entre sí o que el intervalo de predicción cruce el cero cuando el IC no lo hace, como aquí." simulado={true} />
+
+<DistribucionNula titulo="Q de Cochran bajo H₀: χ² con 9 gl" dist="chi2" gl={9} observado={15.531} etiquetaX="Q" pie="Q mide cuánto se dispersan los 10 efectos alrededor del efecto común, en relación con su error de muestreo; si todos los ensayos estimaran el mismo efecto, seguiría esta χ² con 9 gl. El área a la derecha del valor observado (Q = 15.53) es el valor p = 0.077; el valor crítico al 5 % es 16.92. Qué mirar: si Q supera holgadamente sus grados de libertad (aquí 9). Con pocos ensayos, Q puede quedar por debajo del valor crítico aunque haya heterogeneidad importante." />
+
+<Barras titulo="Contribución de cada ensayo a Q" categorias={["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]} series={[{ nombre: "w(y − θ)²", valores: [1.903, 0.485, 3.073, 0.506, 0.199, 3.056, 0.269, 3.058, 0.058, 2.923] }]} etiquetaX="Ensayo" etiquetaY="Contribución a Q" pie="Cada barra es la distancia al cuadrado entre el efecto de un ensayo y el efecto común, medida en unidades de su propio ET; Q es la suma de las diez. Con homogeneidad, cada una ronda 1. Qué mirar: ensayos con contribución mayor que unos 4 (más de 2 ET de distancia). Aquí ninguno la supera, pero cuatro ensayos (3, 6, 8 y 10) suman el 78 % de Q. Combinado con la influencia sobre la estimación, da el gráfico de Baujat." simulado={true} />
+
+<Dispersion titulo="Gráfico radial: residuos estandarizados frente a precisión" x={precision} y={residuosEst} ajuste={false} etiquetaX="Precisión 1/ET" etiquetaY="(y − θ) / ET" pie="Cada punto es un ensayo: en el eje horizontal, su precisión (los grandes, a la derecha); en el vertical, su desviación respecto al efecto común en unidades de su propio ET. Con homogeneidad, casi todos los puntos quedan entre −2 y 2 sin patrón. Qué mirar: puntos fuera de esa banda (heterogeneidad localizada) y tendencias con la precisión. Aquí los ensayos menos precisos (izquierda) tienden a residuos positivos: los pequeños muestran efectos mayores." simulado={true} />
+
+</Galeria>
+
+## Origen e historia
+
+William G. Cochran estudió en los años treinta cómo combinar los resultados de experimentos agrícolas repetidos en varias localidades y años. En su artículo de 1954, *The combination of estimates from different experiments* (Biometrics), sistematizó la ponderación por la inversa de la varianza y el estadístico que hoy lleva su nombre: una suma ponderada de cuadrados de las desviaciones de cada estimación respecto a la media combinada, que bajo homogeneidad sigue una distribución χ² con k − 1 grados de libertad.
+
+El metaanálisis moderno nace en los años setenta y ochenta con Gene Glass, que acuñó el término en 1976, y con Larry Hedges e Ingram Olkin, cuyo manual *Statistical Methods for Meta-Analysis* (1985) formalizó la inferencia para tamaños del efecto. En 1986, Rebecca DerSimonian y Nan Laird publicaron en *Controlled Clinical Trials* un método de momentos para estimar la varianza entre estudios τ² a partir de Q; su modelo de efectos aleatorios se convirtió en el estándar de facto en medicina durante tres décadas.
+
+Faltaba una medida de la magnitud de la heterogeneidad que no dependiera del número de estudios ni de la métrica del efecto. Julian Higgins y Simon Thompson la propusieron en 2002 (*Statistics in Medicine*): el índice I², junto con H². Su artículo divulgativo de 2003 en el *BMJ*, con Deeks y Altman, es uno de los textos metodológicos más citados de la medicina. En 2009, Higgins, Thompson y Spiegelhalter reivindicaron el **intervalo de predicción** como el resumen más útil de un modelo de efectos aleatorios.
+
+En paralelo se mejoraron las piezas débiles del método de DerSimonian-Laird. Hartung y Knapp (2001) y Sidik y Jonkman (2002) propusieron un intervalo para el efecto medio basado en la distribución t que corrige la cobertura insuficiente del intervalo clásico; Viechtbauer (2005, 2007) comparó estimadores de τ² y propuso intervalos de confianza para τ² e I² por el método del perfil Q. Hoy las comparaciones por simulación (Veroniki et al., 2016; Langan et al., 2019) desaconsejan DerSimonian-Laird como opción por defecto y favorecen REML o Paule-Mandel para τ².
+
+## Intuición
+
+Cada estudio da una estimación $y_i$ que no coincide con su efecto verdadero $\theta_i$ por el error de muestreo, cuya varianza $v_i$ se conoce aproximadamente (depende sobre todo del tamaño muestral). Si todos los estudios estimaran el mismo efecto, las $y_i$ se dispersarían alrededor de la media solo lo que permiten sus $v_i$: los estudios grandes, muy cerca; los pequeños, más lejos.
+
+Q compara la dispersión observada con la esperada. Divide cada desviación al cuadrado por la varianza de su estudio, de modo que cada término es un "cuadrado de una puntuación z". Con homogeneidad, cada término vale alrededor de 1 y Q ronda sus grados de libertad, k − 1. Si Q queda muy por encima de k − 1, hay más dispersión de la que explica el azar.
+
+El exceso $Q - (k-1)$ es la base de las medidas de magnitud. I² expresa ese exceso como proporción de Q. τ² lo traduce a la escala del efecto: es la varianza de la distribución de efectos verdaderos. Y el intervalo de predicción combina τ² con la incertidumbre sobre la media para describir dónde estaría el efecto en un estudio nuevo.
+
+<Nota tipo="idea">
+Q pregunta "¿hay heterogeneidad?", τ² responde "¿cuánta, en unidades del efecto?", I² responde "¿qué parte de lo que veo es heterogeneidad y no ruido?" y el intervalo de predicción responde "¿qué cabe esperar en el próximo estudio?". Son cuatro preguntas distintas y ninguna sustituye a las otras.
+</Nota>
+
+## Hipótesis
+
+Sea $\theta_i$ el efecto verdadero del estudio $i$, con $i = 1, \dots, k$.
+
+- $H_0: \theta_1 = \theta_2 = \cdots = \theta_k$ (homogeneidad; en el modelo de efectos aleatorios equivale a $\tau^2 = 0$).
+- $H_1$: no todos los $\theta_i$ son iguales ($\tau^2 > 0$).
+
+El contraste es **unilateral por la derecha**: solo valores grandes de Q son incompatibles con H₀. No tiene sentido una alternativa "menos heterogeneidad de la esperada", aunque un Q mucho menor que k − 1 puede indicar errores en las varianzas o estudios no independientes.
+
+En el modelo de efectos aleatorios, el contraste sobre el efecto medio es otro: $H_0: \mu = 0$ frente a $H_1: \mu \neq 0$ (o las unilaterales $\mu > 0$, $\mu < 0$).
+
+## Estadístico de contraste
+
+### Modelos
+
+En el **modelo de efecto común** (a menudo llamado de efectos fijos):
+
+$$
+y_i = \theta + \varepsilon_i, \qquad \varepsilon_i \sim N(0, v_i)
+$$
+
+En el **modelo de efectos aleatorios**:
+
+$$
+y_i = \mu + u_i + \varepsilon_i, \qquad u_i \sim N(0, \tau^2), \qquad \varepsilon_i \sim N(0, v_i)
+$$
+
+donde $y_i$ es el efecto observado, $v_i$ su varianza de muestreo (tratada como conocida), $\mu$ el efecto medio de la distribución de efectos verdaderos y $\tau^2$ la varianza entre estudios.
+
+<Nota tipo="definicion">
+Rice, Higgins y Lumley (2018) distinguen el modelo de **efecto común** (un único θ) del de **efectos fijos** en plural (cada estudio tiene su $\theta_i$ fijo y la estimación ponderada resume esos estudios concretos, sin generalizar más allá). Las dos interpretaciones usan la misma fórmula de cálculo.
+</Nota>
+
+### Estimación de efecto común y Q de Cochran
+
+Los pesos son la inversa de la varianza, $w_i = 1/v_i$. La estimación combinada y su error típico (ET) son:
+
+$$
+\hat\theta_{EC} = \frac{\sum_{i=1}^{k} w_i y_i}{\sum_{i=1}^{k} w_i}, \qquad \mathrm{ET}(\hat\theta_{EC}) = \frac{1}{\sqrt{\sum_{i=1}^{k} w_i}}
+$$
+
+El estadístico de Cochran es:
+
+$$
+Q = \sum_{i=1}^{k} w_i \left(y_i - \hat\theta_{EC}\right)^2
+$$
+
+**Distribución bajo H₀.** Si todos los estudios comparten θ y los $v_i$ son conocidos, $z_i = (y_i - \theta)/\sqrt{v_i}$ son normales estándar independientes y $\sum z_i^2 \sim \chi^2_k$. Al sustituir θ por su estimación ponderada se impone una restricción lineal y se pierde un [grado de libertad](/conceptos/grados-libertad/):
+
+$$
+Q \;\overset{H_0}{\sim}\; \chi^2_{k-1}
+$$
+
+El [valor p](/conceptos/valor-p/), la probabilidad de obtener un Q igual o mayor que el observado si H₀ fuera cierta, es $P(\chi^2_{k-1} \ge Q_{\text{obs}})$. La distribución es exacta solo si los $v_i$ son las varianzas verdaderas y los $y_i$ son normales; en la práctica los $v_i$ se estiman y la χ² es una aproximación asintótica que mejora cuando todos los estudios son grandes. Q es el mismo estadístico que el de un [test de bondad de ajuste χ²](/tests/chi-cuadrado-bondad/) de un modelo de media constante en una regresión ponderada.
+
+### Medidas de magnitud: H² e I²
+
+$$
+H^2 = \frac{Q}{k-1}, \qquad I^2 = \max\!\left(0,\; \frac{Q - (k-1)}{Q}\right) = \frac{H^2 - 1}{H^2}
+$$
+
+Higgins y Thompson (2002) muestran que I² puede escribirse como $\tau^2 / (\tau^2 + s^2)$, donde $s^2$ es una varianza intraestudio "típica":
+
+$$
+s^2 = \frac{(k-1)\sum w_i}{\left(\sum w_i\right)^2 - \sum w_i^2}
+$$
+
+Con el estimador de DerSimonian-Laird las dos expresiones coinciden exactamente. Con otros estimadores de τ² (REML, por ejemplo) el software calcula I² con la segunda fórmula, así que el I² de `metafor` puede diferir ligeramente del obtenido a partir de Q.
+
+Un IC para I² basado en el contraste (Higgins y Thompson, 2002) usa el error típico de $\ln H$. Cuando $Q > k$:
+
+$$
+\mathrm{ET}(\ln H) = \frac{1}{2}\,\frac{\ln Q - \ln(k-1)}{\sqrt{2Q} - \sqrt{2k - 3}}
+$$
+
+y el IC de H se transforma después en un IC de I². El método del perfil Q (abajo) es hoy la alternativa preferida.
+
+### Estimadores de τ²
+
+**DerSimonian-Laird (momentos).** Bajo el modelo de efectos aleatorios, $E[Q] = (k-1) + \tau^2 C$, con
+
+$$
+C = \sum w_i - \frac{\sum w_i^2}{\sum w_i}
+$$
+
+Igualando Q a su esperanza y truncando en cero:
+
+$$
+\hat\tau^2_{DL} = \max\!\left(0,\; \frac{Q - (k-1)}{C}\right)
+$$
+
+**REML (máxima verosimilitud restringida).** Maximiza la [verosimilitud](/conceptos/verosimilitud/) restringida, que descuenta el grado de libertad gastado en estimar μ. Con $w_i^*(\tau^2) = 1/(v_i + \tau^2)$ y $\hat\mu(\tau^2) = \sum w_i^* y_i / \sum w_i^*$:
+
+$$
+\ell_R(\tau^2) = -\frac{1}{2}\left[\sum_i \ln(v_i + \tau^2) + \ln \sum_i w_i^* + \sum_i w_i^* \bigl(y_i - \hat\mu\bigr)^2\right]
+$$
+
+No tiene solución cerrada; se resuelve por puntuación de Fisher, iterando
+
+$$
+\tau^2_{(t+1)} = \tau^2_{(t)} + \frac{\sum w_i^{*2} (y_i - \hat\mu)^2 - \left(\sum w_i^* - \sum w_i^{*2} / \sum w_i^*\right)}{\sum w_i^{*2}}
+$$
+
+y truncando en cero. **Paule-Mandel** (1982) busca el τ² que iguala el Q generalizado a sus grados de libertad; es el método `"iterated"` de `statsmodels`. Hay además máxima verosimilitud (ML, sesgada a la baja), Hedges, Sidik-Jonkman y estimadores bayesianos.
+
+### Efecto medio en el modelo de efectos aleatorios
+
+$$
+\hat\mu = \frac{\sum w_i^* y_i}{\sum w_i^*}, \qquad \mathrm{ET}(\hat\mu) = \frac{1}{\sqrt{\sum w_i^*}}, \qquad w_i^* = \frac{1}{v_i + \hat\tau^2}
+$$
+
+El contraste clásico (Wald) usa $z = \hat\mu / \mathrm{ET}(\hat\mu)$ con la normal estándar. Ignora que τ² se ha estimado, y con pocos estudios su IC cubre menos del 95 % nominal.
+
+**Hartung-Knapp-Sidik-Jonkman (HKSJ).** Reescala el error típico con la dispersión observada y usa la distribución t con k − 1 gl:
+
+$$
+q = \frac{1}{k-1} \sum w_i^* (y_i - \hat\mu)^2, \qquad \mathrm{ET}_{HK} = \sqrt{\frac{q}{\sum w_i^*}}, \qquad t = \frac{\hat\mu}{\mathrm{ET}_{HK}} \sim t_{k-1}
+$$
+
+### Intervalo de predicción
+
+Higgins, Thompson y Spiegelhalter (2009) proponen, para el efecto verdadero $\theta_{\text{nuevo}}$ de un estudio nuevo:
+
+$$
+\hat\mu \;\pm\; t_{k-2,\,0.975}\,\sqrt{\hat\tau^2 + \mathrm{ET}(\hat\mu)^2}
+$$
+
+con k − 2 gl porque se estiman dos parámetros (μ y τ²). `metafor` usa por defecto la normal, o la t con k − 1 gl si el modelo se ajusta con `test = "knha"`; las diferencias son pequeñas salvo con muy pocos estudios.
+
+### IC de τ² e I² por perfil Q
+
+El Q generalizado $Q_{\text{gen}}(\tau^2) = \sum (y_i - \hat\mu(\tau^2))^2 / (v_i + \tau^2)$ sigue una $\chi^2_{k-1}$ cuando τ² es el valor verdadero y decrece con τ². El IC al 95 % (Viechtbauer, 2007) reúne los τ² que cumplen $\chi^2_{k-1,\,0.025} \le Q_{\text{gen}}(\tau^2) \le \chi^2_{k-1,\,0.975}$; el límite inferior es 0 si $Q_{\text{gen}}(0)$ no alcanza el cuantil superior. Los extremos se trasladan a I² con $\tau^2/(\tau^2 + s^2)$.
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** La derivación de Q como suma de cuadrados de z independientes falla si dos tamaños del efecto comparten participantes: el caso típico es un estudio con tres brazos que aporta dos comparaciones con el mismo control, o un estudio que informa varios desenlaces. Los términos correlacionados inflan o deflactan Q de forma impredecible y dan a ese estudio más peso del que le corresponde.
+
+**Métrica común.** Q mide dispersión en la escala del efecto. Si unos estudios aportan diferencias de medias en milímetros y otros en centímetros, o si un signo está invertido, la "heterogeneidad" es un artefacto de codificación.
+
+**Varianzas conocidas.** Todo el aparato trata $v_i$ como constantes. Con estudios pequeños, $v_i$ se estima con error, y en métricas como la diferencia de medias estandarizada o el log OR la varianza estimada depende del propio efecto. Entonces Q no sigue bien la χ²: Kulinskaya, Dollinger y Bjørkestøl (2011) documentan que la aproximación puede ser pobre para la diferencia de medias estandarizada con muestras pequeñas.
+
+**Normalidad de la distribución de muestreo.** Se cumple de forma aproximada por el teorema central del límite si cada estudio es razonablemente grande y la métrica es adecuada (los cocientes se analizan en logaritmos y las correlaciones con la z de Fisher). Con eventos raros, la normalidad del log OR falla y los estudios con ceros requieren correcciones que sesgan.
+
+**Normalidad de los efectos verdaderos.** Solo la exige el modelo de efectos aleatorios para que μ y τ² describan bien la distribución de efectos y, sobre todo, para que el intervalo de predicción tenga la cobertura nominal. La estimación de μ es razonablemente robusta a este supuesto; el intervalo de predicción, no.
+
+**Número de estudios.** No es un supuesto de validez de Q, sino de su utilidad: con k pequeño el contraste casi nunca rechaza y τ² se estima con enorme imprecisión.
+
+**Relación entre efectos y varianzas, y sesgo de publicación.** Si los estudios pequeños muestran sistemáticamente efectos mayores (por sesgo de publicación o por diferencias reales), la heterogeneidad se mezcla con el sesgo y el modelo de efectos aleatorios, que da relativamente más peso a los estudios pequeños que el de efecto común, puede amplificar ese sesgo. La página de [Egger](/tests/egger/) trata este problema.
+
+## Cómo comprobar los supuestos
+
+- **Forest plot**: muestra si los IC de los estudios se solapan. Muchos IC que no incluyen la estimación combinada indican heterogeneidad.
+- **Gráfico de Galbraith o radial**: residuo estandarizado $(y_i - \hat\theta)/\sqrt{v_i}$ frente a la precisión $1/\sqrt{v_i}$. Con homogeneidad, unos 95 de cada 100 puntos quedan entre −2 y 2.
+- **Contribuciones a Q** (o el gráfico de Baujat, que cruza la contribución a Q con la influencia sobre la estimación): identifican qué estudios generan la heterogeneidad.
+- **Diagnósticos de influencia**: `influence()` y `leave1out()` en `metafor` recalculan τ², I² y μ omitiendo cada estudio.
+- **QQ de residuos estandarizados** del modelo de efectos aleatorios, para la normalidad de los efectos verdaderos; con menos de unos 20 estudios es poco informativo.
+- **Gráfico de embudo**, para la relación entre efectos y errores típicos.
+
+<Nota tipo="cuidado">
+No uses Q como filtro para elegir modelo ("si Q no es significativo, efecto común; si lo es, efectos aleatorios"). Esa práctica, muy extendida, confunde la ausencia de evidencia de heterogeneidad con evidencia de homogeneidad y hace que la elección dependa de un test con poca potencia. El modelo se elige por la pregunta y por el diseño: si los estudios difieren en población o protocolo, lo coherente es el de efectos aleatorios (Borenstein et al., 2010).
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+**Potencia de Q.** Si todos los estudios tienen la misma varianza $v$, se puede calcular la potencia de forma exacta: bajo el modelo de efectos aleatorios, $Q\,(1 - I^2_{\text{verd}}) \sim \chi^2_{k-1}$, donde $I^2_{\text{verd}} = \tau^2/(\tau^2 + v)$. La [potencia](/conceptos/potencia/), la probabilidad de rechazar H₀ cuando es falsa, es entonces $P\!\left(\chi^2_{k-1} > \chi^2_{k-1,\,1-\alpha}\,(1 - I^2_{\text{verd}})\right)$:
+
+<div className="tabla-desplazable">
+
+| k | α = 0.05, I² = 25 % | I² = 50 % | I² = 75 % | α = 0.10, I² = 25 % | I² = 50 % | I² = 75 % |
+|---|---|---|---|---|---|---|
+| 5 | 0.13 | 0.31 | 0.67 | 0.21 | 0.42 | 0.75 |
+| 10 | 0.18 | 0.49 | 0.90 | 0.27 | 0.60 | 0.93 |
+| 20 | 0.26 | 0.72 | 0.99 | 0.37 | 0.81 | > 0.99 |
+| 40 | 0.39 | 0.92 | > 0.99 | 0.52 | 0.96 | > 0.99 |
+
+</div>
+
+Con cinco estudios y heterogeneidad moderada (I² = 50 %), Q la detecta menos de una vez de cada tres. Por eso es habitual usar α = 0.10 para Q (Hardy y Thompson, 1998, analizan esta baja potencia). Con cientos de estudios ocurre lo contrario: Q rechaza ante diferencias triviales.
+
+**Estimadores de τ².** DerSimonian-Laird subestima τ² cuando la heterogeneidad es grande y los estudios son de tamaños muy distintos. Las simulaciones de Veroniki et al. (2016) y Langan et al. (2019) recomiendan REML o Paule-Mandel. Con pocos estudios, cualquier estimador es muy impreciso y a menudo vale exactamente cero aunque la heterogeneidad verdadera no lo sea.
+
+**IC del efecto medio.** El IC de Wald con τ² estimado por DerSimonian-Laird cubre claramente menos del 95 % con pocos estudios y heterogeneidad. IntHout, Ioannidis y Borm (2014) mostraron que HKSJ se acerca mucho más a la cobertura nominal y recomendaron adoptarlo por defecto. Dos matices: cuando q es menor que 1, HKSJ puede dar un IC más estrecho que el de Wald, y Röver, Knapp y Friede (2015) proponen usar $\max(1, q)$; con dos o tres estudios, la t con 1 o 2 gl produce intervalos enormes, que reflejan honestamente que no hay información sobre τ².
+
+**Pocos estudios.** Con k menor que 5 conviene un enfoque [bayesiano](/conceptos/inferencia-bayesiana/) con una prior débilmente informativa sobre τ, como una semi-normal, o con las priores empíricas derivadas de miles de metaanálisis Cochrane (Turner et al., 2015). Friede et al. (2017) estudian este escenario en enfermedades raras.
+
+**Varianzas mal estimadas o eventos raros.** Modelos de verosimilitud exacta (binomial-normal, regresión logística de efectos mixtos con `rma.glmm`) evitan la aproximación normal y las correcciones por ceros.
+
+**Dependencia.** Modelos multinivel (`rma.mv`) y estimación robusta de la varianza (Hedges, Tipton y Johnson, 2010).
+
+## Tamaño del efecto e intervalos
+
+Q es un estadístico de contraste, no una medida de magnitud: crece con k y con la precisión de los estudios. Las medidas de magnitud son:
+
+- **τ y τ²**: dispersión de los efectos verdaderos en la escala del efecto. τ es la desviación típica (DE) de esa distribución; si μ = 0.3 y τ = 0.1 en la escala g, unos dos tercios de los efectos verdaderos estarían entre 0.2 y 0.4. Es la medida más directamente interpretable, pero depende de la métrica.
+- **I²**: porcentaje de la variabilidad observada atribuible a heterogeneidad real. Higgins et al. (2003) propusieron 25 %, 50 % y 75 % como baja, moderada y alta; el manual Cochrane da rangos solapados (0–40 % puede no ser importante, 30–60 % moderada, 50–90 % sustancial, 75–100 % considerable) y advierte que dependen del contexto.
+- **H²**: razón entre la variabilidad total y la esperada por azar; H² = 1 indica homogeneidad.
+- **Intervalo de predicción**: el resumen más útil para decidir. Si el IC de μ excluye el cero pero el intervalo de predicción lo incluye, el efecto es positivo en promedio pero puede ser nulo o perjudicial en algunos entornos.
+
+<Nota tipo="cuidado">
+I² **no** es una medida absoluta de heterogeneidad (Borenstein et al., 2017; Rücker et al., 2008). Con el mismo τ, I² sube si los estudios son grandes (porque $s^2$ baja) y baja si son pequeños. Un metaanálisis de grandes ensayos puede tener I² = 90 % con efectos verdaderos casi idénticos en la práctica, y otro de estudios pequeños, I² = 0 % con efectos verdaderos muy dispersos. Para saber cuánto varía el efecto, mira τ y el intervalo de predicción.
+</Nota>
+
+Informa siempre el IC de τ² y de I². Con diez estudios, el IC de I² suele ir de casi 0 a casi 90 %: la heterogeneidad no está estimada, solo acotada. Más detalle en [tamaños del efecto](/conceptos/tamano-efecto/) e [intervalos de confianza](/conceptos/intervalos-confianza/).
+
+## Potencia y tamaño muestral
+
+La potencia de Q depende sobre todo del número de estudios k y de I² verdadero, como muestra la tabla anterior. Para varianzas desiguales no hay fórmula cerrada simple: Hedges y Pigott (2001, *Psychological Methods*) dan aproximaciones para la potencia de los contrastes de metaanálisis, incluido el de homogeneidad, y la simulación es la vía general. Un esquema:
+
+1. Fija k, los tamaños muestrales previstos (de donde salen los $v_i$), μ y τ².
+2. Simula $y_i \sim N(\mu, v_i + \tau^2)$ muchas veces.
+3. Calcula Q en cada réplica y cuenta la proporción que supera $\chi^2_{k-1,\,1-\alpha}$.
+
+Para el efecto medio, la potencia del modelo de efectos aleatorios está acotada por τ²: aunque cada estudio sea enorme, $\mathrm{ET}(\hat\mu) \ge \tau / \sqrt{k}$. Con heterogeneidad, la precisión depende del número de estudios, no del número total de participantes.
+
+## Ejemplo resuelto
+
+Diez ensayos aleatorizados en receptores de trasplante hepático comparan la inducción con basiliximab y tacrolimus diferido o a dosis reducida frente al tacrolimus a dosis estándar sin inducción. Cada uno aporta la g de Hedges de la función renal a los 12 meses (positiva = mejor función renal con basiliximab) y su error típico. Los datos son simulados con fines didácticos; los estudios están ordenados de mayor a menor precisión.
+
+**Paso 1. Pesos de efecto común y contribuciones a Q.**
+
+<div className="tabla-desplazable">
+
+| Estudio | $y_i$ | $\mathrm{ET}_i$ | $v_i$ | $w_i = 1/v_i$ | $w_i y_i$ | $w_i(y_i - \hat\theta)^2$ |
+|---|---|---|---|---|---|---|
+| 1 | 0.12 | 0.08 | 0.0064 | 156.250 | 18.750 | 1.903 |
+| 2 | 0.30 | 0.10 | 0.0100 | 100.000 | 30.000 | 0.485 |
+| 3 | 0.02 | 0.12 | 0.0144 | 69.444 | 1.389 | 3.073 |
+| 4 | 0.33 | 0.14 | 0.0196 | 51.020 | 16.837 | 0.506 |
+| 5 | 0.15 | 0.18 | 0.0324 | 30.864 | 4.630 | 0.199 |
+| 6 | 0.58 | 0.20 | 0.0400 | 25.000 | 14.500 | 3.056 |
+| 7 | 0.36 | 0.25 | 0.0625 | 16.000 | 5.760 | 0.269 |
+| 8 | 0.72 | 0.28 | 0.0784 | 12.755 | 9.184 | 3.058 |
+| 9 | 0.31 | 0.33 | 0.1089 | 9.183 | 2.847 | 0.058 |
+| 10 | 0.88 | 0.38 | 0.1444 | 6.925 | 6.094 | 2.923 |
+| **Suma** | | | | **477.442** | **109.990** | **15.531** |
+
+</div>
+
+**Paso 2. Estimación de efecto común.**
+
+$$
+\hat\theta_{EC} = \frac{109.990}{477.442} = 0.2304, \qquad \mathrm{ET} = \frac{1}{\sqrt{477.442}} = 0.0458
+$$
+
+IC 95 %: $0.2304 \pm 1.96 \times 0.0458 = [0.141,\ 0.320]$.
+
+**Paso 3. Q de Cochran.** La suma de la última columna da $Q = 15.531$ con $k - 1 = 9$ gl. El valor crítico al 5 % es $\chi^2_{9,\,0.95} = 16.919$, y el valor p, $P(\chi^2_9 \ge 15.531) = 0.077$. Al 5 % no se rechaza la homogeneidad; con el α = 0.10 que muchos recomiendan para Q (valor crítico 14.684), sí.
+
+**Paso 4. H² e I².**
+
+$$
+H^2 = \frac{15.531}{9} = 1.726, \qquad I^2 = \frac{15.531 - 9}{15.531} = 0.421 = 42.1\ \%
+$$
+
+IC 95 % de I² basado en el contraste: $\mathrm{ET}(\ln H) = 0.188$, H entre 0.909 y 1.899, de donde I² va de 0 % a 72.3 %. Por perfil Q: de 0 % a 88.5 %.
+
+**Paso 5. τ² de DerSimonian-Laird.** $\sum w_i^2 = 43\,968.25$, así que
+
+$$
+C = 477.442 - \frac{43\,968.25}{477.442} = 477.442 - 92.091 = 385.351
+$$
+
+$$
+\hat\tau^2_{DL} = \frac{15.531 - 9}{385.351} = 0.01695, \qquad \hat\tau_{DL} = 0.130
+$$
+
+**Paso 6. τ² por REML.** Partiendo de τ² = 0, la puntuación de Fisher converge en 24 iteraciones a $\hat\tau^2_{REML} = 0.01704$ ($\hat\tau = 0.131$), casi igual al de DerSimonian-Laird en este ejemplo. El IC 95 % por perfil Q es $[0,\ 0.179]$ para τ² y $[0,\ 0.423]$ para τ: los datos son compatibles con homogeneidad y también con una dispersión de efectos verdaderos mayor que el propio efecto medio.
+
+**Paso 7. Efecto medio de efectos aleatorios.** Con $w_i^* = 1/(v_i + 0.01704)$, los pesos son 42.65, 36.98, 31.80, 27.29, 20.22, 17.53, 12.57, 10.48, 7.94 y 6.19 (suma 213.659). En porcentaje, el estudio 1 pasa del 32.7 % de efecto común al 20.0 %, y el estudio 10, del 1.5 % al 2.9 %: el modelo de efectos aleatorios iguala los pesos.
+
+$$
+\hat\mu = 0.2763, \qquad \mathrm{ET}(\hat\mu) = \frac{1}{\sqrt{213.659}} = 0.0684
+$$
+
+IC de Wald: $[0.142,\ 0.410]$, $z = 4.04$, $p < 0.001$.
+
+**Paso 8. Hartung-Knapp-Sidik-Jonkman.** $q = 1.065$, de modo que $\mathrm{ET}_{HK} = \sqrt{1.065 / 213.659} = 0.0706$ y
+
+$$
+t = \frac{0.2763}{0.0706} = 3.913, \qquad t_{9,\,0.975} = 2.262, \qquad \text{IC: } 0.2763 \pm 2.262 \times 0.0706 = [0.117,\ 0.436]
+$$
+
+con $p = 0.0035$.
+
+**Paso 9. Intervalo de predicción.**
+
+$$
+\sqrt{0.01704 + 0.0684^2} = 0.1474, \qquad t_{8,\,0.975} = 2.306, \qquad 0.2763 \pm 2.306 \times 0.1474 = [-0.064,\ 0.616]
+$$
+
+**Interpretación.** El efecto medio es pequeño y positivo (g ≈ 0.28), con un IC que excluye el cero. Q no alcanza la significación al 5 %, pero eso no indica homogeneidad: con diez estudios Q tiene una potencia en torno a 0.5 frente a I² = 50 %. Las medidas de magnitud indican heterogeneidad moderada (I² = 42 %, τ = 0.13) estimada con enorme imprecisión, y el intervalo de predicción, de −0.06 a 0.62, admite que en algún contexto (otra pauta de tacrolimus, otra población) la estrategia con basiliximab no mejore la función renal. Las contribuciones a Q señalan cuatro estudios (3, 6, 8 y 10) que aportan el 78 % de Q; tres de ellos son de los menos precisos y tienen los efectos más altos, un patrón que conviene examinar con el [test de Egger](/tests/egger/).
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: Q, I², τ², HKSJ e intervalo de predicción">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy statsmodels
+import numpy as np
+from scipy import stats
+from statsmodels.stats.meta_analysis import combine_effects
+
+# g de Hedges de la función renal a 12 meses (basiliximab frente a control) y su ET en 10 ensayos simulados
+yi = np.array([0.12, 0.30, 0.02, 0.33, 0.15, 0.58, 0.36, 0.72, 0.31, 0.88])
+sei = np.array([0.08, 0.10, 0.12, 0.14, 0.18, 0.20, 0.25, 0.28, 0.33, 0.38])
+vi = sei**2
+k = len(yi)
+
+# 1. Efecto común y Q de Cochran
+w = 1 / vi
+mu_fe = np.sum(w * yi) / np.sum(w)
+Q = np.sum(w * (yi - mu_fe) ** 2)
+gl = k - 1
+p_Q = stats.chi2.sf(Q, gl)
+I2 = max(0, (Q - gl) / Q)
+H2 = Q / gl
+print(f"mu_EF = {mu_fe:.4f}, Q = {Q:.3f}, gl = {gl}, p = {p_Q:.4f}")
+print(f"I2 = {100*I2:.1f} %, H2 = {H2:.3f}")
+# mu_EF = 0.2304, Q = 15.531, gl = 9, p = 0.0773
+# I2 = 42.1 %, H2 = 1.726
+
+# 2. tau2 de DerSimonian-Laird
+C = np.sum(w) - np.sum(w**2) / np.sum(w)
+tau2_dl = max(0, (Q - gl) / C)
+
+# 3. tau2 por REML (puntuación de Fisher)
+tau2 = 0.0
+for _ in range(1000):
+    ws = 1 / (vi + tau2)
+    mu = np.sum(ws * yi) / np.sum(ws)
+    trP = np.sum(ws) - np.sum(ws**2) / np.sum(ws)
+    nuevo = max(0, tau2 + (np.sum(ws**2 * (yi - mu) ** 2) - trP) / np.sum(ws**2))
+    if abs(nuevo - tau2) < 1e-12:
+        break
+    tau2 = nuevo
+print(f"tau2_DL = {tau2_dl:.5f}, tau2_REML = {tau2:.5f}, tau = {np.sqrt(tau2):.4f}")
+# tau2_DL = 0.01695, tau2_REML = 0.01704, tau = 0.1306
+
+# 4. Efectos aleatorios (REML) con IC de Wald y de Hartung-Knapp-Sidik-Jonkman
+ws = 1 / (vi + tau2)
+mu_re = np.sum(ws * yi) / np.sum(ws)
+et_re = np.sqrt(1 / np.sum(ws))
+z = stats.norm.ppf(0.975)
+print(f"mu_EA = {mu_re:.4f}, ET = {et_re:.4f}, IC Wald [{mu_re - z*et_re:.3f}, {mu_re + z*et_re:.3f}]")
+q = np.sum(ws * (yi - mu_re) ** 2) / (k - 1)
+et_hk = np.sqrt(q / np.sum(ws))
+t_hk = mu_re / et_hk
+tc = stats.t.ppf(0.975, k - 1)
+print(f"HKSJ: ET = {et_hk:.4f}, t({k-1}) = {t_hk:.3f}, p = {2*stats.t.sf(abs(t_hk), k-1):.4f}, "
+      f"IC [{mu_re - tc*et_hk:.3f}, {mu_re + tc*et_hk:.3f}]")
+# mu_EA = 0.2763, ET = 0.0684, IC Wald [0.142, 0.410]
+# HKSJ: ET = 0.0706, t(9) = 3.913, p = 0.0035, IC [0.117, 0.436]
+
+# 5. Intervalo de predicción (Higgins, Thompson y Spiegelhalter, 2009)
+tp = stats.t.ppf(0.975, k - 2)
+de_pred = np.sqrt(tau2 + et_re**2)
+print(f"IP 95 % [{mu_re - tp*de_pred:.3f}, {mu_re + tp*de_pred:.3f}]")
+# IP 95 % [-0.064, 0.616]
+
+# 6. Comprobación con statsmodels (method_re="chi2" es DerSimonian-Laird;
+#    "iterated" es Paule-Mandel; statsmodels no implementa REML)
+res = combine_effects(yi, vi, method_re="chi2")
+print(res.summary_frame().loc[["fixed effect", "random effect", "random effect wls"]].round(4))
+#                       eff  sd_eff  ci_low  ci_upp
+# fixed effect       0.2304  0.0458  0.1407  0.3201
+# random effect      0.2762  0.0683  0.1422  0.4101
+# random effect wls  0.2762  0.0706  0.1378  0.4145   (ET de HKSJ, pero IC con la normal)
+print(res.q, res.i2, res.tau2)   # 15.531  0.4205  0.01695
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages("metafor")
+library(metafor)
+
+dat <- data.frame(
+  estudio = 1:10,
+  yi  = c(0.12, 0.30, 0.02, 0.33, 0.15, 0.58, 0.36, 0.72, 0.31, 0.88),
+  sei = c(0.08, 0.10, 0.12, 0.14, 0.18, 0.20, 0.25, 0.28, 0.33, 0.38)
+)
+dat$vi <- dat$sei^2
+# Con datos brutos, escalc() calcula yi y vi, p. ej.:
+# escalc(measure = "SMD", m1i = ..., sd1i = ..., n1i = ..., m2i = ..., sd2i = ..., n2i = ...)
+
+# Efecto común: da Q directamente
+rma(yi, vi, data = dat, method = "EE")
+# Test for Heterogeneity: Q(df = 9) = 15.5309, p-val = 0.0773
+# estimate 0.2304, se 0.0458, ci.lb 0.1407, ci.ub 0.3201
+
+# Efectos aleatorios: REML + Hartung-Knapp-Sidik-Jonkman
+res <- rma(yi, vi, data = dat, method = "REML", test = "knha")
+res
+# tau^2 = 0.0170, tau = 0.1306, I^2 = 42.19%, H^2 = 1.73
+# Q(df = 9) = 15.5309, p-val = 0.0773
+# estimate 0.2763, se 0.0706, tval 3.9132, df 9, pval 0.0035, ci.lb 0.1166, ci.ub 0.4360
+
+confint(res)     # IC por perfil Q
+# tau^2: 0.0170 [0.0000, 0.1789]; tau: 0.1306 [0.0000, 0.4230]; I^2(%): 42.19 [0.00, 88.45]
+
+predict(res)     # intervalo de predicción (t con k - 1 gl porque test = "knha")
+# IP aprox. [-0.06, 0.61]; difiere del paso 9 porque usa el ET de HKSJ y t con k - 1 gl
+
+rma(yi, vi, data = dat, method = "DL")   # DerSimonian-Laird: tau^2 = 0.0169
+
+# Diagnóstico de la heterogeneidad
+forest(res, addpred = TRUE)
+radial(rma(yi, vi, data = dat, method = "EE"))
+baujat(res)
+leave1out(res)
+inf <- influence(res); plot(inf)
+```
+
+</Fragment>
+</Codigo>
+
+<Nota tipo="avanzado">
+En `metafor`, el I² de un modelo REML se calcula como $\hat\tau^2/(\hat\tau^2 + s^2)$ con el τ² de REML (42.19 %), no a partir de Q (42.05 %). Las dos cifras miden lo mismo y difieren solo porque el estimador de τ² es distinto. Con `method = "DL"` coinciden.
+</Nota>
+
+## Cómo reportarlo
+
+Frase modelo (estilo APA 7):
+
+> Se combinaron 10 ensayos que comparaban la inducción con basiliximab y tacrolimus diferido o reducido frente al tacrolimus estándar, con la función renal a los 12 meses como desenlace (g de Hedges). Se ajustó un modelo de efectos aleatorios con τ² estimado por REML e intervalo de confianza de Hartung-Knapp-Sidik-Jonkman. El efecto medio fue g = 0.28, IC 95 % [0.12, 0.44], t(9) = 3.91, p = .004. La heterogeneidad fue moderada y se estimó con mucha imprecisión, Q(9) = 15.53, p = .077, I² = 42 % (IC 95 % [0, 88]), τ = 0.13 (IC 95 % [0, 0.42]). El intervalo de predicción al 95 % fue [−0.06, 0.62]: en un contexto nuevo comparable, el efecto podría ser nulo o moderado.
+
+Qué no omitir:
+
+- El modelo (efecto común o efectos aleatorios), el estimador de τ² y el método del IC del efecto medio.
+- Q con sus gl y su valor p, I² **con su IC**, τ² o τ con su IC.
+- El intervalo de predicción cuando haya al menos unos cinco estudios.
+- Cómo se exploró la heterogeneidad (subgrupos, metarregresión, análisis de sensibilidad), especificado de antemano en el protocolo.
+- El software y la versión. Más pautas en [cómo reportar](/conceptos/como-reportar/).
+
+## Errores frecuentes
+
+1. **Concluir homogeneidad porque Q no es significativo.** Con pocos estudios, Q casi nunca rechaza; la ausencia de significación no demuestra nada.
+2. **Elegir el modelo según Q o I².** El modelo depende de la pregunta y de cuánto se parecen los estudios, no de un test previo. Cambiar de modelo tras ver los datos altera las propiedades del IC.
+3. **Leer I² como cantidad absoluta de heterogeneidad.** I² depende de la precisión de los estudios; para comparar dispersión, usa τ.
+4. **Informar I² sin IC.** Un I² = 0 % con diez estudios suele tener un IC hasta el 60 % o más.
+5. **Tratar τ² = 0 como prueba de homogeneidad.** Los estimadores se truncan en cero con frecuencia cuando k es pequeño.
+6. **Usar DerSimonian-Laird con IC de Wald con pocos estudios.** El IC queda demasiado estrecho; HKSJ o un enfoque bayesiano son preferibles.
+7. **Omitir el intervalo de predicción.** Sin él, un IC estrecho del efecto medio se lee como si el efecto fuera el mismo en todas partes.
+8. **Calcular Q con tamaños del efecto dependientes** (varios desenlaces o brazos del mismo estudio) como si fueran independientes.
+9. **Explorar la heterogeneidad con decenas de subgrupos no planificados.** Las [comparaciones múltiples](/conceptos/comparaciones-multiples/) producen hallazgos espurios; la metarregresión con pocos estudios tiene muy poca potencia y alto riesgo de falsos positivos (Thompson y Higgins, 2002).
+10. **Combinar estudios que no deberían combinarse.** Una heterogeneidad extrema puede indicar que la pregunta no está bien definida y que un efecto medio carece de sentido.
+
+## Variantes, extensiones y estado del arte
+
+- **Metarregresión y subgrupos.** El modelo $y_i = \beta_0 + \beta_1 x_i + u_i + \varepsilon_i$ divide Q en una parte explicada por los moderadores ($Q_M$) y otra residual ($Q_E$, el test de heterogeneidad residual), y estima un τ² residual. Es la extensión natural de un [modelo mixto](/tests/modelos-mixtos/) con varianzas de error conocidas. En `metafor`: `rma(yi, vi, mods = ~ x)`.
+- **Modelos multinivel y estimación robusta de la varianza** para tamaños del efecto dependientes: `rma.mv` con efectos aleatorios anidados y `clubSandwich` para errores típicos robustos.
+- **Modelos de verosimilitud exacta** para desenlaces binarios: binomial-normal y logístico de efectos mixtos (`rma.glmm`), sin aproximación normal ni corrección de ceros.
+- **Metaanálisis bayesiano.** Con priores débilmente informativas o empíricas para τ, ofrece distribuciones a posteriori de μ, τ y del efecto en un estudio nuevo, y se comporta bien con pocos estudios. Paquetes: `bayesmeta` (Röver, 2020), `brms`, `RoBMA`. Para comparar hipótesis, véase el [factor de Bayes](/tests/factor-bayes/).
+- **Tests de homogeneidad alternativos.** Para tablas 2 × 2 estratificadas, el test de Breslow-Day acompaña al [Cochran-Mantel-Haenszel](/tests/cochran-mantel-haenszel/); también hay versiones de Q por [bootstrap](/tests/bootstrap/) o permutación cuando la aproximación χ² es dudosa.
+- **Recomendaciones actuales.** τ² por REML o Paule-Mandel; IC del efecto medio por HKSJ (con la modificación $\max(1, q)$ si se quiere evitar intervalos más estrechos que los de Wald); intervalo de predicción siempre que k lo permita (IntHout et al., 2016); IC de τ² e I² por perfil Q; y τ, no I², como medida principal de magnitud.
+
+## Uso en la literatura
+
+Q e I² aparecen en prácticamente todos los metaanálisis de medicina, psicología, educación y ecología; el artículo de Higgins et al. (2003) en el *BMJ* figura entre los textos metodológicos más citados. PRISMA 2020 (Page et al., 2021) pide describir los métodos usados para identificar y explorar la heterogeneidad, y el manual Cochrane dedica un capítulo a su evaluación e interpretación.
+
+La práctica va por detrás de la metodología. El modelo de DerSimonian-Laird con IC de Wald sigue siendo muy frecuente, aunque REML y HKSJ ganan terreno; el intervalo de predicción se informa en una minoría de metaanálisis, pese a los llamamientos de Higgins et al. (2009) e IntHout et al. (2016); y la regla "I² alto implica mucha heterogeneidad" se aplica de forma mecánica, a pesar de las advertencias de Rücker et al. (2008) y Borenstein et al. (2017).
+
+## Referencias
+
+- Borenstein, M., Hedges, L. V., Higgins, J. P. T. y Rothstein, H. R. (2009). *Introduction to Meta-Analysis*. Wiley.
+- Borenstein, M., Hedges, L. V., Higgins, J. P. T. y Rothstein, H. R. (2010). A basic introduction to fixed-effect and random-effects models for meta-analysis. *Research Synthesis Methods*, 1(2), 97–111.
+- Borenstein, M., Higgins, J. P. T., Hedges, L. V. y Rothstein, H. R. (2017). Basics of meta-analysis: I² is not an absolute measure of heterogeneity. *Research Synthesis Methods*, 8(1), 5–18.
+- Cochran, W. G. (1954). The combination of estimates from different experiments. *Biometrics*, 10(1), 101–129.
+- DerSimonian, R. y Laird, N. (1986). Meta-analysis in clinical trials. *Controlled Clinical Trials*, 7(3), 177–188.
+- Friede, T., Röver, C., Wandel, S. y Neuenschwander, B. (2017). Meta-analysis of few small studies in orphan diseases. *Research Synthesis Methods*, 8(1), 79–91.
+- Hardy, R. J. y Thompson, S. G. (1998). Detecting and describing heterogeneity in meta-analysis. *Statistics in Medicine*, 17(8), 841–856.
+- Hartung, J. y Knapp, G. (2001). A refined method for the meta-analysis of controlled clinical trials with binary outcome. *Statistics in Medicine*, 20(24), 3875–3889.
+- Hedges, L. V. y Olkin, I. (1985). *Statistical Methods for Meta-Analysis*. Academic Press.
+- Hedges, L. V. y Pigott, T. D. (2001). The power of statistical tests in meta-analysis. *Psychological Methods*, 6(3), 203–217.
+- Hedges, L. V., Tipton, E. y Johnson, M. C. (2010). Robust variance estimation in meta-regression with dependent effect size estimates. *Research Synthesis Methods*, 1(1), 39–65.
+- Higgins, J. P. T. y Thompson, S. G. (2002). Quantifying heterogeneity in a meta-analysis. *Statistics in Medicine*, 21(11), 1539–1558.
+- Higgins, J. P. T., Thompson, S. G., Deeks, J. J. y Altman, D. G. (2003). Measuring inconsistency in meta-analyses. *BMJ*, 327, 557–560.
+- Higgins, J. P. T., Thompson, S. G. y Spiegelhalter, D. J. (2009). A re-evaluation of random-effects meta-analysis. *Journal of the Royal Statistical Society: Series A*, 172(1), 137–159.
+- IntHout, J., Ioannidis, J. P. A. y Borm, G. F. (2014). The Hartung-Knapp-Sidik-Jonkman method for random effects meta-analysis is straightforward and considerably outperforms the standard DerSimonian-Laird method. *BMC Medical Research Methodology*, 14, 25.
+- IntHout, J., Ioannidis, J. P. A., Rovers, M. M. y Goeman, J. J. (2016). Plea for routinely presenting prediction intervals in meta-analysis. *BMJ Open*, 6, e010247.
+- Kulinskaya, E., Dollinger, M. B. y Bjørkestøl, K. (2011). Testing for homogeneity in meta-analysis I. The one-parameter case: Standardized mean difference. *Biometrics*, 67(1), 203–212.
+- Langan, D., Higgins, J. P. T., Jackson, D., Bowden, J., Veroniki, A. A., Kontopantelis, E., Viechtbauer, W. y Simmonds, M. (2019). A comparison of heterogeneity variance estimators in simulated random-effects meta-analyses. *Research Synthesis Methods*, 10(1), 83–98.
+- Page, M. J., McKenzie, J. E., Bossuyt, P. M., et al. (2021). The PRISMA 2020 statement: An updated guideline for reporting systematic reviews. *BMJ*, 372, n71.
+- Paule, R. C. y Mandel, J. (1982). Consensus values and weighting factors. *Journal of Research of the National Bureau of Standards*, 87(5), 377–385.
+- Rice, K., Higgins, J. P. T. y Lumley, T. (2018). A re-evaluation of fixed effect(s) meta-analysis. *Journal of the Royal Statistical Society: Series A*, 181(1), 205–227.
+- Röver, C. (2020). Bayesian random-effects meta-analysis using the bayesmeta R package. *Journal of Statistical Software*, 93(6), 1–51.
+- Röver, C., Knapp, G. y Friede, T. (2015). Hartung-Knapp-Sidik-Jonkman approach and its modification for random-effects meta-analysis with few studies. *BMC Medical Research Methodology*, 15, 99.
+- Rücker, G., Schwarzer, G., Carpenter, J. R. y Schumacher, M. (2008). Undue reliance on I² in assessing heterogeneity may mislead. *BMC Medical Research Methodology*, 8, 79.
+- Sidik, K. y Jonkman, J. N. (2002). A simple confidence interval for meta-analysis. *Statistics in Medicine*, 21(21), 3153–3159.
+- Thompson, S. G. y Higgins, J. P. T. (2002). How should meta-regression analyses be undertaken and interpreted? *Statistics in Medicine*, 21(11), 1559–1573.
+- Turner, R. M., Jackson, D., Wei, Y., Thompson, S. G. y Higgins, J. P. T. (2015). Predictive distributions for between-study heterogeneity and simple methods for their application in Bayesian meta-analysis. *Statistics in Medicine*, 34(6), 984–998.
+- Veroniki, A. A., Jackson, D., Viechtbauer, W., Bender, R., Bowden, J., Knapp, G., Kuss, O., Higgins, J. P. T., Langan, D. y Salanti, G. (2016). Methods to estimate the between-study variance and its uncertainty in meta-analysis. *Research Synthesis Methods*, 7(1), 55–79.
+- Viechtbauer, W. (2005). Bias and efficiency of meta-analytic variance estimators in the random-effects model. *Journal of Educational and Behavioral Statistics*, 30(3), 261–293.
+- Viechtbauer, W. (2007). Confidence intervals for the amount of heterogeneity in meta-analysis. *Statistics in Medicine*, 26(1), 37–52.
+- Viechtbauer, W. (2010). Conducting meta-analyses in R with the metafor package. *Journal of Statistical Software*, 36(3), 1–48.

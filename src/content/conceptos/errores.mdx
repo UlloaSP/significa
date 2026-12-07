@@ -1,0 +1,351 @@
+---
+titulo: "Errores tipo I y II, falsos descubrimientos y errores de signo y magnitud"
+corto: "Errores tipo I y II"
+seccion: fundamentos
+orden: 50
+resumen: "Las dos formas de equivocarse al decidir con un contraste, cómo se relacionan α, β y la potencia, por qué la proporción de hallazgos falsos en una literatura depende de mucho más que α, y por qué los estudios con poca potencia, además de fallar, exageran y a veces invierten los efectos que encuentran."
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import AlfaBeta from "../../components/graficas/AlfaBeta.astro";
+import Barras from "../../components/graficas/Barras.astro";
+
+Un contraste de hipótesis termina en una decisión: rechazar o no rechazar la hipótesis nula. Como la decisión se toma con datos sujetos al azar, puede ser errónea de dos maneras. La teoría de Neyman y Pearson se construye precisamente para controlar esas dos probabilidades de error (ver [hipótesis](/conceptos/hipotesis/)). Esta página las define, muestra cómo se compensan entre sí y explica tres extensiones que hoy son imprescindibles para leer la literatura: la tasa de falsos descubrimientos, el valor predictivo de un hallazgo y los errores de signo y magnitud.
+
+## La tabla de decisión
+
+La realidad tiene dos estados posibles ($H_0$ cierta o falsa) y la decisión, dos resultados. Las cuatro combinaciones son:
+
+<div className="tabla-desplazable">
+
+| | $H_0$ es cierta | $H_0$ es falsa |
+|---|---|---|
+| **Se rechaza $H_0$** | Error tipo I (falso positivo). Probabilidad $\alpha$ | Decisión correcta (verdadero positivo). Probabilidad $1 - \beta$ = **potencia** |
+| **No se rechaza $H_0$** | Decisión correcta (verdadero negativo). Probabilidad $1 - \alpha$ | Error tipo II (falso negativo). Probabilidad $\beta$ |
+
+</div>
+
+<Nota tipo="definicion">
+- **Error tipo I**: rechazar $H_0$ cuando es cierta. Su probabilidad máxima admitida es el **nivel de significación** $\alpha = P(\text{rechazar } H_0 \mid H_0 \text{ cierta})$.
+- **Error tipo II**: no rechazar $H_0$ cuando es falsa. Su probabilidad es $\beta = P(\text{no rechazar } H_0 \mid H_0 \text{ falsa})$.
+- **Potencia**: $1 - \beta$, la probabilidad de rechazar $H_0$ cuando es falsa.
+</Nota>
+
+Las dos probabilidades son **condicionales al estado de la realidad**. Esa es la clave de casi todos los malentendidos: $\alpha$ es la probabilidad de rechazar **dado que** $H_0$ es cierta, no la probabilidad de que $H_0$ sea cierta **dado que** se ha rechazado. Las columnas de la tabla suman 1; las filas no.
+
+Los nombres "tipo I" y "tipo II" proceden de Neyman y Pearson (1933). Son poco descriptivos, y en muchos campos se prefiere hablar de **falso positivo** y **falso negativo**, como en las pruebas diagnósticas.
+
+## El error tipo I y el nivel de significación
+
+$\alpha$ es una propiedad del **procedimiento**, no de un resultado concreto. Se fija antes de ver los datos y define la región crítica: si se rechaza $H_0$ cuando $p \le \alpha$, entonces, por la uniformidad del [valor p](/conceptos/valor-p/) bajo $H_0$, la probabilidad de rechazar una nula verdadera es exactamente $\alpha$.
+
+Conviene distinguir dos conceptos que a menudo se confunden:
+
+- **Nivel**: un test es de nivel $\alpha$ si $P(\text{rechazar} \mid \theta) \le \alpha$ para todo $\theta$ de la nula.
+- **Tamaño**: el máximo efectivo, $\sup_{\theta \in \Theta_0} P(\text{rechazar} \mid \theta)$.
+
+Un test es **exacto** si su tamaño coincide con $\alpha$, **conservador** si es menor (los tests discretos suelen serlo; ver [tests exactos y asintóticos](/conceptos/exactos-asintoticos/)) y **liberal** o anticonservador si es mayor (como el [t de una muestra](/tests/t-una-muestra/) con datos muy asimétricos y $n$ pequeño, o cualquier test cuando se violan los supuestos de independencia).
+
+### Inflación por contrastes múltiples
+
+$\alpha$ controla el error de **un** contraste. Si se realizan $k$ contrastes independientes con nulas verdaderas, la probabilidad de al menos un falso positivo (la **tasa de error por familia**, FWER) es
+
+$$
+\text{FWER} = 1 - (1 - \alpha)^k .
+$$
+
+<div className="tabla-desplazable">
+
+| Contrastes independientes $k$ | 1 | 5 | 10 | 20 | 100 |
+|---|---|---|---|---|---|
+| P(al menos un falso positivo) con $\alpha = 0.05$ | 0.050 | 0.226 | 0.401 | 0.642 | 0.994 |
+
+</div>
+
+Con 20 contrastes, lo esperable es encontrar al menos un resultado "significativo" aunque no haya ningún efecto real. Las correcciones ([Bonferroni y Holm](/tests/bonferroni-holm/), [Benjamini-Hochberg](/tests/benjamini-hochberg/)) y su lógica se tratan en [comparaciones múltiples](/conceptos/comparaciones-multiples/).
+
+<Nota tipo="cuidado">
+La multiplicidad no se limita a los contrastes que se informan. Cada análisis alternativo que se probó o que se **habría** probado con otros datos (otras variables respuesta, otros subgrupos, otras exclusiones de atípicos) multiplica las oportunidades de error tipo I. El prerregistro del plan de análisis es la forma de hacer que $\alpha$ signifique lo que dice.
+</Nota>
+
+### Inflación por mirar los datos mientras se recogen
+
+Hay una forma de multiplicidad menos visible: contrastar varias veces a medida que llegan los datos y detenerse en cuanto $p \le 0.05$. Cada mirada es una nueva oportunidad de error tipo I, y como los contrastes sucesivos comparten datos, la inflación es menor que con contrastes independientes, pero crece sin límite. Una simulación con una prueba z bilateral, $H_0$ cierta y hasta 100 observaciones, examinadas a intervalos regulares:
+
+<div className="tabla-desplazable">
+
+| Número de miradas | 1 | 2 | 5 | 10 | 20 | 100 (tras cada observación) |
+|---|---|---|---|---|---|---|
+| P(rechazar $H_0$ en alguna) | 0.050 | 0.083 | 0.142 | 0.194 | 0.248 | 0.375 |
+
+</div>
+
+Armitage, McPherson y Rowe (1969) describieron el fenómeno, y la ley del logaritmo iterado garantiza que, si se sigue mirando indefinidamente, se acabará rechazando con probabilidad 1. La solución no es prohibir los análisis intermedios, que en ensayos clínicos son una obligación ética, sino planificarlos: los **diseños secuenciales por grupos** reparten $\alpha$ entre las miradas, con fronteras constantes (Pocock, 1977) o muy exigentes al principio y cercanas a la nominal al final (O'Brien y Fleming, 1979), de modo que la tasa global se mantenga en 0.05.
+
+## El error tipo II y la potencia
+
+A diferencia de $\alpha$, $\beta$ no es un número único. La hipótesis alternativa suele ser compuesta ($\mu \ne \mu_0$), y la probabilidad de no detectar un efecto depende de cuán grande sea ese efecto: es casi $1 - \alpha$ para efectos minúsculos y casi 0 para efectos enormes. Por eso $\beta$ siempre se calcula **para un efecto concreto**, y la potencia es una función del efecto verdadero (la curva de potencia). Los factores que la determinan se estudian en [potencia](/conceptos/potencia/).
+
+La figura muestra la situación más simple: un contraste unilateral de una media con varianza conocida. El estadístico, medido en unidades de [error típico](/conceptos/distribuciones-muestrales/), sigue una $N(0, 1)$ si $H_0$ es cierta y una $N(\delta, 1)$ si el efecto real vale $\delta$ errores típicos.
+
+<AlfaBeta titulo="α, β y potencia para un efecto de 2.49 errores típicos" efecto={2.486} alfa={0.05} pie="Contraste unilateral con α = 0.05: valor crítico 1.645. Rojo: área de la curva de H₀ más allá del valor crítico (α). Zona intermedia: área de la curva de H₁ por debajo del valor crítico (β = 0.20). El resto de la curva de H₁ es la potencia, 0.80. Un efecto de 1.645 + 0.842 = 2.49 errores típicos es exactamente el que da una potencia del 80 %." />
+
+Tres lecturas de la figura:
+
+- $\alpha$ y $\beta$ son áreas bajo **curvas distintas**. Por eso no suman 1 ni guardan una relación fija.
+- El valor crítico separa ambas áreas. Moverlo a la derecha reduce $\alpha$ y aumenta $\beta$; moverlo a la izquierda hace lo contrario.
+- La única manera de reducir ambos a la vez es **separar las curvas**: aumentar el efecto en unidades de ET, lo que en la práctica significa aumentar $n$, reducir la variabilidad (mejores medidas, diseños pareados o con covariables) o estudiar efectos mayores.
+
+## El equilibrio entre α y β
+
+Con $n$ y efecto fijos, bajar $\alpha$ sube $\beta$. Para el mismo efecto de 2.49 ET:
+
+<div className="tabla-desplazable">
+
+| $\alpha$ (unilateral) | Valor crítico | $\beta$ | Potencia |
+|---|---|---|---|
+| 0.05 | 1.645 | 0.20 | 0.80 |
+| 0.01 | 2.326 | 0.44 | 0.56 |
+| 0.005 | 2.576 | 0.54 | 0.46 |
+
+</div>
+
+<AlfaBeta titulo="El mismo efecto con α = 0.01" efecto={2.486} alfa={0.01} pie="Al exigir α = 0.01, el valor crítico se desplaza a 2.326 y β crece hasta 0.44. Reducir un error sin aumentar la información de los datos aumenta el otro." />
+
+La convención $\alpha = 0.05$ y $\beta = 0.20$ (potencia del 80 %), defendida por Cohen (1988), trata el error tipo I como cuatro veces más grave que el tipo II. Cohen lo justificaba como una regla general para la investigación básica, en la que afirmar un efecto falso se consideraba más dañino que no detectar uno real. Pero no hay nada universal en esa proporción:
+
+- En el **cribado inicial** de candidatos (fármacos, genes) que luego se confirmarán, un falso negativo pierde para siempre un candidato prometedor y un falso positivo solo cuesta un experimento de confirmación. Puede ser razonable un $\alpha$ más alto.
+- En la **confirmación** de un tratamiento que se aplicará a millones de personas, un falso positivo es muy caro y conviene un $\alpha$ más bajo y una potencia alta, lo que exige muestras grandes.
+- En estudios de **seguridad** (¿produce el fármaco efectos adversos?), el error grave es el falso negativo: declarar seguro algo que no lo es. Un $\beta$ alto aquí es inaceptable.
+
+<Nota tipo="idea">
+Neyman insistía en que el investigador debe decidir cuál de los dos errores es más grave y llamar "tipo I" a ese. La propuesta de "justificar el α" (Lakens y colaboradores, 2018) recupera esa idea: elegir $\alpha$ y $\beta$ según los costes de cada error, la probabilidad previa de que el efecto exista y el tamaño muestral alcanzable, y documentarlo antes de recoger los datos.
+</Nota>
+
+## Falsos positivos y falsos negativos: el paralelismo con las pruebas diagnósticas
+
+Un contraste de hipótesis funciona como una prueba diagnóstica aplicada a hipótesis en lugar de a pacientes:
+
+<div className="tabla-desplazable">
+
+| Prueba diagnóstica | Contraste de hipótesis |
+|---|---|
+| Enfermo / sano | Efecto real ($H_1$) / sin efecto ($H_0$) |
+| Prueba positiva | Resultado significativo |
+| Sensibilidad $P(+ \mid \text{enfermo})$ | Potencia $1 - \beta$ |
+| Especificidad $P(- \mid \text{sano})$ | $1 - \alpha$ |
+| Prevalencia | Proporción de hipótesis estudiadas que son verdaderas |
+| Valor predictivo positivo $P(\text{enfermo} \mid +)$ | Probabilidad de que un hallazgo significativo sea real |
+
+</div>
+
+La lección de la epidemiología se traslada directamente: una prueba con buena sensibilidad y especificidad puede tener un **valor predictivo positivo bajo** si la prevalencia es baja. Del mismo modo, un contraste con $\alpha = 0.05$ y potencia razonable puede producir una literatura en la que muchos hallazgos significativos sean falsos, si la mayoría de las hipótesis que se ponen a prueba son falsas. Los detalles del lado diagnóstico están en [sensibilidad y especificidad](/conceptos/sensibilidad-especificidad/).
+
+## La tasa de falsos descubrimientos y el valor predictivo de un hallazgo
+
+### Un ejemplo con 1000 hipótesis
+
+Supón que un proyecto de búsqueda de biomarcadores séricos de rechazo del injerto hepático pone a prueba 1000 candidatos (1000 hipótesis), de los que el 10 % (100) están realmente asociados al rechazo, con $\alpha = 0.05$ y potencia del 80 % (cifras ilustrativas):
+
+- De los 100 biomarcadores reales, se detectan $100 \times 0.80 = 80$ (verdaderos positivos) y se pierden 20.
+- De los 900 sin asociación, $900 \times 0.05 = 45$ dan un resultado significativo por azar (falsos positivos).
+- Hay 125 resultados significativos, de los cuales 45 son falsos: un **36 %**.
+
+Si la potencia es del 20 %, los verdaderos positivos bajan a 20 y los falsos positivos siguen siendo 45: el **69 %** de los hallazgos significativos son falsos.
+
+<Barras titulo="Composición de los resultados significativos según la potencia" categorias={["Potencia 80 %", "Potencia 50 %", "Potencia 20 %"]} series={[{ nombre: "Verdaderos positivos", valores: [80, 50, 20] }, { nombre: "Falsos positivos", valores: [45, 45, 45] }]} modo="apiladas100" etiquetaY="Proporción de hallazgos significativos" pie="1000 biomarcadores candidatos de rechazo del injerto, 10 % con asociación real, α = 0.05. Los falsos positivos no dependen de la potencia (siempre 45), pero los verdaderos sí. Con potencia baja, la mayoría de los resultados significativos son falsos." />
+
+<Nota tipo="definicion">
+- La **tasa de falsos descubrimientos** (FDR, Benjamini y Hochberg, 1995) es la proporción esperada de falsos positivos entre los rechazos: $\text{FDR} = E[V/R]$, donde $V$ es el número de falsos rechazos y $R$ el total de rechazos (con $V/R = 0$ si $R = 0$).
+- El **valor predictivo positivo** (VPP) de un hallazgo es la probabilidad de que una hipótesis con resultado significativo sea verdadera; en un escenario sencillo, $\text{VPP} = 1 - \text{FDR}$.
+</Nota>
+
+No hay que confundir el FDR con $\alpha$. $\alpha$ es $P(\text{significativo} \mid H_0)$; el FDR es, aproximadamente, $P(H_0 \mid \text{significativo})$. Pasar de uno a otro exige el teorema de Bayes y una proporción previa de hipótesis verdaderas.
+
+### La fórmula de Ioannidis
+
+Ioannidis (2005) expresó el VPP en función de la razón $R$ entre hipótesis verdaderas y falsas en un campo (las probabilidades previas, *odds*), la potencia $1 - \beta$ y $\alpha$:
+
+$$
+\text{VPP} = \frac{(1 - \beta)R}{(1 - \beta)R + \alpha} .
+$$
+
+Añadió un parámetro de **sesgo** $u$: la proporción de análisis que, sin ser realmente positivos, acaban presentados como tales por decisiones de diseño, análisis o publicación. Con sesgo,
+
+$$
+\text{VPP} = \frac{(1 - \beta)R + u\beta R}{R + \alpha - \beta R + u - u\alpha + u\beta R} .
+$$
+
+<div className="tabla-desplazable">
+
+| Razón previa $R$ | Ejemplo de contexto | Potencia 0.80 | Potencia 0.50 | Potencia 0.20 | Potencia 0.80 con sesgo $u = 0.2$ |
+|---|---|---|---|---|---|
+| 1 : 1 | Ensayo confirmatorio con fundamento sólido | 0.94 | 0.91 | 0.80 | 0.78 |
+| 1 : 4 | Hipótesis plausibles de un campo maduro | 0.80 | 0.71 | 0.50 | 0.47 |
+| 1 : 10 | Investigación exploratoria | 0.62 | 0.50 | 0.29 | 0.26 |
+| 1 : 100 | Cribado masivo (genómica, muchas variables) | 0.14 | 0.09 | 0.04 | 0.03 |
+
+</div>
+
+La conclusión del artículo, que dio título a su texto ("Por qué la mayoría de los hallazgos de investigación publicados son falsos"), se sigue de la tabla: cuando las hipótesis son poco plausibles a priori, la potencia es baja y existe cierto sesgo, el VPP cae por debajo de 0.5. La fórmula no estima la proporción real de hallazgos falsos en ningún campo concreto; muestra qué condiciones la hacen alta.
+
+<Nota tipo="literatura">
+La evidencia empírica posterior fue en la dirección que anticipaba el modelo. Button y colaboradores (2013) estimaron una potencia mediana en torno al 21 % en metaanálisis de neurociencia. El proyecto de replicación de la Open Science Collaboration (2015) repitió 100 estudios de psicología publicados en revistas destacadas y obtuvo resultados significativos en la misma dirección en un 36 % de los casos, frente al 97 % de los originales. Ver [crisis de replicación](/conceptos/crisis-replicacion/).
+</Nota>
+
+## Errores tipo S y tipo M
+
+Gelman y Carlin (2014) propusieron mirar más allá de la dicotomía de Neyman y Pearson. En la mayoría de las aplicaciones el efecto no es exactamente cero, así que preocupa menos "¿existe el efecto?" que dos preguntas más útiles, condicionadas a haber obtenido un resultado significativo:
+
+<Nota tipo="definicion">
+- **Error tipo S** (de signo): la probabilidad de que una estimación estadísticamente significativa tenga el **signo contrario** al efecto verdadero.
+- **Error tipo M** (de magnitud), o **razón de exageración**: el cociente esperado entre el valor absoluto de una estimación significativa y el efecto verdadero, $E\big[\lvert\hat{\theta}\rvert \,\big|\, \text{significativo}\big] / \lvert\theta\rvert$.
+</Nota>
+
+Para calcularlos se fija un efecto verdadero plausible $D$ (que debe venir de conocimiento externo, no del propio estudio) y el ET $s$ del estimador. Con $\lambda = D/s$ y $z = z_{1-\alpha/2}$:
+
+$$
+\text{potencia} = \big[1 - \Phi(z - \lambda)\big] + \Phi(-z - \lambda), \qquad \text{tipo S} = \frac{\Phi(-z - \lambda)}{\text{potencia}} .
+$$
+
+La razón de exageración se obtiene con la media de una normal truncada o por simulación. Gelman y Carlin la llaman **análisis de diseño retrospectivo** (*retrodesign*).
+
+<div className="tabla-desplazable">
+
+| Efecto verdadero en ET ($\lambda$) | Potencia | Error tipo S | Razón de exageración |
+|---|---|---|---|
+| 0.25 | 0.057 | 0.24 | 9.4 |
+| 0.5 | 0.079 | 0.088 | 4.8 |
+| 1 | 0.17 | 0.009 | 2.5 |
+| 1.5 | 0.32 | 0.001 | 1.7 |
+| 2 | 0.52 | menos de 0.001 | 1.4 |
+| 2.8 | 0.80 | menos de 0.001 | 1.13 |
+| 4 | 0.98 | menos de 0.001 | 1.01 |
+
+</div>
+
+La tabla resume por qué los estudios con poca potencia son peligrosos aunque se controle $\alpha$:
+
+- Con potencia del 8 % ($\lambda = 0.5$), las estimaciones que logran ser significativas exageran el efecto real, en promedio, casi 5 veces, y casi 1 de cada 11 tiene el signo equivocado.
+- Con potencia del 80 % la exageración es ya pequeña (13 %), y con potencia muy alta desaparece.
+- Esta exageración es el mecanismo de la **maldición del ganador** (ver [potencia](/conceptos/potencia/)): filtrar por significación selecciona las estimaciones que, por azar, salieron grandes.
+
+<Nota tipo="cuidado">
+La filtración por significación sesga las estimaciones publicadas aunque cada estudio sea impecable. Si las revistas publican sobre todo resultados significativos, los tamaños del efecto de la literatura estarán inflados, y los estudios de replicación, con su propio cálculo de muestra basado en esos efectos, tendrán menos potencia de la que creen. Por eso los metaanálisis evalúan el sesgo de publicación ([Egger](/tests/egger/)) y por eso los informes registrados (*registered reports*), que aceptan el artículo antes de conocer el resultado, se han extendido.
+</Nota>
+
+## Otros errores con nombre
+
+- **Error tipo III**: dar la respuesta correcta a la pregunta equivocada. Kimball (1957) lo describió en el contexto de la consultoría estadística. Otros autores usan el mismo nombre para rechazar correctamente $H_0$ pero concluir en la dirección equivocada, que es el error tipo S.
+- **Error de la tasa base**: ignorar la proporción previa de hipótesis verdaderas al interpretar un resultado significativo. Es el error que explican la fórmula de Ioannidis y el paralelismo diagnóstico.
+- **Falacia del fiscal**: confundir $P(\text{datos} \mid \text{inocente})$ con $P(\text{inocente} \mid \text{datos})$. Es la versión forense de confundir $\alpha$ o el valor p con la probabilidad de $H_0$.
+
+## Código
+
+<Codigo titulo="FWER, VPP de Ioannidis y errores tipo S y M">
+<Fragment slot="python">
+
+```python
+# Requiere: pip install numpy scipy
+import numpy as np
+from scipy import stats
+
+alfa = 0.05
+
+# Probabilidad de al menos un falso positivo con k contrastes independientes
+for k in [1, 5, 10, 20, 100]:
+    print(k, round(1 - (1 - alfa)**k, 3))   # 0.05 0.226 0.401 0.642 0.994
+
+# beta para un efecto de 2.486 ET (unilateral) con distintos alfa
+for a in [0.05, 0.01, 0.005]:
+    c = stats.norm.ppf(1 - a)
+    print(a, round(c, 3), round(stats.norm.cdf(c - 2.486), 2))  # 0.20 0.44 0.54
+
+# Valor predictivo positivo (Ioannidis, 2005)
+def vpp(R, potencia, u=0.0, a=alfa):
+    b = 1 - potencia
+    return ((1 - b) * R + u * b * R) / (R + a - b * R + u - u * a + u * b * R)
+
+for R in [1, 0.25, 0.1, 0.01]:
+    print(R, [round(vpp(R, pw), 2) for pw in (0.8, 0.5, 0.2)], round(vpp(R, 0.8, u=0.2), 2))
+
+# Errores tipo S y M (Gelman y Carlin, 2014)
+def retrodiseno(D, s, a=0.05, veces=1_000_000, semilla=1):
+    z = stats.norm.ppf(1 - a / 2)
+    lam = D / s
+    p_alta, p_baja = stats.norm.sf(z - lam), stats.norm.cdf(-z - lam)
+    potencia = p_alta + p_baja
+    tipo_s = p_baja / potencia
+    est = np.random.default_rng(semilla).normal(D, s, veces)
+    sig = np.abs(est) > z * s
+    exageracion = np.mean(np.abs(est[sig])) / D
+    return potencia, tipo_s, exageracion
+
+for lam in [0.25, 0.5, 1, 2, 2.8]:
+    print(lam, [round(v, 3) for v in retrodiseno(lam, 1)])
+# 0.5 -> potencia 0.079, tipo S 0.088, exageración aprox. 4.8
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+alfa <- 0.05
+k <- c(1, 5, 10, 20, 100)
+round(1 - (1 - alfa)^k, 3)
+
+for (a in c(0.05, 0.01, 0.005)) print(round(pnorm(qnorm(1 - a) - 2.486), 2))
+
+vpp <- function(R, potencia, u = 0, a = 0.05) {
+  b <- 1 - potencia
+  ((1 - b) * R + u * b * R) / (R + a - b * R + u - u * a + u * b * R)
+}
+sapply(c(0.8, 0.5, 0.2), function(pw) round(vpp(c(1, 0.25, 0.1, 0.01), pw), 2))
+
+# Errores tipo S y M; también disponible en el paquete retrodesign
+retrodiseno <- function(D, s, a = 0.05, veces = 1e6) {
+  z <- qnorm(1 - a / 2)
+  p_alta <- pnorm(z - D / s, lower.tail = FALSE)
+  p_baja <- pnorm(-z - D / s)
+  potencia <- p_alta + p_baja
+  est <- rnorm(veces, D, s)
+  sig <- abs(est) > z * s
+  c(potencia = potencia, tipo_s = p_baja / potencia,
+    exageracion = mean(abs(est[sig])) / D)
+}
+set.seed(1)
+retrodiseno(0.5, 1)   # potencia 0.079, tipo_s 0.088, exageracion ~4.8
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reducir cada error en la práctica
+
+<div className="tabla-desplazable">
+
+| Para reducir… | Medidas de diseño | Medidas de análisis e informe |
+|---|---|---|
+| Falsos positivos | Hipótesis con fundamento previo; prerregistro de la variable principal y del análisis; tamaño muestral fijado de antemano o diseño secuencial planificado | Corrección por multiplicidad; $\alpha$ más bajo para resultados exploratorios; replicación independiente antes de afirmar un hallazgo |
+| Falsos negativos | Cálculo de tamaño muestral con un efecto mínimo relevante; medidas más fiables; diseños pareados o con covariables pronósticas | Tests con buena eficiencia para la distribución de los datos; informar IC en lugar de "no significativo" |
+| Errores de signo y magnitud | Potencia alta para efectos plausibles, no para efectos optimistas | Estimaciones con IC; metaanálisis que incluyan estudios no significativos; corrección del sesgo de publicación |
+
+</div>
+
+Ninguna de estas medidas es solo estadística. El control de los errores depende tanto de cómo se planifica, registra y publica la investigación como de la elección del test.
+
+## Referencias
+
+- Armitage, P., McPherson, C. K., y Rowe, B. C. (1969). Repeated significance tests on accumulating data. *Journal of the Royal Statistical Society: Series A*, 132(2), 235–244.
+- Benjamini, Y., y Hochberg, Y. (1995). Controlling the false discovery rate: A practical and powerful approach to multiple testing. *Journal of the Royal Statistical Society: Series B*, 57(1), 289–300.
+- Button, K. S., Ioannidis, J. P. A., Mokrysz, C., Nosek, B. A., Flint, J., Robinson, E. S. J., y Munafò, M. R. (2013). Power failure: Why small sample size undermines the reliability of neuroscience. *Nature Reviews Neuroscience*, 14(5), 365–376.
+- Cohen, J. (1988). *Statistical Power Analysis for the Behavioral Sciences* (2.ª ed.). Lawrence Erlbaum.
+- Colquhoun, D. (2014). An investigation of the false discovery rate and the misinterpretation of p-values. *Royal Society Open Science*, 1(3), 140216.
+- Gelman, A., y Carlin, J. (2014). Beyond power calculations: Assessing Type S (sign) and Type M (magnitude) errors. *Perspectives on Psychological Science*, 9(6), 641–651.
+- Ioannidis, J. P. A. (2005). Why most published research findings are false. *PLoS Medicine*, 2(8), e124.
+- Kimball, A. W. (1957). Errors of the third kind in statistical consulting. *Journal of the American Statistical Association*, 52(278), 133–142.
+- Lakens, D., Adolfi, F. G., Albers, C. J., et al. (2018). Justify your alpha. *Nature Human Behaviour*, 2, 168–171.
+- Neyman, J., y Pearson, E. S. (1933). On the problem of the most efficient tests of statistical hypotheses. *Philosophical Transactions of the Royal Society of London. Series A*, 231, 289–337.
+- O'Brien, P. C., y Fleming, T. R. (1979). A multiple testing procedure for clinical trials. *Biometrics*, 35(3), 549–556.
+- Open Science Collaboration (2015). Estimating the reproducibility of psychological science. *Science*, 349(6251), aac4716.
+- Pocock, S. J. (1977). Group sequential methods in the design and analysis of clinical trials. *Biometrika*, 64(2), 191–199.

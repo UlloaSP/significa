@@ -1,0 +1,375 @@
+---
+titulo: "Test z para dos proporciones independientes"
+corto: "z de dos proporciones"
+alias: ["two-proportion z-test", "comparación de dos proporciones", "prop.test", "IC de Newcombe", "IC de Agresti-Caffo"]
+familia: categoricos
+orden: 70
+tipo: paramétrico
+anio: 1900
+autores: "Aproximación normal a la binomial (De Moivre, Laplace); equivalente a la χ² 2 × 2 de Karl Pearson (1900); IC modernos de Robert G. Newcombe (1998) y Alan Agresti y Brian Caffo (2000)"
+pregunta: "¿Difiere la proporción de éxitos entre dos grupos independientes, y en cuánto?"
+resumen: "Compara dos proporciones con un estadístico z basado en la aproximación normal; con la varianza agrupada su cuadrado es exactamente la χ² de Pearson de la tabla 2 × 2. Permite alternativas unilaterales y se acompaña de un IC de la diferencia (Newcombe o Agresti-Caffo, mejor que Wald)."
+respuesta: "Binaria (éxito/fracaso)"
+escala: [binaria]
+predictor: "Dos grupos independientes"
+diseno: "Dos muestras independientes (ensayo aleatorizado de dos brazos, cohortes, encuestas en dos poblaciones)"
+uso: 5
+usoNota: "Es la forma estándar de comparar tasas en ensayos clínicos, tests A/B, epidemiología y encuestas; en R aparece como prop.test, que por defecto aplica la corrección de Yates."
+requisitos:
+  - texto: "Dos muestras independientes, con observaciones independientes dentro de cada una"
+    critico: true
+    comprobar: "Por diseño: sin pares, sin medidas repetidas, sin conglomerados (o con el efecto de diseño tenido en cuenta)."
+    siFalla: "McNemar para pares; GEE, modelos mixtos o tests con efecto de diseño para conglomerados (aleatorización por grupos)."
+  - texto: "Respuesta binaria con probabilidad constante dentro de cada grupo"
+    critico: true
+    comprobar: "Criterio de éxito prefijado; grupos sin mezcla de subpoblaciones con riesgos muy distintos."
+    siFalla: "Estratificar (Cochran-Mantel-Haenszel) o ajustar por covariables (regresión logística o binomial)."
+  - texto: "Muestras suficientemente grandes para la aproximación normal"
+    critico: true
+    comprobar: "Frecuencias esperadas ≥ 5 en las cuatro celdas (n·p̂ agrupada); con esperadas ≥ 1, la versión N − 1 sigue funcionando bien en 2 × 2."
+    siFalla: "Tests exactos: Boschloo, Barnard o Fisher (mid-p)."
+  - texto: "Dirección de la alternativa y margen (si lo hay) fijados de antemano"
+    critico: false
+    comprobar: "Plan de análisis o registro previo."
+    siFalla: "Si la dirección se eligió a posteriori, usar el test bilateral."
+efecto: "Diferencia de proporciones con IC de Newcombe o Agresti-Caffo; riesgo relativo y odds ratio con IC; NNT; h de Cohen"
+alternativas: ["chi-cuadrado-independencia", "fisher-exacto", "barnard", "regresion-logistica", "cochran-mantel-haenszel", "mcnemar"]
+graficas: ["MediasIC", "Forest", "Barras", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+## Qué pregunta responde
+
+El test z para dos proporciones compara la probabilidad de un desenlace binario en dos grupos independientes. Es probablemente la comparación más frecuente de la investigación aplicada:
+
+- **Ensayos clínicos:** proporción de pacientes que responden, mueren o sufren un evento adverso en el brazo experimental frente al control.
+- **Tests A/B en la industria digital:** tasa de conversión, de clics o de abandono entre dos versiones de una página.
+- **Epidemiología:** prevalencia de una enfermedad en expuestos y no expuestos, o en dos regiones.
+- **Encuestas y ciencias sociales:** proporción que apoya una medida en dos grupos de población.
+- **Psicología experimental:** porcentaje de aciertos o de elección de una opción en dos condiciones.
+
+Respecto a la [χ² de una tabla 2 × 2](/tests/chi-cuadrado-independencia/), con la que es matemáticamente equivalente, el planteamiento en términos de $z$ tiene dos ventajas: permite **alternativas unilaterales** y conduce de forma natural a un **IC de la diferencia** de proporciones, que es la cantidad que interesa.
+
+## Gráficas habituales
+
+Caso de esta página (datos ilustrativos): un ensayo aleatoriza a 240 receptores de un trasplante hepático con riesgo de infección por citomegalovirus (CMV) a dos estrategias, 120 por grupo: profilaxis universal con valganciclovir durante tres meses o tratamiento anticipado, que vigila la carga viral cada semana y trata solo cuando supera un umbral. El desenlace es binario: infección por CMV (DNAemia por encima del umbral) en el primer año. La presentan 48 de 120 receptores con tratamiento anticipado y 30 de 120 con profilaxis.
+
+<Galeria>
+
+<MediasIC titulo="Infección por CMV por estrategia (IC 95 % de Wilson)" grupos={[{ nombre: "Anticipado", media: 0.40, li: 0.317, ls: 0.489 }, { nombre: "Profilaxis", media: 0.25, li: 0.181, ls: 0.334 }]} etiquetaY="Proporción con infección por CMV" pie="Cada punto es la proporción de receptores con infección en su grupo y la barra, su IC 95 %. Los IC de cada grupo se solapan algo, pero eso no implica que la diferencia no sea significativa: el IC de la diferencia es el que responde a esa pregunta." />
+
+<Forest titulo="Diferencia de proporciones (anticipado − profilaxis) según el método de IC" filas={[{ etiqueta: "Wald", est: 0.15, li: 0.033, ls: 0.267 }, { etiqueta: "Newcombe (Wilson híbrido)", est: 0.15, li: 0.031, ls: 0.263 }, { etiqueta: "Agresti-Caffo", est: 0.15, li: 0.031, ls: 0.264 }, { etiqueta: "Miettinen-Nurminen", est: 0.15, li: 0.032, ls: 0.263 }]} referencia={0} etiquetaX="Diferencia de proporciones con IC 95 %" pie="La misma diferencia (15 puntos más de infección con tratamiento anticipado) con cuatro métodos de IC. Con 120 por grupo y proporciones intermedias casi coinciden; con muestras pequeñas o proporciones extremas, Wald se separa de los demás. Ningún IC toca el 0." />
+
+<Barras titulo="Infección por CMV según la estrategia" modo="apiladas100" categorias={["Anticipado", "Profilaxis"]} series={[{ nombre: "Infección por CMV", valores: [48, 30] }, { nombre: "Sin infección", valores: [72, 90] }]} pie="Cada barra suma el 100 % de su grupo: 40 % de infección con tratamiento anticipado frente a 25 % con profilaxis." />
+
+<DistribucionNula titulo="Distribución normal estándar bajo H₀" dist="normal" observado={2.48} etiquetaX="z" pie="Si las dos estrategias tuvieran el mismo riesgo de infección, el estadístico z seguiría esta curva. El valor observado (2.48) cae en la cola: las dos colas más allá de ±2.48 suman 0.0131, el valor p bilateral. Elevando al cuadrado se obtiene la χ² con 1 gl (6.15), con el mismo valor p." />
+
+</Galeria>
+
+## Origen e historia
+
+La aproximación normal a la binomial se remonta a De Moivre (1733) y a Laplace, que la usó para comparar proporciones de nacimientos de niños y niñas entre ciudades. La forma moderna del test se consolidó a principios del siglo XX, y en 1900 Pearson dio la χ², que para una tabla 2 × 2 es el cuadrado del $z$ con varianza agrupada.
+
+La parte con más historia reciente es el intervalo de confianza. El IC de Wald para la diferencia, $\hat p_1 - \hat p_2 \pm z\,\text{ET}$, fue durante décadas el único que se enseñaba. Newcombe (1998) comparó once métodos y mostró que el de Wald tiene una cobertura deficiente con muestras moderadas o proporciones extremas. Propuso un IC híbrido que combina los intervalos de Wilson de cada proporción y que hoy es una de las recomendaciones estándar. Agresti y Caffo (2000) dieron una alternativa muy sencilla: sumar un éxito y un fracaso a cada grupo antes de aplicar Wald. Miettinen y Nurminen (1985) habían propuesto antes un IC basado en invertir un test score, de excelente rendimiento pero que requiere cálculo iterativo. Fagerland, Lydersen y Laake (2015) revisaron todas estas opciones y recomendaron Newcombe, Agresti-Caffo y Miettinen-Nurminen según el caso.
+
+## Intuición
+
+Cada proporción muestral $\hat p_k = x_k/n_k$ es una media de ceros y unos. Por el teorema central del límite, con $n_k$ suficientemente grande es aproximadamente normal con media $\pi_k$ y varianza $\pi_k(1-\pi_k)/n_k$. La diferencia de dos normales independientes es normal, y su varianza es la suma de las varianzas.
+
+El test divide la diferencia observada por su error típico. Lo único sutil es **qué error típico usar**:
+
+- bajo $H_0$, $\pi_1 = \pi_2 = \pi$, de modo que lo coherente es estimar una sola $\pi$ con los dos grupos juntos (**varianza agrupada**);
+- para construir un IC no se supone $H_0$, y se usa la varianza de cada grupo por separado (**no agrupada**).
+
+Esta asimetría explica por qué el test y el IC de Wald pueden discrepar en casos límite, y por qué existen IC (como el score de Miettinen-Nurminen) que se construyen invirtiendo el test agrupado.
+
+## Hipótesis
+
+Con $\pi_1$ y $\pi_2$ las probabilidades de éxito en cada población y $\Delta = \pi_1 - \pi_2$:
+
+$$
+H_0:\ \Delta = 0
+$$
+
+frente a
+
+$$
+H_1:\ \Delta \neq 0\ \text{(bilateral)}, \qquad H_1:\ \Delta > 0, \qquad H_1:\ \Delta < 0\ \text{(unilaterales)}.
+$$
+
+En ensayos de **no inferioridad**, la nula se desplaza: $H_0: \Delta \le -\delta$ frente a $H_1: \Delta > -\delta$, donde $\delta > 0$ es el margen de no inferioridad. Para **equivalencia**, se combinan dos unilaterales (véase [TOST](/tests/tost/)).
+
+## Estadístico de contraste
+
+### Notación
+
+$x_k$ éxitos de $n_k$ en el grupo $k$; $\hat p_k = x_k/n_k$; proporción agrupada $\hat p = (x_1 + x_2)/(n_1 + n_2)$; $\hat q = 1 - \hat p$.
+
+### z con varianza agrupada (el test estándar)
+
+$$
+z = \frac{\hat p_1 - \hat p_2}{\sqrt{\hat p\,\hat q\left(\dfrac{1}{n_1} + \dfrac{1}{n_2}\right)}}.
+$$
+
+Bajo $H_0$, $z \ \dot\sim\ N(0, 1)$. Es el test score para $H_0: \pi_1 = \pi_2$.
+
+### z con varianza no agrupada (Wald)
+
+$$
+z_W = \frac{\hat p_1 - \hat p_2}{\sqrt{\dfrac{\hat p_1(1-\hat p_1)}{n_1} + \dfrac{\hat p_2(1-\hat p_2)}{n_2}}}.
+$$
+
+También es asintóticamente $N(0, 1)$ bajo $H_0$, pero en muestras pequeñas su error de tipo I es peor: cuando una proporción es 0 o 1, su varianza estimada es 0 y el estadístico se dispara. Para el contraste, se prefiere la versión agrupada.
+
+### Equivalencia con la χ² de Pearson
+
+Con la tabla 2 × 2 de grupos por desenlace, se cumple exactamente
+
+$$
+z^2 = X^2,
+$$
+
+la χ² de Pearson sin corrección, con 1 gl. Los valores p bilaterales son idénticos. Lo mismo ocurre con la corrección de Yates: el $z$ corregido por continuidad, $(\lvert \hat p_1 - \hat p_2\rvert - \tfrac12(1/n_1 + 1/n_2))/\text{ET}_0$, al cuadrado es la χ² de Yates, que es lo que calcula `prop.test` en R por defecto. Como en la χ², la corrección de Yates hace el test conservador; la versión $N-1$ (multiplicar $z^2$ por $(N-1)/N$) es la recomendada para muestras pequeñas con esperadas ≥ 1 (Campbell, 2007).
+
+### Exacto frente a asintótico
+
+Con muestras pequeñas, el valor p normal deja de ser fiable. Las alternativas exactas son los tests incondicionales de [Barnard y Boschloo](/tests/barnard/), que usan precisamente $z$ (agrupada) o el valor p de Fisher para ordenar las tablas, y el [test exacto de Fisher](/tests/fisher-exacto/) (más conservador).
+
+## Requisitos y supuestos en detalle
+
+**Independencia entre y dentro de grupos.** Si los mismos sujetos aparecen en los dos grupos, la comparación es pareada y se analiza con [McNemar](/tests/mcnemar/). Si la aleatorización fue por conglomerados (por ejemplo, por centros de salud o colegios), las observaciones de un mismo conglomerado se parecen y la varianza real es mayor: el error típico debe multiplicarse por la raíz del efecto de diseño, $\sqrt{1 + (m - 1)\rho}$, con $m$ el tamaño medio del conglomerado y $\rho$ la correlación intraclase. Ignorarlo es uno de los errores más comunes en ensayos por conglomerados y en tests A/B donde la unidad de aleatorización (usuario) no coincide con la de análisis (sesión o clic).
+
+**Probabilidad constante.** Se supone que todos los sujetos de un grupo comparten $\pi_k$. Si no es así, la comparación de proporciones sigue estimando la diferencia de las medias marginales, pero las inferencias pueden ser engañosas si la composición de los grupos difiere (confusión).
+
+**Tamaño muestral.** La aproximación normal requiere que las esperadas no sean pequeñas. La regla habitual pide $n_k \hat p \ge 5$ y $n_k \hat q \ge 5$ en ambos grupos, con $\hat p$ la agrupada. Con proporciones muy pequeñas (eventos raros), incluso muestras grandes pueden dar muy pocos eventos y conviene un test exacto.
+
+## Cómo comprobar los supuestos
+
+La independencia se valora en el diseño: unidad de aleatorización, unidad de análisis, posibles conglomerados. Para el tamaño, basta calcular las cuatro frecuencias esperadas de la tabla 2 × 2.
+
+En tests A/B, conviene revisar el **desajuste de la razón de muestreo** (*sample ratio mismatch*): si el reparto de usuarios entre versiones se aparta mucho del previsto (por ejemplo, 50/50), un [test binomial](/tests/binomial-exacto/) o una χ² de bondad de ajuste sobre los tamaños de grupo lo detecta y suele indicar un fallo en la asignación.
+
+## Robustez y qué hacer si fallan
+
+**Muestras pequeñas.** Con esperadas por encima de 1, el test $N-1$ mantiene bien el error de tipo I; por debajo, Boschloo o Fisher-Irwin (Campbell, 2007; Lydersen et al., 2009).
+
+**IC.** El de Wald tiene una cobertura inferior a la nominal con muestras moderadas o proporciones extremas. Newcombe (1998) y Fagerland et al. (2015) recomiendan:
+
+- **Newcombe (método 10, híbrido de Wilson):** buena cobertura en casi todas las situaciones y fácil de calcular a mano.
+- **Agresti-Caffo:** Wald tras sumar 1 éxito y 1 fracaso a cada grupo; cobertura cercana a la nominal, ligeramente conservadora.
+- **Miettinen-Nurminen (score):** invierte el test score; es el de mejor comportamiento global, pero requiere cálculo iterativo.
+
+**Conglomerados.** Inflar la varianza con el efecto de diseño, usar GEE con errores típicos robustos o modelos mixtos logísticos.
+
+**Covariables o confusión.** [Regresión logística](/tests/regresion-logistica/) (para la OR), binomial con enlace identidad (para la diferencia) o log-binomial/Poisson robusta (para el RR); estratificación con [Cochran-Mantel-Haenszel](/tests/cochran-mantel-haenszel/).
+
+## Tamaño del efecto e intervalos
+
+**Diferencia de proporciones** $\hat\Delta = \hat p_1 - \hat p_2$. Es la medida más útil para decidir, porque está en la escala absoluta.
+
+**IC de Wald:** $\hat\Delta \pm z\sqrt{\hat p_1\hat q_1/n_1 + \hat p_2\hat q_2/n_2}$.
+
+**IC de Newcombe.** Con $[l_1, u_1]$ y $[l_2, u_2]$ los IC de Wilson de cada proporción:
+
+$$
+L = \hat\Delta - \sqrt{(\hat p_1 - l_1)^2 + (u_2 - \hat p_2)^2}, \qquad U = \hat\Delta + \sqrt{(u_1 - \hat p_1)^2 + (\hat p_2 - l_2)^2}.
+$$
+
+**IC de Agresti-Caffo.** Con $\tilde p_k = (x_k + 1)/(n_k + 2)$:
+
+$$
+(\tilde p_1 - \tilde p_2) \pm z\sqrt{\frac{\tilde p_1(1-\tilde p_1)}{n_1 + 2} + \frac{\tilde p_2(1-\tilde p_2)}{n_2 + 2}}.
+$$
+
+**Medidas relativas.** Riesgo relativo $\hat p_1/\hat p_2$ y odds ratio, con IC en escala logarítmica (véase [χ² de independencia](/tests/chi-cuadrado-independencia/)).
+
+**NNT.** $1/\lvert\hat\Delta\rvert$, con IC obtenido invirtiendo los límites del IC de $\Delta$ (Altman, 1998).
+
+**h de Cohen.** $h = 2\arcsin\sqrt{\hat p_1} - 2\arcsin\sqrt{\hat p_2}$. La transformación arcoseno estabiliza la varianza (aproximadamente $1/(4n)$ en esa escala), de modo que una misma $h$ corresponde a la misma dificultad de detección en cualquier punto de la escala de proporciones. Cohen (1988) propuso 0.2, 0.5 y 0.8 como efectos pequeño, mediano y grande. Es útil para calcular la potencia, pero poco interpretable para comunicar resultados.
+
+## Potencia y tamaño muestral
+
+Para detectar $\pi_1$ frente a $\pi_2$ con grupos iguales, test bilateral de nivel α y potencia $1 - \beta$, la fórmula clásica (Fleiss, Levin y Paik, 2003) es
+
+$$
+n = \frac{\left(z_{1-\alpha/2}\sqrt{2\bar\pi\bar\varpi} + z_{1-\beta}\sqrt{\pi_1(1-\pi_1) + \pi_2(1-\pi_2)}\right)^2}{(\pi_1 - \pi_2)^2},
+$$
+
+con $\bar\pi = (\pi_1 + \pi_2)/2$ y $\bar\varpi = 1 - \bar\pi$. Es la que usa `power.prop.test` en R. Si el análisis aplicará la corrección de Yates, hay que inflar $n$ con la corrección de Fleiss, Tytun y Ury (1980): $n_{cc} = \tfrac{n}{4}\big(1 + \sqrt{1 + 4/(n\lvert\pi_1 - \pi_2\rvert)}\big)^2$.
+
+Con la h de Cohen: $n = \big((z_{1-\alpha/2} + z_{1-\beta})/h\big)^2$ por grupo.
+
+Ejemplo: para detectar una infección por CMV del 40 % frente al 25 % con $\alpha = 0.05$ y potencia 0.80, la fórmula clásica da $n = 151.9$, es decir, **152 por grupo**; la vía arcoseno da 151.2 (152); con corrección de continuidad, 164.9 (165). Con 120 por grupo, como en el ejemplo resuelto, la potencia para esa diferencia es de solo 0.70.
+
+Software: `power.prop.test()` (R base), `pwr.2p.test()` (paquete `pwr`), `NormalIndPower` con `proportion_effectsize` (statsmodels), G*Power, PASS.
+
+## Ejemplo resuelto
+
+Un ensayo aleatorizado (datos ilustrativos) asigna 240 receptores de un trasplante hepático con riesgo de CMV a tratamiento anticipado o a profilaxis universal con valganciclovir, 120 por grupo. En el primer año presentan infección por CMV 48 de 120 con tratamiento anticipado y 30 de 120 con profilaxis.
+
+<div className="tabla-desplazable">
+
+| | Infección por CMV | Sin infección | Total |
+|---|---|---|---|
+| Anticipado | 48 | 72 | 120 |
+| Profilaxis | 30 | 90 | 120 |
+| Total | 78 | 162 | 240 |
+
+</div>
+
+**Paso 1. Proporciones.** $\hat p_1 = 48/120 = 0.400$, $\hat p_2 = 30/120 = 0.250$, $\hat\Delta = 0.150$. Agrupada: $\hat p = 78/240 = 0.325$.
+
+**Paso 2. Error típico agrupado.** $\sqrt{0.325 \times 0.675 \times (1/120 + 1/120)} = \sqrt{0.219375 \times 0.016667} = \sqrt{0.003656} = 0.0605$.
+
+**Paso 3. Estadístico.** $z = 0.150/0.0605 = 2.481$. Valor p bilateral: $2\,\Phi(-2.481) = 0.0131$. Unilateral ($H_1$: más infección con tratamiento anticipado): 0.0066.
+
+**Paso 4. Comprobación con la χ².** $X^2 = 6.15 = 2.481^2$, con el mismo valor p. Con Yates, $X^2 = 5.49$, $p = 0.019$.
+
+**Paso 5. Versión no agrupada.** $\text{ET} = \sqrt{0.40 \times 0.60/120 + 0.25 \times 0.75/120} = 0.0597$, $z_W = 2.51$, $p = 0.012$.
+
+**Paso 6. IC de la diferencia.**
+
+- **Wald:** $0.150 \pm 1.96 \times 0.0597 = [0.033, 0.267]$.
+- **Newcombe.** IC de Wilson: anticipado [0.317, 0.489]; profilaxis [0.181, 0.334].
+$$
+L = 0.150 - \sqrt{(0.400 - 0.317)^2 + (0.334 - 0.250)^2} = 0.150 - 0.119 = 0.031,
+$$
+$$
+U = 0.150 + \sqrt{(0.489 - 0.400)^2 + (0.250 - 0.181)^2} = 0.150 + 0.113 = 0.263.
+$$
+- **Agresti-Caffo:** $\tilde p_1 = 49/122 = 0.4016$, $\tilde p_2 = 31/122 = 0.2541$, ET = 0.0594; $0.1475 \pm 1.96 \times 0.0594 = [0.031, 0.264]$.
+- **Miettinen-Nurminen** (iterativo): [0.032, 0.263].
+
+**Paso 7. Otras medidas.** RR $= 0.40/0.25 = 1.60$; OR $= (48 \times 90)/(72 \times 30) = 2.00$; NNT $= 1/0.15 = 6.7$: por cada 7 receptores tratados con una estrategia en lugar de la otra, cabe esperar en torno a una infección de diferencia. $h = 2\arcsin\sqrt{0.40} - 2\arcsin\sqrt{0.25} = 1.369 - 1.047 = 0.32$.
+
+**Interpretación.** La infección por CMV en el primer año fue más frecuente con tratamiento anticipado que con profilaxis universal (40 % frente a 25 %; $z = 2.48$, $p = 0.013$). La diferencia de 15 puntos tiene un IC 95 % de Newcombe de [3.1, 26.3] puntos: es compatible tanto con una diferencia pequeña como con una considerable, lo que refleja que el ensayo tenía una potencia moderada (0.70) para un efecto de ese tamaño. El test compara la frecuencia de infección; no dice nada de la enfermedad por CMV, la toxicidad del valganciclovir ni el coste de cada estrategia.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# Requisitos: pip install numpy scipy statsmodels
+import numpy as np
+from scipy import stats
+from statsmodels.stats.proportion import (proportions_ztest, test_proportions_2indep,
+                                          confint_proportions_2indep, proportion_effectsize,
+                                          proportion_confint)
+from statsmodels.stats.power import NormalIndPower
+
+x = np.array([48, 30])      # infección por CMV: anticipado, profilaxis
+n = np.array([120, 120])
+
+# z con varianza agrupada
+z, p = proportions_ztest(x, n)
+print(z, p)                                   # 2.481  0.0131
+print(proportions_ztest(x, n, alternative="larger")[1])   # unilateral 0.0066
+
+# z no agrupada (Wald)
+r = test_proportions_2indep(48, 120, 30, 120, method="wald")
+print(r.statistic, r.pvalue)                  # 2.513  0.0120
+
+# Equivalencia con la chi-cuadrado
+tabla = np.array([[48, 72], [30, 90]])
+print(stats.chi2_contingency(tabla, correction=False).statistic)  # 6.154 = 2.481**2
+
+# IC de Wilson de cada proporción
+print(proportion_confint(48, 120, method="wilson"))   # (0.317, 0.489)
+print(proportion_confint(30, 120, method="wilson"))   # (0.181, 0.334)
+
+# IC de la diferencia
+for m in ["wald", "newcomb", "agresti-caffo", "score"]:
+    print(m, confint_proportions_2indep(48, 120, 30, 120, method=m))
+# wald (0.033, 0.267); newcomb (0.031, 0.263);
+# agresti-caffo (0.031, 0.264); score = Miettinen-Nurminen (0.032, 0.263)
+
+# h de Cohen y tamaño muestral
+h = proportion_effectsize(0.40, 0.25)
+print(h)                                      # 0.322
+print(NormalIndPower().solve_power(effect_size=h, alpha=0.05, power=0.80))  # 151.2 por grupo
+print(NormalIndPower().power(effect_size=h, nobs1=120, alpha=0.05))         # 0.704
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+x <- c(48, 30); n <- c(120, 120)   # infección por CMV: anticipado, profilaxis
+
+# prop.test aplica Yates por defecto: desactivarla para el z clásico
+prop.test(x, n, correct = FALSE)
+# X-squared = 6.1538, df = 1, p-value = 0.01311; IC (Wald) 0.033 a 0.267
+prop.test(x, n)                     # con Yates: X-squared = 5.489, p = 0.0191
+prop.test(x, n, correct = FALSE, alternative = "greater")$p.value   # 0.0066
+
+# IC de la diferencia por varios métodos
+# install.packages("DescTools")
+library(DescTools)
+BinomDiffCI(48, 120, 30, 120, method = c("wald", "score", "ac", "mn"))
+# score = Newcombe; ac = Agresti-Caffo; mn = Miettinen-Nurminen
+
+# Tamaño muestral
+power.prop.test(p1 = 0.40, p2 = 0.25, power = 0.80)   # n = 151.9 por grupo
+# install.packages("pwr")
+pwr::pwr.2p.test(h = pwr::ES.h(0.40, 0.25), power = 0.80)  # n = 151.2
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Presentó infección por CMV en el primer año el 40.0 % (48/120) de los receptores con tratamiento anticipado y el 25.0 % (30/120) de los receptores con profilaxis universal, una diferencia de 15.0 puntos porcentuales (IC 95 % de Newcombe [3.1, 26.3]), $z = 2.48$, $p = .013$ (bilateral, varianza agrupada; equivalente a $\chi^2(1, N = 240) = 6.15$). El riesgo relativo fue 1.60 y el NNT, 6.7.
+
+No omitas: los numeradores y denominadores, la diferencia con su IC y el método del IC, si se usó corrección de continuidad, y si el test es unilateral (con su justificación previa).
+
+## Errores frecuentes
+
+1. **No saber que `prop.test` aplica Yates por defecto.** El valor p que se publica no es el del $z$ clásico.
+2. **Informar del IC de Wald** con muestras pequeñas o proporciones extremas, o del IC que devuelve `prop.test`, que es de Wald (con o sin corrección).
+3. **Concluir que no hay diferencia porque los IC de cada grupo se solapan.** Dos IC al 95 % pueden solaparse con una diferencia significativa.
+4. **Ignorar el agrupamiento** en ensayos por conglomerados o en tests A/B con varias observaciones por usuario.
+5. **Hacer tests A/B con paradas opcionales:** mirar el valor p a diario y parar cuando sea significativo infla mucho el error de tipo I. Se necesitan diseños secuenciales con gasto de α.
+6. **Usar el test para datos pareados.**
+7. **Comunicar solo la OR o solo el RR** sin la diferencia absoluta.
+8. **Elegir la alternativa unilateral después de ver los datos.**
+
+## Variantes, extensiones y estado del arte
+
+**Tests exactos.** [Barnard y Boschloo](/tests/barnard/) para muestras pequeñas; el test de Barnard con $z$ agrupada es la versión exacta del mismo estadístico.
+
+**IC score.** Miettinen y Nurminen (1985) para la diferencia, el RR y la OR; también existe su versión estratificada para varios centros.
+
+**No inferioridad y equivalencia.** Los tests score de Farrington y Manning (1990) son el estándar para nulas desplazadas, $H_0: \Delta \le -\delta$.
+
+**Modelos.** La regresión binomial con enlace identidad estima directamente la diferencia ajustada por covariables; la logística, la OR; la log-binomial o la Poisson con varianza robusta, el RR.
+
+**Tests A/B y secuenciales.** En experimentación en línea se usan métodos de varianza reducida (CUPED, que ajusta por una covariable previa al experimento), tests secuenciales siempre válidos y enfoques bayesianos con distribuciones a priori beta.
+
+**Bayes.** Con a prioris $\text{Beta}(a, b)$ independientes, la posterior de cada proporción es beta y la de la diferencia se obtiene por simulación.
+
+## Uso en la literatura
+
+Es la comparación por defecto del desenlace principal en ensayos clínicos con desenlace binario, aunque los informes CONSORT piden expresamente el tamaño del efecto con su IC (diferencia absoluta y relativa) y no solo el valor p. En la industria digital es el núcleo de los tests A/B de conversión. La literatura metodológica insiste en dos puntos: abandonar el IC de Wald en favor de Newcombe, Agresti-Caffo o Miettinen-Nurminen (Newcombe, 1998; Fagerland et al., 2015) y no aplicar la corrección de Yates por defecto.
+
+## Referencias
+
+- Agresti, A., y Caffo, B. (2000). Simple and effective confidence intervals for proportions and differences of proportions result from adding two successes and two failures. *The American Statistician*, 54(4), 280–288.
+- Altman, D. G. (1998). Confidence intervals for the number needed to treat. *BMJ*, 317(7168), 1309–1312.
+- Campbell, I. (2007). Chi-squared and Fisher–Irwin tests of two-by-two tables with small sample recommendations. *Statistics in Medicine*, 26(19), 3661–3675.
+- Cohen, J. (1988). *Statistical power analysis for the behavioral sciences* (2.ª ed.). Lawrence Erlbaum.
+- Fagerland, M. W., Lydersen, S., y Laake, P. (2015). Recommended confidence intervals for two independent binomial proportions. *Statistical Methods in Medical Research*, 24(2), 224–254.
+- Farrington, C. P., y Manning, G. (1990). Test statistics and sample size formulae for comparative binomial trials with null hypothesis of non-zero risk difference or non-unity relative risk. *Statistics in Medicine*, 9(12), 1447–1454.
+- Fleiss, J. L., Levin, B., y Paik, M. C. (2003). *Statistical methods for rates and proportions* (3.ª ed.). Wiley.
+- Fleiss, J. L., Tytun, A., y Ury, H. K. (1980). A simple approximation for calculating sample sizes for comparing independent proportions. *Biometrics*, 36(2), 343–346.
+- Lydersen, S., Fagerland, M. W., y Laake, P. (2009). Recommended tests for association in 2 × 2 tables. *Statistics in Medicine*, 28(7), 1159–1175.
+- Miettinen, O., y Nurminen, M. (1985). Comparative analysis of two rates. *Statistics in Medicine*, 4(2), 213–226.
+- Newcombe, R. G. (1998). Interval estimation for the difference between independent proportions: Comparison of eleven methods. *Statistics in Medicine*, 17(8), 873–890.
+- Pearson, K. (1900). On the criterion that a given system of deviations from the probable in the case of a correlated system of variables is such that it can be reasonably supposed to have arisen from random sampling. *Philosophical Magazine*, Serie 5, 50(302), 157–175.

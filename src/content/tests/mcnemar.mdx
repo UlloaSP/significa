@@ -1,0 +1,425 @@
+---
+titulo: "Test de McNemar para proporciones pareadas"
+corto: "McNemar"
+alias: ["McNemar's test", "test de McNemar exacto", "McNemar mid-p", "Stuart-Maxwell", "test de simetría de Bowker"]
+familia: categoricos
+orden: 80
+tipo: no paramétrico
+anio: 1947
+autores: "Quinn McNemar (1947); corrección de continuidad de Allen L. Edwards (1948); extensiones de Alan Stuart (1955), A. E. Maxwell (1970) y Albert H. Bowker (1948)"
+pregunta: "¿Cambia la proporción de una respuesta binaria entre dos condiciones medidas sobre los mismos sujetos (o en pares emparejados)?"
+resumen: "Compara dos proporciones correlacionadas usando solo los pares discordantes: bajo H₀, los cambios en un sentido y en el otro son igual de probables. Tiene versión asintótica, exacta (binomial) y mid-p; Stuart-Maxwell y Bowker lo extienden a más de dos categorías."
+respuesta: "Binaria (o categórica con k categorías en Stuart-Maxwell y Bowker)"
+escala: [binaria]
+predictor: "Dos condiciones, momentos o métodos medidos en las mismas unidades"
+diseno: "Datos pareados: antes y después, dos pruebas sobre los mismos sujetos, casos y controles emparejados, dos clasificadores sobre el mismo conjunto de prueba"
+uso: 4
+usoNota: "Estándar para comparar pruebas diagnósticas sobre los mismos pacientes, cambios antes y después en encuestas y estudios de casos y controles emparejados; muy citado en aprendizaje automático desde Dietterich (1998)."
+requisitos:
+  - texto: "Respuesta binaria medida dos veces en cada unidad (o en pares emparejados)"
+    critico: true
+    comprobar: "Por diseño: la tabla 2 × 2 debe cruzar la respuesta en la condición 1 con la respuesta en la condición 2, con un par por celda."
+    siFalla: "Si los grupos son independientes, χ² o z de dos proporciones; con más de dos condiciones, Q de Cochran."
+  - texto: "Pares independientes entre sí"
+    critico: true
+    comprobar: "Cada par corresponde a una unidad distinta; sin agrupamiento de pares (varios ojos por paciente, varios pacientes por médico)."
+    siFalla: "Métodos para datos pareados agrupados (Obuchowski, 1998) o GEE con correlación entre pares."
+  - texto: "Número suficiente de pares discordantes para la versión asintótica"
+    critico: true
+    comprobar: "b + c (pares discordantes); con b + c menor que unos 25, usar la versión exacta o mid-p."
+    siFalla: "Test binomial exacto sobre los discordantes o mid-p (recomendado por Fagerland et al., 2013)."
+  - texto: "Categorías idénticas y en el mismo orden en ambas mediciones (k categorías)"
+    critico: true
+    comprobar: "La tabla debe ser cuadrada, con las mismas categorías en filas y columnas."
+    siFalla: "Recodificar; si las categorías no coinciden, el problema no es de homogeneidad marginal."
+efecto: "Diferencia de proporciones pareadas con IC (Wald ajustado de Agresti-Min, Newcombe, Tango); OR condicional b/c con IC exacto"
+alternativas: ["cochran-q", "binomial-exacto", "prueba-signo", "kappa", "gee", "chi-cuadrado-independencia"]
+graficas: ["Mosaico", "Barras", "MediasIC", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Mosaico from "../../components/graficas/Mosaico.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+## Qué pregunta responde
+
+El test de McNemar compara dos proporciones que no son independientes porque se miden sobre las mismas unidades. Las situaciones típicas son:
+
+- **Antes y después:** proporción de fumadores antes y después de una intervención, de pacientes sintomáticos antes y después de un tratamiento, de personas que apoyan una medida antes y después de un debate.
+- **Dos pruebas sobre los mismos sujetos:** sensibilidad de dos pruebas diagnósticas aplicadas a los mismos enfermos, o tasa de detección de dos lectores sobre las mismas imágenes.
+- **Casos y controles emparejados:** cada caso se empareja con un control y se compara la exposición dentro de cada par.
+- **Aprendizaje automático:** comparar la exactitud de dos clasificadores evaluados sobre el mismo conjunto de prueba. Para cada ejemplo se anota si cada modelo acierta o falla.
+
+Aplicar una [χ² de independencia](/tests/chi-cuadrado-independencia/) o un [z de dos proporciones](/tests/z-proporciones/) a estos datos es un error frecuente: trata como independientes mediciones que están correlacionadas y suele dar un valor p incorrecto, en general conservador cuando la correlación es positiva.
+
+Las extensiones a más de dos categorías responden preguntas paralelas: ¿cambia la distribución de una variable con $k$ categorías entre dos momentos (Stuart-Maxwell), o son simétricos los cambios entre cada par de categorías (Bowker)?
+
+## Gráficas habituales
+
+Caso de esta página (datos ilustrativos): en 90 receptores de un trasplante hepático con rechazo agudo celular confirmado por biopsia se habían medido, antes de la biopsia, dos pruebas no invasivas: el ADN libre circulante derivado del donante (positivo si supera un umbral prefijado) y las transaminasas (positivas si la ALT supera un umbral prefijado). Cada receptor aporta un par de resultados, y la pregunta es si las dos pruebas tienen la misma sensibilidad: 74 de 90 positivos con el ADN libre y 61 de 90 con las transaminasas. Al final se añade un ejemplo con tres categorías: el grado de rechazo asignado por dos patólogos a las mismas 100 biopsias.
+
+<Galeria>
+
+<Mosaico titulo="Resultado de las dos pruebas en los mismos 90 receptores con rechazo" filas={["ADN libre +", "ADN libre −"]} columnas={["Transaminasas +", "Transaminasas −"]} tabla={[[55, 19], [6, 10]]} pie="Cada receptor aparece una sola vez, en la celda que combina sus dos resultados. La mayoría da positivo en ambas; la información para comparar sensibilidades está en las dos celdas pequeñas fuera de la diagonal (19 frente a 6). Los residuos de independencia no son lo relevante aquí." />
+
+<Barras titulo="Pares discordantes: observados y esperados bajo H₀" categorias={["Solo ADN libre positivo (b)", "Solo transaminasas positivas (c)"]} series={[{ nombre: "Observado", valores: [19, 6] }, { nombre: "Esperado", valores: [12.5, 12.5] }]} etiquetaY="Número de receptores" pie="Si las dos pruebas fueran igual de sensibles, los 25 receptores en que discrepan se repartirían a partes iguales entre los dos tipos de discrepancia. Es exactamente lo que contrasta el test." />
+
+<MediasIC titulo="Sensibilidad de cada prueba (IC 95 % de Wilson)" grupos={[{ nombre: "ADN libre del donante", media: 0.822, li: 0.731, ls: 0.888 }, { nombre: "Transaminasas", media: 0.678, li: 0.576, ls: 0.765 }]} etiquetaY="Sensibilidad" pie="Proporción de receptores con rechazo que cada prueba detecta. No sirve para juzgar la diferencia: los IC individuales ignoran que las dos pruebas se midieron en los mismos pacientes. Aquí se solapan y, aun así, el test pareado es significativo." />
+
+<DistribucionNula titulo="Distribución χ² con 1 gl bajo H₀" dist="chi2" gl={1} observado={6.76} etiquetaX="χ² de McNemar" pie="Si las sensibilidades fueran iguales, el estadístico seguiría esta curva. El valor observado (6.76) supera el crítico (3.84); el área a su derecha es p = 0.0093 sin corrección." />
+
+<Barras titulo="Distribución marginal del grado de rechazo según cada patólogo" categorias={["Leve", "Moderado", "Grave"]} series={[{ nombre: "Patólogo 1", valores: [42, 33, 25] }, { nombre: "Patólogo 2", valores: [51, 34, 15] }]} etiquetaY="Número de biopsias" pie="Las mismas 100 biopsias, graduadas por cada patólogo. Si las barras de un color se desplazan hacia un extremo, los dos no clasifican igual en conjunto: el patólogo 1 asigna más grados graves (25 frente a 15)." />
+
+</Galeria>
+
+## Origen e historia
+
+Quinn McNemar, psicólogo de Stanford, publicó el test en *Psychometrika* en 1947, en una nota sobre el error de muestreo de la diferencia entre proporciones correlacionadas. Su punto de partida era la psicometría: comparar el porcentaje de sujetos que aciertan dos ítems o que dan una respuesta en dos ocasiones. Al año siguiente, Allen L. Edwards (1948) propuso restar 1 a la diferencia de discordantes como corrección por continuidad, la versión que todavía aplica R por defecto.
+
+Bowker (1948) generalizó la idea a tablas cuadradas $k \times k$ con un test de **simetría** completa. Stuart (1955) y, por otra vía, Maxwell (1970) propusieron el test de **homogeneidad marginal**, más débil que la simetría y más cercano a la pregunta original de McNemar. Bhapkar (1966) dio una versión de Wald asintóticamente equivalente y algo más potente.
+
+En aprendizaje automático, Dietterich (1998) comparó por simulación varios procedimientos para decidir si un algoritmo de clasificación es mejor que otro. Encontró que muchos tests habituales (por ejemplo, un t pareado sobre validación cruzada repetida) tenían un error de tipo I muy alto, y recomendó McNemar cuando cada algoritmo solo puede entrenarse una vez. Desde entonces es una referencia estándar en ese campo.
+
+Fagerland, Lydersen y Laake (2013) revisaron las versiones del test y concluyeron que la versión exacta condicional es innecesariamente conservadora: recomendaron el mid-p y la versión asintótica sin corrección.
+
+## Intuición
+
+Con una respuesta binaria medida dos veces, cada par cae en una de cuatro celdas:
+
+<div className="tabla-desplazable">
+
+| | Condición 2: sí | Condición 2: no | Total |
+|---|---|---|---|
+| Condición 1: sí | $a$ | $b$ | $a + b$ |
+| Condición 1: no | $c$ | $d$ | $c + d$ |
+| Total | $a + c$ | $b + d$ | $n$ |
+
+</div>
+
+La proporción de "sí" en la condición 1 es $(a + b)/n$ y en la condición 2, $(a + c)/n$. Su diferencia es $(b - c)/n$: las celdas $a$ y $d$ (pares concordantes) se cancelan. Solo los **pares discordantes** informan sobre la diferencia. Si no hay efecto, un par que cambia tiene la misma probabilidad de hacerlo en un sentido que en el otro, como una moneda equilibrada. El test de McNemar es, en el fondo, un [test binomial](/tests/binomial-exacto/) con $\pi_0 = 0.5$ sobre los $b + c$ pares discordantes.
+
+Esto tiene una consecuencia práctica: con 1000 pares de los que solo 12 son discordantes, la información efectiva es la de 12 observaciones.
+
+## Hipótesis
+
+Sea $\pi_{ij}$ la probabilidad de cada celda. La hipótesis de **homogeneidad marginal** es
+
+$$
+H_0:\ \pi_{1\cdot} = \pi_{\cdot 1} \iff \pi_{12} = \pi_{21},
+$$
+
+frente a $H_1: \pi_{12} \neq \pi_{21}$ (bilateral) o sus versiones unilaterales. En 2 × 2, homogeneidad marginal y simetría son lo mismo.
+
+Condicionando en el número de discordantes, $n_d = b + c$, bajo $H_0$
+
+$$
+b \mid n_d \ \sim\ \text{Bin}\!\left(n_d,\ \tfrac12\right).
+$$
+
+En $k \times k$:
+
+- **Homogeneidad marginal** (Stuart-Maxwell): $H_0: \pi_{i\cdot} = \pi_{\cdot i}$ para todo $i$.
+- **Simetría** (Bowker): $H_0: \pi_{ij} = \pi_{ji}$ para todo $i \neq j$. La simetría implica homogeneidad marginal, pero no al revés.
+
+## Estadístico de contraste
+
+### Versión asintótica
+
+$$
+\chi^2_{\text{McN}} = \frac{(b - c)^2}{b + c} \ \dot\sim\ \chi^2_1 \quad\text{bajo } H_0.
+$$
+
+Es el cuadrado de $z = (b - c)/\sqrt{b + c}$, la aproximación normal a la binomial: bajo $H_0$, $b - c$ tiene media 0 y varianza $b + c$ (condicionalmente).
+
+### Corrección de Edwards
+
+$$
+\chi^2_{\text{Edw}} = \frac{(\lvert b - c\rvert - 1)^2}{b + c}.
+$$
+
+Como la corrección de Yates en la χ², aproxima el valor p exacto pero hace el test conservador. Es la que aplica `mcnemar.test` en R por defecto (`correct = TRUE`).
+
+### Versión exacta
+
+Con $n_d = b + c$ discordantes, el valor p bilateral exacto es
+
+$$
+p = \min\left\{1,\ 2\sum_{k=0}^{\min(b,c)} \binom{n_d}{k}\left(\tfrac12\right)^{n_d}\right\}.
+$$
+
+Al ser la binomial simétrica con $\pi_0 = 1/2$, duplicar la cola y sumar las probabilidades menores dan lo mismo.
+
+### Mid-p
+
+$$
+p_{\text{mid}} = 2\left[\sum_{k=0}^{\min(b,c)} \binom{n_d}{k}\left(\tfrac12\right)^{n_d} - \tfrac12\binom{n_d}{\min(b,c)}\left(\tfrac12\right)^{n_d}\right].
+$$
+
+Fagerland et al. (2013) mostraron por enumeración completa que el test exacto condicional es muy conservador (su error de tipo I real puede quedar muy por debajo de α) y que el mid-p y la versión asintótica sin corrección tienen errores de tipo I cercanos al nominal y mayor potencia. Recomendaron el mid-p como opción por defecto y la versión asintótica sin corrección cuando hay muchos discordantes.
+
+### Stuart-Maxwell (homogeneidad marginal, k × k)
+
+Sea $\mathbf{d}$ el vector de las $k - 1$ primeras diferencias marginales $d_i = n_{i\cdot} - n_{\cdot i}$ (una se omite porque suman cero) y $\mathbf{S}$ su matriz de covarianzas estimada bajo $H_0$:
+
+$$
+S_{ii} = n_{i\cdot} + n_{\cdot i} - 2n_{ii}, \qquad S_{ij} = -(n_{ij} + n_{ji})\ \ (i \neq j).
+$$
+
+$$
+X^2_{\text{SM}} = \mathbf{d}^\top\mathbf{S}^{-1}\mathbf{d}\ \dot\sim\ \chi^2_{k-1}.
+$$
+
+Con $k = 2$ se reduce a McNemar sin corrección. El test de Bhapkar usa la covarianza no restringida y es asintóticamente equivalente: $X^2_B = X^2_{SM}/(1 - X^2_{SM}/n)$.
+
+### Bowker (simetría, k × k)
+
+$$
+X^2_{\text{B}} = \sum_{i \lt j} \frac{(n_{ij} - n_{ji})^2}{n_{ij} + n_{ji}}\ \dot\sim\ \chi^2_{k(k-1)/2},
+$$
+
+sumando solo los pares de celdas con $n_{ij} + n_{ji} > 0$ (y restando gl por cada par vacío). Con $k = 2$ es McNemar.
+
+## Requisitos y supuestos en detalle
+
+**Datos realmente pareados.** La tabla debe cruzar la condición 1 con la condición 2 para cada unidad. Un error común es construir una tabla "condición × respuesta" con $2n$ observaciones, lo que duplica las unidades y destruye el emparejamiento.
+
+**Independencia entre pares.** Cada par es una unidad independiente. Si hay varios pares por sujeto (dos ojos, varias lesiones) o pares agrupados por centro, el test es anticonservador y se necesitan métodos para datos pareados agrupados o GEE.
+
+**Discordantes suficientes.** La versión asintótica necesita un número razonable de discordantes. Una regla habitual exige $b + c \ge 25$ para la versión sin corrección; por debajo, mid-p o exacto. El número total de pares es irrelevante: lo que cuenta es $b + c$.
+
+**Mismas categorías en ambas mediciones** (k × k). En Stuart-Maxwell y Bowker, la tabla debe ser cuadrada con categorías idénticas.
+
+## Cómo comprobar los supuestos
+
+La estructura de los datos se comprueba construyendo la tabla pareada y verificando que su total es el número de unidades, no el doble. Para las versiones asintóticas, basta con mirar $b + c$.
+
+Al comparar dos pruebas diagnósticas conviene comprobar que ambas se aplicaron a todos los pacientes (sin excluir a quienes solo tienen una), con umbrales fijados antes de ver los datos y frente al mismo patrón de referencia. Lo mismo vale al comparar dos clasificadores: el mismo conjunto de prueba, no usado para elegir hiperparámetros.
+
+## Robustez y qué hacer si fallan
+
+**Pocos discordantes.** Mid-p o exacto. El valor p exacto no tiene problemas de aproximación, pero es conservador.
+
+**Muchos pares concordantes.** No afectan al test, pero sí a la interpretación del efecto: una diferencia significativa puede ser minúscula en términos absolutos si los discordantes son una fracción pequeña de los pares. Por eso hay que informar siempre de la diferencia de proporciones, no solo del test.
+
+**Más de dos condiciones.** La [Q de Cochran](/tests/cochran-q/) generaliza McNemar a $k$ tratamientos binarios relacionados.
+
+**Covariables o pares agrupados.** Regresión logística condicional (para casos y controles emparejados) o [GEE](/tests/gee/) con estructura de correlación entre las mediciones.
+
+**Comparación de clasificadores.** Dietterich (1998) advierte que McNemar no tiene en cuenta la variabilidad debida al conjunto de entrenamiento: responde si los dos modelos ya entrenados difieren en esta población de prueba, no si los algoritmos son mejores en general. Para esa segunda pregunta propuso el t de 5 × 2 validación cruzada; Alpaydin (1999) propuso una versión F combinada.
+
+## Tamaño del efecto e intervalos
+
+**Diferencia de proporciones pareadas.** $\hat\Delta = (b - c)/n$, con error típico
+
+$$
+\text{ET}(\hat\Delta) = \sqrt{\frac{b + c}{n^2} - \frac{(b - c)^2}{n^3}}.
+$$
+
+El IC de Wald $\hat\Delta \pm z\,\text{ET}$ tiene una cobertura deficiente con pocos discordantes. Agresti y Min (2005) propusieron sumar 0.5 a cada una de las cuatro celdas antes de aplicar Wald, con un rendimiento mucho mejor. Fagerland, Lydersen y Laake (2014) compararon los IC disponibles para proporciones pareadas; entre los recomendados figuran el híbrido de Newcombe (1998) para datos pareados y el score de Tango (1998).
+
+**Odds ratio condicional.** $\widehat{OR} = b/c$ es el estimador de máxima verosimilitud condicional, el mismo que estima la regresión logística condicional en casos y controles emparejados. Su IC exacto se obtiene transformando el IC de Clopper-Pearson de $c/(b+c)$: si $[l, u]$ es ese IC, el de la OR es $[(1-u)/u,\ (1-l)/l]$.
+
+En la comparación de pruebas diagnósticas sobre los mismos pacientes, la diferencia de sensibilidades (o especificidades) pareadas es la medida principal.
+
+## Potencia y tamaño muestral
+
+La potencia depende de dos cantidades: la probabilidad de discordancia $\psi = \pi_{12} + \pi_{21}$ y la diferencia $\delta = \pi_{12} - \pi_{21}$. Connor (1987) dio la aproximación
+
+$$
+n = \frac{\left(z_{1-\alpha/2}\sqrt{\psi} + z_{1-\beta}\sqrt{\psi - \delta^2}\right)^2}{\delta^2}.
+$$
+
+Con los valores del ejemplo resuelto ($\psi = 25/90 = 0.278$, $\delta = 13/90 = 0.144$), $\alpha = 0.05$ y potencia 0.80, $n = 102.1$, es decir, **103 pares**. La dificultad práctica es estimar $\psi$: cuanto más correlacionadas están las dos mediciones, menor es $\psi$ y menos pares hacen falta para la misma $\delta$. Para la versión exacta o mid-p, lo más fiable es simular o usar software específico (PASS, nQuery).
+
+## Ejemplo resuelto
+
+En 90 receptores de un trasplante hepático con rechazo agudo celular confirmado por biopsia (datos ilustrativos) se habían medido antes de la biopsia el ADN libre derivado del donante y las transaminasas, cada una con un umbral fijado de antemano. Como todos tienen rechazo, la proporción de positivos de cada prueba es su sensibilidad.
+
+<div className="tabla-desplazable">
+
+| | Transaminasas + | Transaminasas − | Total |
+|---|---|---|---|
+| ADN libre + | 55 | 19 | 74 |
+| ADN libre − | 6 | 10 | 16 |
+| Total | 61 | 29 | 90 |
+
+</div>
+
+**Paso 1. Sensibilidades.** ADN libre: $74/90 = 0.822$. Transaminasas: $61/90 = 0.678$. Diferencia: $(19 - 6)/90 = 0.144$.
+
+**Paso 2. Discordantes.** $b = 19$ (solo el ADN libre es positivo), $c = 6$ (solo las transaminasas), $n_d = 25$. Bajo $H_0$ se esperarían 12.5 de cada tipo.
+
+**Paso 3. Versión asintótica.** $\chi^2 = (19 - 6)^2/25 = 169/25 = 6.76$, 1 gl, $p = 0.0093$.
+
+**Paso 4. Corrección de Edwards.** $(13 - 1)^2/25 = 144/25 = 5.76$, $p = 0.0164$.
+
+**Paso 5. Exacta.** $p = 2\,P(X \le 6)$ con $X \sim \text{Bin}(25, 0.5)$. $P(X \le 6) = 0.00732$ y $p = 0.0146$.
+
+**Paso 6. Mid-p.** $P(X = 6) = 0.00528$; $p_{\text{mid}} = 2 \times (0.00732 - 0.5 \times 0.00528) = 0.0094$.
+
+**Paso 7. Tamaño del efecto.**
+
+- $\text{ET}(\hat\Delta) = \sqrt{25/90^2 - 13^2/90^3} = \sqrt{0.003086 - 0.000232} = 0.0534$; IC de Wald: $0.144 \pm 0.105 = [0.040, 0.249]$.
+- Agresti-Min (sumando 0.5 a cada celda): $\hat\Delta = 13/92 = 0.141$, IC [0.037, 0.246].
+- OR condicional: $19/6 = 3.17$; el IC de Clopper-Pearson de $6/25$ es [0.094, 0.451], que da para la OR [1.22, 9.69].
+
+**Interpretación.** En estos receptores con rechazo, el ADN libre derivado del donante fue positivo con más frecuencia que las transaminasas (sensibilidad del 82.2 % frente al 67.8 %; diferencia de 14.4 puntos, IC 95 % [3.7, 24.6]; McNemar mid-p, $p = 0.009$). De los 25 receptores en que las pruebas discrepan, en 19 solo detectó el rechazo el ADN libre. La comparación se limita a la sensibilidad: con solo pacientes con rechazo, no dice nada de la especificidad de cada prueba.
+
+### Extensión a tres categorías: Stuart-Maxwell y Bowker
+
+Dos patólogos gradúan el rechazo en las mismas 100 biopsias como leve, moderado o grave (datos ilustrativos):
+
+<div className="tabla-desplazable">
+
+| Patólogo 1 (filas), patólogo 2 (columnas) | Leve | Moderado | Grave | Total |
+|---|---|---|---|---|
+| Leve | 35 | 5 | 2 | 42 |
+| Moderado | 10 | 20 | 3 | 33 |
+| Grave | 6 | 9 | 10 | 25 |
+| Total | 51 | 34 | 15 | 100 |
+
+</div>
+
+**Bowker.** Pares de celdas fuera de la diagonal: (leve, moderado) 5 frente a 10 → $25/15 = 1.667$; (leve, grave) 2 frente a 6 → $16/8 = 2.000$; (moderado, grave) 3 frente a 9 → $36/12 = 3.000$. Total $X^2 = 6.67$ con 3 gl, $p = 0.083$.
+
+**Stuart-Maxwell.** Diferencias marginales: leve $42 - 51 = -9$, moderado $33 - 34 = -1$. La forma cuadrática da $X^2 = 6.26$ con 2 gl, $p = 0.044$ (Bhapkar: 6.68, $p = 0.035$).
+
+El patólogo 1 clasifica como grave más biopsias (25 frente a 15) y como leve menos (42 frente a 51): sus distribuciones marginales difieren. El test de simetría, con más gl, no llega a la significación. Para medir el **acuerdo** entre los patólogos, una pregunta distinta, se usa el [kappa de Cohen](/tests/kappa/).
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# Requisitos: pip install numpy scipy statsmodels
+import numpy as np
+from scipy import stats
+from statsmodels.stats.contingency_tables import mcnemar, SquareTable
+
+# 90 receptores con rechazo confirmado por biopsia
+# Filas: ADN libre del donante positivo / negativo; columnas: transaminasas positivas / negativas
+t = np.array([[55, 19],
+              [6, 10]])
+
+print(mcnemar(t, exact=False, correction=False))  # statistic 6.760, p 0.0093
+print(mcnemar(t, exact=False, correction=True))   # statistic 5.760, p 0.0164
+print(mcnemar(t, exact=True))                     # statistic 6 (= min(b, c)), p 0.0146
+
+# Mid-p a mano
+b, c = 19, 6
+nd = b + c
+midp = 2 * (stats.binom.cdf(min(b, c), nd, 0.5) - 0.5 * stats.binom.pmf(min(b, c), nd, 0.5))
+print(midp)                                       # 0.0094
+
+# Diferencia de sensibilidades: Wald y Agresti-Min
+n = t.sum()
+d = (b - c) / n
+se = np.sqrt((b + c) / n**2 - (b - c)**2 / n**3)
+print(d, d - 1.96 * se, d + 1.96 * se)            # 0.144 (0.040, 0.249)
+ba, ca, na = b + 0.5, c + 0.5, n + 2
+da = (ba - ca) / na
+sea = np.sqrt((ba + ca) / na**2 - (ba - ca)**2 / na**3)
+print(da - 1.96 * sea, da + 1.96 * sea)           # (0.037, 0.246)
+
+# OR condicional con IC exacto
+ci = stats.binomtest(c, nd).proportion_ci(method="exact")
+print(b / c, (1 - ci.high) / ci.high, (1 - ci.low) / ci.low)  # 3.17 (1.22, 9.69)
+
+# k x k: Stuart-Maxwell, Bhapkar y Bowker (grado de rechazo según dos patólogos)
+s = np.array([[35, 5, 2],
+              [10, 20, 3],
+              [6, 9, 10]])
+st = SquareTable(s, shift_zeros=False)
+print(st.homogeneity(method="stuart_maxwell"))    # 6.263, gl 2, p 0.0437
+print(st.homogeneity(method="bhapkar"))           # 6.681, gl 2, p 0.0354
+print(st.symmetry(method="bowker"))               # 6.667, gl 3, p 0.0833
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+t <- matrix(c(55, 19,
+              6, 10), nrow = 2, byrow = TRUE,
+            dimnames = list(ADN_libre = c("Positivo", "Negativo"),
+                            Transaminasas = c("Positivo", "Negativo")))
+
+mcnemar.test(t, correct = FALSE)   # McNemar's chi-squared = 6.76, p = 0.009322
+mcnemar.test(t)                    # con Edwards: 5.76, p = 0.0164
+
+# Exacto y mid-p: binomial sobre los discordantes
+binom.test(6, 25, p = 0.5)$p.value                       # 0.01463
+2 * (pbinom(6, 25, 0.5) - 0.5 * dbinom(6, 25, 0.5))      # mid-p 0.0094
+
+# install.packages("exact2x2")
+library(exact2x2)
+mcnemar.exact(t)                   # p = 0.01463; OR condicional 3.17 [1.22, 9.69]
+
+# k x k: grado de rechazo según dos patólogos
+s <- matrix(c(35, 5, 2,
+              10, 20, 3,
+              6, 9, 10), nrow = 3, byrow = TRUE)
+mcnemar.test(s)                    # en R, para k > 2 es el test de Bowker: 6.667, df = 3
+# install.packages("DescTools")
+DescTools::StuartMaxwellTest(s)    # 6.263, df = 2, p = 0.0437
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> En 90 receptores con rechazo agudo celular confirmado por biopsia, la sensibilidad del ADN libre derivado del donante fue del 82.2 % y la de las transaminasas del 67.8 % (diferencia 14.4 puntos, IC 95 % de Agresti-Min [3.7, 24.6]). De los 25 receptores con resultados discordantes, 19 fueron positivos solo con el ADN libre y 6 solo con las transaminasas (test de McNemar mid-p, $p = .009$; $\chi^2(1) = 6.76$ sin corrección).
+
+No omitas: la tabla pareada completa o al menos $b$ y $c$, la versión del test (asintótica con o sin corrección, exacta, mid-p) y la diferencia de proporciones con su IC.
+
+## Errores frecuentes
+
+1. **Usar la χ² de independencia con datos pareados**, o construir una tabla "momento × respuesta" con $2n$ observaciones.
+2. **Interpretar el test como una medida de acuerdo.** McNemar contrasta si las proporciones marginales difieren, no si las dos mediciones coinciden. Dos pruebas pueden tener la misma sensibilidad y discrepar en muchos pacientes. Para acuerdo, [kappa](/tests/kappa/).
+3. **Usar la versión exacta por defecto**, que es conservadora; el mid-p es preferible.
+4. **No informar de cuántos pares son discordantes**, que es la información efectiva del estudio.
+5. **Generalizar a los algoritmos** lo que el test dice de dos modelos concretos entrenados una vez.
+6. **Llamar "McNemar" a cualquier test sobre tablas cuadradas**: en R, `mcnemar.test` con $k > 2$ calcula el test de Bowker (simetría), no el de homogeneidad marginal.
+7. **Ignorar los pares agrupados** (dos ojos por paciente).
+
+## Variantes, extensiones y estado del arte
+
+**Mid-p y asintótico sin corrección**: recomendaciones actuales (Fagerland et al., 2013).
+
+**IC para la diferencia pareada:** Agresti-Min, Newcombe, Tango, Bonett-Price; comparación en Fagerland et al. (2014).
+
+**Regresión logística condicional:** generaliza McNemar a casos y controles emparejados con covariables; su OR coincide con $b/c$ sin covariables.
+
+**Datos pareados agrupados:** Obuchowski (1998) para comparar pruebas diagnósticas con varias unidades por paciente; GEE.
+
+**Comparar clasificadores:** el t de 5 × 2 validación cruzada (Dietterich, 1998) y su versión F (Alpaydin, 1999); para comparar sobre muchos conjuntos de datos, tests de rangos (Wilcoxon, Friedman) según Demšar (2006).
+
+**Homogeneidad marginal y simetría:** modelos log-lineales de cuasi-simetría permiten descomponer la falta de simetría en un efecto marginal y uno de asociación.
+
+## Uso en la literatura
+
+En medicina es el estándar para comparar dos pruebas diagnósticas aplicadas a los mismos pacientes (diferencia de sensibilidades y especificidades) y para estudios de antes y después con desenlace binario; las guías STARD piden IC para esas diferencias. En epidemiología, el análisis de casos y controles emparejados 1:1 se basa en el mismo principio. En aprendizaje automático, el trabajo de Dietterich (1998) es una de las referencias metodológicas más citadas, y McNemar aparece con frecuencia como test de comparación de modelos sobre un conjunto de prueba común.
+
+## Referencias
+
+- Agresti, A., y Min, Y. (2005). Simple improved confidence intervals for comparing matched proportions. *Statistics in Medicine*, 24(5), 729–740.
+- Alpaydin, E. (1999). Combined 5 × 2 cv F test for comparing supervised classification learning algorithms. *Neural Computation*, 11(8), 1885–1892.
+- Bhapkar, V. P. (1966). A note on the equivalence of two test criteria for hypotheses in categorical data. *Journal of the American Statistical Association*, 61(313), 228–235.
+- Bowker, A. H. (1948). A test for symmetry in contingency tables. *Journal of the American Statistical Association*, 43(244), 572–574.
+- Connor, R. J. (1987). Sample size for testing differences in proportions for the paired-sample design. *Biometrics*, 43(1), 207–211.
+- Demšar, J. (2006). Statistical comparisons of classifiers over multiple data sets. *Journal of Machine Learning Research*, 7, 1–30.
+- Dietterich, T. G. (1998). Approximate statistical tests for comparing supervised classification learning algorithms. *Neural Computation*, 10(7), 1895–1923.
+- Edwards, A. L. (1948). Note on the "correction for continuity" in testing the significance of the difference between correlated proportions. *Psychometrika*, 13(3), 185–187.
+- Fagerland, M. W., Lydersen, S., y Laake, P. (2013). The McNemar test for binary matched-pairs data: Mid-p and asymptotic are better than exact conditional. *BMC Medical Research Methodology*, 13, 91.
+- Fagerland, M. W., Lydersen, S., y Laake, P. (2014). Recommended tests and confidence intervals for paired binomial proportions. *Statistics in Medicine*, 33(16), 2850–2875.
+- Maxwell, A. E. (1970). Comparing the classification of subjects by two independent judges. *British Journal of Psychiatry*, 116(535), 651–655.
+- McNemar, Q. (1947). Note on the sampling error of the difference between correlated proportions or percentages. *Psychometrika*, 12(2), 153–157.
+- Newcombe, R. G. (1998). Improved confidence intervals for the difference between binomial proportions based on paired data. *Statistics in Medicine*, 17(22), 2635–2650.
+- Obuchowski, N. A. (1998). On the comparison of correlated proportions for clustered data. *Statistics in Medicine*, 17(13), 1495–1507.
+- Stuart, A. (1955). A test for homogeneity of the marginal distributions in a two-way classification. *Biometrika*, 42(3/4), 412–416.
+- Tango, T. (1998). Equivalence test and confidence interval for the difference in proportions for the paired-sample design. *Statistics in Medicine*, 17(8), 891–908.

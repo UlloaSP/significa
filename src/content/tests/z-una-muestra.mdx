@@ -1,0 +1,510 @@
+---
+titulo: "Prueba z para una media (σ conocida) y para una proporción"
+corto: "Prueba z"
+alias: ["one-sample z-test", "z-test", "prueba z de una muestra", "z para una proporción", "one-proportion z-test", "test score para una proporción"]
+familia: una-muestra
+orden: 10
+tipo: paramétrico
+anio: 1733
+autores: "Abraham de Moivre (aproximación normal a la binomial, 1733); Pierre-Simon Laplace (teorema central del límite, 1810); Carl Friedrich Gauss (distribución normal de los errores, 1809)"
+pregunta: "¿Difiere la media de una población de un valor de referencia cuando σ es conocida? ¿Difiere una proporción poblacional de un valor teórico?"
+resumen: "Divide la diferencia entre la media muestral (o la proporción muestral) y el valor de referencia por su error típico conocido bajo H₀, y compara el cociente con la normal estándar. Es exacta para medias de datos normales con σ conocida y aproximada, vía teorema central del límite, en los demás casos. Con σ desconocida hay que usar la t."
+respuesta: "Cuantitativa continua (media) o binaria (proporción)"
+escala: [continua, binaria]
+predictor: "Ninguno: una muestra comparada con un valor de referencia"
+diseno: "Una muestra de unidades independientes; σ conocida de fuentes externas (media) o proporción teórica p₀ fijada de antemano (proporción)"
+uso: 3
+usoNota: "La versión para una media es poco frecuente porque σ casi nunca se conoce; la de proporciones es habitual en encuestas, genética, control de calidad y experimentos A/B, y la lógica z subyace a todos los contrastes de Wald con muestras grandes."
+requisitos:
+  - texto: "Observaciones independientes"
+    critico: true
+    comprobar: "Por diseño: muestreo aleatorio simple, sin conglomerados ni medidas repetidas. En encuestas por conglomerados, el efecto de diseño invalida el ET simple."
+    siFalla: "Errores típicos con efecto de diseño, modelos mixtos o GEE."
+  - texto: "Media: σ poblacional conocida de verdad, no estimada con la misma muestra"
+    critico: true
+    comprobar: "Por la fuente: historial largo y estable de un proceso, escala normada en la misma población, especificación del fabricante validada."
+    siFalla: "t de una muestra, que usa la DE muestral y la distribución t."
+  - texto: "Media: población normal, o n suficiente para que la media sea aproximadamente normal (teorema central del límite)"
+    critico: false
+    comprobar: "QQ e histograma; con σ conocida, el TCL actúa sobre la media y la aproximación es buena antes que en la t, pero la asimetría sigue afectando a los contrastes unilaterales."
+    siFalla: "Bootstrap o transformación; con n muy pequeño y asimetría, métodos exactos para la distribución concreta."
+  - texto: "Proporción: respuesta binaria y frecuencias esperadas suficientes (n·p₀ y n·(1 − p₀) de al menos 10, o 5 en reglas más laxas)"
+    critico: true
+    comprobar: "Calcular n·p₀ y n·(1 − p₀) con el valor de H₀."
+    siFalla: "Test binomial exacto (o mid-p) e IC de Wilson o de Clopper-Pearson."
+  - texto: "Valor de referencia (μ₀ o p₀) fijado de antemano"
+    critico: true
+    comprobar: "Por el plan de análisis: valor nominal, norma, proporción teórica (mendeliana, azar)."
+    siFalla: "Si la referencia procede de otra muestra, es un problema de dos muestras (t de Welch o z de dos proporciones)."
+efecto: "Media: diferencia con IC exacto y δ = (x̄ − μ₀)/σ. Proporción: diferencia p̂ − p₀ con IC de Wilson y h de Cohen"
+alternativas: ["t-una-muestra", "binomial-exacto", "z-proporciones", "chi-cuadrado-bondad", "wilcoxon-signo-rango", "bootstrap"]
+graficas: ["Cajas", "Histograma", "QQ", "MediasIC", "DistribucionNula", "Barras", "Forest", "Potencia"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import Histograma from "../../components/graficas/Histograma.astro";
+import QQ from "../../components/graficas/QQ.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Potencia from "../../components/graficas/Potencia.astro";
+import { exponencial, media } from "../../lib/estadistica";
+import Galeria from "../../components/Galeria.astro";
+
+export const replicas = [9.71, 9.46, 9.98, 9.32, 9.65, 10.13, 9.50, 9.28, 9.84, 9.63];
+export const datosExp = exponencial(400, 0.25, 3);
+export const mediasExp = Array.from({ length: 1500 }, (_, i) => media(exponencial(10, 0.25, 100 + i)));
+
+## Qué pregunta responde
+
+La prueba z compara un estimador con un valor de referencia en unidades de su error típico, usando la normal estándar como distribución de referencia. En una muestra tiene dos formas:
+
+**z para una media con σ conocida.** ¿Difiere la media de la población de $\mu_0$, cuando la DE poblacional σ se conoce por fuentes externas? Ejemplos:
+
+- **Control de procesos:** una llenadora con un historial de años tiene una DE de llenado estable y conocida; la pregunta es si su media se ha desajustado respecto al valor nominal. Los gráficos de control de Shewhart aplican esta lógica muestra tras muestra.
+- **Escalas normadas:** un test de inteligencia está construido para tener media 100 y DE 15 en la población de referencia; ¿difiere de 100 la media de un subgrupo? (Aquí la DE «conocida» es la de la población general, no necesariamente la del subgrupo, y ese matiz importa.)
+- **Metrología:** un instrumento cuya repetibilidad (σ) está certificada mide un patrón de valor conocido; ¿hay sesgo?
+
+**z para una proporción.** ¿Difiere la proporción poblacional $p$ de un valor teórico $p_0$? Aquí no hace falta conocer nada más: bajo $H_0$ la varianza de una proporción queda fijada por el propio $p_0$. Ejemplos:
+
+- **Genética:** ¿se ajusta la proporción de fenotipos dominantes a la razón mendeliana 3:1 ($p_0 = 0.75$)?
+- **Análisis sensorial y psicofísica:** ¿eligen los catadores la receta nueva más del 50 % de las veces?
+- **Encuestas:** ¿supera el apoyo a una propuesta el 50 %?
+- **Control de calidad:** ¿supera la tasa de defectos el 2 % pactado con el cliente?
+- **Experimentos A/B en línea** con una sola variante frente a una tasa histórica (con dos variantes, véase [z de dos proporciones](/tests/z-proporciones/)).
+
+## Gráficas habituales
+
+Las gráficas usan los dos casos del ejemplo resuelto (datos ilustrativos). Media: un laboratorio de farmacocinética mide 10 veces un control de tacrolimus de concentración asignada 10 ng/mL con un método de LC-MS/MS cuya imprecisión, según años de control de calidad interno, es σ = 0.4 ng/mL. Proporción: 100 receptores de trasplante hepático estables, que han tomado tacrolimus en dos tomas diarias y en una toma diaria de liberación prolongada en orden aleatorio, dicen qué pauta prefieren; 62 eligen la de una toma.
+
+<Galeria>
+
+<Cajas titulo="Réplicas del control de tacrolimus" grupos={[{ nombre: "Réplicas", valores: replicas }]} modo="nube" etiquetaY="Tacrolimus (ng/mL)" simulado={false} pie="Cada punto es una medición del mismo control. Qué mirar: dónde está el grueso de los datos respecto al valor asignado (10 ng/mL) y si hay valores aislados. Nueve de las diez réplicas quedan por debajo de 10 ng/mL." />
+
+<Histograma titulo="Distribución de las réplicas" grupos={[{ nombre: "Réplicas", valores: replicas }]} clases={5} etiquetaX="Tacrolimus (ng/mL)" lineas={[{ valor: 10, etiqueta: "Asignado (10)" }, { valor: 9.65, etiqueta: "Media" }]} simulado={false} pie="Con 10 datos el histograma solo sirve para descartar asimetrías groseras o valores imposibles." />
+
+<QQ titulo="QQ normal de las réplicas" valores={replicas} etiquetaY="Tacrolimus (ng/mL)" simulado={false} pie="Compara cada réplica ordenada con lo esperable en una normal. Puntos alineados y dentro de la banda: compatibles con una distribución normal, en cuyo caso la z es exacta." />
+
+<MediasIC titulo="Media con IC 95 % (σ conocida) frente al valor asignado" grupos={[{ nombre: "Media de las réplicas", media: 9.65, li: 9.402, ls: 9.898 }]} referencia={10} etiquetaY="Tacrolimus (ng/mL)" simulado={false} pie="IC calculado con σ = 0.4 ng/mL y la normal (±1.960 ET). No incluye el valor asignado: el método mide por debajo de él." />
+
+<DistribucionNula titulo="Distribución normal bajo H₀ y estadístico z de la media" dist="normal" observado={-2.767} etiquetaX="z" pie="Distribución del estadístico si el método no tuviera sesgo. Región de rechazo bilateral al 5 %: más allá de ±1.960. El estadístico observado (−2.77) cae en la cola izquierda; valor p = 0.0057." />
+
+<DistribucionNula titulo="Distribución normal bajo H₀ y estadístico z de la proporción" dist="normal" observado={2.4} etiquetaX="z" pie="z = 2.40 para 62 de 100 pacientes que prefieren la pauta de una toma, frente a p₀ = 0.5 (sin preferencia); valor p bilateral = 0.016." />
+
+<Barras titulo="Preferencias observadas frente a las esperadas bajo H₀" categorias={["Prefiere una toma", "Prefiere dos tomas"]} series={[{ nombre: "Observado", valores: [62, 38] }, { nombre: "Esperado (p₀ = 0.5)", valores: [50, 50] }]} etiquetaY="Número de pacientes" simulado={false} pie="Con dos categorías, la z para una proporción y la ji cuadrado de bondad de ajuste son el mismo contraste (χ² = z²)." />
+
+<Forest titulo="IC 95 % para la proporción que prefiere la pauta de una toma" filas={[{ etiqueta: "Wald", est: 0.62, li: 0.525, ls: 0.715 }, { etiqueta: "Wilson (score)", est: 0.62, li: 0.522, ls: 0.709 }, { etiqueta: "Clopper-Pearson (exacto)", est: 0.62, li: 0.517, ls: 0.715 }]} referencia={0.5} etiquetaX="Proporción con IC 95 %" pie="Tres formas de calcular el intervalo para la misma proporción. Con n = 100 y p̂ = 0.62 casi coinciden. Las diferencias aparecen con n pequeños o proporciones extremas, donde el IC de Wald falla." />
+
+</Galeria>
+
+## Origen e historia
+
+La prueba z es la forma más antigua de contraste estadístico, aunque nadie la «publicó» como tal. Sus piezas son tres resultados de los siglos XVIII y XIX:
+
+- **Abraham de Moivre (1733)** mostró que la binomial con n grande se aproxima por la curva que hoy llamamos normal. Es, literalmente, la base de la z para una proporción. Lo publicó en un folleto en latín en 1733 y lo incorporó a la segunda edición de *The Doctrine of Chances* (1738).
+- **Carl Friedrich Gauss (1809)** justificó la distribución normal de los errores de medida en su trabajo sobre órbitas planetarias, y con ella el método de mínimos cuadrados.
+- **Pierre-Simon Laplace (1810, 1812)** demostró una primera versión del [teorema central del límite](/conceptos/distribuciones-muestrales/): la media de muchas variables independientes es aproximadamente normal, sea cual sea su distribución. Laplace aplicó estas aproximaciones, entre otros problemas, a la proporción de nacimientos de varones en París y en Londres, en lo que ya era un contraste de proporciones en el sentido moderno (Stigler, 1986).
+
+Durante el siglo XIX y comienzos del XX, la práctica habitual era calcular la diferencia entre lo observado y lo esperado, dividirla por su «error probable» (0.6745 DE) y considerar significativa una diferencia de más de dos o tres errores probables. La DE se estimaba con la propia muestra y se trataba como si fuera conocida, lo que funcionaba con las muestras grandes de la astronomía y la biometría de Pearson, pero no con las muestras de 4 o 10 datos que manejaba Gosset en Guinness. La aportación de Student (1908) fue precisamente señalar ese límite y sustituir la normal por la distribución t cuando σ se estima (véase la [t de una muestra](/tests/t-una-muestra/)).
+
+Para proporciones, Karl Pearson (1900) introdujo el test ji cuadrado de bondad de ajuste, que con dos categorías es exactamente el cuadrado de la z para una proporción. Edwin B. Wilson (1927) obtuvo el intervalo de confianza que se deriva de invertir esa z, hoy recomendado frente al intervalo «de Wald» de los manuales (Agresti y Coull, 1998; Brown, Cai y DasGupta, 2001).
+
+## Intuición
+
+Si la media de 10 réplicas de un control es 9.65 ng/mL y su valor asignado es 10 ng/mL, ¿es grande la diferencia de 0.35 ng/mL? Depende de cuánto varían las medias de 10 réplicas por puro azar. Si cada réplica tiene una DE de 0.4 ng/mL, la media de 10 tiene una DE (su error típico) de $0.4/\sqrt{10} = 0.126$ ng/mL. La diferencia observada equivale a 2.77 errores típicos, y en una normal es raro alejarse tanto: ocurre menos de un 1 % de las veces.
+
+Para una proporción el razonamiento es idéntico, con una simplificación: si $H_0$ dice que la proporción es $p_0$, también dice cuánto varía: la DE de una proporción muestral es $\sqrt{p_0(1 - p_0)/n}$. No hay nada que estimar.
+
+Por qué la normal: el teorema central del límite garantiza que la media (y la proporción, que es una media de ceros y unos) se distribuye aproximadamente como una normal cuando n es suficientemente grande, aunque los datos individuales no lo sean.
+
+<Histograma titulo="El teorema central del límite en acción" grupos={[{ nombre: "Pacientes (n = 400)", valores: datosExp }, { nombre: "Medias de 10 pacientes", valores: mediasExp }]} clases={30} etiquetaX="Días de estancia en UCI" pie="Estancias en UCI simuladas con una distribución exponencial de media 4 días: los datos individuales tienen una asimetría fuerte. Las medias de muestras de 10 pacientes ya son mucho más simétricas y se concentran alrededor de 4 días con DE 4/√10 ≈ 1.26, aunque conservan una ligera cola derecha." />
+
+## Hipótesis
+
+**Media:**
+
+- Bilateral: $H_0: \mu = \mu_0$ frente a $H_1: \mu \neq \mu_0$.
+- Unilateral derecha: $H_0: \mu \le \mu_0$ frente a $H_1: \mu > \mu_0$.
+- Unilateral izquierda: $H_0: \mu \ge \mu_0$ frente a $H_1: \mu < \mu_0$ (por ejemplo, ¿mide el método por debajo del valor asignado al control?).
+
+**Proporción:**
+
+- Bilateral: $H_0: p = p_0$ frente a $H_1: p \neq p_0$.
+- Unilaterales: $H_1: p > p_0$ o $H_1: p < p_0$, con la nula complementaria.
+
+En ambos casos el valor de referencia se fija antes de ver los datos, y la dirección de un contraste unilateral, también.
+
+## Estadístico de contraste
+
+### z para una media con σ conocida
+
+$$
+z = \frac{\bar{x} - \mu_0}{\sigma/\sqrt{n}}
+$$
+
+- $\bar{x}$: media muestral de $n$ observaciones independientes.
+- $\sigma$: DE poblacional **conocida**; $\sigma/\sqrt{n}$ es el error típico exacto de la media.
+- Bajo $H_0$: si los datos son normales, $z \sim N(0, 1)$ **exactamente**, para cualquier n. Si no lo son, $z$ es aproximadamente $N(0, 1)$ por el TCL.
+
+No hay grados de libertad: no se estima ninguna varianza, así que no hay ninguna penalización por estimarla.
+
+**IC exacto** (con datos normales):
+
+$$
+\bar{x} \pm z_{1-\alpha/2}\,\frac{\sigma}{\sqrt{n}}, \qquad z_{0.975} = 1.960
+$$
+
+Su anchura no depende de los datos: está fijada por σ y n antes de recogerlos.
+
+### z para una proporción (test score)
+
+Con $k$ éxitos en $n$ ensayos independientes y $\hat{p} = k/n$:
+
+$$
+z = \frac{\hat{p} - p_0}{\sqrt{p_0(1 - p_0)/n}} = \frac{k - n p_0}{\sqrt{n p_0 (1 - p_0)}}
+$$
+
+- El ET usa $p_0$, el valor bajo $H_0$: es el **test score** (de puntuación), el que corresponde estrictamente a la lógica de calcular la distribución suponiendo $H_0$ cierta.
+- La variante **de Wald** usa $\hat{p}$ en el ET: $z_W = (\hat{p} - p_0)/\sqrt{\hat{p}(1 - \hat{p})/n}$. Es asintóticamente equivalente pero se comporta peor con n moderados y $p_0$ cercano a 0 o 1, y no está definida si $\hat{p}$ es 0 o 1.
+- $z^2$ es el estadístico ji cuadrado de Pearson de bondad de ajuste con dos categorías (véase [χ² de bondad de ajuste](/tests/chi-cuadrado-bondad/)).
+
+**Corrección de continuidad de Yates.** Como $k$ es discreto, se puede restar 0.5 a $\lvert k - n p_0 \rvert$ antes de dividir. Acerca el valor p al del [test binomial exacto](/tests/binomial-exacto/), pero lo hace conservador; con el binomial exacto disponible en cualquier software, tiene poco sentido usarla.
+
+**IC de Wilson.** Invertir el test score, es decir, buscar los $p_0$ que no se rechazarían, da:
+
+$$
+\frac{\hat{p} + \dfrac{z^2}{2n}}{1 + \dfrac{z^2}{n}} \pm \frac{z}{1 + \dfrac{z^2}{n}}\sqrt{\frac{\hat{p}(1 - \hat{p})}{n} + \frac{z^2}{4n^2}}, \qquad z = z_{1-\alpha/2}
+$$
+
+El IC de Wald, $\hat{p} \pm z\sqrt{\hat{p}(1 - \hat{p})/n}$, tiene una cobertura real errática y a menudo muy inferior a la nominal, incluso con n grandes; Brown, Cai y DasGupta (2001) lo desaconsejan en favor de Wilson o de Agresti-Coull.
+
+### Valor p
+
+Bilateral: $p = 2\,[1 - \Phi(\lvert z \rvert)]$; unilateral derecha: $1 - \Phi(z)$; izquierda: $\Phi(z)$, con $\Phi$ la función de distribución de la normal estándar. Valores críticos al 5 %: ±1.960 (bilateral), 1.645 (unilateral).
+
+## Por qué casi nunca se conoce σ
+
+La z para una media exige conocer σ **de la población que se está muestreando**, no de otra parecida. Eso ocurre en muy pocos casos:
+
+- **Procesos industriales estables** con un historial largo, en los que la dispersión depende de la máquina y no del ajuste de la media. Incluso aquí, la DE puede cambiar si la máquina se desajusta, que es justo lo que se quiere detectar.
+- **Instrumentos con repetibilidad certificada**, midiendo el mismo tipo de muestra.
+- **Escalas normadas**, con la cautela de que la DE normativa es la de la población de referencia: un grupo seleccionado (por ejemplo, alumnos de un programa de altas capacidades) casi siempre es más homogéneo.
+- **Situaciones teóricas** en las que la varianza la fija el modelo, como en las proporciones o en los recuentos de Poisson.
+
+Usar una σ «conocida» que no es la correcta tiene consecuencias directas. Si la DE verdadera es $k$ veces la supuesta, el error tipo I real del contraste bilateral al 5 % es $2\,\Phi(-1.96/k)$:
+
+<div className="tabla-desplazable">
+
+| σ real / σ supuesta | 0.8 | 0.9 | 1.0 | 1.1 | 1.2 | 1.5 | 2.0 |
+|---|---|---|---|---|---|---|---|
+| Error tipo I real | 0.014 | 0.029 | 0.050 | 0.075 | 0.102 | 0.191 | 0.327 |
+
+</div>
+
+Subestimar σ en un 20 % duplica el error tipo I; sobrestimarla vuelve el test conservador y le quita potencia. La t de una muestra no tiene este problema, porque estima σ con los propios datos y paga esa estimación con una distribución de colas más pesadas.
+
+<Nota tipo="cuidado">
+Calcular $s$ con la muestra y usarlo en la fórmula de la z **no** es una prueba z: es una t comparada con la distribución equivocada. Con 10 observaciones el error tipo I real es 0.082 en lugar de 0.05 (véase la tabla de la [t de una muestra](/tests/t-una-muestra/)). Algunas funciones llamadas «ztest», como `statsmodels.stats.weightstats.ztest`, hacen exactamente eso: solo son adecuadas con n grandes.
+</Nota>
+
+## Relación con el teorema central del límite
+
+El TCL de Lindeberg-Lévy dice que, si $X_1, \dots, X_n$ son independientes e idénticamente distribuidas con media $\mu$ y varianza finita $\sigma^2$,
+
+$$
+\frac{\bar{X} - \mu}{\sigma/\sqrt{n}} \xrightarrow{d} N(0, 1) \quad \text{cuando } n \to \infty
+$$
+
+Esto es exactamente el estadístico z. La velocidad de convergencia depende sobre todo de la asimetría: la cota de Berry-Esseen acota el error de la aproximación por $C\,\rho/(\sigma^3\sqrt{n})$, donde $\rho = E\lvert X - \mu \rvert^3$ y $C$ es una constante menor que 0.48. El error decrece como $1/\sqrt{n}$ y es proporcional a un momento de tercer orden: con datos muy asimétricos hace falta un n grande.
+
+Simulación propia de Significa (200 000 réplicas, datos exponenciales con σ conocida, $H_0$ cierta, α = 0.05):
+
+<div className="tabla-desplazable">
+
+| n | Bilateral | Unilateral derecha | Unilateral izquierda |
+|---|---|---|---|
+| 5 | 0.043 | 0.066 | 0.011 |
+| 10 | 0.045 | 0.064 | 0.025 |
+| 30 | 0.049 | 0.059 | 0.037 |
+| 100 | 0.049 | 0.055 | 0.044 |
+
+</div>
+
+Con σ conocida el contraste bilateral es bastante robusto incluso con datos exponenciales, porque los errores de las dos colas se compensan; los unilaterales, no. Comparado con la t de una muestra sobre los mismos datos (0.101 bilateral con 10 observaciones), la z con σ conocida sufre mucho menos: la mayor parte de la fragilidad de la t ante la asimetría viene de la correlación entre media y DE muestral, que aquí no existe.
+
+Para proporciones el TCL también funciona, pero la discreción de la binomial añade un problema propio: el error tipo I real oscila con n. Tamaño exacto del test score bilateral al 5 % (calculado sumando probabilidades binomiales):
+
+<div className="tabla-desplazable">
+
+| $p_0$ | n = 20 | n = 50 | n = 100 | n = 500 |
+|---|---|---|---|---|
+| 0.50 (score) | 0.041 | 0.065 | 0.057 | 0.054 |
+| 0.10 (score) | 0.043 | 0.030 | 0.064 | 0.044 |
+| 0.10 (Wald) | 0.124 | 0.121 | 0.068 | 0.057 |
+| 0.05 (score) | 0.076 | 0.038 | 0.034 | 0.050 |
+| 0.05 (Wald) | 0.361 | 0.080 | 0.123 | 0.068 |
+
+</div>
+
+El test score se mantiene razonablemente cerca del 5 % incluso con $n p_0 = 2$; la versión de Wald puede ser muy liberal cuando $p_0$ es pequeño. Cuando $n p_0$ o $n(1 - p_0)$ es menor que 10, el binomial exacto es la opción segura.
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** El ET $\sigma/\sqrt{n}$ o $\sqrt{p_0(1 - p_0)/n}$ supone observaciones independientes. En encuestas por conglomerados (hogares, escuelas), la varianza real se multiplica por el **efecto de diseño**, que puede ser bastante mayor que 1 cuando las unidades de un mismo conglomerado se parecen, y el test simple se vuelve liberal.
+
+**σ conocida.** Ya discutido: es el requisito que casi nunca se cumple.
+
+**Normalidad.** Con σ conocida, solo se necesita que la media sea aproximadamente normal. Con datos normales la prueba es exacta; con datos asimétricos, el TCL funciona bastante bien para el contraste bilateral con n moderados.
+
+**Frecuencias esperadas.** Para la proporción, la regla habitual es $n p_0 \ge 10$ y $n(1 - p_0) \ge 10$ (algunos textos aceptan 5).
+
+**Muestreo de una población grande.** Si se muestrea sin reposición más de un 5–10 % de una población finita, el ET debe multiplicarse por la corrección por población finita $\sqrt{(N - n)/(N - 1)}$.
+
+## Cómo comprobar los supuestos
+
+- **Independencia y σ:** revisar el diseño y la fuente de σ. Si σ procede de un historial, comprobar que el proceso no ha cambiado; un gráfico de control de la dispersión (gráfico S o R) es la herramienta natural.
+- **Normalidad de los datos (media):** QQ e histograma. Con σ conocida y n de 30 o más, solo preocupa una asimetría extrema en contrastes unilaterales.
+- **Una comprobación útil:** comparar la DE muestral con la σ supuesta. En el ejemplo resuelto, $s = 0.28$ frente a $\sigma = 0.4$ ng/mL. Una discrepancia grande y sistemática indica que la σ «conocida» quizá no es la del proceso actual (aunque con 10 datos la DE muestral varía mucho).
+- **Proporción:** calcular $n p_0$ y $n(1 - p_0)$.
+
+## Robustez y qué hacer si fallan
+
+- **σ dudosa o estimada:** [t de una muestra](/tests/t-una-muestra/). Si n es grande (varios cientos), z y t dan prácticamente lo mismo.
+- **Proporción con frecuencias esperadas pequeñas:** [binomial exacto](/tests/binomial-exacto/) (con valor p mid-p si se prefiere menos conservadurismo) e IC de Wilson o Clopper-Pearson.
+- **Datos muy asimétricos con n pequeño y σ conocida:** el contraste bilateral suele ser aceptable; para el unilateral, transformación o métodos exactos para la distribución concreta (por ejemplo, la gamma para sumas de exponenciales).
+- **Agrupamiento:** ET con efecto de diseño o modelos para datos correlacionados.
+
+## Tamaño del efecto e intervalos
+
+**Media.** La diferencia $\bar{x} - \mu_0$ con su IC es el resultado principal. Como σ es conocida, el tamaño del efecto estandarizado $\delta = (\mu - \mu_0)/\sigma$ se estima con $\hat{\delta} = (\bar{x} - \mu_0)/\sigma$, y su IC es simplemente el IC de la diferencia dividido por σ: no hace falta la t no central ni corrección de sesgo, porque el denominador no es aleatorio.
+
+**Proporción.** La diferencia $\hat{p} - p_0$ con el IC de Wilson es lo más interpretable. Para comparar con otras proporciones se usa la **h de Cohen**, que estabiliza la varianza con la transformación arcoseno:
+
+$$
+h = 2\arcsin\sqrt{\hat{p}} - 2\arcsin\sqrt{p_0}
+$$
+
+Cohen (1988) propuso 0.2, 0.5 y 0.8 como referencias. La ventaja de $h$ es que la misma diferencia absoluta pesa más cerca de 0 o 1 (pasar de 0.01 a 0.06 es un cambio mayor que pasar de 0.50 a 0.55), algo que la diferencia simple no refleja.
+
+## Potencia y tamaño muestral
+
+La z tiene fórmulas de potencia exactas (para datos normales), porque bajo $H_1$ el estadístico es una normal desplazada:
+
+$$
+1 - \beta = \Phi\!\left(\delta\sqrt{n} - z_{1-\alpha/2}\right) + \Phi\!\left(-\delta\sqrt{n} - z_{1-\alpha/2}\right), \qquad \delta = \frac{\mu_1 - \mu_0}{\sigma}
+$$
+
+y el tamaño muestral para una potencia $1 - \beta$ (bilateral, despreciando la cola opuesta):
+
+$$
+n = \left(\frac{(z_{1-\alpha/2} + z_{1-\beta})\,\sigma}{\mu_1 - \mu_0}\right)^2
+$$
+
+Es la fórmula de la que parten casi todas las aproximaciones de potencia; la t solo añade la corrección por estimar σ (Guenther, 1981).
+
+**Ejemplo numérico (media).** Con σ = 0.4 ng/mL y n = 10, la potencia para detectar un sesgo de 0.3 ng/mL ($\delta = 0.75$) es 0.66; para uno de 0.2 ng/mL ($\delta = 0.5$), 0.35. Para detectar 0.3 ng/mL con potencia 0.80 hacen falta $\left[(1.960 + 0.842) \times 0.4/0.3\right]^2 = 13.95$, es decir, 14 réplicas; para 0.2 ng/mL, 32 (y 43 con potencia 0.90).
+
+**Proporción.** Para $H_1: p = p_1$:
+
+$$
+n = \left(\frac{z_{1-\alpha/2}\sqrt{p_0(1 - p_0)} + z_{1-\beta}\sqrt{p_1(1 - p_1)}}{p_1 - p_0}\right)^2
+$$
+
+Para detectar $p_1 = 0.60$ frente a $p_0 = 0.50$ con α = 0.05 bilateral y potencia 0.80 hacen falta 194 pacientes (la fórmula basada en $h = 0.201$ da el mismo resultado redondeado). Con 100 pacientes la potencia sería 0.52.
+
+<Potencia titulo="Potencia de la prueba z para una media según n" tipo="t1" efectos={[0.5, 0.75, 1]} nMax={80} pie="δ = (μ₁ − μ₀)/σ. Para la prueba z con σ conocida la fórmula normal es exacta (con datos normales). Línea discontinua: potencia del 80 %." />
+
+## Ejemplo resuelto
+
+### A. Media con σ conocida
+
+Un laboratorio de farmacocinética mide tacrolimus en sangre total por LC-MS/MS. Según varios años de control de calidad interno, la imprecisión del método con un control de 10 ng/mL es estable, σ = 0.4 ng/mL, y depende del instrumento y no de su calibración. Tras recalibrar el equipo, se mide 10 veces ese control, de concentración asignada 10 ng/mL (datos ilustrativos, en ng/mL):
+
+9.71, 9.46, 9.98, 9.32, 9.65, 10.13, 9.50, 9.28, 9.84, 9.63
+
+¿Mide el método, en promedio, el valor asignado?
+
+**Paso 1. Media.** $\sum x_i = 96.50$; $\bar{x} = 9.65$ ng/mL.
+
+**Paso 2. Error típico.** $\sigma/\sqrt{n} = 0.4/\sqrt{10} = 0.4/3.1623 = 0.12649$ ng/mL.
+
+**Paso 3. Estadístico.** $z = (9.65 - 10)/0.12649 = -0.35/0.12649 = -2.767$.
+
+**Paso 4. Valor p y decisión.** Bilateral: $2\,\Phi(-2.767) = 0.0057$. Como $\lvert z \rvert = 2.767 > 1.960$, se rechaza $H_0$ al 5 %. Si el contraste de interés, fijado de antemano, fuera «¿mide por debajo?», el valor p unilateral izquierdo sería 0.0028.
+
+**Paso 5. IC 95 %.** $9.65 \pm 1.960 \times 0.12649 = 9.65 \pm 0.248$: $[9.402,\ 9.898]$ ng/mL.
+
+**Paso 6. Tamaño del efecto.** $\hat{\delta} = -0.35/0.4 = -0.875$; IC 95 %: $[-1.49,\ -0.26]$ (los extremos del IC de la diferencia, −0.598 y −0.102, divididos por 0.4).
+
+**Paso 7. Comprobación de σ.** La DE muestral es $s = 0.28$ ng/mL, menor que los 0.4 ng/mL del historial. Con 10 datos esa discrepancia es compatible con el azar, pero si se repitiera en series sucesivas indicaría que la imprecisión del método ha cambiado y que la σ histórica ya no es la adecuada. Con la t de una muestra, que usa $s$, el resultado sería $t(9) = -4.02$, $p = .003$.
+
+**Interpretación.** Tras la recalibración, el método mide en promedio 0.35 ng/mL menos que el valor asignado (un 3.5 %), con un IC de 0.10 a 0.60 ng/mL por debajo. El sesgo es claro; si es aceptable depende de los criterios de calidad que el laboratorio haya fijado para el método.
+
+### B. Proporción
+
+En un estudio cruzado, 100 receptores de trasplante hepático estables toman tacrolimus durante un periodo en dos tomas diarias (liberación inmediata) y durante otro en una toma diaria (liberación prolongada), en orden aleatorio; al final, 62 dicen preferir la pauta de una toma (datos ilustrativos). ¿Difiere la preferencia de 50 %?
+
+**Paso 1.** $\hat{p} = 62/100 = 0.62$. Frecuencias esperadas: $n p_0 = n(1 - p_0) = 50$, muy por encima de 10.
+
+**Paso 2. ET bajo H₀.** $\sqrt{0.5 \times 0.5/100} = 0.05$.
+
+**Paso 3. Estadístico.** $z = (0.62 - 0.50)/0.05 = 2.40$.
+
+**Paso 4. Valor p.** Bilateral: $2\,[1 - \Phi(2.40)] = 0.0164$. Se rechaza $H_0$ al 5 %. Equivale a una ji cuadrado de bondad de ajuste con $\chi^2(1) = 2.40^2 = 5.76$.
+
+**Paso 5. IC 95 % de Wilson.** Con $z = 1.960$ y $z^2/n = 0.0384$: centro $= (0.62 + 0.0192)/1.0384 = 0.6156$; semiamplitud $= (1.960/1.0384)\sqrt{0.002356 + 0.000096} = 1.8875 \times 0.04952 = 0.0935$. IC: $[0.522,\ 0.709]$.
+
+**Paso 6. Otras versiones.** Wald: $z_W = 2.47$, $p = .013$, IC $[0.525,\ 0.715]$. Con corrección de Yates: $z = (12 - 0.5)/5 = 2.30$, $p = .021$. Binomial exacto: $p = .021$, IC de Clopper-Pearson $[0.517,\ 0.715]$. Todas coinciden en la conclusión.
+
+**Paso 7. Tamaño del efecto.** Diferencia: 12 puntos porcentuales (IC de Wilson para $p$ de 52.2 % a 70.9 %). $h = 2\arcsin\sqrt{0.62} - 2\arcsin\sqrt{0.50} = 0.242$.
+
+**Interpretación.** Una mayoría de los pacientes prefiere la pauta de una toma; la proporción poblacional estimada está entre el 52 % y el 71 %. El límite inferior, cercano al 50 %, indica que la preferencia podría ser solo ligeramente mayoritaria.
+
+## Código
+
+<Codigo titulo="Reproducir los dos ejemplos">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy statsmodels
+import numpy as np
+from scipy import stats
+from statsmodels.stats.proportion import proportions_ztest, proportion_confint, proportion_effectsize
+from statsmodels.stats.power import NormalIndPower
+
+# ---- A. z para una media con sigma conocida ----
+# Réplicas (ng/mL) de un control de tacrolimus de valor asignado 10 ng/mL
+x = np.array([9.71, 9.46, 9.98, 9.32, 9.65, 10.13, 9.50, 9.28, 9.84, 9.63])
+mu0, sigma = 10.0, 0.4                     # sigma conocida por el control de calidad interno
+n = len(x)
+et = sigma / np.sqrt(n)
+z = (x.mean() - mu0) / et
+print(x.mean(), et, z)                     # 9.65  0.1265  -2.767
+print(2 * stats.norm.sf(abs(z)))           # p bilateral = 0.00566
+print(stats.norm.cdf(z))                   # p unilateral izquierda = 0.00283
+zc = stats.norm.ppf(0.975)
+print(x.mean() - zc * et, x.mean() + zc * et)   # IC 95 %: 9.402  9.898
+
+# Ojo: statsmodels.stats.weightstats.ztest usa la DE muestral, no sigma:
+# ztest(x, value=10) da z = -4.015, que es la t de una muestra comparada con la normal.
+
+# Potencia para detectar un sesgo de 0.3 ng/mL (delta = 0.3/0.4 = 0.75) con n = 10, y n para 80 %
+delta = 0.3 / sigma
+print(stats.norm.sf(zc - delta * np.sqrt(n)) + stats.norm.cdf(-zc - delta * np.sqrt(n)))  # 0.660
+print(((zc + stats.norm.ppf(0.80)) / delta) ** 2)                                         # 13.95 -> 14
+
+# ---- B. z para una proporción ----
+k, N, p0 = 62, 100, 0.5                    # 62 de 100 pacientes prefieren una toma diaria
+z_score, p_score = proportions_ztest(k, N, value=p0, prop_var=p0)   # ET con p0 (test score)
+print(z_score, p_score)                    # 2.400  0.0164
+z_wald, p_wald = proportions_ztest(k, N, value=p0)                  # por defecto: ET con p-sombrero (Wald)
+print(z_wald, p_wald)                      # 2.472  0.0134
+print(proportion_confint(k, N, method="wilson"))   # (0.522, 0.709)
+print(proportion_confint(k, N, method="beta"))     # Clopper-Pearson: (0.517, 0.715)
+print(stats.binomtest(k, N, p0).pvalue)            # binomial exacto: 0.0210
+
+# Tamaño del efecto h de Cohen y n para detectar p = 0.60 frente a 0.50
+h = proportion_effectsize(0.60, 0.50)
+print(h)                                   # 0.201
+print(NormalIndPower().solve_power(effect_size=h, alpha=0.05, power=0.80, ratio=0))  # 193.6 -> 194
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# ---- A. z para una media con sigma conocida ----
+# Réplicas (ng/mL) de un control de tacrolimus de valor asignado 10 ng/mL
+x <- c(9.71, 9.46, 9.98, 9.32, 9.65, 10.13, 9.50, 9.28, 9.84, 9.63)
+mu0 <- 10; sigma <- 0.4
+z <- (mean(x) - mu0) / (sigma / sqrt(length(x)))
+z                                   # -2.767
+2 * pnorm(-abs(z))                  # 0.005658
+mean(x) + c(-1, 1) * qnorm(0.975) * sigma / sqrt(length(x))   # 9.402 9.898
+
+# Con el paquete BSDA
+# install.packages("BSDA")
+BSDA::z.test(x, mu = 10, sigma.x = 0.4)   # z = -2.767, p-value = 0.005658
+
+# Potencia y n (fórmula normal) para un sesgo de 0.3 ng/mL
+d <- 0.3 / sigma
+pnorm(d * sqrt(10) - qnorm(0.975)) + pnorm(-d * sqrt(10) - qnorm(0.975))   # 0.660
+((qnorm(0.975) + qnorm(0.80)) / d)^2                                        # 13.95
+
+# ---- B. z para una proporción ----
+# prop.test sin corrección = test score; X-squared = z^2; IC de Wilson
+prop.test(62, 100, p = 0.5, correct = FALSE)
+# X-squared = 5.76, df = 1, p-value = 0.0164
+# 95 percent confidence interval: 0.5220976 0.7090240
+
+prop.test(62, 100, p = 0.5)          # con corrección de Yates: p-value = 0.02145
+binom.test(62, 100, p = 0.5)         # exacto: p-value = 0.02098, IC [0.5175, 0.7152]
+
+# h de Cohen y tamaño muestral
+# install.packages("pwr")
+library(pwr)
+ES.h(0.60, 0.50)                                         # 0.201
+pwr.p.test(h = ES.h(0.60, 0.50), sig.level = 0.05, power = 0.80)   # n = 193.6
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+**Media:**
+
+> La concentración media de las 10 réplicas del control de tacrolimus (*M* = 9.65 ng/mL) fue inferior a su valor asignado de 10 ng/mL. Con la imprecisión del método conocida por el control de calidad interno (σ = 0.4 ng/mL), la diferencia fue de −0.35 ng/mL, IC 95 % [−0.60, −0.10], *z* = −2.77, *p* = .006.
+
+**Proporción:**
+
+> 62 de 100 receptores (62 %, IC 95 % de Wilson [52.2 %, 70.9 %]) prefirieron la pauta de tacrolimus en una toma diaria, una proporción mayor que el 50 % esperado si no hubiera preferencia, *z* = 2.40, *p* = .016 (test score sin corrección de continuidad); *h* de Cohen = 0.24.
+
+Qué no omitir:
+
+- **De dónde sale σ** y por qué se considera conocida. Si no se puede justificar, la prueba adecuada es la t.
+- En proporciones: $k$, $n$, la proporción, $p_0$, si se usó el test score o el de Wald, si hubo corrección de continuidad, y el método del IC.
+- El valor p exacto y la dirección si es unilateral.
+
+## Errores frecuentes
+
+1. **Usar la z con la DE muestral en muestras pequeñas.** Es una t con la distribución equivocada; el error tipo I real crece cuanto menor es n.
+2. **Usar como «conocida» una σ de otra población** (la normativa de un test aplicada a un grupo seleccionado, la de un proceso antes de un cambio).
+3. **IC de Wald para proporciones** con n pequeños o proporciones extremas: cobertura muy inferior a la nominal (Brown, Cai y DasGupta, 2001). Wilson es igual de sencillo.
+4. **Fiarse de las opciones por defecto del software.** `proportions_ztest` de statsmodels usa por defecto el ET de Wald; `prop.test` de R aplica por defecto la corrección de Yates. Conviene saber qué se está calculando.
+5. **Ignorar el efecto de diseño** en encuestas por conglomerados.
+6. **Comparar significaciones:** que la proporción difiera de 0.5 en un subgrupo y no en otro no demuestra que los subgrupos difieran; hay que compararlos directamente con una [z de dos proporciones](/tests/z-proporciones/) o un modelo con interacción (Gelman y Stern, 2006).
+7. **Tratar un $p > .05$ como prueba de que μ = μ₀ o p = p₀.** Para eso hace falta un test de equivalencia ([TOST](/tests/tost/)).
+
+## Variantes, extensiones y estado del arte
+
+- **[t de una muestra](/tests/t-una-muestra/):** la versión con σ estimada; la opción por defecto para medias.
+- **[Binomial exacto](/tests/binomial-exacto/)** y su versión mid-p: para proporciones con n pequeño.
+- **IC de Agresti-Coull** («sumar dos éxitos y dos fracasos»), de Wilson, de Jeffreys (bayesiano con prior Beta(1/2, 1/2)) y de Clopper-Pearson: comparados por Brown, Cai y DasGupta (2001), que recomiendan Wilson o Jeffreys con n pequeños y Agresti-Coull con n grandes.
+- **[χ² de bondad de ajuste](/tests/chi-cuadrado-bondad/):** la generalización a más de dos categorías.
+- **[z de dos proporciones](/tests/z-proporciones/):** comparación de dos grupos.
+- **Contrastes de Wald en general:** en regresión logística, de Poisson o en cualquier modelo ajustado por máxima verosimilitud, el contraste de un coeficiente es una z con el ET asintótico. Véase [Wald, RV y score](/tests/wald-rv-score/).
+- **Bayesiano para proporciones:** prior Beta y posterior Beta; el factor de Bayes binomial compara $p = p_0$ con una alternativa difusa.
+- **Gráficos de control y métodos secuenciales:** la z repetida en el tiempo (Shewhart, CUSUM, EWMA) es la base del control estadístico de procesos; los contrastes secuenciales con límites de gasto de α permiten mirar los datos varias veces sin inflar el error tipo I.
+
+## Uso en la literatura
+
+La z para una media con σ conocida aparece sobre todo en control de calidad y metrología, en problemas de libro de texto y, en ciencias sociales, como aproximación con muestras grandes. La z para una proporción es frecuente en encuestas y genética, y la lógica z está en todas partes como contraste de Wald en modelos de regresión, en metaanálisis (el contraste del efecto combinado es una z) y en experimentos en línea con muestras enormes (Kohavi, Tang y Xu, 2020). Las guías de reporte para proporciones insisten en dar el numerador y el denominador y en usar intervalos con buena cobertura en lugar del de Wald.
+
+## Referencias
+
+- Agresti, A. y Coull, B. A. (1998). Approximate is better than «exact» for interval estimation of binomial proportions. *The American Statistician, 52*(2), 119–126.
+- Brown, L. D., Cai, T. T. y DasGupta, A. (2001). Interval estimation for a binomial proportion. *Statistical Science, 16*(2), 101–133.
+- Cohen, J. (1988). *Statistical power analysis for the behavioral sciences* (2.ª ed.). Lawrence Erlbaum.
+- de Moivre, A. (1738). *The doctrine of chances* (2.ª ed.). Londres.
+- Gauss, C. F. (1809). *Theoria motus corporum coelestium in sectionibus conicis solem ambientium*. Hamburgo: Perthes y Besser.
+- Gelman, A. y Stern, H. (2006). The difference between «significant» and «not significant» is not itself statistically significant. *The American Statistician, 60*(4), 328–331.
+- Guenther, W. C. (1981). Sample size formulas for normal theory t tests. *The American Statistician, 35*(4), 243–244.
+- Kohavi, R., Tang, D. y Xu, Y. (2020). *Trustworthy online controlled experiments: A practical guide to A/B testing*. Cambridge University Press.
+- Laplace, P.-S. (1812). *Théorie analytique des probabilités*. París: Courcier.
+- Pearson, K. (1900). On the criterion that a given system of deviations from the probable in the case of a correlated system of variables is such that it can be reasonably supposed to have arisen from random sampling. *Philosophical Magazine, Series 5, 50*(302), 157–175.
+- Stigler, S. M. (1986). *The history of statistics: The measurement of uncertainty before 1900*. Belknap Press of Harvard University Press.
+- Student. (1908). The probable error of a mean. *Biometrika, 6*(1), 1–25.
+- Wilson, E. B. (1927). Probable inference, the law of succession, and statistical inference. *Journal of the American Statistical Association, 22*(158), 209–212.

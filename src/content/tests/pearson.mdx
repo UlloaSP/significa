@@ -1,0 +1,582 @@
+---
+titulo: "Coeficiente de correlación r de Pearson"
+corto: "r de Pearson"
+alias: ["Pearson's correlation coefficient", "Pearson product-moment correlation", "correlación producto-momento", "coeficiente de Bravais-Pearson", "r"]
+familia: correlacion
+orden: 10
+tipo: paramétrico
+anio: 1896
+autores: "Karl Pearson (1895, 1896), a partir de Francis Galton (1885, 1888); distribución muestral exacta de Ronald A. Fisher (1915) y transformación z (1921)"
+pregunta: "¿Existe asociación lineal entre dos variables cuantitativas, en qué sentido y con qué intensidad?"
+resumen: "Mide la intensidad y el sentido de la relación lineal entre dos variables cuantitativas como una covarianza estandarizada entre −1 y 1. Su contraste de ρ = 0 usa una t con n − 2 gl y su intervalo de confianza se obtiene con la transformación z de Fisher. Es la opción adecuada cuando la relación es aproximadamente lineal, sin atípicos influyentes y, para la inferencia, con datos cercanos a la normalidad bivariante."
+respuesta: "Dos variables cuantitativas continuas (intervalo o razón), sin papel de respuesta o predictor"
+escala: [continua]
+predictor: "No hay predictor: las dos variables son simétricas"
+diseno: "Una muestra de unidades independientes en la que se miden las dos variables (datos emparejados por unidad)"
+uso: 5
+usoNota: "Es probablemente el estadístico descriptivo-inferencial más reportado en psicología, ciencias sociales, educación y ciencias de la salud: aparece en casi cualquier tabla de descriptivos como matriz de correlaciones."
+requisitos:
+  - texto: "Las dos variables son cuantitativas, medidas en escala de intervalo o de razón"
+    critico: true
+    comprobar: "Por el instrumento de medida. Una escala ordinal con pocas categorías o un ítem Likert aislado no es de intervalo."
+    siFalla: "Con datos ordinales, ρ de Spearman o τ de Kendall; con una variable dicotómica, la punto-biserial; con categorías ordenadas de continuas latentes, la policórica."
+  - texto: "Pares de observaciones independientes entre sí (cada unidad aporta un solo par)"
+    critico: true
+    comprobar: "Por diseño: sin medidas repetidas del mismo sujeto, sin agrupamiento (familias, aulas, centros) y sin autocorrelación temporal o espacial."
+    siFalla: "Con medidas repetidas, correlación de medidas repetidas (rmcorr) o modelos mixtos; con series temporales, preblanquear o modelar la autocorrelación; con agrupamiento, separar la correlación intra y entre grupos."
+  - texto: "Relación lineal entre las variables"
+    critico: true
+    comprobar: "Diagrama de dispersión con la recta y un suavizado (loess); residuos frente a ajustados de la regresión de Y sobre X."
+    siFalla: "Si la relación es monótona pero curva, ρ de Spearman o τ de Kendall; si no es monótona, correlación de distancias, ξ de Chatterjee o un modelo no lineal; a veces, transformar (logaritmo) linealiza."
+  - texto: "Ausencia de atípicos influyentes (bivariantes o de alto apalancamiento)"
+    critico: true
+    comprobar: "Diagrama de dispersión; apalancamiento y distancias de Cook de la regresión; recalcular r quitando cada punto (jackknife); distancia de Mahalanobis robusta."
+    siFalla: "Verificar si son errores. Si son datos legítimos, reportar r con y sin ellos y añadir una correlación robusta (Spearman, percentage bend, skipped correlation)."
+  - texto: "Normalidad bivariante, para que la t, la transformación z y sus valores p e IC sean exactos o bien aproximados"
+    critico: false
+    comprobar: "QQ de cada variable y de los residuos; elipse de dispersión; test multivariante de Mardia o Henze-Zirkler solo como apoyo, nunca como filtro."
+    siFalla: "Para el contraste de ρ = 0, el test de permutación o la t con errores robustos (HC4); para el IC, bootstrap BCa. Con colas pesadas o asimetría fuerte, Spearman o una correlación robusta."
+  - texto: "Homocedasticidad: la dispersión de Y alrededor de la recta es constante a lo largo de X"
+    critico: false
+    comprobar: "Gráfico de residuos frente a ajustados (forma de embudo); test de Breusch-Pagan como apoyo."
+    siFalla: "La heterocedasticidad con independencia lineal infla el error tipo I del contraste de ρ = 0, incluso por permutación. Usa el test t con error típico HC4 o un bootstrap por pares."
+  - texto: "Variabilidad no restringida en ninguna de las dos variables"
+    critico: false
+    comprobar: "Comparar la DE muestral con la de la población de referencia; revisar si la muestra se seleccionó por una de las variables (admitidos, contratados, pacientes graves)."
+    siFalla: "Interpretar r solo para el rango observado; corregir por restricción de rango (Thorndike, caso 2) si se conoce la DE poblacional."
+  - texto: "Tamaño muestral suficiente para la precisión deseada"
+    critico: false
+    comprobar: "Anchura del IC por la transformación z antes de recoger datos; con n menor que 30 los IC de r son muy anchos."
+    siFalla: "Planificar n por precisión (anchura del IC) y no solo por potencia; evitar interpretar r de muestras pequeñas como estimaciones estables."
+efecto: "El propio r (y r² como proporción de varianza compartida), con IC 95 % por la transformación z de Fisher; pendiente de regresión en unidades originales si interesa la magnitud práctica"
+alternativas: ["spearman", "kendall", "correlacion-distancia", "regresion-lineal", "permutacion", "bootstrap", "correlacion-parcial"]
+graficas: ["Dispersion", "MatrizCorrelacion", "DistribucionNula", "Potencia"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import MatrizCorrelacion from "../../components/graficas/MatrizCorrelacion.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Potencia from "../../components/graficas/Potencia.astro";
+import { normal, correlacionados } from "../../lib/estadistica";
+import Galeria from "../../components/Galeria.astro";
+
+export const valle = [4.1, 5.0, 5.6, 6.3, 7.0, 7.4, 8.2, 8.9, 9.8, 11.5];
+export const auc = [96, 128, 106, 121, 149, 126, 168, 139, 172, 198];
+export const ax = [10, 8, 13, 9, 11, 14, 6, 4, 12, 7, 5];
+export const ay1 = [8.04, 6.95, 7.58, 8.81, 8.33, 9.96, 7.24, 4.26, 10.84, 4.82, 5.68];
+export const ay2 = [9.14, 8.14, 8.74, 8.77, 9.26, 8.1, 6.13, 3.1, 9.13, 7.26, 4.74];
+export const ay3 = [7.46, 6.77, 12.74, 7.11, 7.81, 8.84, 6.08, 5.39, 8.15, 6.42, 5.73];
+export const ax4 = [8, 8, 8, 8, 8, 8, 8, 19, 8, 8, 8];
+export const ay4 = [6.58, 5.76, 7.71, 8.84, 8.47, 7.04, 5.25, 12.5, 5.56, 7.91, 6.89];
+export const pob = correlacionados(240, 0.6, 11, 0, 1, 0, 1);
+export const seleccion = pob.x.map((v) => (v > 0.43 ? 1 : 0));
+export const selX = pob.x.filter((v) => v > 0.43);
+export const selY = pob.y.filter((v, i) => pob.x[i] > 0.43);
+export const valleCreat = correlacionados(80, 0.5, 21, 7, 1.5, 1.2, 0.25);
+export const ruido = normal(80, 0, 0.12, 23);
+export const magnesio = valleCreat.x.map((v, i) => 2.4 - 0.08 * v + ruido[i]);
+export const edad = normal(80, 55, 9, 24);
+
+## Qué pregunta responde
+
+El coeficiente $r$ de Pearson resume en un número entre −1 y 1 cuánto se ajusta una nube de puntos a una recta y en qué sentido sube o baja. Responde a dos preguntas distintas que conviene no mezclar:
+
+- **Descriptiva:** ¿con qué intensidad y en qué sentido se asocian linealmente $X$ e $Y$ en esta muestra? La respuesta es $r$, mejor con su [intervalo de confianza](/conceptos/intervalos-confianza/).
+- **Inferencial:** ¿es compatible lo observado con una correlación poblacional $\rho$ nula (o igual a un valor $\rho_0$)? La respuesta es un contraste con su [valor p](/conceptos/valor-p/).
+
+A diferencia de la [regresión lineal](/tests/regresion-lineal/), la correlación trata a las dos variables de forma simétrica: no hay respuesta ni predictor, y $r_{XY} = r_{YX}$. Ejemplos de uso:
+
+- **Psicología y educación:** relación entre horas de estudio y rendimiento, entre dos subescalas de un cuestionario, validez convergente de un test nuevo con uno establecido.
+- **Medicina y epidemiología:** asociación entre un biomarcador y la presión arterial, entre índice de masa corporal y glucemia.
+- **Biología y ecología:** alometría (longitud y peso, tras tomar logaritmos), covariación de rasgos morfológicos, heredabilidad entre padres e hijos (el problema que dio origen al coeficiente).
+- **Economía y finanzas:** correlación entre rentabilidades de activos para construir carteras diversificadas.
+- **Neurociencia:** correlación entre una medida cerebral y una conductual, terreno en el que los atípicos y las muestras pequeñas han causado muchos problemas.
+
+Si lo que quieres es predecir $Y$ a partir de $X$, cuantificar cuánto cambia $Y$ por unidad de $X$ o ajustar por otras variables, la herramienta es la regresión; la correlación no da unidades ni separa causas.
+
+## Gráficas habituales
+
+Las gráficas principales usan el caso del ejemplo resuelto (datos ilustrativos): diez receptores de trasplante hepático estables, tratados con tacrolimus de liberación inmediata dos veces al día, a los que se hace un perfil farmacocinético abreviado. En cada uno se mide el nivel valle antes de la dosis (C0, ng/mL) y el área bajo la curva de concentración entre 0 y 12 h (AUC0–12, ng·h/mL), que resume la exposición al fármaco. La pregunta es si el valle sigue linealmente a la exposición.
+
+**Diagrama de dispersión con recta.** Es la gráfica obligatoria. Muestra la forma de la relación, los atípicos y la heterocedasticidad de un vistazo. La banda alrededor de la recta es el IC de la media condicional; debe estrecharse hacia el centro de $X$. Preocupa una curva sistemática alrededor de la recta, un punto aislado que "tira" de ella o un abanico.
+
+<Dispersion titulo="Nivel valle de tacrolimus y AUC0–12" x={valle} y={auc} etiquetaX="Nivel valle C0 (ng/mL)" etiquetaY="AUC0–12 (ng·h/mL)" pie="Cada punto es un receptor: r = 0.90, con una pendiente de 12.6 ng·h/mL por cada ng/mL de valle. La nube se ajusta a la recta sin curvatura apreciable ni puntos aislados; los valles extremos (4.1 y 11.5 ng/mL) tienen más apalancamiento, pero siguen la tendencia. Preocuparía una curva, un abanico o un punto que tirara de la recta." />
+
+**Residuos frente a ajustados.** La misma información, con la tendencia lineal ya eliminada. Lo correcto es una banda horizontal sin forma alrededor de cero; una U revela curvatura y un embudo, heterocedasticidad.
+
+<Dispersion titulo="Residuos de la recta: valle y AUC" x={valle} y={auc} modo="residuos" pie="Sin patrón visible: no hay curvatura ni embudo. Con solo 10 receptores, este gráfico detecta únicamente problemas groseros." />
+
+**El cuarteto de Anscombe.** Anscombe (1973) construyó cuatro conjuntos de 11 pares con las mismas medias, varianzas, recta de regresión ($y = 3 + 0.5x$) y correlación ($r = 0.816$). Solo el primero es una relación lineal con ruido. El segundo es una curva perfecta; el tercero, una recta perfecta con un atípico; el cuarto, una nube sin relación alguna en la que un único punto de apalancamiento extremo crea toda la correlación. Matejka y Fitzmaurice (2017) llevaron la idea al extremo con el *Datasaurus dozen*: trece nubes con estadísticos idénticos hasta dos decimales, una de ellas con forma de dinosaurio (idea original de Alberto Cairo).
+
+<Galeria>
+
+<Dispersion titulo="Anscombe I: relación lineal con ruido" x={ax} y={ay1} etiquetaX="x" etiquetaY="y" pie="r = 0.816. Es el único de los cuatro conjuntos en que r describe bien los datos." />
+
+<Dispersion titulo="Anscombe II: relación curva sin ruido" x={ax} y={ay2} etiquetaX="x" etiquetaY="y" pie="r = 0.816 con una parábola perfecta. La recta infravalora los extremos y sobrevalora el centro." />
+
+<Dispersion titulo="Anscombe III: recta perfecta con un atípico" x={ax} y={ay3} etiquetaX="x" etiquetaY="y" pie="r = 0.816, pero sin el punto (13, 12.74) la correlación sería prácticamente 1. Un atípico vertical rebaja r." />
+
+<Dispersion titulo="Anscombe IV: un punto de apalancamiento crea la correlación" x={ax4} y={ay4} etiquetaX="x" etiquetaY="y" pie="r = 0.816 fabricado por un único punto en x = 19; los otros diez tienen x = 8 y no informan de ninguna relación." />
+
+</Galeria>
+
+**Restricción de rango.** Simular una población de candidatos a trasplante con $\rho = 0.6$ entre el MELD y los días de UCI tras el trasplante, y observar solo el tercio con el MELD más alto, muestra cómo se aplana la nube.
+
+<Galeria>
+
+<Dispersion titulo="Todos los candidatos, con el tercio de MELD más alto destacado" x={pob.x} y={pob.y} grupos={seleccion} nombresGrupos={["No incluidos", "MELD más alto"]} etiquetaX="MELD en la evaluación (z)" etiquetaY="Días de UCI tras el trasplante (z)" pie="Población simulada con ρ = 0.6, en puntuaciones z. Si solo se observa a quienes tienen el MELD más alto (por ejemplo, porque son los que llegan a trasplantarse), la correlación esperada baja a unos 0.37." />
+
+<Dispersion titulo="Solo el tercio con MELD más alto" x={selX} y={selY} etiquetaX="MELD en la evaluación (z)" etiquetaY="Días de UCI tras el trasplante (z)" pie="La misma relación vista dentro del rango restringido: la nube es más redonda y la recta explica mucha menos varianza. Concluir que el MELD 'apenas se relaciona' con la estancia en UCI sería un error de restricción de rango." />
+
+</Galeria>
+
+**Matriz de correlaciones.** Con varias variables, el mapa de calor resume todas las correlaciones bivariantes. Sirve como vista general, no como prueba: cada celda requiere su propio diagrama, y probar todas las correlaciones de una matriz plantea un problema de [comparaciones múltiples](/conceptos/comparaciones-multiples/).
+
+<MatrizCorrelacion titulo="Valle de tacrolimus, creatinina, magnesio y edad" variables={[{ nombre: "Valle (ng/mL)", valores: valleCreat.x }, { nombre: "Creatinina (mg/dL)", valores: valleCreat.y }, { nombre: "Magnesio (mg/dL)", valores: magnesio }, { nombre: "Edad (años)", valores: edad }]} pie="80 receptores simulados: el valle se asocia positivamente con la creatinina y negativamente con el magnesio, y la edad es independiente de ambos. Busca bloques de color intenso; los cercanos a cero no descartan relaciones no lineales." />
+
+**Distribución nula.** Sitúa el $t$ observado en la distribución $t$ con $n-2$ gl.
+
+<DistribucionNula titulo="Distribución t con 8 gl bajo H₀: ρ = 0" dist="t" gl={8} observado={6.00} pie="Cómo se distribuiría el estadístico t si valle y AUC no estuvieran correlacionados. El t de los diez receptores (6.00) queda muy lejos de los valores críticos ±2.306; el área más allá de ±6.00 es el valor p bilateral, 0.0003." />
+
+## Origen e historia
+
+La idea de **correlación** nace con Francis Galton y la herencia. Entre 1885 y 1886 presentó y publicó sus datos de estatura de padres e hijos y describió la "regresión hacia la mediocridad": los hijos de padres muy altos son, en promedio, altos pero menos extremos que sus padres. En 1888, en "Co-relations and their measurement", generalizó la observación: si se expresan dos medidas en unidades de su propia variabilidad, la pendiente de la recta de regresión es la misma en ambas direcciones y mide el grado de "co-relación". Galton estimaba ese número gráficamente, a partir de las medianas de columnas de una tabla. El símbolo $r$ procede de *regression*.
+
+Auguste Bravais (1846) ya había escrito la densidad normal bivariante con un parámetro equivalente, pero no lo interpretó como medida de asociación. Fue Karl Pearson quien, en una nota de 1895 y en el largo artículo de 1896 de sus *Mathematical contributions to the theory of evolution*, dio la fórmula del "producto de momentos" que usamos hoy y mostró que es el estimador del parámetro de correlación de la normal bivariante (por eso el nombre en inglés, *product-moment correlation*). Stigler (1989) reconstruye esta historia con detalle.
+
+La teoría inferencial llegó después. "Student" (1908) estudió por simulación manual la distribución de $r$ en muestras pequeñas. Ronald A. Fisher dedujo en 1915 la distribución exacta de $r$ bajo normalidad bivariante, y en 1921 propuso la transformación $z = \operatorname{artanh}(r)$, que estabiliza la varianza y hace casi normal la distribución: es la base del intervalo de confianza que se usa hoy. Hotelling (1953) refinó estas aproximaciones.
+
+Desde muy pronto se advirtieron los riesgos. Pearson (1897) describió la **correlación espuria** que aparece al correlacionar índices con un denominador común; Yule (1926) mostró las "correlaciones sin sentido" entre series temporales con tendencia; Robinson (1950) demostró que las correlaciones entre agregados geográficos pueden diferir drásticamente de las individuales; y Anscombe (1973) construyó cuatro conjuntos de datos con el mismo $r$ y formas completamente distintas, un recordatorio de que la correlación nunca debe leerse sin el diagrama.
+
+## Intuición
+
+Centra cada variable restando su media. Para cada unidad, el producto $(x_i - \bar x)(y_i - \bar y)$ es positivo si la unidad está por encima de la media en ambas variables o por debajo en ambas, y negativo si está por encima en una y por debajo en la otra. La **covarianza** es el promedio de esos productos: positiva si dominan los puntos en los cuadrantes "de acuerdo", negativa si dominan los cuadrantes "en desacuerdo", cercana a cero si se compensan.
+
+La covarianza tiene un defecto: sus unidades son las de $X$ por las de $Y$ (ng/mL por ng·h/mL, centímetros por kilos), así que su tamaño no dice nada por sí solo. Pearson la **estandariza** dividiendo por el producto de las dos desviaciones típicas. Equivale a convertir ambas variables a puntuaciones $z$ y promediar los productos. El resultado no tiene unidades, está acotado entre −1 y 1 y no cambia si se transforma linealmente cualquiera de las variables (pasar de grados Celsius a Fahrenheit no altera $r$; cambiar el signo de una variable cambia el signo de $r$).
+
+Hay otras lecturas equivalentes (Rodgers y Nicewander, 1988, reúnen trece):
+
+- $r$ es la **pendiente** de la recta de regresión cuando ambas variables están en puntuaciones $z$. Si $X$ sube una DE, la predicción de $Y$ sube $r$ DE. Como $\lvert r \rvert \le 1$, la predicción siempre es menos extrema que el predictor: esa es la regresión a la media de Galton.
+- $r$ es el **coseno del ángulo** entre los vectores centrados de $X$ y de $Y$ en $\mathbb{R}^n$. Correlación 0 significa vectores ortogonales; $\pm 1$, vectores alineados.
+- $r^2$ es la **proporción de varianza compartida**: la fracción de la varianza de $Y$ que explica la recta de mínimos cuadrados sobre $X$ (y viceversa).
+
+Lo que $r$ **no** mide: la pendiente en unidades originales (dos relaciones con el mismo $r$ pueden tener pendientes muy distintas), la existencia de una relación no lineal (una parábola perfecta centrada puede dar $r = 0$) ni la causalidad.
+
+## Hipótesis
+
+Sea $\rho$ la correlación poblacional entre $X$ e $Y$. El contraste habitual es de nulidad:
+
+$$
+H_0: \rho = 0 \qquad \text{frente a} \qquad H_1: \rho \neq 0 \;\; \text{(bilateral)}
+$$
+
+o, si hay una predicción direccional fijada de antemano, $H_1: \rho > 0$ o $H_1: \rho < 0$ (unilaterales).
+
+Con normalidad bivariante, $\rho = 0$ equivale a independencia de $X$ e $Y$. Sin ella, $\rho = 0$ solo significa ausencia de relación **lineal**: puede haber dependencia fuerte con $\rho = 0$. Esta diferencia importa para la validez del contraste (ver más abajo).
+
+A veces interesa una nula no nula, $H_0: \rho = \rho_0$, por ejemplo para comprobar si una validez convergente supera un mínimo de 0.50 o si una correlación replica la de un estudio previo. Ese contraste no usa la $t$, sino la transformación $z$ de Fisher.
+
+## Estadístico de contraste
+
+### El coeficiente
+
+Con $n$ pares $(x_i, y_i)$, medias $\bar x$ e $\bar y$, y las sumas de cuadrados y de productos cruzados
+
+$$
+S_{xx} = \sum_{i=1}^{n} (x_i - \bar x)^2, \qquad S_{yy} = \sum_{i=1}^{n} (y_i - \bar y)^2, \qquad S_{xy} = \sum_{i=1}^{n} (x_i - \bar x)(y_i - \bar y),
+$$
+
+el coeficiente de Pearson es
+
+$$
+r = \frac{S_{xy}}{\sqrt{S_{xx}\, S_{yy}}} = \frac{\operatorname{cov}(x, y)}{s_x\, s_y} = \frac{1}{n-1} \sum_{i=1}^{n} z_{x_i} z_{y_i},
+$$
+
+donde $s_x$ y $s_y$ son las desviaciones típicas muestrales (con divisor $n-1$), $\operatorname{cov}(x,y) = S_{xy}/(n-1)$ es la covarianza muestral y $z_{x_i} = (x_i - \bar x)/s_x$. Por la desigualdad de Cauchy-Schwarz, $\lvert S_{xy} \rvert \le \sqrt{S_{xx} S_{yy}}$, de modo que $-1 \le r \le 1$, con igualdad solo si los puntos están exactamente sobre una recta.
+
+La relación con la regresión de mínimos cuadrados de $Y$ sobre $X$ es directa: la pendiente es $b_1 = S_{xy}/S_{xx} = r\, s_y / s_x$, y el coeficiente de determinación $R^2$ de esa regresión es exactamente $r^2$.
+
+### El contraste de ρ = 0: t con n − 2 gl
+
+El estadístico es
+
+$$
+t = \frac{r\sqrt{n-2}}{\sqrt{1 - r^2}},
+$$
+
+que bajo $H_0: \rho = 0$ sigue una distribución $t$ de Student con $n - 2$ [grados de libertad](/conceptos/grados-libertad/). El porqué: este $t$ es **idéntico** al estadístico $t$ de la pendiente en la regresión de $Y$ sobre $X$, $t = b_1 / \text{ET}(b_1)$. Se pierden dos gl porque la recta estima dos parámetros (intersección y pendiente) antes de calcular la varianza residual. Basta, por tanto, que se cumplan los supuestos de la regresión con $X$ fija (errores independientes, normales y con varianza constante) o, de forma simétrica, que el par sea normal bivariante.
+
+Una forma equivalente: bajo $H_0$ y normalidad bivariante, $(r + 1)/2$ sigue una distribución beta con parámetros $(n/2 - 1,\; n/2 - 1)$. Es lo que usa `scipy.stats.pearsonr` para el valor p, y da exactamente el mismo resultado que la $t$.
+
+Invirtiendo la fórmula se obtiene el **valor crítico de r**: $r_c = t_c / \sqrt{n - 2 + t_c^2}$, con $t_c$ el cuantil $1 - \alpha/2$ de la $t$. Con $\alpha = 0.05$ bilateral, $r_c$ vale 0.632 para $n = 10$, 0.444 para $n = 20$, 0.361 para $n = 30$, 0.279 para $n = 50$ y 0.197 para $n = 100$. Con muestras grandes, correlaciones minúsculas son "significativas"; con muestras pequeñas, solo las enormes.
+
+### La transformación z de Fisher
+
+Para $\rho \neq 0$ la distribución de $r$ es asimétrica (se apelotona contra el límite más cercano, −1 o 1) y su varianza depende de $\rho$: aproximadamente $(1-\rho^2)^2/n$. Fisher (1921) propuso
+
+$$
+z = \operatorname{artanh}(r) = \frac{1}{2}\ln\frac{1 + r}{1 - r},
+$$
+
+que con normalidad bivariante se distribuye de forma aproximadamente normal con
+
+$$
+E(z) \approx \operatorname{artanh}(\rho) + \frac{\rho}{2(n-1)}, \qquad \operatorname{Var}(z) \approx \frac{1}{n-3}.
+$$
+
+La varianza ya no depende de $\rho$: la transformación estabiliza la varianza. El pequeño sesgo $\rho/(2(n-1))$ se ignora en la práctica. Con ella:
+
+- **IC al $(1-\alpha)$:** $z \pm z_{1-\alpha/2}/\sqrt{n-3}$, y se vuelve a la escala de $r$ con $r = \tanh(z)$. El intervalo resultante es asimétrico alrededor de $r$, como debe ser.
+- **Contraste de $H_0: \rho = \rho_0$:** $Z = \left[\operatorname{artanh}(r) - \operatorname{artanh}(\rho_0)\right]\sqrt{n-3}$, comparado con la normal estándar.
+- **Comparar correlaciones** y **combinarlas en metaanálisis**, que se desarrollan en [comparar correlaciones](/tests/comparar-correlaciones/) y en [heterogeneidad](/tests/heterogeneidad-q/).
+
+### Exacto frente a asintótico
+
+Con normalidad bivariante, la $t$ para $\rho = 0$ es **exacta** para cualquier $n \ge 3$. El IC por la $z$ de Fisher es **aproximado**, aunque muy bueno desde $n \approx 10$; la distribución exacta de $r$ para $\rho \neq 0$ existe (Fisher, 1915) y algunos programas la usan para IC exactos. Sin normalidad, ambos son aproximaciones cuya calidad depende de las colas y de la forma de la dependencia (ver robustez). Para la diferencia entre ambos tipos de procedimiento, consulta [exactos y asintóticos](/conceptos/exactos-asintoticos/).
+
+## Requisitos y supuestos en detalle
+
+**Escala cuantitativa.** El coeficiente promedia productos de distancias a la media, de modo que esas distancias deben tener sentido. Con puntuaciones ordinales, $r$ depende de la codificación arbitraria de las categorías. Con muchas categorías y distribuciones simétricas el daño suele ser pequeño; con pocas categorías y asimetría, $r$ se atenúa.
+
+**Independencia de los pares.** Es el supuesto crítico para la inferencia. Si un mismo sujeto aporta varios pares, los gl efectivos son muchos menos que $n - 2$ y el valor p es demasiado pequeño. En series temporales con tendencia o autocorrelación, dos variables sin relación causal alguna pueden dar $r$ altísimos (Yule, 1926): el error típico real es mucho mayor que el nominal. En datos agrupados, la correlación global mezcla la relación dentro de los grupos con la relación entre sus medias, y ambas pueden tener signos opuestos (paradoja de Simpson).
+
+**Linealidad.** $r$ mide ajuste a una **recta**. Una relación curva y monótona (saturación, crecimiento exponencial) da un $r$ menor que la intensidad real de la asociación; una relación en U puede dar $r \approx 0$ con dependencia perfecta. El contraste sigue siendo válido como contraste de ausencia de tendencia lineal, pero la interpretación como "fuerza de la relación" falla.
+
+**Ausencia de atípicos influyentes.** Al basarse en medias y productos de desviaciones, $r$ tiene un punto de ruptura de cero: un solo punto alejado puede llevarlo de 0 a 0.9 o de 0.9 a 0. Lo peligroso son los puntos con alto **apalancamiento** (lejos en $X$) que además se apartan de la tendencia del resto, o los que están lejos en ambas variables a la vez y fabrican una correlación inexistente.
+
+**Normalidad bivariante.** Es lo que hace exacta la $t$ y casi exacto el IC de Fisher, y lo que justifica interpretar $\rho$ como el parámetro que resume toda la dependencia. Implica que cada variable es normal, que la relación es lineal y que la dispersión condicional es constante. Para el contraste de $\rho = 0$ basta menos: si $X$ e $Y$ son **independientes** y al menos una de ellas es normal, la $t$ sigue siendo exacta. El problema surge cuando $\rho = 0$ pero las variables **no** son independientes.
+
+**Homocedasticidad.** Es la parte más olvidada del supuesto anterior. Si la varianza de $Y$ cambia con $X$ (embudo), el error típico de $r$ bajo $H_0$ no es el que supone la $t$, y el error tipo I puede alejarse mucho de α aunque la correlación poblacional sea nula. Hayes (1996) mostró que ni siquiera el test de permutación lo arregla, porque la permutación supone independencia completa, no solo $\rho = 0$.
+
+**Rango no restringido.** Si la muestra cubre solo una parte del rango de $X$ (solo admitidos, solo pacientes graves), $r$ se reduce aunque la relación sea igual de fuerte. No invalida el contraste, pero cambia el parámetro: la correlación de la subpoblación seleccionada no es la de la población.
+
+## Cómo comprobar los supuestos
+
+La herramienta principal es el **diagrama de dispersión**. Ningún índice sustituye a mirarlo, y el cuarteto de Anscombe (más abajo) lo demuestra. Qué buscar:
+
+1. **Forma:** ¿la nube se ajusta a una recta o curva? Superpón un suavizado (loess) y compáralo con la recta.
+2. **Puntos aislados:** ¿hay puntos lejos del resto en $X$, en $Y$ o en ambas? Recalcula $r$ quitando cada uno (jackknife) y mira cuánto cambia.
+3. **Abanico:** ¿la dispersión vertical crece o decrece a lo largo de $X$? Mejor en el gráfico de residuos frente a ajustados.
+4. **Grupos:** ¿hay subnubes (sexos, centros, años) con tendencias distintas? Colorea por la variable de agrupamiento si la tienes.
+5. **Marginales:** histogramas o QQ de cada variable para ver asimetría o colas pesadas.
+
+Para la influencia, los diagnósticos de la regresión de $Y$ sobre $X$ sirven: apalancamiento $h_i = 1/n + (x_i - \bar x)^2/S_{xx}$, distancia de Cook, residuos estudentizados. Como $r$ es simétrico, conviene mirar también la regresión inversa o una distancia de Mahalanobis robusta (determinante de covarianza mínima), que detecta atípicos bivariantes que no lo son en ninguna marginal.
+
+<Nota tipo="cuidado">
+No uses tests de normalidad (Shapiro-Wilk, Mardia) como filtro para decidir entre Pearson y Spearman. Con muestras pequeñas no detectan problemas serios; con muestras grandes rechazan desviaciones irrelevantes; y elegir el test según el resultado de otro test altera el error tipo I del procedimiento completo. Decide por el diseño, el tipo de variable y el gráfico. Más en [supuestos y diagnóstico](/conceptos/supuestos/).
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+**Normalidad y valor p.** Para el contraste de $\rho = 0$ con variables independientes, la $t$ es bastante robusta a la no normalidad moderada. Las simulaciones de Bishara y Hittner (2012) muestran que con distribuciones muy asimétricas o de colas pesadas el error tipo I puede inflarse algo y, sobre todo, la potencia cae frente a Spearman o a transformaciones de rango normalizadas. Su recomendación práctica: con distribuciones claramente no normales, Spearman o la transformación inversa normal de los rangos conservan el control del error y suelen ganar potencia.
+
+**Normalidad y el IC.** El IC de Fisher es mucho menos robusto que el contraste. Con curtosis alta, la varianza real de $z$ es mayor que $1/(n-3)$ y el IC al 95 % puede cubrir bastante menos del 95 % (Bishara y Hittner, 2017). Alternativas: bootstrap por pares con BCa, o ajustar la varianza por la curtosis.
+
+**Heterocedasticidad.** El test de permutación no protege. Sí lo hace el contraste de la pendiente con errores típicos consistentes a la heterocedasticidad (HC3 o HC4), que Wilcox recomienda para correlaciones, o el bootstrap por pares.
+
+**Atípicos.** Las opciones se dividen en dos familias:
+
+- **Correlaciones de rangos:** [ρ de Spearman](/tests/spearman/) y [τ de Kendall](/tests/kendall/). Acotan la influencia de cada punto, aunque un punto en ambas colas sigue pesando.
+- **Correlaciones robustas:** *percentage bend* (Wilcox, 1994), *winsorizada*, y *skipped correlation*, que primero elimina atípicos bivariantes con un criterio robusto y luego calcula Pearson o Spearman con los restantes, ajustando el contraste por esa eliminación (Pernet, Wilcox y Rousselet, 2013). Están en `pingouin.corr` y en el paquete WRS2 de R.
+
+**Eficiencia.** Con normalidad bivariante, Pearson es el contraste más potente de independencia. La [eficiencia relativa asintótica](/conceptos/robustez/) (el cociente de tamaños muestrales que necesitan dos tests para la misma potencia cuando $n$ crece) de Spearman y de Kendall frente a Pearson es $9/\pi^2 \approx 0.91$: el coste de usar rangos con datos normales es pequeño, y con colas pesadas los rangos pueden ser mucho más eficientes.
+
+**Dependencia de las observaciones.** Ningún arreglo de la fórmula lo resuelve; hay que modelar la estructura: correlación de medidas repetidas (Bakdash y Marusich, 2017), [modelos mixtos](/tests/modelos-mixtos/), o correlaciones entre series tras eliminar la autocorrelación.
+
+## Tamaño del efecto e intervalos
+
+$r$ es en sí un [tamaño del efecto](/conceptos/tamano-efecto/) estandarizado. Hay que reportarlo siempre con su IC, porque las correlaciones de muestras pequeñas son muy imprecisas: con $n = 30$ y $r = 0.30$, el IC 95 % va de −0.07 a 0.60.
+
+**$r^2$ como varianza compartida.** $r^2$ es la proporción de la varianza de $Y$ asociada linealmente a $X$. Es útil para entender la relación con la regresión, pero como métrica de importancia engaña: $r = 0.30$ da $r^2 = 0.09$, lo que suena trivial, aunque una correlación de 0.30 entre un tratamiento y la supervivencia puede corresponder a diferencias clínicas enormes (Rosenthal y Rubin, 1982, lo ilustraron con su *binomial effect size display*: $r = 0.30$ equivale a pasar de un 35 % a un 65 % de éxito en grupos equilibrados). Para comparar magnitudes, usa $r$; para hablar de unidades, usa la pendiente.
+
+**Valores de referencia.** Cohen (1988) propuso 0.10, 0.30 y 0.50 como efectos pequeño, mediano y grande, advirtiendo que eran convenciones para cuando no hay nada mejor. Gignac y Szodorai (2016), a partir de la distribución de correlaciones publicadas en psicología de las diferencias individuales, propusieron 0.10, 0.20 y 0.30 como pequeño, típico y relativamente grande. La comparación pertinente es siempre con las correlaciones habituales en tu campo y con la relevancia práctica.
+
+**Sesgo de r.** $r$ es un estimador ligeramente sesgado hacia cero: $E(r) \approx \rho\,[1 - (1-\rho^2)/(2n)]$. Olkin y Pratt (1958) dieron el estimador insesgado $r\,{}_2F_1\!\left(\tfrac12, \tfrac12; \tfrac{n-2}{2}; 1 - r^2\right)$, que importa poco salvo en muestras pequeñas o en metaanálisis.
+
+**Atenuación por error de medida.** Si las variables se miden con fiabilidades $r_{xx}$ y $r_{yy}$, la correlación observada se atenúa respecto a la de las puntuaciones verdaderas. La corrección de Spearman (1904) es
+
+$$
+\hat\rho_{\text{verdadera}} = \frac{r_{xy}}{\sqrt{r_{xx}\, r_{yy}}}.
+$$
+
+Puede superar 1 con fiabilidades mal estimadas y su IC es más ancho que el de $r$. Es estándar en metaanálisis psicométricos (Hunter y Schmidt); en estudios primarios, los modelos de ecuaciones estructurales con variables latentes cumplen la misma función.
+
+**Restricción de rango.** Si $X$ tiene DE $s$ en la muestra seleccionada y $S$ en la población, y la selección se hizo solo sobre $X$, la corrección de Thorndike (caso 2) es
+
+$$
+\hat\rho = \frac{r\,(S/s)}{\sqrt{1 - r^2 + r^2 (S/s)^2}}.
+$$
+
+Por ejemplo, con normalidad bivariante y $\rho = 0.60$ en la población, quedarse solo con el tercio superior de $X$ reduce la DE de $X$ a un 53 % de la original y la correlación esperada a unos 0.37; la fórmula, aplicada a la inversa, recupera 0.60.
+
+## Potencia y tamaño muestral
+
+La [potencia](/conceptos/potencia/) para $H_0: \rho = 0$ frente a una $\rho$ concreta se aproxima bien con la transformación de Fisher:
+
+$$
+1 - \beta \approx \Phi\!\left(\operatorname{artanh}(\rho)\,\sqrt{n-3} - z_{1-\alpha/2}\right),
+$$
+
+y despejando,
+
+$$
+n \approx \left(\frac{z_{1-\alpha/2} + z_{1-\beta}}{\operatorname{artanh}(\rho)}\right)^2 + 3.
+$$
+
+Con $\alpha = 0.05$ bilateral y potencia 0.80: $\rho = 0.50$ necesita unas 29–30 parejas, $\rho = 0.30$ unas 85, $\rho = 0.20$ unas 194 y $\rho = 0.10$ unas 783. `pingouin.power_corr` da 29, 85 y 194 para las tres primeras. G\*Power, `pwr.r.test` en R y `pingouin.power_corr` hacen el cálculo.
+
+<Potencia titulo="Potencia del contraste de ρ = 0 según n" tipo="r" efectos={[0.2, 0.3, 0.5]} nMax={250} pie="Aproximación por la z de Fisher, α = 0.05 bilateral. Con ρ = 0.2, ni 150 parejas alcanzan el 80 % de potencia; con ρ = 0.5 bastan unas 30." />
+
+Hay un segundo criterio, a menudo más exigente: la **precisión**. Schönbrodt y Perugini (2013) estudiaron por simulación cuándo se "estabiliza" una correlación (cuándo deja de salir de un corredor de ±0.10 alrededor del valor real al añadir datos) y encontraron que en condiciones típicas hacen falta del orden de 250 observaciones. Con $n = 85$, suficiente para detectar $\rho = 0.30$, el IC 95 % sigue teniendo una anchura de casi 0.40. Si el objetivo es estimar la correlación y no solo rechazar que sea cero, planifica $n$ por la anchura del IC (Bonett y Wright, 2000, dan fórmulas).
+
+## Ejemplo resuelto
+
+Diez receptores de trasplante hepático estables, con tacrolimus de liberación inmediata cada 12 h, tienen un perfil farmacocinético abreviado: nivel valle antes de la dosis ($x$, C0 en ng/mL) y área bajo la curva entre 0 y 12 h ($y$, AUC0–12 en ng·h/mL). Datos ilustrativos:
+
+<div className="tabla-desplazable">
+
+| Receptor | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Valle $x$ | 4.1 | 5.0 | 5.6 | 6.3 | 7.0 | 7.4 | 8.2 | 8.9 | 9.8 | 11.5 |
+| AUC0–12 $y$ | 96 | 128 | 106 | 121 | 149 | 126 | 168 | 139 | 172 | 198 |
+
+</div>
+
+**1. Medias.** $\bar x = 73.8/10 = 7.38$ ng/mL; $\bar y = 1403/10 = 140.3$ ng·h/mL.
+
+**2. Sumas de cuadrados y de productos.** Con las desviaciones $x_i - \bar x$ = (−3.28, −2.38, −1.78, −1.08, −0.38, 0.02, 0.82, 1.52, 2.42, 4.12) e $y_i - \bar y$ = (−44.3, −12.3, −34.3, −19.3, 8.7, −14.3, 27.7, −1.3, 31.7, 57.7):
+
+$$
+S_{xx} = 46.716, \qquad S_{yy} = 9046.1, \qquad S_{xy} = 588.06.
+$$
+
+Equivalen a $s_x = 2.278$ ng/mL, $s_y = 31.70$ ng·h/mL y una covarianza de $588.06/9 = 65.34$.
+
+**3. Coeficiente.**
+
+$$
+r = \frac{588.06}{\sqrt{46.716 \times 9046.1}} = \frac{588.06}{650.075} = 0.9046, \qquad r^2 = 0.8183.
+$$
+
+El 82 % de la varianza del AUC se asocia linealmente con el valle. La pendiente de regresión es $b_1 = 588.06/46.716 = 12.59$ ng·h/mL por cada ng/mL de valle, con intersección $140.3 - 12.588 \times 7.38 = 47.40$.
+
+**4. Estadístico t.**
+
+$$
+t = \frac{0.9046\sqrt{8}}{\sqrt{1 - 0.8183}} = \frac{2.5586}{0.4263} = 6.003, \qquad \text{gl} = 8.
+$$
+
+El valor crítico bilateral con α = 0.05 es $t_{0.975;\,8} = 2.306$ (equivalente a $r_c = 0.632$). El valor p bilateral es $2\,P(T_8 \ge 6.003) = 0.00032$.
+
+**5. IC 95 % por la z de Fisher.**
+
+$$
+z = \operatorname{artanh}(0.9046) = 1.4970, \qquad \text{ET} = 1/\sqrt{7} = 0.3780,
+$$
+
+$$
+1.4970 \pm 1.96 \times 0.3780 = [0.7562,\; 2.2378] \;\Rightarrow\; [\tanh(0.7562),\; \tanh(2.2378)] = [0.639,\; 0.977].
+$$
+
+El intervalo es asimétrico: se extiende 0.27 por debajo de $r$ y solo 0.07 por encima, porque $r$ está cerca del techo.
+
+**6. Comprobaciones.** Los dos receptores de los extremos (valles de 4.1 y 11.5 ng/mL) tienen el mayor apalancamiento ($h = 0.330$ y $h = 0.463$). Recalcular $r$ quitando cada observación da valores entre 0.839 y 0.934: ningún punto domina el resultado. Un test de permutación con 9999 reordenaciones da $p \approx 0.0008$ y un IC bootstrap BCa de [0.68, 0.98]; ambos coinciden en lo sustancial con el análisis paramétrico.
+
+**Decisión e interpretación.** Se rechaza $H_0: \rho = 0$. En estos receptores, un valle más alto se asocia con una exposición mayor, con una correlación muy fuerte, $r = 0.90$, IC 95 % [0.64, 0.98]. La amplitud del intervalo recuerda que con 10 receptores solo podemos afirmar que la correlación poblacional es, como poco, moderadamente alta. Y una correlación alta entre pacientes no dice con qué precisión el valle de un paciente concreto predice su AUC: eso lo mide el error de predicción de la regresión, no $r$.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pingouin
+import numpy as np
+from scipy import stats
+import pingouin as pg
+
+# Nivel valle de tacrolimus (ng/mL) y AUC0-12 (ng·h/mL) de 10 receptores
+valle = np.array([4.1, 5.0, 5.6, 6.3, 7.0, 7.4, 8.2, 8.9, 9.8, 11.5])
+auc = np.array([96, 128, 106, 121, 149, 126, 168, 139, 172, 198], dtype=float)
+n = len(valle)
+
+# Cálculo a mano
+dx, dy = valle - valle.mean(), auc - auc.mean()
+sxx, syy, sxy = (dx**2).sum(), (dy**2).sum(), (dx * dy).sum()
+r = sxy / np.sqrt(sxx * syy)
+t = r * np.sqrt(n - 2) / np.sqrt(1 - r**2)
+p = 2 * stats.t.sf(abs(t), n - 2)
+print(sxx, syy, sxy)                      # 46.716 9046.1 588.06
+print(round(r, 4), round(t, 3), p)        # 0.9046 6.003 0.000322
+
+# IC 95 % por la z de Fisher
+z = np.arctanh(r)
+et = 1 / np.sqrt(n - 3)
+print(np.tanh(z + np.array([-1, 1]) * 1.959964 * et))  # [0.6388 0.9775]
+
+# scipy: r, valor p e IC (método de Fisher por defecto)
+res = stats.pearsonr(valle, auc)
+print(res.statistic, res.pvalue)          # 0.90460... 0.000322
+print(res.confidence_interval(confidence_level=0.95))  # (0.6388, 0.9775)
+
+# Alternativas sin normalidad: permutación y bootstrap BCa
+perm = stats.permutation_test(
+    (valle,), lambda a: stats.pearsonr(a, auc).statistic,
+    permutation_type="pairings", n_resamples=9999, random_state=1)
+print(perm.pvalue)                        # 0.0008
+boot = stats.bootstrap(
+    (valle, auc), lambda a, b: stats.pearsonr(a, b).statistic,
+    paired=True, vectorized=False, n_resamples=9999,
+    method="BCa", random_state=1)
+print(boot.confidence_interval)           # (0.6799, 0.9804)
+
+# pingouin: r, IC, p, factor de Bayes y potencia observada en una tabla
+print(pg.corr(valle, auc))
+#           n         r          CI95     p_val    BF10     power
+# pearson  10  0.904603  [0.64, 0.98]  0.000322  97.387  0.983152
+
+# Correlaciones robustas
+print(pg.corr(valle, auc, method="percbend"))  # r = 0.865
+# method="skipped" o "shepherd" eliminan atípicos bivariantes antes de correlacionar;
+# usan un estimador robusto con componente aleatoria, así que el resultado puede variar entre ejecuciones
+
+# Tamaño muestral para potencia 0.80 con rho = 0.3
+print(pg.power_corr(r=0.3, power=0.8))    # 84.07 -> 85 parejas
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+valle <- c(4.1, 5.0, 5.6, 6.3, 7.0, 7.4, 8.2, 8.9, 9.8, 11.5)
+auc   <- c(96, 128, 106, 121, 149, 126, 168, 139, 172, 198)
+
+# Contraste t con IC por z de Fisher
+cor.test(valle, auc, method = "pearson")
+# t = 6.0025, df = 8, p-value = 0.0003225
+# 95 percent confidence interval: 0.6388304 0.9774890
+# sample estimates: cor 0.9046032
+
+# Unilateral (H1: rho > 0)
+cor.test(valle, auc, alternative = "greater")
+
+# La misma t que la pendiente de la regresión
+summary(lm(auc ~ valle))    # pendiente 12.588, t = 6.003
+
+# Diagnóstico visual
+plot(valle, auc); abline(lm(auc ~ valle)); lines(lowess(valle, auc), lty = 2)
+
+# Correlaciones robustas (install.packages("WRS2"))
+library(WRS2)
+pbcor(valle, auc)           # percentage bend
+wincor(valle, auc)          # winsorizada al 20 %
+
+# Factor de Bayes (install.packages("BayesFactor"))
+library(BayesFactor)
+correlationBF(valle, auc)
+
+# Potencia (install.packages("pwr"))
+library(pwr)
+pwr.r.test(r = 0.3, power = 0.8, sig.level = 0.05)   # n ≈ 84.07
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> El nivel valle de tacrolimus se correlacionó positivamente con el AUC0–12, *r*(8) = .90, IC 95 % [.64, .98], *p* < .001 (*n* = 10 receptores). El diagrama de dispersión no mostró curvatura ni observaciones influyentes; eliminar cualquier observación dejó *r* entre .84 y .93.
+
+En APA 7 los gl ($n - 2$) van entre paréntesis y los coeficientes que no pueden superar 1 se escriben sin cero inicial (.92), aunque muchas revistas aceptan 0.92. No omitas:
+
+- el IC de $r$, no solo el valor p;
+- $n$ (sobre todo si hay datos perdidos y cada correlación usa un $n$ distinto);
+- el diagrama de dispersión o, al menos, una frase sobre linealidad y atípicos;
+- si el contraste es unilateral, que estaba planificado;
+- en matrices de correlaciones, si y cómo se corrigió por multiplicidad.
+
+Más en [cómo reportar](/conceptos/como-reportar/).
+
+## Errores frecuentes
+
+1. **Interpretar r sin mirar el diagrama.** El cuarteto de Anscombe y el Datasaurus muestran que el mismo $r$ puede describir relaciones opuestas. Ningún $r$ debería publicarse sin su diagrama, al menos en material suplementario.
+
+2. **Correlación no es causalidad.** Una correlación entre $X$ e $Y$ es compatible con que $X$ cause $Y$, con que $Y$ cause $X$, con una causa común $Z$ (confusión), con selección de la muestra por una consecuencia de ambas (sesgo de colisionador) o con azar. El ejemplo clásico: el consumo de helado y los ahogamientos correlacionan porque ambos dependen del calor. Establecer causalidad requiere diseño (aleatorización) o supuestos causales explícitos, no un $r$ mayor.
+
+3. **La falacia ecológica.** Una correlación entre medias de grupos (países, regiones, escuelas) no informa sobre la correlación entre individuos. Robinson (1950) mostró con el censo de EE. UU. de 1930 que la correlación entre ser de raza negra y ser analfabeto era de 0.20 a nivel individual y de 0.95 entre las nueve divisiones geográficas. Promediar elimina la variabilidad dentro de los grupos, que es casi toda.
+
+4. **Correlaciones espurias por construcción.** Correlacionar dos índices con un denominador común (gasto per cápita frente a ingresos per cápita), una parte con el total que la contiene, o un cambio con su valor inicial, genera correlación aunque no exista relación sustantiva (Pearson, 1897). Lo mismo ocurre con series temporales con tendencia (Yule, 1926): diferencia o modela la tendencia antes de correlacionar.
+
+5. **Concluir "no hay relación" porque r ≈ 0.** Solo se descarta una relación **lineal**. Una relación en U (como la del IMC del receptor y las horas de ventilación tras el trasplante) o una relación que existe solo en un subgrupo pueden dar $r \approx 0$. Si sospechas dependencia no lineal, usa la [correlación de distancias](/tests/correlacion-distancia/).
+
+6. **Ignorar la restricción de rango.** Validar una prueba de selección solo con los seleccionados infravalora su validez. Ocurre en admisiones universitarias, contratación y estudios clínicos con criterios de inclusión estrictos.
+
+7. **Agrupar poblaciones heterogéneas.** Juntar hombres y mujeres al correlacionar altura y peso, o varias especies al correlacionar rasgos, mezcla la relación dentro de los grupos con las diferencias entre ellos. La correlación global puede tener el signo contrario a todas las intragrupo (paradoja de Simpson).
+
+8. **Usar varias medidas del mismo sujeto como si fueran independientes.** Inflar $n$ con medidas repetidas produce valores p minúsculos e ilegítimos. Es un error común en neurociencia y en estudios con sensores.
+
+9. **Leer r² como importancia práctica.** Un $r^2$ "pequeño" puede ser relevante, y uno grande puede deberse a una variable trivial. Reporta $r$ y, si importa la magnitud, la pendiente en unidades interpretables.
+
+10. **Hacer *data dredging* en matrices grandes.** Una matriz de 20 variables contiene 190 correlaciones; con α = 0.05, unas 9–10 saldrán "significativas" aunque todas sean nulas. Declara las hipótesis antes y corrige ([Holm](/tests/bonferroni-holm/) o [FDR](/tests/benjamini-hochberg/)) las exploratorias.
+
+11. **Comparar dos correlaciones por su significación.** Que $r_1$ sea significativa y $r_2$ no, no demuestra que difieran. Hay que contrastar la diferencia: ver [comparar correlaciones](/tests/comparar-correlaciones/).
+
+12. **Usar Pearson para medir concordancia.** Dos métodos de medida pueden correlacionar 0.99 y diferir sistemáticamente en 10 unidades. Para acuerdo se usan [Bland-Altman](/tests/bland-altman/), el [CCC de Lin](/tests/ccc-lin/) o la [correlación intraclase](/tests/icc/).
+
+## Variantes, extensiones y estado del arte
+
+- **Correlaciones de rangos.** [ρ de Spearman](/tests/spearman/) (Pearson sobre rangos) y [τ de Kendall](/tests/kendall/) (pares concordantes), para relaciones monótonas o datos ordinales.
+- **Variables dicotómicas o latentes.** [Punto-biserial](/tests/punto-biserial/) (Pearson con una variable 0/1), biserial, tetracórica y policórica.
+- **Controlar terceras variables.** [Correlación parcial y semiparcial](/tests/correlacion-parcial/); en muchas variables, redes de correlaciones parciales.
+- **Correlaciones robustas.** Percentage bend, winsorizada, biweight midcorrelation (*bicor*, muy usada en análisis de coexpresión génica) y *skipped correlations* con control del error tipo I (Pernet, Wilcox y Rousselet, 2013).
+- **Inferencia sin normalidad.** Bootstrap BCa para el IC; contraste con errores típicos HC4; test de permutación (válido si la nula es de independencia completa).
+- **Medidas repetidas.** La correlación de medidas repetidas de Bakdash y Marusich (2017), paquete `rmcorr`, estima la asociación común dentro de los sujetos.
+- **Dependencias no lineales.** [Correlación de distancias, HSIC, MIC y ξ de Chatterjee](/tests/correlacion-distancia/), que valen cero solo bajo independencia.
+- **Bayes.** El factor de Bayes de Jeffreys para correlaciones, con la implementación por defecto de Wetzels y Wagenmakers (2012) que usan JASP, `BayesFactor` y `pingouin` (el BF10 = 97.4 del ejemplo). Más en [factor de Bayes](/tests/factor-bayes/) e [inferencia bayesiana](/conceptos/inferencia-bayesiana/).
+- **Metaanálisis de correlaciones.** Combinar $z$ de Fisher ponderadas por $n - 3$ o $r$ crudas (enfoque de Hunter y Schmidt), con corrección por atenuación y restricción de rango; ver [heterogeneidad](/tests/heterogeneidad-q/).
+- **Equivalencia.** Para mostrar que una correlación es despreciable (por ejemplo, $\lvert \rho \rvert$ menor que 0.1), el [TOST](/tests/tost/) aplicado a la $z$ de Fisher.
+
+## Uso en la literatura
+
+La correlación de Pearson está presente en prácticamente todas las disciplinas empíricas. En psicología, educación y ciencias sociales es la métrica natural de las diferencias individuales y la base de la psicometría (fiabilidad, validez, análisis factorial) y del metaanálisis de correlaciones. En ciencias de la salud aparece sobre todo en la tabla de descriptivos y en estudios de validación, donde se abusa de ella para medir concordancia.
+
+Las guías coinciden en las recomendaciones básicas. El manual de la APA (7.ª edición) pide reportar tamaños del efecto con IC. En medicina, la crítica de Bland y Altman (1986) al uso de la correlación para comparar métodos de medida es una de las referencias más citadas de la estadística aplicada, y aun así el error persiste. Wilkinson y la *Task Force on Statistical Inference* de la APA (1999) insistieron en examinar gráficamente los datos antes de calcular estadísticos.
+
+La [crisis de replicación](/conceptos/crisis-replicacion/) ha puesto el foco en las correlaciones obtenidas con muestras pequeñas. Vul, Harris, Winkielman y Pashler (2009) mostraron que muchas correlaciones de neuroimagen con rasgos de personalidad eran imposiblemente altas porque los vóxeles se seleccionaban por su correlación con la conducta y luego se reportaba esa misma correlación (análisis circular). Marek et al. (2022) estimaron que las asociaciones entre medidas cerebrales y conductuales son típicamente muy pequeñas y requieren miles de participantes para ser reproducibles. La lección general es la de Schönbrodt y Perugini: las correlaciones de muestras de unas decenas de casos son demasiado inestables para interpretar su magnitud.
+
+## Referencias
+
+- Anscombe, F. J. (1973). Graphs in statistical analysis. *The American Statistician, 27*(1), 17–21.
+- Bakdash, J. Z., y Marusich, L. R. (2017). Repeated measures correlation. *Frontiers in Psychology, 8*, 456.
+- Bishara, A. J., y Hittner, J. B. (2012). Testing the significance of a correlation with nonnormal data: Comparison of Pearson, Spearman, transformation, and resampling approaches. *Psychological Methods, 17*(3), 399–417.
+- Bishara, A. J., y Hittner, J. B. (2017). Confidence intervals for correlations when data are not normal. *Behavior Research Methods, 49*(1), 294–309.
+- Bland, J. M., y Altman, D. G. (1986). Statistical methods for assessing agreement between two methods of clinical measurement. *The Lancet, 327*(8476), 307–310.
+- Bonett, D. G., y Wright, T. A. (2000). Sample size requirements for estimating Pearson, Kendall and Spearman correlations. *Psychometrika, 65*(1), 23–28.
+- Cohen, J. (1988). *Statistical power analysis for the behavioral sciences* (2.ª ed.). Erlbaum.
+- Fisher, R. A. (1915). Frequency distribution of the values of the correlation coefficient in samples from an indefinitely large population. *Biometrika, 10*(4), 507–521.
+- Fisher, R. A. (1921). On the "probable error" of a coefficient of correlation deduced from a small sample. *Metron, 1*, 3–32.
+- Galton, F. (1886). Regression towards mediocrity in hereditary stature. *Journal of the Anthropological Institute of Great Britain and Ireland, 15*, 246–263.
+- Galton, F. (1888). Co-relations and their measurement, chiefly from anthropometric data. *Proceedings of the Royal Society of London, 45*, 135–145.
+- Gignac, G. E., y Szodorai, E. T. (2016). Effect size guidelines for individual differences researchers. *Personality and Individual Differences, 102*, 74–78.
+- Hayes, A. F. (1996). Permutation test is not distribution-free: Testing H0: ρ = 0. *Psychological Methods, 1*(2), 184–198.
+- Hotelling, H. (1953). New light on the correlation coefficient and its transforms. *Journal of the Royal Statistical Society, Series B, 15*(2), 193–232.
+- Marek, S., Tervo-Clemmens, B., Calabro, F. J., et al. (2022). Reproducible brain-wide association studies require thousands of individuals. *Nature, 603*, 654–660.
+- Matejka, J., y Fitzmaurice, G. (2017). Same stats, different graphs: Generating datasets with varied appearance and identical statistics through simulated annealing. En *Proceedings of the 2017 CHI Conference on Human Factors in Computing Systems* (pp. 1290–1294). ACM.
+- Olkin, I., y Pratt, J. W. (1958). Unbiased estimation of certain correlation coefficients. *The Annals of Mathematical Statistics, 29*(1), 201–211.
+- Pearson, K. (1895). Note on regression and inheritance in the case of two parents. *Proceedings of the Royal Society of London, 58*, 240–242.
+- Pearson, K. (1896). Mathematical contributions to the theory of evolution. III. Regression, heredity, and panmixia. *Philosophical Transactions of the Royal Society of London, Series A, 187*, 253–318.
+- Pearson, K. (1897). On a form of spurious correlation which may arise when indices are used in the measurement of organs. *Proceedings of the Royal Society of London, 60*, 489–498.
+- Pernet, C. R., Wilcox, R. R., y Rousselet, G. A. (2013). Robust correlation analyses: False positive and power validation using a new open source Matlab toolbox. *Frontiers in Psychology, 3*, 606.
+- Robinson, W. S. (1950). Ecological correlations and the behavior of individuals. *American Sociological Review, 15*(3), 351–357.
+- Rodgers, J. L., y Nicewander, W. A. (1988). Thirteen ways to look at the correlation coefficient. *The American Statistician, 42*(1), 59–66.
+- Rosenthal, R., y Rubin, D. B. (1982). A simple, general purpose display of magnitude of experimental effect. *Journal of Educational Psychology, 74*(2), 166–169.
+- Schönbrodt, F. D., y Perugini, M. (2013). At what sample size do correlations stabilize? *Journal of Research in Personality, 47*(5), 609–612.
+- Spearman, C. (1904). The proof and measurement of association between two things. *The American Journal of Psychology, 15*(1), 72–101.
+- Stigler, S. M. (1989). Francis Galton's account of the invention of correlation. *Statistical Science, 4*(2), 73–79.
+- Student (1908). Probable error of a correlation coefficient. *Biometrika, 6*(2–3), 302–310.
+- Vul, E., Harris, C., Winkielman, P., y Pashler, H. (2009). Puzzlingly high correlations in fMRI studies of emotion, personality, and social cognition. *Perspectives on Psychological Science, 4*(3), 274–290.
+- Wetzels, R., y Wagenmakers, E.-J. (2012). A default Bayesian hypothesis test for correlations and partial correlations. *Psychonomic Bulletin & Review, 19*(6), 1057–1064.
+- Wilcox, R. R. (1994). The percentage bend correlation coefficient. *Psychometrika, 59*(4), 601–616.
+- Wilkinson, L., y Task Force on Statistical Inference (1999). Statistical methods in psychology journals: Guidelines and explanations. *American Psychologist, 54*(8), 594–604.
+- Yule, G. U. (1926). Why do we sometimes get nonsense-correlations between time-series? *Journal of the Royal Statistical Society, 89*(1), 1–63.

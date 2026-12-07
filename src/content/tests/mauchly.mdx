@@ -1,0 +1,368 @@
+---
+titulo: "Test de esfericidad de Mauchly y correcciones épsilon"
+corto: "Mauchly (esfericidad)"
+alias: ["Mauchly's test of sphericity", "esfericidad", "épsilon de Greenhouse-Geisser", "épsilon de Huynh-Feldt", "corrección del límite inferior"]
+familia: supuestos
+orden: 120
+tipo: diagnóstico
+anio: 1940
+autores: "John W. Mauchly (1940); correcciones de Box (1954), Greenhouse y Geisser (1959), Huynh y Feldt (1976) y Lecoutre (1991)"
+pregunta: "En un diseño de medidas repetidas, ¿tienen la misma varianza todas las diferencias entre pares de condiciones?"
+resumen: "Contrasta la esfericidad, el supuesto que necesita la F del ANOVA de medidas repetidas. Su potencia es poco fiable (baja con n pequeño, excesiva con n grande, sensible a la no normalidad), por lo que hoy se recomienda corregir siempre los gl con el épsilon de Greenhouse-Geisser o Huynh-Feldt, o usar el enfoque multivariante o un modelo mixto."
+respuesta: "Cuantitativa continua medida en k ≥ 3 condiciones u ocasiones en los mismos sujetos"
+escala: [continua]
+predictor: "Factor intra-sujetos con tres o más niveles"
+diseno: "Medidas repetidas (intra-sujetos), opcionalmente con factores entre sujetos"
+uso: 4
+usoNota: "SPSS lo muestra automáticamente en todo ANOVA de medidas repetidas junto a los épsilon de Greenhouse-Geisser, Huynh-Feldt y límite inferior, por lo que aparece en gran parte de los artículos de psicología y neurociencia con este diseño."
+requisitos:
+  - texto: "Al menos tres niveles del factor intra-sujetos"
+    critico: true
+    comprobar: "Con dos niveles solo hay una diferencia y la esfericidad se cumple siempre."
+    siFalla: "Con k = 2 no hace falta el test ni la corrección."
+  - texto: "Normalidad multivariante de las medidas repetidas"
+    critico: true
+    comprobar: "Gráficos QQ de las diferencias entre condiciones o de los residuos; distancia de Mahalanobis para atípicos multivariantes."
+    siFalla: "El test de Mauchly es muy sensible a la no normalidad (rechaza de más con colas pesadas). No lo uses para decidir; aplica la corrección épsilon igualmente."
+  - texto: "Sujetos independientes entre sí"
+    critico: true
+    comprobar: "Por diseño."
+    siFalla: "Modelos mixtos con efectos aleatorios adicionales."
+  - texto: "Más sujetos que niveles del factor (n > k − 1), y bastantes más para tener potencia"
+    critico: true
+    comprobar: "Con n ≤ k − 1 la matriz de covarianzas es singular y el test no se puede calcular."
+    siFalla: "Aumenta n o usa un modelo mixto con una estructura de covarianza parsimoniosa."
+  - texto: "Datos completos (sin valores perdidos)"
+    critico: false
+    comprobar: "El ANOVA de medidas repetidas elimina a los sujetos con algún dato perdido."
+    siFalla: "Modelo lineal mixto, que usa todos los datos disponibles bajo el supuesto de datos perdidos al azar."
+efecto: "El propio épsilon (de 1/(k − 1) a 1) cuantifica la desviación de la esfericidad; W de Mauchly (de 0 a 1)."
+alternativas: ["anova-medidas-repetidas", "modelos-mixtos", "hotelling-t2", "friedman"]
+graficas: ["Interaccion", "Cajas", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Interaccion from "../../components/graficas/Interaccion.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const d12 = [2, 1, 1, 4, 1, 1, 6, 1];
+export const d13 = [5, 8, 3, 14, 3, 4, 16, 3];
+export const d23 = [3, 7, 2, 10, 2, 3, 10, 2];
+
+## Qué pregunta responde
+
+El ANOVA de medidas repetidas compara las medias de $k$ condiciones medidas en los mismos sujetos (por ejemplo, el MELD de unos mismos pacientes en lista de espera a lo largo de tres visitas). Su estadístico F solo sigue una distribución F exacta si se cumple la **esfericidad**: que la varianza de la diferencia entre cualquier par de condiciones sea la misma.
+
+El test de Mauchly contrasta ese supuesto. Las correcciones **épsilon** (Greenhouse-Geisser, Huynh-Feldt, límite inferior) cuantifican cuánto se incumple y ajustan los grados de libertad de la F para compensarlo. En la práctica, la corrección es lo importante; el test de Mauchly es un acompañamiento cada vez menos recomendado.
+
+Aparece en cualquier campo con diseños intra-sujetos: psicología experimental y cognitiva, neurociencia (potenciales evocados, fMRI por regiones), farmacología (medidas en varios momentos), ciencias del deporte, ergonomía.
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto (datos ilustrativos): la puntuación MELD de 8 pacientes con cirrosis en lista de espera de trasplante hepático, medida en la inclusión, a los 3 meses y a los 6 meses. El MELD es una escala entera (de 6 a 40) que crece con la gravedad de la hepatopatía.
+
+<Galeria>
+
+<Cajas titulo="Cambio del MELD entre visitas, por paciente" grupos={[{ nombre: "3 m − inclusión", valores: d12 }, { nombre: "6 m − inclusión", valores: d13 }, { nombre: "6 m − 3 m", valores: d23 }]} modo="caja" puntos etiquetaY="Cambio del MELD (puntos)" simulado={false} pie="Cada punto es lo que subió el MELD de un paciente entre dos visitas. Es el gráfico más directo para la esfericidad: bajo el supuesto, las tres cajas tendrían una dispersión parecida. Aquí el cambio entre la inclusión y los 6 meses (de 3 a 16 puntos) es mucho más variable que el de los primeros 3 meses (de 1 a 6)." />
+
+<Interaccion titulo="MELD medio por visita (± ET)" nivelesA={["Inclusión", "3 meses", "6 meses"]} lineas={[{ nombre: "Media", medias: [16.125, 18.25, 23.125], ee: [1.903, 1.925, 2.767] }]} etiquetaX="Visita" etiquetaY="MELD" simulado={false} pie="El perfil de medias muestra cómo empeora la puntuación con el tiempo en lista. Las barras de ET entre pacientes no sirven para juzgar las diferencias intra-paciente: para eso hace falta el error de cada diferencia." />
+
+<DistribucionNula titulo="Aproximación χ² con 2 gl para el test de Mauchly" dist="chi2" gl={2} observado={14.63} pie="El estadístico observado (14.63, véase el ejemplo resuelto) cae muy lejos en la cola. Pero la decisión de corregir no debería depender de este valor: la corrección se aplica siempre." />
+
+</Galeria>
+
+## Origen e historia
+
+John Mauchly, conocido sobre todo como coinventor del ENIAC, publicó en 1940 un test para la hipótesis de que la matriz de covarianzas de una normal multivariante es proporcional a la identidad (esfericidad en sentido estricto). El ANOVA de medidas repetidas no necesita esa condición sobre las medidas originales, sino sobre un conjunto de contrastes ortonormales entre ellas; así se aplica hoy el test.
+
+El problema de la F con medidas correlacionadas lo resolvió George Box (1954): demostró que, sin esfericidad, la F se aproxima a una F con los dos gl multiplicados por un factor $\varepsilon \le 1$. Greenhouse y Geisser (1959) propusieron estimar ese ε a partir de la matriz de covarianzas muestral, y también el **límite inferior** $\varepsilon = 1/(k-1)$, el peor caso posible. Huynh y Feldt (1976) observaron que el estimador de Greenhouse-Geisser está sesgado a la baja cuando el ε verdadero es cercano a 1 y propusieron un estimador corregido. Lecoutre (1991) detectó un error en la fórmula de Huynh-Feldt para diseños con varios grupos y la corrigió.
+
+En paralelo, la crítica al test de Mauchly como filtro creció: Keselman, Rogan, Mendoza y Breen (1980) mostraron que el test es poco fiable y recomendaron no basar en él la decisión de corregir.
+
+## Intuición
+
+En un diseño de medidas repetidas, cada comparación entre condiciones se basa en las diferencias dentro de cada sujeto. El ANOVA usa un único término de error para todas esas comparaciones, lo que supone que todas las diferencias son igual de variables.
+
+Si las medidas cercanas en el tiempo están muy correlacionadas y las lejanas poco (lo habitual), la diferencia T1 − T2 varía poco y la diferencia T1 − T3 varía mucho. Usar un error común subestima el ruido de algunas comparaciones y la F resulta **liberal**: rechaza más de lo debido.
+
+El épsilon mide cuánto se aleja la matriz de covarianzas de los contrastes de una matriz esférica: vale 1 si las varianzas de todos los contrastes ortonormales son iguales y su mínimo, $1/(k-1)$, si toda la variabilidad se concentra en un solo contraste.
+
+<Nota tipo="definicion">
+**Esfericidad**: las varianzas de las diferencias entre todos los pares de condiciones son iguales. Equivalente: la matriz de covarianzas de un conjunto de $k - 1$ contrastes ortonormales es proporcional a la identidad. La **simetría compuesta** (varianzas iguales y covarianzas iguales) es un caso particular suficiente, pero no necesario.
+</Nota>
+
+## Hipótesis
+
+Sea $\Sigma$ la matriz de covarianzas $k \times k$ de las medidas repetidas y $C$ una matriz $(k-1) \times k$ de contrastes ortonormales (filas que suman 0, de norma 1 y ortogonales entre sí):
+
+$$
+H_0:\ C\,\Sigma\,C^\top = \lambda I_{k-1} \ \text{ para algún } \lambda > 0
+\qquad
+H_1:\ C\,\Sigma\,C^\top \ne \lambda I_{k-1}.
+$$
+
+Equivalente: $\operatorname{Var}(Y_j - Y_{j'})$ es la misma para todo par $j \ne j'$.
+
+## Estadístico de contraste
+
+### W de Mauchly
+
+Con $S$ la matriz de covarianzas muestral de los $p = k - 1$ contrastes ortonormales ($S = C\,\hat\Sigma\,C^\top$):
+
+$$
+W = \frac{\det S}{\left(\operatorname{tr}S / p\right)^{p}} .
+$$
+
+Es el cociente entre la media geométrica y la media aritmética de los autovalores de $S$, elevado a $p$. Vale 1 si todos los autovalores son iguales (esfericidad perfecta) y se acerca a 0 cuanto más desiguales son.
+
+**Distribución bajo H₀.** Con $n$ sujetos, se usa la aproximación
+
+$$
+\chi^2 = -\left(n - 1 - \frac{2p^2 + p + 2}{6p}\right)\ln W \ \sim\ \chi^2_{\,p(p+1)/2 - 1} .
+$$
+
+Los gl son el número de parámetros libres de una matriz simétrica $p \times p$ menos uno (el factor común λ). El factor entre paréntesis es una corrección de tipo Bartlett que mejora la aproximación con $n$ moderado. Existen distribuciones exactas, pero el software usa esta aproximación.
+
+### Épsilon de Greenhouse-Geisser
+
+$$
+\hat\varepsilon_{GG} = \frac{\left(\operatorname{tr}S\right)^2}{p\,\operatorname{tr}\!\left(S^2\right)} = \frac{\left(\sum \lambda_i\right)^2}{p\sum \lambda_i^2}, \qquad \frac{1}{p} \le \hat\varepsilon_{GG} \le 1,
+$$
+
+con $\lambda_i$ los autovalores de $S$. La F del ANOVA se compara con una F de $\hat\varepsilon(k-1)$ y $\hat\varepsilon(k-1)(n-1)$ gl.
+
+### Épsilon de Huynh-Feldt
+
+Para un diseño de un solo grupo con $n$ sujetos:
+
+$$
+\tilde\varepsilon_{HF} = \frac{n\,p\,\hat\varepsilon_{GG} - 2}{p\left(n - 1 - p\,\hat\varepsilon_{GG}\right)},
+$$
+
+truncado a 1 si lo supera. Con $g$ grupos entre sujetos y $N$ sujetos en total, Lecoutre (1991) mostró que el numerador correcto es $(N - g + 1)\,p\,\hat\varepsilon_{GG} - 2$ y el denominador $p\left(N - g - p\,\hat\varepsilon_{GG}\right)$; con un solo grupo, ambas fórmulas coinciden.
+
+### Límite inferior
+
+$\varepsilon_{LB} = 1/(k-1)$: equivale a comparar la F con una $F_{1,\,n-1}$. Es el ajuste más conservador posible.
+
+## Requisitos y supuestos en detalle
+
+**Normalidad multivariante.** El test de Mauchly es un test de cociente de verosimilitudes bajo normalidad y, como los demás tests de covarianzas, es muy sensible a ella: con colas pesadas rechaza de más; con colas ligeras, de menos. Por eso su resultado mezcla dos cosas: falta de esfericidad y falta de normalidad.
+
+**Tamaño muestral.** Necesita $n > k - 1$ para que $S$ sea invertible. Con $n$ pequeño (lo habitual en psicología experimental: 15–30 sujetos), su potencia para detectar violaciones moderadas es baja; con $n$ grande, detecta violaciones triviales.
+
+**k = 2.** Con dos condiciones hay un único contraste y la esfericidad se cumple por definición; el software muestra $W = 1$ o no muestra el test.
+
+**Diseños mixtos.** Con factores entre sujetos, el supuesto es la **esfericidad multimuestral**: esfericidad en cada grupo y la misma matriz de covarianzas de los contrastes en todos los grupos. El test de Mauchly del software suele evaluar la matriz combinada, no la homogeneidad entre grupos.
+
+## Cómo comprobar los supuestos
+
+### Por qué no usar Mauchly como filtro
+
+La práctica habitual es: "si Mauchly no es significativo, se usa la F sin corregir; si lo es, se corrige". Tiene los mismos problemas que los demás tests previos de esta familia ([Levene](/tests/levene/#el-test-previo-de-homocedasticidad-como-filtro), [Shapiro-Wilk](/tests/shapiro-wilk/#cómo-comprobar-los-supuestos)):
+
+- con pocos sujetos, Mauchly no detecta violaciones que sí inflan el error tipo I de la F sin corregir;
+- con muchos sujetos, detecta violaciones mínimas que apenas afectan a la F;
+- su sensibilidad a la no normalidad lo hace rechazar por motivos ajenos a la esfericidad;
+- el procedimiento en dos etapas no controla el error tipo I.
+
+La esfericidad perfecta es, además, muy improbable en datos reales: las medidas cercanas en el tiempo suelen estar más correlacionadas que las lejanas.
+
+### Qué se recomienda
+
+1. **Corregir siempre** los gl con un épsilon, sin condicionarlo al test de Mauchly. Una regla extendida (Girden, 1992) es usar Huynh-Feldt si $\hat\varepsilon_{GG} > 0.75$ y Greenhouse-Geisser en caso contrario, porque GG es conservador cuando ε está cerca de 1 y HF puede ser liberal cuando ε es bajo.
+2. **Enfoque multivariante**: tratar las $k - 1$ diferencias como un vector y aplicar la [T² de Hotelling](/tests/hotelling-t2/) (MANOVA de medidas repetidas), que no requiere esfericidad. Necesita $n$ bastante mayor que $k$ y es más potente que la F corregida cuando ε es bajo y $n$ grande.
+3. **Modelo lineal mixto** con una estructura de covarianza adecuada (no estructurada, autorregresiva, etc.), elegida por diseño o por criterios de información. Maneja además datos perdidos y diseños desequilibrados. Ver [modelos lineales mixtos](/tests/modelos-mixtos/).
+4. **Contrastes específicos** (por ejemplo, tendencia lineal o comparaciones planificadas) con su propio término de error, que no dependen de la esfericidad global.
+
+Ver también [supuestos y diagnóstico](/conceptos/supuestos/).
+
+## Robustez y qué hacer si fallan
+
+Sin esfericidad, la F sin corregir es liberal; el grado depende de ε y de k. En una simulación propia de Significa (20 000 réplicas) con datos normales y la matriz de covarianzas del ejemplo (ε = 0.52, k = 3), la F sin corregir rechazó una $H_0$ verdadera en el 8.4 % de las muestras con n = 8, 20 o 50, y la corregida con Greenhouse-Geisser, en el 4.8–5.0 %. Con más niveles del factor, ε puede bajar más y la inflación es mayor. Las correcciones devuelven el control:
+
+- **Greenhouse-Geisser** controla bien el error tipo I en casi todas las situaciones; es conservador cuando ε verdadero es alto.
+- **Huynh-Feldt** tiene más potencia cuando ε es alto, pero puede ser algo liberal cuando ε es bajo.
+- **Límite inferior**: siempre válido, a menudo demasiado conservador.
+
+Si además falla la normalidad, la alternativa no paramétrica es el test de [Friedman](/tests/friedman/), que compara rangos dentro de cada sujeto (y no necesita esfericidad).
+
+## Tamaño del efecto e intervalos
+
+El propio $\hat\varepsilon$ es la medida de la desviación: 1 indica esfericidad; $1/(k-1)$, la violación máxima. W de Mauchly también está entre 0 y 1, pero su escala depende de $p$ y es menos interpretable.
+
+Para el efecto del factor en el ANOVA, informa $\eta^2_p$ o, mejor para comparar entre diseños, $\eta^2_G$ (eta cuadrado generalizado), y las diferencias de medias entre condiciones con IC calculados con el error de cada contraste (no con el error común, que supone esfericidad). Ver [tamaños del efecto](/conceptos/tamano-efecto/).
+
+## Potencia y tamaño muestral
+
+La potencia del test de Mauchly no suele planificarse porque no se recomienda decidir con él. Lo relevante es la potencia del ANOVA corregido: al multiplicar los gl por ε, la corrección reduce algo la potencia; con ε bajo, el enfoque multivariante o un modelo mixto bien especificado pueden ser más potentes. Para planificar un diseño de medidas repetidas, G*Power permite introducir un valor supuesto de ε (y la correlación media entre medidas), y la simulación con la matriz de covarianzas esperada es la opción más fiel.
+
+## Ejemplo resuelto
+
+Puntuación MELD de 8 pacientes con cirrosis en lista de espera de trasplante hepático, medida en la inclusión (T1), a los 3 meses (T2) y a los 6 meses (T3) (datos ilustrativos). Las diferencias se calculan como visita posterior menos anterior, de modo que un valor positivo indica empeoramiento:
+
+<div className="tabla-desplazable">
+
+| Paciente | T1 | T2 | T3 | T2 − T1 | T3 − T1 | T3 − T2 |
+|---|---|---|---|---|---|---|
+| 1 | 16 | 18 | 21 | 2 | 5 | 3 |
+| 2 | 20 | 21 | 28 | 1 | 8 | 7 |
+| 3 | 13 | 14 | 16 | 1 | 3 | 2 |
+| 4 | 23 | 27 | 37 | 4 | 14 | 10 |
+| 5 | 8 | 9 | 11 | 1 | 3 | 2 |
+| 6 | 18 | 19 | 22 | 1 | 4 | 3 |
+| 7 | 10 | 16 | 26 | 6 | 16 | 10 |
+| 8 | 21 | 22 | 24 | 1 | 3 | 2 |
+| **Media** | 16.13 | 18.25 | 23.13 | | | |
+| **Varianza** | 28.98 | 29.64 | 61.27 | 3.55 | 27.43 | 12.70 |
+
+</div>
+
+**Paso 1. Mirar las varianzas de las diferencias.** Bajo esfericidad serían parecidas; aquí van de 3.55 a 27.43. La mayoría de los pacientes sube 3 o 4 puntos en 6 meses, pero dos (el 4 y el 7) suben 14 y 16: la dispersión crece con el tiempo en lista.
+
+**Paso 2. Contrastes ortonormales.** $Z_1 = (T1 - T2)/\sqrt{2}$ y $Z_2 = (T1 + T2 - 2\,T3)/\sqrt{6}$. Su matriz de covarianzas muestral es
+
+$$
+S = \begin{pmatrix} 1.7768 & 4.2528 \\ 4.2528 & 12.7827 \end{pmatrix}, \quad \det S = 4.6259, \quad \operatorname{tr}S = 14.5595 .
+$$
+
+**Paso 3. W de Mauchly** ($p = 2$):
+
+$$
+W = \frac{4.6259}{(14.5595/2)^2} = \frac{4.6259}{52.995} = 0.0873 .
+$$
+
+**Paso 4. Aproximación χ².** El factor de corrección es $n - 1 - \frac{2\cdot 4 + 2 + 2}{12} = 7 - 1 = 6$:
+
+$$
+\chi^2 = -6\ln(0.0873) = 14.63, \quad \text{gl} = \frac{2 \cdot 3}{2} - 1 = 2, \quad p = 0.00067 .
+$$
+
+**Paso 5. Épsilon.** $\operatorname{tr}(S^2) = 1.7768^2 + 2 \cdot 4.2528^2 + 12.7827^2 = 202.73$.
+
+$$
+\hat\varepsilon_{GG} = \frac{14.5595^2}{2 \times 202.73} = \frac{211.98}{405.46} = 0.523
+$$
+
+$$
+\tilde\varepsilon_{HF} = \frac{8 \cdot 2 \cdot 0.523 - 2}{2\,(7 - 2 \cdot 0.523)} = \frac{6.365}{11.909} = 0.534, \qquad \varepsilon_{LB} = 0.5 .
+$$
+
+**Paso 6. ANOVA corregido.** $SC_{\text{tiempo}} = 206.08$, $SC_{\text{error}} = 101.92$, $F(2, 14) = 14.15$.
+
+<div className="tabla-desplazable">
+
+| Corrección | ε | gl | Valor p |
+|---|---|---|---|
+| Ninguna | 1 | 2, 14 | 0.00043 |
+| Greenhouse-Geisser | 0.523 | 1.05, 7.32 | 0.0062 |
+| Huynh-Feldt | 0.534 | 1.07, 7.48 | 0.0058 |
+| Límite inferior | 0.500 | 1, 7 | 0.0071 |
+
+</div>
+
+**Interpretación.** La esfericidad se incumple claramente ($W = 0.087$, $p = 0.0007$; $\hat\varepsilon_{GG} = 0.52$, cerca del mínimo posible de 0.5). La F sin corregir da un valor p 14 veces menor que el corregido. Con $\hat\varepsilon$ menor que 0.75, se reporta Greenhouse-Geisser: el MELD aumenta con el tiempo en lista, $F(1.05, 7.32) = 14.15$, $p = 0.006$, $\eta^2_p = 0.67$, $\eta^2_G = 0.20$. Las comparaciones entre visitas deben hacerse con el error propio de cada diferencia (t pareadas con corrección de [Holm](/tests/bonferroni-holm/)), no con el error común.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pandas pingouin
+import numpy as np, pandas as pd
+import pingouin as pg
+
+# MELD de 8 pacientes en lista: inclusión, 3 meses, 6 meses
+Y = np.array([[16, 18, 21], [20, 21, 28], [13, 14, 16], [23, 27, 37],
+              [8, 9, 11], [18, 19, 22], [10, 16, 26], [21, 22, 24]], float)
+n, k = Y.shape
+d = pd.DataFrame({"paciente": np.repeat(np.arange(n), k),
+                  "visita": np.tile(["T1", "T2", "T3"], n),
+                  "meld": Y.ravel()})
+
+print(pg.sphericity(d, dv="meld", within="visita", subject="paciente"))
+# W = 0.0873, chi2 = 14.63, gl = 2, p = 0.00067
+for c in ("gg", "hf", "lb"):
+    print(c, pg.epsilon(d, dv="meld", within="visita", subject="paciente", correction=c))
+# gg 0.5228  hf 0.5345  lb 0.5
+print(pg.rm_anova(d, dv="meld", within="visita", subject="paciente", correction=True))
+# F = 14.15, p_unc = 0.00043, p_GG_corr = 0.0062, ng2 = 0.197
+
+# A mano
+C = np.array([[1, -1, 0], [1, 1, -2]]) / np.array([[np.sqrt(2)], [np.sqrt(6)]])
+S = np.cov((Y @ C.T).T); p = k - 1
+W = np.linalg.det(S) / (np.trace(S)/p)**p
+chi2 = -(n - 1 - (2*p**2 + p + 2)/(6*p)) * np.log(W)
+gg = np.trace(S)**2 / (p*np.trace(S @ S))
+hf = min(1, (n*p*gg - 2) / (p*(n - 1 - p*gg)))
+print(round(W, 4), round(chi2, 2), round(gg, 4), round(hf, 4))  # 0.0873 14.63 0.5228 0.5345
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# MELD de 8 pacientes en lista: inclusión, 3 meses, 6 meses
+Y <- matrix(c(16, 18, 21,  20, 21, 28,  13, 14, 16,  23, 27, 37,
+               8,  9, 11,  18, 19, 22,  10, 16, 26,  21, 22, 24),
+            ncol = 3, byrow = TRUE, dimnames = list(NULL, c("T1", "T2", "T3")))
+
+# Base R: Mauchly sobre los contrastes (X = ~1 elimina la media)
+mlm <- lm(Y ~ 1)
+mauchly.test(mlm, X = ~1)
+# W = 0.087289, p-value = 0.0006651
+
+# ANOVA con correcciones GG y HF: install.packages("car")
+library(car)
+idata <- data.frame(visita = factor(c("T1", "T2", "T3")))
+av <- Anova(mlm, idata = idata, idesign = ~visita, type = 3)
+summary(av, multivariate = FALSE)
+# Muestra Mauchly, GG eps = 0.5228 y HF eps con sus valores p corregidos
+
+# Alternativa: afex (corrige con GG por defecto), con los datos en formato largo
+# afex::aov_ez("paciente", "meld", data = d_larga, within = "visita")
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> La puntuación MELD aumentó durante los 6 meses en lista de espera (medias: 16.1 en la inclusión, 18.3 a los 3 meses y 23.1 a los 6 meses), F(1.05, 7.32) = 14.15, p = .006, η²G = .20. Los grados de libertad se corrigieron con el épsilon de Greenhouse-Geisser (ε̂ = .52), dado el claro incumplimiento de la esfericidad (Mauchly, W = 0.087, χ²(2) = 14.63, p < .001).
+
+Qué no omitir: **qué corrección** se aplicó y el valor de ε; los **gl corregidos** (no enteros); y, si se reporta Mauchly, que la corrección no dependió de él. Un ANOVA de medidas repetidas con gl enteros y sin mención de la esfericidad no permite saber si el valor p es válido.
+
+## Errores frecuentes
+
+- **Aplicar la corrección solo si Mauchly es significativo.**
+- **Reportar gl enteros** con un valor p corregido, o al revés.
+- **Hacer post hoc con el error común** (por ejemplo, Tukey con el MS de error del ANOVA) cuando no hay esfericidad.
+- **Usar Mauchly con k = 2** o interpretar su ausencia como un problema.
+- **Ignorar la esfericidad multimuestral** en diseños mixtos.
+- **Eliminar sujetos con datos perdidos** sin considerar un modelo mixto.
+
+## Variantes, extensiones y estado del arte
+
+- **Test de John-Sugiura (locally best invariant)**: otro test de esfericidad, basado en el cociente entre $\operatorname{tr}(S^2)$ y $(\operatorname{tr}S)^2$, con mejor comportamiento en algunas situaciones y versiones para alta dimensión.
+- **Épsilon con la corrección de Lecoutre** para diseños con varios grupos; los programas difieren en la fórmula de Huynh-Feldt que usan, así que conviene comprobarlo.
+- **Enfoque multivariante (MANOVA de perfiles)**: no requiere esfericidad; recomendable cuando $n$ supera holgadamente a $k$.
+- **Modelos lineales mixtos** con estructuras de covarianza explícitas (no estructurada, AR(1), heterogénea): hoy son la opción preferida en muchos campos porque además manejan datos perdidos y covariables que cambian en el tiempo.
+- **Métodos robustos para medidas repetidas** (medias recortadas, bootstrap; Wilcox) cuando además falla la normalidad.
+
+## Uso en la literatura
+
+Mauchly y las correcciones de Greenhouse-Geisser y Huynh-Feldt aparecen en la gran mayoría de artículos de psicología experimental y neurociencia cognitiva que usan ANOVA de medidas repetidas, porque SPSS los muestra por defecto. Es frecuente el patrón "Mauchly no significativo, se asume esfericidad", que la literatura metodológica desaconseja (Keselman et al., 1980; Maxwell y Delaney, 2004). Paquetes más recientes, como `afex` en R, aplican la corrección de Greenhouse-Geisser por defecto, y en muchas áreas la tendencia es sustituir el ANOVA de medidas repetidas por modelos lineales mixtos.
+
+## Referencias
+
+- Box, G. E. P. (1954). Some theorems on quadratic forms applied in the study of analysis of variance problems, II. Effects of inequality of variance and of correlation between errors in the two-way classification. *The Annals of Mathematical Statistics, 25*(3), 484–498.
+- Girden, E. R. (1992). *ANOVA: Repeated Measures*. Sage.
+- Greenhouse, S. W., y Geisser, S. (1959). On methods in the analysis of profile data. *Psychometrika, 24*(2), 95–112.
+- Huynh, H., y Feldt, L. S. (1976). Estimation of the Box correction for degrees of freedom from sample data in randomized block and split-plot designs. *Journal of Educational Statistics, 1*(1), 69–82.
+- Keselman, H. J., Rogan, J. C., Mendoza, J. L., y Breen, L. J. (1980). Testing the validity conditions of repeated measures F tests. *Psychological Bulletin, 87*(3), 479–481.
+- Lecoutre, B. (1991). A correction for the ε̃ approximate test in repeated measures designs with two or more independent groups. *Journal of Educational Statistics, 16*(4), 371–372.
+- Mauchly, J. W. (1940). Significance test for sphericity of a normal n-variate distribution. *The Annals of Mathematical Statistics, 11*(2), 204–209.
+- Maxwell, S. E., y Delaney, H. D. (2004). *Designing Experiments and Analyzing Data: A Model Comparison Perspective* (2.ª ed.). Lawrence Erlbaum.

@@ -1,0 +1,538 @@
+---
+titulo: "Coeficiente de correlación τ de Kendall"
+corto: "τ de Kendall"
+alias: ["Kendall's tau", "Kendall rank correlation coefficient", "tau-b", "tau-c de Stuart", "correlación de rangos de Kendall"]
+familia: correlacion
+orden: 30
+tipo: no paramétrico
+anio: 1938
+autores: "Maurice G. Kendall (1938; tratamiento de empates en 1945); τ_c de Alan Stuart (1953); antecedentes en Fechner, Lipps y Greiner"
+pregunta: "¿Tienden a ordenarse igual (o al revés) las unidades según dos variables ordinales o cuantitativas, y con qué consistencia?"
+resumen: "Mide la asociación monótona como la diferencia entre la proporción de pares de observaciones concordantes y discordantes. Tiene una interpretación probabilística directa, una distribución muestral que se acerca deprisa a la normal y versiones específicas para empates (τ_b) y tablas rectangulares (τ_c). Es especialmente adecuado con datos ordinales con muchos empates y con muestras pequeñas."
+respuesta: "Dos variables al menos ordinales (escalas ordenadas con pocas o muchas categorías, o cuantitativas)"
+escala: [ordinal, continua]
+predictor: "No hay predictor: las dos variables son simétricas (para la versión asimétrica, d de Somers)"
+diseno: "Una muestra de unidades independientes con las dos variables medidas, o una tabla de contingencia de dos variables ordinales"
+uso: 3
+usoNota: "Menos frecuente que Spearman en ciencias de la salud y psicología, pero estándar en climatología e hidrología (test de tendencia de Mann-Kendall), en análisis de tablas ordinales y en el modelado con cópulas."
+requisitos:
+  - texto: "Las dos variables son al menos ordinales"
+    critico: true
+    comprobar: "Por la naturaleza de la medida: tiene sentido decir que un valor es mayor que otro."
+    siFalla: "Con categorías nominales, V de Cramér o χ² de independencia."
+  - texto: "Pares de observaciones independientes entre sí"
+    critico: true
+    comprobar: "Por diseño: una observación por unidad, sin medidas repetidas ni agrupamiento; en series temporales, revisar la autocorrelación."
+    siFalla: "Modelos para datos dependientes; para tendencias en series autocorrelacionadas, Mann-Kendall con corrección de la varianza o preblanqueo."
+  - texto: "Relación monótona"
+    critico: true
+    comprobar: "Diagrama de dispersión o tabla de contingencia: la tendencia no cambia de sentido."
+    siFalla: "Con relaciones en U o no monótonas, correlación de distancias, ξ de Chatterjee o τ* de Bergsma-Dassios."
+  - texto: "Versión adecuada a los empates y a la forma de la tabla (τ_a sin empates; τ_b con empates y tablas cuadradas; τ_c con tablas rectangulares)"
+    critico: true
+    comprobar: "Contar valores repetidos y el número de categorías de cada variable."
+    siFalla: "Elegir la variante correcta; el valor p es el mismo para τ_b y τ_c, pero la magnitud no."
+  - texto: "Varianza con corrección por empates para el valor p cuando hay valores repetidos"
+    critico: false
+    comprobar: "Comprobar qué hace el programa: scipy y R aplican la corrección automáticamente; algunas tablas y calculadoras no."
+    siFalla: "Usar la varianza corregida o un test de permutación."
+  - texto: "Tamaño muestral suficiente para la aproximación normal"
+    critico: false
+    comprobar: "Sin empates, la distribución exacta está disponible para n pequeño; la normal es buena desde n ≈ 10."
+    siFalla: "Distribución exacta (sin empates) o test de permutación (con empates)."
+efecto: "El propio τ (τ_b o τ_c), interpretable como P(concordancia) − P(discordancia), con IC 95 % por z de Fisher con varianza 0.437/(n − 4) o bootstrap; relacionados: γ de Goodman-Kruskal y d de Somers"
+alternativas: ["spearman", "pearson", "jonckheere-terpstra", "cochran-armitage", "correlacion-distancia", "permutacion"]
+graficas: ["Mosaico", "Dispersion", "Densidades", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import Mosaico from "../../components/graficas/Mosaico.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Densidades from "../../components/graficas/Densidades.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const esteatosis = [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 3, 3];
+export const ast = [2, 1, 3, 2, 3, 3, 4, 3, 4, 5, 4, 5];
+export const meld = [9, 12, 14, 17, 19, 22, 25, 28, 31, 36];
+export const estancia = [8, 11, 10, 64, 13, 16, 14, 21, 19, 27];
+
+## Qué pregunta responde
+
+Toma dos unidades cualesquiera de la muestra. Si la que tiene más de $X$ también tiene más de $Y$, el par es **concordante**; si la que tiene más de $X$ tiene menos de $Y$, es **discordante**. La τ de Kendall es la proporción de pares concordantes menos la de discordantes. Responde, por tanto, a una pregunta muy concreta: **si elijo dos unidades al azar, ¿cuánto más probable es que estén ordenadas igual que al revés por las dos variables?**
+
+Mide asociación monótona, como el [ρ de Spearman](/tests/spearman/), pero con una interpretación más directa y mejores propiedades inferenciales. Usos típicos:
+
+- **Tablas ordinales.** Nivel educativo frente a salud autopercibida, estadio de una enfermedad frente a grado de discapacidad, satisfacción frente a intención de recompra. Con pocas categorías hay muchísimos empates, y τ_b o τ_c están pensadas para ellos.
+- **Concordancia de ordenaciones.** Dos jueces que ordenan a los mismos candidatos, dos algoritmos que ordenan los mismos documentos, la ordenación de especies por dos índices.
+- **Tendencias en series temporales.** El test de Mann-Kendall es la τ entre el tiempo y la serie, estándar en climatología e hidrología para detectar tendencias monótonas.
+- **Muestras pequeñas.** Su distribución converge deprisa a la normal y su varianza se conoce con exactitud bajo independencia, con o sin empates.
+- **Dependencia en cópulas.** En finanzas, seguros e hidrología, τ es la medida de dependencia preferida para calibrar cópulas porque, como ρ_s, depende solo de la cópula y no de las marginales.
+
+## Gráficas habituales
+
+Las gráficas principales usan el caso del ejemplo resuelto (datos ilustrativos): doce injertos hepáticos con el grado de esteatosis macrovesicular en la biopsia del donante (0 = menos del 5 %, 1 = 5–15 %, 2 = 15–30 %, 3 = más del 30 % de hepatocitos) y el pico de AST del receptor en las primeras 72 h, registrado en cinco tramos (1 = menos de 500 UI/L, 2 = 500–999, 3 = 1000–1999, 4 = 2000–4999, 5 = 5000 o más). Las dos variables son ordinales y tienen muchos empates.
+
+**Tabla de contingencia como mosaico.** Con variables de pocas categorías es la representación más honesta: muestra las frecuencias de cada combinación. La asociación positiva aparece como concentración en la diagonal que va de la esquina inferior izquierda a la superior derecha. Con residuos de Pearson coloreados se ve qué celdas tienen más (o menos) casos que los esperados bajo independencia.
+
+<Mosaico titulo="Esteatosis del donante y pico de AST" filas={["Grado 0", "Grado 1", "Grado 2", "Grado 3"]} columnas={["Menos de 500", "500–999", "1000–1999", "2000–4999", "5000 o más"]} tabla={[[1, 1, 1, 0, 0], [0, 1, 2, 1, 0], [0, 0, 1, 1, 1], [0, 0, 0, 1, 1]]} residuos pie="Filas: grado de esteatosis del donante; columnas: tramo de pico de AST (UI/L). Los injertos se concentran a lo largo de la diagonal: más esteatosis, pico de AST más alto. Con 12 injertos los residuos son ruidosos; lo que importa es el patrón ordenado, que es exactamente lo que resume τ. Preocuparía una concentración en la diagonal contraria o en las esquinas." />
+
+**Diagrama de dispersión.** Con pocas categorías muchos puntos se superponen y el gráfico engaña sobre la densidad; con datos continuos, en cambio, es la gráfica principal. La recta de mínimos cuadrados que dibuja el componente es solo una guía visual: τ no estima ninguna recta.
+
+<Galeria>
+
+<Dispersion titulo="Esteatosis del donante frente a tramo de pico de AST" x={esteatosis} y={ast} etiquetaX="Grado de esteatosis (0–3)" etiquetaY="Tramo de pico de AST (1–5)" pie="Hay puntos superpuestos (por ejemplo, dos injertos con grado 1 y tramo 3), así que el gráfico engaña sobre cuántos casos hay en cada lugar. La tendencia es monótona creciente sin inversiones claras: solo 3 de los 43 pares no empatados son discordantes." />
+
+<Dispersion titulo="Datos continuos sin empates: MELD y estancia" x={meld} y={estancia} etiquetaX="MELD en el trasplante" etiquetaY="Días de estancia" pie="Diez receptores con su MELD y sus días de ingreso tras el trasplante (los datos del ejemplo de Spearman). 36 pares son concordantes y 9 discordantes: τ = (36 − 9)/45 = 0.60. El receptor de 64 días cuenta solo por los pares que forma (6 de los 9 discordantes); cuánto se aleja del resto no pesa." />
+
+</Galeria>
+
+**Distribución de τ bajo independencia según n.** Una gráfica teórica que ayuda a calibrar qué valores de τ son esperables por azar con cada tamaño muestral. Lo preocupante sería interpretar un τ grande de una muestra pequeña como prueba sólida.
+
+**Distribución nula del estadístico Z.** Sitúa el $Z$ observado en la normal estándar.
+
+<Galeria>
+
+<Densidades titulo="Distribución nula aproximada de τ (sin empates) para n = 10 y n = 30" desde={-0.8} hasta={0.8} curvas={[{ nombre: "n = 10", dist: "normal", media: 0, de: 0.2485 }, { nombre: "n = 30", dist: "normal", media: 0, de: 0.1289 }]} etiquetaX="τ bajo independencia" pie="Desviación típica de τ bajo independencia: √(2(2n+5)/(9n(n−1))), 0.249 con n = 10 y 0.129 con n = 30. Un τ = 0.5 es poco habitual con n = 10 y muy raro con n = 30." />
+
+<DistribucionNula titulo="Normal estándar bajo independencia" dist="normal" observado={2.73} pie="Cómo se distribuiría el estadístico si esteatosis y pico de AST fueran independientes. En los 12 injertos, Z = 2.73 (S = C − D = 37, con varianza corregida por empates de 183.6). El área en las dos colas es el valor p, 0.006." />
+
+</Galeria>
+
+## Origen e historia
+
+La idea de contar pares concordantes y discordantes es anterior a Kendall: Fechner la usó en el siglo XIX, y Greiner (1909) y Esscher (1924) estudiaron coeficientes equivalentes y su relación con la normal bivariante. Pero fue Maurice G. Kendall quien en 1938 publicó en *Biometrika* "A new measure of rank correlation", con la definición, la distribución exacta bajo independencia, sus momentos y la normalidad asintótica. En 1945 resolvió el tratamiento de los empates ("The treatment of ties in ranking problems"), del que procede la τ_b y la varianza corregida, y en 1948 reunió la teoría en el libro *Rank correlation methods*, que tuvo muchas ediciones.
+
+En la década de 1950 el coeficiente se integró en el análisis de tablas de contingencia ordinales. Stuart (1953) propuso la τ_c para tablas rectangulares, Goodman y Kruskal (1954) la γ, que ignora los empates, y Somers (1962) la versión asimétrica $d$. Mann (1945) había convertido ya la τ entre el tiempo y una serie en un test de tendencia, y Theil (1950) y Sen (1968) construyeron sobre la misma idea de pares el estimador robusto de pendiente que lleva sus nombres. Knight (1966) dio el algoritmo de orden $n \log n$ que usan hoy los programas.
+
+## Intuición
+
+Con $n$ unidades hay $n_0 = n(n-1)/2$ pares. Para cada par $(i, j)$ se mira el signo de $x_i - x_j$ y el de $y_i - y_j$:
+
+- mismos signos: par **concordante** (suma 1 a $C$);
+- signos opuestos: par **discordante** (suma 1 a $D$);
+- algún signo cero: par **empatado** en $X$, en $Y$ o en ambas.
+
+Si las variables son independientes, cada par no empatado tiene la misma probabilidad de ser concordante que discordante, y $C - D$ ronda cero. Si la relación es perfectamente creciente, todos los pares son concordantes.
+
+La diferencia con Spearman es de enfoque. Spearman pondera cada desacuerdo de orden por el **cuadrado** de la diferencia de rangos: dos unidades que intercambian los puestos 1 y 10 penalizan muchísimo. Kendall solo **cuenta** pares en desacuerdo: esa misma inversión cuenta como una más entre los pares discordantes que genera. Por eso τ suele ser menor en valor absoluto que ρ_s para los mismos datos, y por eso es menos sensible a unos pocos desplazamientos grandes.
+
+## Hipótesis
+
+El parámetro poblacional se define con dos unidades independientes $(X_1, Y_1)$ y $(X_2, Y_2)$:
+
+$$
+\tau = P\big[(X_1 - X_2)(Y_1 - Y_2) > 0\big] - P\big[(X_1 - X_2)(Y_1 - Y_2) < 0\big].
+$$
+
+El contraste habitual es
+
+$$
+H_0: \tau = 0 \qquad \text{frente a} \qquad H_1: \tau \neq 0,
+$$
+
+o las unilaterales $H_1: \tau > 0$ y $H_1: \tau < 0$. Como en Spearman, la distribución exacta y la varianza se derivan bajo la nula más fuerte de **independencia**, que hace equiprobables todas las asignaciones de los valores de $Y$ a los de $X$.
+
+En el test de tendencia de Mann-Kendall, $X$ es el tiempo y $H_0$ es que la serie no tiene tendencia monótona (observaciones independientes e idénticamente distribuidas).
+
+## Estadístico de contraste
+
+### El estadístico S y las tres variantes de τ
+
+El núcleo de todas las versiones es
+
+$$
+S = C - D = \sum_{i < j} \operatorname{sign}(x_i - x_j)\, \operatorname{sign}(y_i - y_j).
+$$
+
+Las variantes difieren solo en el denominador. Sean $n_0 = n(n-1)/2$, $n_1 = \sum_g t_g(t_g - 1)/2$ los pares empatados en $X$ (con $t_g$ el tamaño de cada grupo de empates de $X$) y $n_2 = \sum_h u_h(u_h - 1)/2$ los empatados en $Y$.
+
+$$
+\tau_a = \frac{S}{n_0}, \qquad \tau_b = \frac{S}{\sqrt{(n_0 - n_1)(n_0 - n_2)}}, \qquad \tau_c = \frac{2m\,S}{n^2(m - 1)},
+$$
+
+donde $m$ es el menor de los números de categorías distintas de $X$ e $Y$.
+
+- **τ_a** divide por todos los pares. Con empates no puede llegar a ±1, porque los pares empatados no son ni concordantes ni discordantes. Solo es adecuada sin empates.
+- **τ_b** (Kendall, 1945) divide por la media geométrica de los pares no empatados en cada variable. Es la correlación de Pearson entre las matrices de signos $\operatorname{sign}(x_i - x_j)$ y $\operatorname{sign}(y_i - y_j)$. Puede alcanzar ±1 con empates si la tabla es cuadrada y la asociación perfecta, pero no en tablas rectangulares. Es la versión por defecto en scipy y en R.
+- **τ_c** (Stuart, 1953) corrige ese defecto en tablas $r \times c$ con $r \neq c$: puede alcanzar ±1 (aproximadamente) en tablas rectangulares. Su uso natural es una tabla de contingencia ordinal con números de categorías distintos.
+
+Sin empates, $\tau_a = \tau_b$. Con empates, $\lvert\tau_a\rvert \le \lvert\tau_b\rvert$.
+
+### Distribución exacta sin empates
+
+Bajo independencia y sin empates, la distribución de $S$ depende solo de $n$ y se obtiene con una recursión sencilla: al añadir la observación $n$-ésima, el número de inversiones nuevas es uniforme entre 0 y $n-1$. Es simétrica alrededor de 0, toma valores de dos en dos y tiene
+
+$$
+E(S) = 0, \qquad \operatorname{Var}(S) = \frac{n(n-1)(2n+5)}{18}, \qquad \operatorname{Var}(\tau_a) = \frac{2(2n+5)}{9n(n-1)}.
+$$
+
+`scipy.stats.kendalltau(method="exact")` y `cor.test(method = "kendall")` en R calculan el valor p exacto sin empates para $n$ moderado.
+
+### Aproximación normal y varianza con empates
+
+Como $S$ es un [estadístico U](/conceptos/distribuciones-muestrales/) (una suma sobre pares de una función simétrica), su distribución tiende a la normal, y lo hace deprisa: con $n \ge 10$ la aproximación $Z = S / \sqrt{\operatorname{Var}(S)}$ es buena. Con empates, la varianza bajo independencia condicionada al patrón de empates es (Kendall, 1945, 1948)
+
+$$
+\operatorname{Var}(S) = \frac{v_0 - v_t - v_u}{18} + \frac{v_1}{2n(n-1)} + \frac{v_2}{9n(n-1)(n-2)},
+$$
+
+con
+
+$$
+\begin{aligned}
+v_0 &= n(n-1)(2n+5), & v_t &= \textstyle\sum_g t_g(t_g-1)(2t_g+5), & v_u &= \textstyle\sum_h u_h(u_h-1)(2u_h+5),\\
+v_1 &= \textstyle\sum_g t_g(t_g-1)\,\sum_h u_h(u_h-1), & v_2 &= \textstyle\sum_g t_g(t_g-1)(t_g-2)\,\sum_h u_h(u_h-1)(u_h-2). &&
+\end{aligned}
+$$
+
+El estadístico de contraste es $Z = S / \sqrt{\operatorname{Var}(S)}$, opcionalmente con corrección de continuidad $(\lvert S \rvert - 1)/\sqrt{\operatorname{Var}(S)}$ (porque $S$ salta de dos en dos sin empates, algunos autores restan 1). Como $\tau_b$ y $\tau_c$ son $S$ dividido por constantes que dependen solo de los empates, **las dos variantes tienen el mismo valor p**.
+
+<Nota tipo="cuidado">
+Con empates no existe una distribución exacta tabulada única: depende del patrón de empates. La aproximación normal con la varianza corregida es la práctica estándar; un test de permutación sobre los datos observados es la alternativa exacta (en distribución). R avisa de que no puede calcular un valor p exacto con empates y pasa a la aproximación normal.
+</Nota>
+
+### Relación con Spearman: τ ≈ (2/3)ρ_s
+
+Para los mismos datos, $\lvert\tau\rvert$ suele ser menor que $\lvert\rho_s\rvert$. Bajo normalidad bivariante con correlación $\rho$,
+
+$$
+\tau = \frac{2}{\pi}\arcsin(\rho), \qquad \rho_s = \frac{6}{\pi}\arcsin\left(\frac{\rho}{2}\right).
+$$
+
+La primera es la relación de Greiner. Para correlaciones pequeñas, $\arcsin(x) \approx x$ y el cociente $\tau/\rho_s$ tiende a $(2/\pi)/(3/\pi) = 2/3$. A medida que la asociación crece el cociente sube: con $\rho = 0.3$, $\tau = 0.194$ y $\rho_s = 0.288$ (cociente 0.67); con $\rho = 0.5$, $0.333$ y $0.483$ (0.69); con $\rho = 0.9$, $0.713$ y $0.891$ (0.80). Para cualquier distribución continua, Daniels (1950) demostró que $-1 \le 3\tau - 2\rho_s \le 1$. La regla $\tau \approx (2/3)\rho_s$ es útil para leer resultados, no para convertir coeficientes con precisión.
+
+Bajo independencia, en cambio, τ y ρ_s están asintóticamente correlacionados al 100 %: los dos contrastes son, en muestras grandes, el mismo test con estadísticos en escalas distintas.
+
+## Requisitos y supuestos en detalle
+
+**Escala ordinal.** Como en Spearman, solo hace falta poder comparar: los signos de las diferencias son lo único que se usa. Por eso τ es completamente invariante ante transformaciones monótonas crecientes.
+
+**Independencia de los pares.** La distribución nula supone unidades independientes. En series temporales con autocorrelación positiva, el test de Mann-Kendall rechaza demasiado (la varianza real de $S$ es mayor que la nominal); Hamed y Rao (1998) propusieron una corrección de la varianza y Yue y colaboradores, el preblanqueo de la serie.
+
+**Monotonía.** τ resume la tendencia de orden global. En una relación en U, los pares de la rama creciente son concordantes y los de la decreciente discordantes, y se cancelan.
+
+**Elección de la variante.** Es un requisito práctico más que estadístico, pero cambia la magnitud reportada. En una tabla 4 × 5 con asociación perfecta compatible con la forma de la tabla, τ_b no puede llegar a 1; τ_c sí se acerca. Mezclar variantes entre estudios hace incomparables los valores.
+
+**Varianza con empates.** Ignorar la corrección por empates hace el contraste **conservador** cuando los empates son muchos: la varianza sin corregir es mayor que la real, el valor p sale demasiado grande y se pierde potencia. En el ejemplo resuelto, la varianza sin corregir sería 212.7 en lugar de 183.6.
+
+## Cómo comprobar los supuestos
+
+1. **Diagrama de dispersión** (con un pequeño desplazamiento aleatorio de los puntos si hay muchos empates) o, para variables con pocas categorías, la **tabla de contingencia** con sus frecuencias. La tendencia monótona se ve como una concentración en la diagonal (o en la antidiagonal).
+2. **Recuento de empates** en cada variable y número de categorías, para elegir τ_b o τ_c.
+3. **Diseño**: unidades independientes. En series temporales, la función de autocorrelación de la serie (o de sus residuos tras quitar la tendencia).
+
+No hay supuestos distribucionales que comprobar con gráficos QQ ni tests de normalidad.
+
+## Robustez y qué hacer si fallan
+
+**Eficiencia.** Bajo normalidad bivariante, la eficiencia relativa asintótica de τ frente a Pearson para contrastar independencia es $9/\pi^2 \approx 0.91$, la misma que Spearman. Con colas pesadas puede superar ampliamente a Pearson.
+
+**Robustez frente a atípicos.** La influencia de una observación sobre τ está acotada: como mucho cambia el signo de $n-1$ pares de un total de $n(n-1)/2$. Croux y Dehon (2010) compararon las funciones de influencia de Spearman y Kendall y encontraron que Kendall es algo más robusto (menor sensibilidad a errores gruesos), con una eficiencia similar.
+
+**Inferencia más fiable.** Las ventajas de Kendall frente a Spearman son sobre todo inferenciales:
+
+- τ_a muestral es un estimador **insesgado** del τ poblacional (es un estadístico U), mientras que ρ_s muestral es sesgado respecto a su parámetro.
+- Su distribución se acerca a la normal más deprisa, así que la aproximación normal es fiable con muestras más pequeñas.
+- La varianza con empates está resuelta de forma cerrada.
+- Los IC por la transformación de Fisher tienen mejor cobertura (Fieller, Hartley y Pearson, 1957; Bonett y Wright, 2000).
+
+**Si falla la independencia.** En tendencias de series: Mann-Kendall modificado (Hamed y Rao, 1998) o test estacional de Hirsch y Slack para datos con estacionalidad. En datos agrupados: modelos mixtos o [GEE](/tests/gee/) con predictores ordinales.
+
+**Si la relación no es monótona.** τ* de Bergsma y Dassios (2014), que extiende la idea de pares a cuádruplas y vale 0 si y solo si hay independencia, o la [correlación de distancias](/tests/correlacion-distancia/).
+
+## Tamaño del efecto e intervalos
+
+**Interpretación.** τ_a es exactamente la diferencia entre la probabilidad de concordancia y la de discordancia para dos unidades elegidas al azar. Si no hay empates, $P(\text{concordancia}) = (1 + \tau)/2$: un τ = 0.40 significa que el 70 % de los pares están ordenados igual por ambas variables y el 30 % al revés. Ningún otro coeficiente de correlación tiene una lectura tan directa.
+
+**Valores de referencia.** Como τ es sistemáticamente menor que r y ρ_s, los umbrales de Cohen para correlaciones (0.10, 0.30, 0.50) no se trasladan tal cual. Una regla rápida es multiplicarlos por 2/3 (≈ 0.07, 0.20, 0.33), con la cautela de que la relación no es lineal.
+
+**IC por la z de Fisher.** Fieller, Hartley y Pearson (1957) propusieron
+
+$$
+z = \operatorname{artanh}(\tau), \qquad \operatorname{Var}(z) \approx \frac{0.437}{n - 4},
+$$
+
+que Bonett y Wright (2000) recomiendan para τ. El IC se obtiene como $\tanh\!\big(z \pm z_{1-\alpha/2}\sqrt{0.437/(n-4)}\big)$. Usar la varianza de Pearson, $1/(n-3)$, como hacen algunos programas, da intervalos demasiado **anchos** para τ, porque la varianza real de su transformación es menos de la mitad.
+
+**IC no paramétricos.** El error típico de τ como estadístico U (Hoeffding, 1948) se estima sin suponer independencia y da IC asintóticos válidos en general; el bootstrap por pares es otra opción, aunque con $n$ pequeño y muchos empates algunas remuestras dejan una variable constante y τ no está definido.
+
+**Medidas ordinales emparentadas** (todas con el mismo numerador $S$):
+
+$$
+\gamma = \frac{C - D}{C + D}, \qquad d_{Y\mid X} = \frac{C - D}{n_0 - n_1}.
+$$
+
+La γ de Goodman y Kruskal ignora todos los empates y por eso es mayor en valor absoluto; la $d$ de Somers es la versión asimétrica (Y explicada por X) y está relacionada con el AUC: con una $X$ binaria, $d_{Y\mid X} = 2\,\text{AUC} - 1$.
+
+## Potencia y tamaño muestral
+
+Con la varianza de Fieller para $\operatorname{artanh}(\tau)$, la potencia bilateral es aproximadamente
+
+$$
+1 - \beta \approx \Phi\!\left(\operatorname{artanh}(\tau)\sqrt{\frac{n-4}{0.437}} - z_{1-\alpha/2}\right),
+$$
+
+y el tamaño muestral necesario
+
+$$
+n \approx 4 + 0.437\left(\frac{z_{1-\alpha/2} + z_{1-\beta}}{\operatorname{artanh}(\tau)}\right)^2.
+$$
+
+Con α = 0.05, potencia 0.80 y τ = 0.20 (más o menos equivalente a ρ_s = 0.30), $n \approx 4 + 0.437 \times (2.80/0.2027)^2 \approx 88$; con τ = 0.33 (ρ_s ≈ 0.50), $n \approx 4 + 0.437 \times (2.80/0.3428)^2 \approx 34$. Las cifras coinciden con las de Spearman para efectos equivalentes, como corresponde a dos tests asintóticamente equivalentes. Para diseños con muchos empates o tablas pequeñas, la simulación es más fiable que cualquier fórmula.
+
+## Ejemplo resuelto
+
+Doce injertos hepáticos con el grado de esteatosis macrovesicular en la biopsia del donante (0 = menos del 5 %, 1 = 5–15 %, 2 = 15–30 %, 3 = más del 30 %) y el pico de AST del receptor en las primeras 72 h, en tramos (1 = menos de 500 UI/L, 2 = 500–999, 3 = 1000–1999, 4 = 2000–4999, 5 = 5000 o más). Datos ilustrativos:
+
+<div className="tabla-desplazable">
+
+| Injerto | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Esteatosis $x$ | 0 | 0 | 0 | 1 | 1 | 1 | 1 | 2 | 2 | 2 | 3 | 3 |
+| Tramo de AST $y$ | 2 | 1 | 3 | 2 | 3 | 3 | 4 | 3 | 4 | 5 | 4 | 5 |
+
+</div>
+
+**1. Clasificar los pares.** Hay $n_0 = 12 \times 11/2 = 66$ pares. Al compararlos todos:
+
+- concordantes: $C = 40$;
+- discordantes: $D = 3$, los pares (3, 4), (7, 8) y (10, 11). En el primero, el injerto 4 tiene más esteatosis que el 3 (grado 1 frente a 0) pero un pico de AST en un tramo más bajo (2 frente a 3); los otros dos siguen el mismo patrón;
+- empatados solo en esteatosis: 12; solo en AST: 10; en ambas: 1.
+
+$S = C - D = 37$.
+
+**2. Pares empatados por variable.** En esteatosis hay grupos de tamaños 3, 4, 3 y 2: $n_1 = 3 + 6 + 3 + 1 = 13$. En el tramo de AST, grupos de 1, 2, 4, 3 y 2: $n_2 = 0 + 1 + 6 + 3 + 1 = 11$.
+
+**3. Las tres τ.**
+
+$$
+\tau_a = \frac{37}{66} = 0.561, \qquad \tau_b = \frac{37}{\sqrt{(66 - 13)(66 - 11)}} = \frac{37}{\sqrt{2915}} = \frac{37}{53.99} = 0.685,
+$$
+
+$$
+\tau_c = \frac{2 \times 4 \times 37}{12^2 \times (4 - 1)} = \frac{296}{432} = 0.685 \qquad (m = \min(4, 5) = 4).
+$$
+
+**4. Varianza de S con empates.**
+
+- $v_0 = 12 \times 11 \times 29 = 3828$.
+- $v_t = 2 \times (3 \cdot 2 \cdot 11) + 4 \cdot 3 \cdot 13 + 2 \cdot 1 \cdot 9 = 132 + 156 + 18 = 306$.
+- $v_u = 2 \times 18 + 156 + 66 = 258$.
+- $v_1 = (26)(22) = 572$, dividido por $2 \times 12 \times 11 = 264$: 2.167.
+- $v_2 = (36)(30) = 1080$, dividido por $9 \times 12 \times 11 \times 10 = 11\,880$: 0.091.
+
+$$
+\operatorname{Var}(S) = \frac{3828 - 306 - 258}{18} + 2.167 + 0.091 = 181.33 + 2.258 = 183.59.
+$$
+
+Sin la corrección por empates sería $3828/18 = 212.67$.
+
+**5. Estadístico y valor p.**
+
+$$
+Z = \frac{37}{\sqrt{183.59}} = \frac{37}{13.55} = 2.731, \qquad p = 2\,[1 - \Phi(2.731)] = 0.0063.
+$$
+
+Con corrección de continuidad, $Z = 36/13.55 = 2.657$, $p = 0.0079$. Un test de permutación con 99 999 reordenaciones da $p = 0.0054$. Sin la corrección por empates, $Z$ habría sido 2.537: el test sin corregir es conservador.
+
+**6. IC 95 % para τ_b.** $z = \operatorname{artanh}(0.6853) = 0.839$; $\text{ET} = \sqrt{0.437/8} = 0.2337$; $0.839 \pm 1.96 \times 0.2337$ y, de vuelta a la escala de τ, **[0.36, 0.86]**.
+
+**7. Otras medidas.** γ = 37/43 = 0.86 (ignora los 23 pares empatados); $d$ de Somers con el pico de AST como respuesta, 37/53 = 0.70. Para comparar: Spearman da 0.78 y Pearson 0.77 sobre los mismos códigos.
+
+**Decisión e interpretación.** Se rechaza la independencia, τ_b = 0.69, $p = 0.006$. Entre los pares de injertos que difieren en ambas variables, 40 de 43 están ordenados en el mismo sentido: a más esteatosis del donante, pico de AST más alto. Con 12 injertos, el IC [0.36, 0.86] admite desde una asociación moderada hasta una muy fuerte. Es un análisis observacional: no descarta confusores como la edad del donante o el tiempo de isquemia fría.
+
+<Nota tipo="idea">
+Con los datos sin empates de la página de [Spearman](/tests/spearman/) (MELD y días de estancia, $n = 10$), τ = 0.600 con valor p exacto 0.017, frente a ρ_s = 0.709 con valor p exacto 0.027. El cociente, 0.600/0.709 = 0.85, queda lejos de 2/3 porque casi todo el desacuerdo de orden procede de un solo receptor, el de 64 días: Spearman eleva al cuadrado su desplazamiento de rango ($d = -6$, que aporta 36 de los 48 puntos de $\sum d_i^2$), mientras que Kendall solo lo cuenta como 6 pares discordantes. Los dos contrastes llegan a la misma decisión con α = 0.05.
+</Nota>
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pingouin
+import numpy as np
+from itertools import combinations
+from scipy import stats
+import pingouin as pg
+
+# Grado de esteatosis del donante (0-3) y tramo de pico de AST (1-5)
+esteatosis = np.array([0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 3, 3])
+ast = np.array([2, 1, 3, 2, 3, 3, 4, 3, 4, 5, 4, 5])
+n = len(esteatosis)
+
+# Clasificar los 66 pares
+C = D = Ex = Ey = Exy = 0
+for i, j in combinations(range(n), 2):
+    sx, sy = np.sign(esteatosis[i] - esteatosis[j]), np.sign(ast[i] - ast[j])
+    if sx == 0 and sy == 0: Exy += 1
+    elif sx == 0: Ex += 1
+    elif sy == 0: Ey += 1
+    elif sx == sy: C += 1
+    else: D += 1
+print(C, D, Ex, Ey, Exy)                     # 40 3 12 10 1
+
+n0 = n * (n - 1) // 2                        # 66
+n1, n2 = Ex + Exy, Ey + Exy                  # 13 y 11 pares empatados en X y en Y
+S = C - D                                    # 37
+tau_a = S / n0
+tau_b = S / np.sqrt((n0 - n1) * (n0 - n2))
+m = min(len(np.unique(esteatosis)), len(np.unique(ast)))   # 4
+tau_c = 2 * m * S / (n**2 * (m - 1))
+print(round(tau_a, 4), round(tau_b, 4), round(tau_c, 4))  # 0.5606 0.6853 0.6852
+
+# Varianza de S con empates y estadístico z
+def suma(t, f): return sum(f(k) for k in t)
+tx = np.unique(esteatosis, return_counts=True)[1]
+ty = np.unique(ast, return_counts=True)[1]
+v0 = n * (n - 1) * (2 * n + 5)
+vt = suma(tx, lambda t: t * (t - 1) * (2 * t + 5))
+vu = suma(ty, lambda t: t * (t - 1) * (2 * t + 5))
+v1 = suma(tx, lambda t: t * (t - 1)) * suma(ty, lambda t: t * (t - 1)) / (2 * n * (n - 1))
+v2 = (suma(tx, lambda t: t * (t - 1) * (t - 2)) * suma(ty, lambda t: t * (t - 1) * (t - 2))
+      / (9 * n * (n - 1) * (n - 2)))
+var_S = (v0 - vt - vu) / 18 + v1 + v2
+z = S / np.sqrt(var_S)
+print(round(var_S, 2), round(z, 4), 2 * stats.norm.sf(z))  # 183.59 2.7307 0.00632
+
+# scipy: tau-b (por defecto) y tau-c, con el mismo valor p
+print(stats.kendalltau(esteatosis, ast))               # 0.6853, p = 0.00632
+print(stats.kendalltau(esteatosis, ast, variant="c"))  # 0.6852, p = 0.00632
+
+# Test de permutación (Monte Carlo)
+perm = stats.permutation_test((esteatosis,), lambda a: stats.kendalltau(a, ast).statistic,
+                              permutation_type="pairings", n_resamples=99999,
+                              random_state=2026)
+print(perm.pvalue)                                 # 0.0054
+
+# IC 95 % por z de Fisher con la varianza de Fieller et al. (1957)
+zt = np.arctanh(tau_b)
+et = np.sqrt(0.437 / (n - 4))
+print(np.tanh(zt + np.array([-1, 1]) * 1.959964 * et))   # [0.3635 0.8610]
+# (Un bootstrap por pares da NaN aquí: algunas remuestras dejan una variable constante.)
+
+# Otras medidas ordinales con los mismos pares
+print(round(S / (C + D), 4), round(S / (n0 - n1), 4))     # gamma 0.8605, Somers d(Y|X) 0.6981
+
+# pingouin (su IC usa la varianza 1/(n-3), demasiado ancha para tau)
+print(pg.corr(esteatosis, ast, method="kendall"))
+#          n         r         CI95    p_val     power
+# kendall  12  0.685303  [0.18, 0.9]  0.00632  0.739336
+
+# Sin empates: valor p exacto (MELD y días de estancia del ejemplo de Spearman)
+x = np.array([9, 12, 14, 17, 19, 22, 25, 28, 31, 36])
+y = np.array([8, 11, 10, 64, 13, 16, 14, 21, 19, 27])
+print(stats.kendalltau(x, y, method="exact"))      # 0.6000, p = 0.0167
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+esteatosis <- c(0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 3, 3)
+ast        <- c(2, 1, 3, 2, 3, 3, 4, 3, 4, 5, 4, 5)
+
+# tau-b con varianza corregida por empates (R avisa: no hay p exacto con empates)
+cor.test(esteatosis, ast, method = "kendall")
+# z = 2.7307, p-value = 0.00632, tau 0.6853027
+
+# Con corrección de continuidad
+cor.test(esteatosis, ast, method = "kendall", continuity = TRUE)   # p ≈ 0.0079
+
+# IC 95 % con la varianza de Fieller
+tau <- cor(esteatosis, ast, method = "kendall")
+tanh(atanh(tau) + c(-1, 1) * qnorm(0.975) * sqrt(0.437 / (length(ast) - 4)))
+# 0.3635 0.8610
+
+# Medidas para tablas ordinales (install.packages("DescTools"))
+library(DescTools)
+tab <- table(esteatosis, ast)
+KendallTauB(esteatosis, ast, conf.level = 0.95)
+StuartTauC(tab, conf.level = 0.95)      # 0.685
+GoodmanKruskalGamma(tab)                # 0.860
+SomersDelta(tab, direction = "column")  # d de Somers
+
+# Sin empates: valor p exacto
+x <- c(9, 12, 14, 17, 19, 22, 25, 28, 31, 36)
+y <- c(8, 11, 10, 64, 13, 16, 14, 21, 19, 27)
+cor.test(x, y, method = "kendall")      # T = 36, tau 0.6, p-value = 0.01667
+
+# Tendencia en una serie temporal: Mann-Kendall (install.packages("Kendall"))
+# library(Kendall); MannKendall(serie)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> El grado de esteatosis macrovesicular del donante se asoció positivamente con el tramo de pico de AST del receptor, τ_b = .69, IC 95 % [.36, .86], *p* = .006 (aproximación normal con varianza corregida por empates; *n* = 12 injertos).
+
+Qué no omitir:
+
+- la **variante** (τ_a, τ_b o τ_c); "τ de Kendall" a secas suele significar τ_b, pero no siempre;
+- cómo se obtuvo el valor p (exacto, normal con corrección por empates, permutación) y si se aplicó corrección de continuidad;
+- el método del IC;
+- $n$ y, en tablas, la tabla de frecuencias o su forma.
+
+## Errores frecuentes
+
+1. **Reportar τ_a con empates.** Subestima la asociación porque divide por pares que no pueden ser concordantes ni discordantes. Con empates, τ_b o τ_c.
+
+2. **Usar τ_b en tablas muy rectangulares y comparar con otras tablas.** Su máximo depende de la forma de la tabla; para comparar asociaciones entre tablas de distinta forma, τ_c es más adecuada.
+
+3. **Comparar τ con r o ρ_s como si estuvieran en la misma escala.** Un τ = 0.35 no es una "asociación más débil" que un ρ_s = 0.50: son aproximadamente equivalentes. En metaanálisis o revisiones, convierte antes de comparar.
+
+4. **Olvidar la corrección por empates en la varianza.** El contraste se vuelve conservador; con escalas de pocas categorías la pérdida de potencia es notable.
+
+5. **Usar Mann-Kendall en series autocorrelacionadas sin corrección.** La autocorrelación positiva infla el error tipo I de forma considerable. Corrige la varianza o preblanquea la serie.
+
+6. **Confundir τ con la W de Kendall.** La W (coeficiente de concordancia de Kendall y Babington Smith, 1939) mide el acuerdo entre $k$ jueces que ordenan a los mismos $n$ objetos y está ligada al test de [Friedman](/tests/friedman/); no es una correlación entre dos variables.
+
+7. **Interpretar τ ≈ 0 como independencia.** Igual que con Spearman, solo descarta asociación monótona.
+
+8. **IC con la varianza de Pearson.** Produce intervalos demasiado anchos para τ. Usa $0.437/(n-4)$, el error típico como estadístico U o bootstrap.
+
+## Variantes, extensiones y estado del arte
+
+- **γ de Goodman-Kruskal y d de Somers.** Mismo numerador, distintos denominadores: γ ignora todos los empates; $d$ es asimétrica y se relaciona con el AUC y con el estadístico C de los modelos de predicción.
+- **Test de tendencia de Mann-Kendall y pendiente de Theil-Sen.** τ entre el tiempo y la serie para contrastar tendencia; la mediana de las pendientes de todos los pares como estimador robusto de la tasa de cambio (Theil, 1950; Sen, 1968).
+- **Contraste de tendencia en tablas.** Con una variable de grupo ordenada, el test de [Jonckheere-Terpstra](/tests/jonckheere-terpstra/) es esencialmente un estadístico de Kendall entre el grupo y la respuesta; con una respuesta binaria, el de [Cochran-Armitage](/tests/cochran-armitage/) cumple un papel parecido.
+- **Correlación parcial de Kendall.** Existe (Kendall, 1942), pero su distribución muestral no es tan sencilla como la de la parcial de Pearson y su interpretación es discutida; en la práctica, la [parcial](/tests/correlacion-parcial/) sobre rangos o un modelo ordinal suelen preferirse.
+- **τ ponderada.** Variantes que dan más peso a las primeras posiciones de las ordenaciones (Vigna, 2015; `scipy.stats.weightedtau`).
+- **τ* de Bergsma y Dassios (2014).** Extensión basada en cuádruplas de observaciones que vale cero si y solo si hay independencia: detecta también dependencias no monótonas.
+- **Cópulas.** Para cópulas arquimedianas τ tiene expresión cerrada en función del parámetro (por ejemplo, $\tau = \theta/(\theta + 2)$ en la de Clayton), lo que permite estimar el parámetro invirtiendo τ muestral.
+- **Bayes.** Factor de Bayes para τ basado en su distribución asintótica normal (van Doorn, Ly, Marsman y Wagenmakers, 2018), implementado en JASP.
+- **Grandes datos.** El algoritmo de Knight (1966), de orden $n \log n$, permite calcular τ con millones de observaciones; scipy lo implementa.
+
+## Uso en la literatura
+
+τ de Kendall es menos frecuente que Spearman en medicina y psicología, donde ρ_s es la elección por inercia. Domina, en cambio, en tres ámbitos. En climatología e hidrología, el test de Mann-Kendall con la pendiente de Theil-Sen es el procedimiento estándar para tendencias de temperatura, precipitación o caudales. En el análisis de tablas de contingencia ordinales en ciencias sociales y encuestas, τ_b, τ_c, γ y $d$ de Somers aparecen en los programas estadísticos de uso común y en los manuales de análisis categórico (Agresti, 2010). Y en finanzas, seguros e hidrología multivariante, τ es la medida de dependencia preferida para calibrar cópulas.
+
+Cuando se recomienda frente a Spearman, el argumento habitual son las ventajas inferenciales descritas arriba: estimador insesgado, aproximación normal fiable con muestras pequeñas y tratamiento cerrado de los empates.
+
+## Referencias
+
+- Agresti, A. (2010). *Analysis of ordinal categorical data* (2.ª ed.). Wiley.
+- Bergsma, W., y Dassios, A. (2014). A consistent test of independence based on a sign covariance related to Kendall's tau. *Bernoulli, 20*(2), 1006–1028.
+- Bonett, D. G., y Wright, T. A. (2000). Sample size requirements for estimating Pearson, Kendall and Spearman correlations. *Psychometrika, 65*(1), 23–28.
+- Croux, C., y Dehon, C. (2010). Influence functions of the Spearman and Kendall correlation measures. *Statistical Methods & Applications, 19*(4), 497–515.
+- Daniels, H. E. (1950). Rank correlation and population models. *Journal of the Royal Statistical Society, Series B, 12*(2), 171–191.
+- Fieller, E. C., Hartley, H. O., y Pearson, E. S. (1957). Tests for rank correlation coefficients. I. *Biometrika, 44*(3–4), 470–481.
+- Goodman, L. A., y Kruskal, W. H. (1954). Measures of association for cross classifications. *Journal of the American Statistical Association, 49*(268), 732–764.
+- Hamed, K. H., y Rao, A. R. (1998). A modified Mann-Kendall trend test for autocorrelated data. *Journal of Hydrology, 204*(1–4), 182–196.
+- Hoeffding, W. (1948). A class of statistics with asymptotically normal distribution. *The Annals of Mathematical Statistics, 19*(3), 293–325.
+- Kendall, M. G. (1938). A new measure of rank correlation. *Biometrika, 30*(1–2), 81–93.
+- Kendall, M. G. (1945). The treatment of ties in ranking problems. *Biometrika, 33*(3), 239–251.
+- Kendall, M. G. (1948). *Rank correlation methods*. Griffin.
+- Kendall, M. G., y Babington Smith, B. (1939). The problem of m rankings. *The Annals of Mathematical Statistics, 10*(3), 275–287.
+- Knight, W. R. (1966). A computer method for calculating Kendall's tau with ungrouped data. *Journal of the American Statistical Association, 61*(314), 436–439.
+- Mann, H. B. (1945). Nonparametric tests against trend. *Econometrica, 13*(3), 245–259.
+- Sen, P. K. (1968). Estimates of the regression coefficient based on Kendall's tau. *Journal of the American Statistical Association, 63*(324), 1379–1389.
+- Somers, R. H. (1962). A new asymmetric measure of association for ordinal variables. *American Sociological Review, 27*(6), 799–811.
+- Stuart, A. (1953). The estimation and comparison of strengths of association in contingency tables. *Biometrika, 40*(1–2), 105–110.
+- Theil, H. (1950). A rank-invariant method of linear and polynomial regression analysis. *Proceedings of the Koninklijke Nederlandse Akademie van Wetenschappen, 53*, 386–392, 521–525, 1397–1412.
+- van Doorn, J., Ly, A., Marsman, M., y Wagenmakers, E.-J. (2018). Bayesian inference for Kendall's rank correlation coefficient. *The American Statistician, 72*(4), 303–308.
+- Vigna, S. (2015). A weighted correlation index for rankings with ties. En *Proceedings of the 24th International Conference on World Wide Web*. ACM.

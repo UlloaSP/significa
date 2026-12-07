@@ -1,0 +1,434 @@
+---
+titulo: "Factor de Bayes y test t bayesiano JZS"
+corto: "Factor de Bayes"
+alias: ["Bayes factor", "BF₁₀", "BF₀₁", "test t bayesiano", "JZS Bayes factor", "prueba t bayesiana de Rouder"]
+familia: equivalencia-bayes
+orden: 20
+tipo: bayesiano
+anio: 1939
+autores: "Harold Jeffreys (1935, 1939); test t JZS de Rouder, Speckman, Sun, Morey e Iverson (2009), sobre priors de Zellner y Siow (1980)"
+pregunta: "¿Cuánto más probables son los datos bajo la hipótesis de efecto que bajo la de efecto nulo, y en qué dirección apunta la evidencia?"
+resumen: "Compara dos modelos por la probabilidad que asignan a los datos observados. A diferencia del valor p, puede cuantificar evidencia a favor de H₀, pero su valor depende de la distribución previa que se asigna al efecto bajo H₁."
+respuesta: "Cuantitativa continua (intervalo o razón) para el test t JZS; el factor de Bayes en general admite cualquier modelo con verosimilitud"
+escala: [continua]
+predictor: "Factor con dos niveles (independientes o pareados), o una muestra frente a un valor"
+diseno: "Una muestra, dos grupos independientes o medidas pareadas; extensiones a ANOVA, regresión y tablas"
+uso: 2
+usoNota: "Se ha extendido en psicología y ciencias cognitivas desde la llegada de JASP y del paquete BayesFactor; en medicina y ecología sigue siendo ocasional."
+requisitos:
+  - texto: "Distribución previa del efecto bajo H₁ especificada antes de ver los datos"
+    critico: true
+    comprobar: "Preregistro o justificación explícita de la escala r (o de una prior informada)."
+    siFalla: "Informar del BF para un rango de escalas (análisis de sensibilidad) y tratar el resultado como exploratorio."
+  - texto: "Hipótesis nula puntual sustantivamente plausible (o sustituida por una nula de intervalo)"
+    critico: true
+    comprobar: "Razonamiento teórico: ¿es creíble un efecto exactamente nulo o casi nulo?"
+    siFalla: "Usar una nula de intervalo (Morey y Rouder, 2011) o estimación con HDI y ROPE."
+  - texto: "Observaciones independientes"
+    critico: true
+    comprobar: "Por diseño: aleatorización, ausencia de agrupamiento o medidas repetidas no modeladas."
+    siFalla: "Factores de Bayes de modelos mixtos (BayesFactor::lmBF con efectos aleatorios, brms con bridge sampling)."
+  - texto: "Normalidad de los datos dentro de cada grupo (el modelo de verosimilitud es normal)"
+    critico: false
+    comprobar: "Gráficos QQ y de cajas; el BF depende de los datos solo a través de t y n, así que hereda la sensibilidad del t a atípicos."
+    siFalla: "Factores de Bayes basados en rangos (van Doorn et al., 2020) o modelos con verosimilitud t."
+  - texto: "Varianzas iguales en el test de dos muestras"
+    critico: false
+    comprobar: "Comparar las DE, sobre todo si los tamaños de grupo difieren."
+    siFalla: "Modelo con varianzas distintas (brms con sigma ~ grupo y bridge sampling) o BEST para estimación."
+  - texto: "Regla de parada documentada si el muestreo es secuencial"
+    critico: false
+    comprobar: "Protocolo con umbrales de BF y n máximo."
+    siFalla: "Informar de cómo se decidió parar; las tasas de error frecuentistas dependen de la regla."
+efecto: "δ estandarizado con su distribución posterior (media y intervalo creíble al 95 %); el BF no es un tamaño del efecto"
+alternativas: ["t-student", "t-welch", "tost", "best-rope", "wald-rv-score"]
+graficas: ["Densidades", "Barras"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Densidades from "../../components/graficas/Densidades.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Galeria from "../../components/Galeria.astro";
+
+## Qué pregunta responde
+
+El [valor p](/conceptos/valor-p/) mide lo sorprendentes que serían los datos si H₀ fuera cierta, pero no compara H₀ con nada concreto y no puede acumular evidencia a favor de H₀: un valor p alto es compatible tanto con ausencia de efecto como con un estudio poco informativo. El **factor de Bayes** compara dos modelos por su capacidad de predecir lo que se observó:
+
+$$
+\mathrm{BF}_{10} = \frac{p(\text{datos}\mid H_1)}{p(\text{datos}\mid H_0)} .
+$$
+
+Un $\mathrm{BF}_{10} = 6$ significa que los datos son seis veces más probables bajo $H_1$ que bajo $H_0$; un $\mathrm{BF}_{10} = 1/6$ (es decir, $\mathrm{BF}_{01} = 6$) significa lo contrario. Usos típicos:
+
+- **Psicología experimental y cognitiva:** defender que una manipulación no tiene efecto (por ejemplo, en réplicas de efectos de *priming*), algo que el valor p no permite.
+- **Ensayos clínicos y farmacología:** cuantificar la evidencia de un ensayo con resultado "negativo"; en enfermedades raras, combinar datos con información previa.
+- **Genética:** los factores de Bayes son habituales en mapeo fino y en el análisis de asociación (Wakefield, 2009, propuso una aproximación del BF a partir del coeficiente y su ET).
+- **Comparación de modelos cognitivos y ecológicos**, donde las hipótesis no están anidadas y no hay un test clásico natural.
+
+Esta página trata el factor de Bayes en general y, en detalle, su forma más usada: el **test t bayesiano JZS** para una o dos medias.
+
+## Gráficas habituales
+
+La segunda y la tercera gráfica usan el caso de la página del [TOST](/tests/tost/) (datos ilustrativos): nivel valle de tacrolimus (ng/mL) a las 4 semanas en 32 receptores de trasplante hepático estables, asignados al azar a pasar a un tacrolimus genérico o a seguir con el de referencia (16 por brazo). La pregunta es si los datos favorecen «ninguna diferencia entre formulaciones» frente a «alguna diferencia». La primera y la cuarta son teóricas.
+
+<Galeria>
+
+<Densidades titulo="Prior de Cauchy frente a prior normal sobre δ (escala 1)" desde={-5} hasta={5} etiquetaX="δ (tamaño del efecto estandarizado)" curvas={[{ nombre: "Cauchy(0, 1) = t con 1 gl", dist: "t", gl: 1 }, { nombre: "Normal(0, 1)", dist: "normal" }]} pie="La Cauchy concentra algo menos de masa en el centro y tiene colas mucho más gruesas: asigna probabilidad apreciable a efectos de 3 o 4 DE. Esas colas garantizan que el BF crezca sin límite cuando la evidencia es abrumadora. Con escala r, la curva se estrecha o ensancha en proporción a r." />
+
+<Densidades titulo="Savage-Dickey en el ejemplo: densidades previa y posterior de δ/r" desde={-3} hasta={3} etiquetaX="δ / r (r = 0.707)" curvas={[{ nombre: "Prior: Cauchy estándar", dist: "t", gl: 1 }, { nombre: "Posterior (aprox. normal)", dist: "normal", media: 0.248, de: 0.439 }]} pie="Densidad previa y posterior del tamaño del efecto δ (diferencia de valles entre formulaciones dividida por la DE) en el ejemplo de los valles de tacrolimus. Eje en unidades de δ/r para poder dibujar la prior como una Cauchy estándar. La posterior se aproxima por una normal con su media y DE. El cociente de alturas en el cero (posterior entre previa) es BF₀₁: con las densidades exactas vale 2.52; la aproximación normal da 2.43. Si la posterior cae en el cero por debajo de la prior, los datos favorecen H₁." />
+
+<Barras titulo="Sensibilidad de BF₀₁ a la escala de la prior" categorias={["r = 0.5", "r = 0.707", "r = 1", "r = 1.414"]} series={[{ nombre: "BF₀₁", valores: [2.03, 2.52, 3.26, 4.34] }]} etiquetaY="BF₀₁ (a favor de H₀)" etiquetaX="Escala de la prior de Cauchy" pie="BF₀₁ con los valles de tacrolimus del ejemplo para cuatro escalas de la prior. Una prior más ancha predice efectos grandes que no aparecieron y pierde frente a H₀. Lo que importa es si la conclusión cualitativa cambia en el rango razonable de r; aquí la dirección es estable y la fuerza pasa de anecdótica a moderada." />
+
+<Barras titulo="Paradoja de Lindley: mismo valor p, evidencia opuesta" categorias={["n = 50", "n = 100", "n = 1 000", "n = 10 000", "n = 100 000"]} series={[{ nombre: "BF₀₁", valores: [0.95, 1.21, 3.44, 10.8, 34.0] }]} etiquetaY="BF₀₁ (a favor de H₀)" etiquetaX="Tamaño muestral con t = 2.054 fijo (p ≈ 0.04)" pie="Test t de una muestra, r = 0.707. El valor p apenas cambia, pero el BF pasa a favorecer cada vez más a H₀, porque con n grande un t de 2 corresponde a un efecto diminuto que H₀ predice mejor que una H₁ que espera efectos moderados." />
+
+</Galeria>
+
+## Origen e historia
+
+Harold Jeffreys, geofísico de Cambridge, desarrolló los tests bayesianos de significación en un artículo de 1935 y en su libro *Theory of Probability* (1939; 3.ª ed. 1961). Su problema era que, con una prior continua sobre un parámetro, la probabilidad posterior de un valor exacto (por ejemplo, "la diferencia es cero") es siempre nula. Su solución fue asignar a la hipótesis nula una masa de probabilidad propia y comparar modelos, no valores de un parámetro. Para el problema del t, Jeffreys propuso una prior de Cauchy sobre el tamaño del efecto estandarizado.
+
+Lindley (1957) mostró el conflicto entre este enfoque y los tests de significación con muestras grandes (la "paradoja de Lindley", véase más abajo). Kass y Raftery (1995) sistematizaron el uso del factor de Bayes en estadística aplicada en una revisión muy citada. Zellner y Siow (1980) generalizaron la prior de Cauchy de Jeffreys a la regresión, y Liang et al. (2008) la reformularon como mezcla de priors $g$.
+
+En psicología, Wagenmakers (2007) propuso el factor de Bayes como remedio para los problemas del valor p, y Rouder, Speckman, Sun, Morey e Iverson (2009) presentaron el **test t JZS** (Jeffreys-Zellner-Siow) con una fórmula de cálculo y una calculadora en línea. El paquete de R BayesFactor (Morey y Rouder) y el programa JASP (desde 2015 aproximadamente) lo pusieron al alcance de cualquier investigador. Ly, Verhagen y Wagenmakers (2016) reconstruyeron la lógica original de Jeffreys, y Gronau, Ly y Wagenmakers (2020) extendieron el test a priors informadas.
+
+## Intuición
+
+Cada hipótesis es una **predicción** sobre qué datos deberían aparecer. $H_0$ ($\delta = 0$) concentra sus predicciones en valores de $t$ cercanos a cero. $H_1$ reparte su probabilidad entre muchos tamaños del efecto posibles, según su prior, y por tanto predice una gama más amplia de valores de $t$. El factor de Bayes compara lo bien que cada modelo predijo el $t$ que de verdad salió.
+
+Esto tiene dos consecuencias:
+
+1. **Navaja de Occam automática.** Un modelo que predice "cualquier cosa" asigna poca probabilidad a cada resultado concreto. Si el $t$ observado es pequeño, $H_0$, más específica, gana.
+2. **La prior de $H_1$ forma parte de la hipótesis.** "Hay un efecto" no es una predicción. "El efecto está típicamente entre −0.7 y 0.7 desviaciones típicas" sí lo es. Cambiar la prior cambia la hipótesis y, por tanto, el BF.
+
+La relación con las probabilidades de las hipótesis es multiplicativa:
+
+$$
+\underbrace{\frac{P(H_1\mid \text{datos})}{P(H_0\mid \text{datos})}}_{\text{odds posteriores}}
+= \underbrace{\mathrm{BF}_{10}}_{\text{evidencia}} \times
+\underbrace{\frac{P(H_1)}{P(H_0)}}_{\text{odds previas}} .
+$$
+
+El BF es la parte que procede de los datos; las odds previas son una decisión del lector. Por eso suele informarse el BF y no la probabilidad posterior de $H_0$.
+
+## Hipótesis
+
+Para dos grupos independientes con $Y_{ij} \sim N(\mu_j, \sigma^2)$, el parámetro de interés es el tamaño del efecto estandarizado $\delta = (\mu_1 - \mu_2)/\sigma$.
+
+$$
+H_0:\ \delta = 0
+\qquad\text{frente a}\qquad
+H_1:\ \delta \sim \mathrm{Cauchy}(0, r).
+$$
+
+En ambos modelos, la media global y $\sigma$ reciben priors no informativas comunes (uniforme para la media, $p(\sigma^2) \propto 1/\sigma^2$, la prior de Jeffreys), lo cual es legítimo porque son parámetros compartidos y su escala se cancela en el cociente.
+
+**Unilaterales.** $H_+: \delta \sim$ Cauchy truncada a $\delta > 0$ (o $H_-$ con $\delta \lt 0$). Se compara con $H_0$ ($\mathrm{BF}_{+0}$) o con la otra dirección.
+
+**Nula de intervalo.** $H_0: \lvert\delta\rvert \le c$ frente a $H_1: \lvert\delta\rvert > c$, con ambas hipótesis definidas como la prior de Cauchy restringida a cada región (Morey y Rouder, 2011). Es la versión bayesiana de la [equivalencia](/tests/tost/).
+
+**Una muestra o pareados:** $\delta = (\mu - \mu_0)/\sigma$ o $\delta = \mu_D/\sigma_D$, con las mismas priors.
+
+## Estadístico de contraste
+
+El factor de Bayes no es un estadístico con distribución de referencia; es un cociente de **verosimilitudes marginales** (también llamadas evidencias):
+
+$$
+p(\text{datos}\mid H_k) = \int p(\text{datos}\mid \theta, H_k)\, p(\theta\mid H_k)\, d\theta .
+$$
+
+**Test t JZS.** Con las priors anteriores, el BF depende de los datos solo a través de $t$ (el estadístico del [t de Student](/tests/t-student/)), de los gl $\nu$ y del tamaño muestral efectivo $N$: $N = n$ en una muestra o en datos pareados; $N = n_1 n_2/(n_1+n_2)$ con dos grupos; $\nu = n-1$ o $n_1+n_2-2$. La Cauchy se escribe como mezcla de normales, $\delta\mid g \sim N(0, g r^2)$ con $g \sim \text{Gamma-inversa}(1/2, 1/2)$, y la integral sobre $\delta$ es analítica. Queda una integral unidimensional (Rouder et al., 2009, ec. 1, aquí con escala $r$):
+
+$$
+\mathrm{BF}_{10} =
+\frac{\displaystyle\int_0^\infty (1+Ngr^2)^{-1/2}\left(1+\frac{t^2}{(1+Ngr^2)\,\nu}\right)^{-\frac{\nu+1}{2}} (2\pi)^{-1/2} g^{-3/2} e^{-1/(2g)}\,dg}
+{\displaystyle\left(1+\frac{t^2}{\nu}\right)^{-\frac{\nu+1}{2}}} .
+$$
+
+Una forma equivalente y más transparente: bajo $H_1$, $t$ sigue una t no central con parámetro de no centralidad $\delta\sqrt N$; bajo $H_0$, una t central. Entonces
+
+$$
+\mathrm{BF}_{10} = \frac{\int f_\nu\!\left(t \mid \delta\sqrt N\right)\, p(\delta)\, d\delta}{f_\nu(t\mid 0)},
+$$
+
+donde $f_\nu(\cdot\mid\lambda)$ es la densidad t no central. El denominador es la densidad de $t$ si no hay efecto; el numerador, esa misma densidad promediada sobre los efectos que $H_1$ considera plausibles.
+
+**Escala r.** Indica la mitad de la amplitud del intervalo que contiene el 50 % central de la prior: con $r = 0.707$, $P(\lvert\delta\rvert \lt 0.707) = 0.5$. Valores habituales: $r = 0.5$ ("medio-estrecha"), $r = \sqrt2/2 \approx 0.707$ ("medium", el valor por defecto en BayesFactor, JASP y pingouin), $r = 1$ ("wide", la propuesta original de Rouder et al., 2009) y $r = \sqrt2$ ("ultrawide").
+
+**¿Por qué Cauchy?** Jeffreys exigía dos propiedades: que con $n = 1$ (o con datos que no informan sobre $\delta$) el BF valga 1, y que si $t \to \infty$ con $n$ fijo, el BF también tienda a infinito (consistencia ante evidencia abrumadora). Una prior normal falla la segunda: con datos perfectos el BF se queda acotado (es el "problema de la información", Liang et al., 2008). Las colas gruesas de la Cauchy lo resuelven.
+
+**Escalas de interpretación.** Son convenciones, no umbrales con justificación inferencial:
+
+<div className="tabla-desplazable">
+
+| $\mathrm{BF}_{10}$ | Jeffreys (1961), adaptada por Lee y Wagenmakers (2013) | Kass y Raftery (1995) |
+|---|---|---|
+| 1–3 | Anecdótica | Apenas digna de mención (1–3.2) |
+| 3–10 | Moderada | Sustancial (3.2–10) |
+| 10–30 | Fuerte | Fuerte (10–100) |
+| 30–100 | Muy fuerte | Fuerte (10–100) |
+| más de 100 | Extrema | Decisiva |
+
+</div>
+
+Los valores menores que 1 se leen de forma simétrica a favor de $H_0$ ($\mathrm{BF}_{01} = 1/\mathrm{BF}_{10}$).
+
+**Paradoja de Lindley.** Supón un estudio de una muestra en el que $t = 2.054$ para cualquier $n$; el valor p bilateral se mantiene en torno a 0.04. El factor de Bayes JZS con $r = 0.707$, en cambio, se desplaza hacia $H_0$ a medida que crece $n$:
+
+<div className="tabla-desplazable">
+
+| $n$ | valor p | $\mathrm{BF}_{10}$ | $\mathrm{BF}_{01}$ |
+|---|---|---|---|
+| 50 | 0.045 | 1.06 | 0.95 |
+| 100 | 0.043 | 0.83 | 1.21 |
+| 1 000 | 0.040 | 0.29 | 3.44 |
+| 10 000 | 0.040 | 0.093 | 10.8 |
+| 100 000 | 0.040 | 0.029 | 34.0 |
+
+</div>
+
+La razón: un $t$ fijo con $n$ enorme corresponde a un tamaño del efecto minúsculo ($\hat\delta = t/\sqrt n$), que $H_0$ predice mejor que una $H_1$ cuya prior espera efectos del orden de 0.7. Lindley (1957) lo presentó como paradoja; hoy se lee como una advertencia de que un valor p fijo no representa la misma evidencia a cualquier tamaño muestral.
+
+**Aproximación por BIC** (Wagenmakers, 2007). Si $\mathrm{BIC}_k = -2\ln \hat L_k + p_k \ln N_{\text{tot}}$,
+
+$$
+\mathrm{BF}_{01} \approx \exp\!\left(\frac{\mathrm{BIC}_1 - \mathrm{BIC}_0}{2}\right),
+$$
+
+que para el test t se reduce a $\mathrm{BF}_{01} \approx \sqrt{N_{\text{tot}}}\,\left(1 + t^2/\nu\right)^{-N_{\text{tot}}/2}$. Equivale a usar una prior de "información unitaria" (Kass y Wasserman, 1995), más ancha que la Cauchy con $r = 0.707$, y por eso tiende a favorecer más a $H_0$. Véase [verosimilitud, AIC y BIC](/conceptos/verosimilitud/).
+
+**Razón de densidades de Savage-Dickey.** Si $H_0$ está anidada en $H_1$ ($\delta = 0$ es un caso particular) y las priors de los parámetros comunes coinciden,
+
+$$
+\mathrm{BF}_{01} = \frac{p(\delta = 0 \mid \text{datos}, H_1)}{p(\delta = 0 \mid H_1)},
+$$
+
+es decir, el cociente entre la densidad posterior y la previa en el valor nulo (Dickey, 1971; tutorial en Wagenmakers et al., 2010). Es la vía práctica para obtener factores de Bayes a partir de muestras MCMC.
+
+**Cálculo general.** Fuera del t, las verosimilitudes marginales se obtienen por integración numérica, aproximación de Laplace, muestreo puente (*bridge sampling*, paquete de R bridgesampling) o por la razón de Savage-Dickey.
+
+## Requisitos y supuestos en detalle
+
+**La prior forma parte de la hipótesis.** Un BF sin prior declarada no es interpretable. La prior por defecto ($r = 0.707$) codifica la expectativa de efectos "moderados" en psicología; en un campo donde los efectos típicos son de $\delta \approx 0.1$ esa prior es demasiado ancha y favorecerá a $H_0$ ante efectos pequeños reales. Por eso se pide justificar $r$ o usar priors informadas (Gronau et al., 2020), y acompañar el resultado de un análisis de sensibilidad.
+
+**Plausibilidad de la nula puntual.** El BF frente a $\delta = 0$ tiene sentido si un efecto exactamente nulo (o despreciable) es una posibilidad seria: percepción extrasensorial, un fármaco inerte, una manipulación que no debería funcionar. En muchos problemas observacionales todo está correlacionado con todo y la nula puntual es un hombre de paja; ahí conviene una nula de intervalo o la estimación.
+
+**Supuestos del modelo de datos.** El test JZS comparte la verosimilitud normal del t: independencia, normalidad y, en dos muestras, igualdad de varianzas. Como el BF depende de los datos solo vía $t$, un atípico que infle la DE reduce $t$ y desplaza el BF hacia $H_0$, igual que reduce la significación clásica.
+
+**Optional stopping.** Un BF calculado tras mirar los datos varias veces mantiene su interpretación como cociente de evidencias (Rouder, 2014), porque la verosimilitud no depende de la regla de parada. Pero las tasas de error frecuentistas de un diseño secuencial sí dependen de ella, y con priors por defecto la calibración se pierde si la prior no refleja la distribución real de efectos (de Heide y Grünwald, 2021). La práctica recomendada es documentar la regla.
+
+## Cómo comprobar los supuestos
+
+- **Datos:** igual que en el [t de Student](/tests/t-student/): gráficos QQ por grupo, cajas o nubes de puntos, revisión de atípicos.
+- **Prior:** gráfico de sensibilidad del BF frente a $r$ (JASP lo genera como *Bayes factor robustness check*). Si la conclusión cualitativa cambia dentro del rango razonable de $r$, hay que decirlo.
+- **Prior predictiva:** simular datos de $H_1$ con la prior elegida y comprobar que los tamaños del efecto generados son creíbles en el campo.
+- **Cálculo numérico:** BayesFactor informa del error porcentual de la integración; con bridge sampling, repetir el cálculo y comprobar estabilidad.
+
+## Robustez y qué hacer si fallan
+
+- **No normalidad o atípicos:** factores de Bayes para tests de rangos (van Doorn, Ly, Marsman y Wagenmakers, 2020, para Mann-Whitney y Wilcoxon, implementados en JASP), o modelos con verosimilitud t estimados con brms y comparados por bridge sampling.
+- **Varianzas distintas:** modelos con $\sigma$ por grupo; para estimación, [BEST](/tests/best-rope/).
+- **Sensibilidad a la prior:** cuando el BF cambia mucho con $r$ y no hay base para elegir, el BF máximo sobre $r$ (o sobre una familia de priors) acota la evidencia contra $H_0$; una cota conocida es $\mathrm{BF}_{10} \le -1/(e\,p\ln p)$ para $p \lt 1/e$ (Sellke, Bayarri y Berger, 2001), que muestra que $p = 0.05$ corresponde como mucho a $\mathrm{BF}_{10} \approx 2.5$.
+- **Cuando el interés es la magnitud y no la existencia del efecto:** estimación con intervalo creíble y ROPE en lugar de BF.
+
+## Tamaño del efecto e intervalos
+
+El BF no es un [tamaño del efecto](/conceptos/tamano-efecto/): un BF enorme puede acompañar a un efecto trivial con $n$ grande, y un BF cercano a 1 puede acompañar a un efecto grande estimado con poca precisión. Se informa junto con la **distribución posterior de δ bajo $H_1$**: media o mediana e intervalo creíble al 95 %. Conviene recordar que esa posterior está condicionada a $H_1$; si se quiere una estimación que incorpore la incertidumbre sobre el modelo, se promedia con $H_0$ (*Bayesian model averaging*).
+
+## Potencia y tamaño muestral
+
+El equivalente bayesiano del análisis de potencia es el **análisis de diseño del factor de Bayes** (BFDA, Schönbrodt y Wagenmakers, 2018): simular el experimento muchas veces bajo un efecto supuesto y calcular la probabilidad de obtener evidencia "concluyente" (por ejemplo, $\mathrm{BF}_{10} > 6$), de obtener evidencia engañosa ($\mathrm{BF}_{10} \lt 1/6$ con efecto real) y la distribución de $n$ en diseños secuenciales.
+
+**Ejemplo por simulación** (dos grupos, $r = 0.707$, umbral 6, 1000 réplicas): con $\delta = 0.5$, la probabilidad de $\mathrm{BF}_{10} > 6$ es aproximadamente 0.39 con 50 por grupo y 0.75 con 100 por grupo. Con $\delta = 0$, obtener $\mathrm{BF}_{01} > 6$ es casi imposible con 50 por grupo y ocurre en torno al 60 % de las veces con 200 por grupo.
+
+Esa asimetría tiene una explicación exacta: el **máximo** $\mathrm{BF}_{01}$ alcanzable con un diseño se obtiene con $t = 0$, y crece solo como $\sqrt N$. Con $r = 0.707$ y dos grupos iguales vale 2.97 con 16 por grupo, 4.74 con 50, 6.50 con 100, 9.03 con 200 y 14.1 con 500. Si el objetivo es aportar evidencia moderada a favor de $H_0$, el tamaño muestral tiene que planificarse para ello.
+
+Software: paquete de R BFDA (Schönbrodt), simulación directa con `BayesFactor::ttestBF` o con `pingouin.bayesfactor_ttest`.
+
+## Ejemplo resuelto
+
+Se reutilizan los datos de la página de [TOST](/tests/tost/) (datos ilustrativos): nivel valle de tacrolimus a las 4 semanas en receptores de trasplante hepático estables asignados al azar a un tacrolimus genérico o al de referencia, 16 por brazo (genérico: media 7.56 ng/mL, DE 1.23; referencia: media 7.20 ng/mL, DE 1.80). Se quiere saber si los datos apoyan la ausencia de diferencia entre formulaciones o su presencia, con la prior por defecto $r = \sqrt2/2$.
+
+**1. Estadístico t.** Del t de Student: $d = 0.35625$ ng/mL, $\mathrm{ET} = 0.54375$, $t = 0.6552$, $\nu = 30$, valor p = 0.517.
+
+**2. Tamaño muestral efectivo.** $N = 16 \cdot 16/32 = 8$.
+
+**3. Denominador (densidad bajo $H_0$, sin la constante común).** $t^2/\nu = 0.42925/30 = 0.014308$; $(1.014308)^{-15.5} = 0.8023$.
+
+**4. Numerador.** La integral sobre $g$ de la ecuación de Rouder et al. con $N = 8$, $r = 0.7071$, $t = 0.6552$ y $\nu = 30$ se resuelve numéricamente y vale 0.3181. Por tanto
+
+$$
+\mathrm{BF}_{10} = \frac{0.3181}{0.8023} = 0.3965,\qquad \mathrm{BF}_{01} = 2.52 .
+$$
+
+Los datos son unas 2.5 veces más probables bajo $H_0$ que bajo $H_1$: evidencia anecdótica a favor de que las dos formulaciones dan el mismo valle medio.
+
+**5. Comprobación por Savage-Dickey.** La posterior de δ bajo $H_1$ (densidad t no central multiplicada por la prior de Cauchy, normalizada numéricamente) tiene en $\delta = 0$ una densidad de 1.1355; la prior de Cauchy con $r = 0.7071$ tiene en 0 una densidad de $1/(\pi r) = 0.4502$. El cociente, $1.1355/0.4502 = 2.52$, reproduce $\mathrm{BF}_{01}$.
+
+**6. Aproximación por BIC (a mano).** Con $N_{\text{tot}} = 32$:
+
+$$
+\mathrm{BF}_{01} \approx \sqrt{32}\,(1.014308)^{-16} = 5.657 \times 0.7967 = 4.51 .
+$$
+
+Coincide con $\exp\{(\mathrm{BIC}_1 - \mathrm{BIC}_0)/2\} = \exp\{(123.23 - 120.22)/2\}$ de las dos regresiones. Es mayor que el JZS porque su prior implícita es más ancha.
+
+**7. Sensibilidad a r.** $\mathrm{BF}_{01}$ = 2.03 ($r = 0.5$), 2.52 ($r = 0.707$), 3.26 ($r = 1$), 4.34 ($r = 1.414$). La dirección no cambia; la fuerza, sí.
+
+**8. Unilateral.** Si la hipótesis previa hubiera sido «el genérico da valles más altos» ($H_+$), $\mathrm{BF}_{+0} = 0.57$.
+
+**9. Posterior de δ bajo $H_1$.** Media 0.18, DE 0.31, intervalo creíble al 95 % [−0.42, 0.80].
+
+**10. Odds posteriores.** Con odds previas 1:1, $P(H_0\mid\text{datos}) = 2.52/(1 + 2.52) = 0.72$.
+
+**Interpretación.** El BF inclina la balanza hacia la ausencia de diferencia, pero de forma débil, y no podría haber sido mucho más fuerte: con 16 por brazo, el máximo $\mathrm{BF}_{01}$ posible es 2.97. El [TOST](/tests/tost/) con márgenes de ±1.5 ng/mL sí declaraba equivalencia. No hay contradicción: el TOST responde si se excluyen diferencias de más de 1.5 ng/mL (unos 0.98 DE); el BF compara «δ = 0 exacto» con «δ típicamente entre −0.7 y 0.7», y la posterior de δ todavía admite efectos de hasta 0.8.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo resuelto">
+<Fragment slot="python">
+
+```python
+# uv run --with numpy --with scipy --with pandas --with pingouin python bf.py
+import numpy as np
+from scipy import stats, integrate
+import pingouin as pg
+
+# Nivel valle de tacrolimus (ng/mL) a las 4 semanas
+generico = np.array([6.0, 6.9, 6.6, 8.7, 7.8, 8.4, 9.6, 9.6, 9.0, 7.2, 6.6, 6.6, 7.5, 8.1, 6.3, 6.0])
+referencia = np.array([8.4, 4.5, 7.5, 8.7, 6.0, 5.7, 6.3, 9.0, 7.5, 4.5, 6.9, 9.6, 9.6, 9.0, 7.5, 4.5])
+
+t, p = stats.ttest_ind(generico, referencia)          # t = 0.6552, p = 0.517
+n1, n2 = len(generico), len(referencia)
+nu, N = n1 + n2 - 2, n1 * n2 / (n1 + n2)               # 30, 8
+
+# 1) pingouin: test t JZS (r por defecto 0.707)
+print(pg.bayesfactor_ttest(t, n1, n2, r=0.707))       # 0.3965  -> BF01 = 2.52
+print(pg.ttest(generico, referencia)["BF10"])          # '0.396'
+
+# 2) La integral de Rouder et al. (2009), con escala r
+def bf10_jzs(t, N, nu, r=np.sqrt(2) / 2):
+    f = lambda g: ((1 + N * g * r**2) ** -0.5
+                   * (1 + t**2 / ((1 + N * g * r**2) * nu)) ** (-(nu + 1) / 2)
+                   * (2 * np.pi) ** -0.5 * g ** -1.5 * np.exp(-1 / (2 * g)))
+    return integrate.quad(f, 0, np.inf)[0] / (1 + t**2 / nu) ** (-(nu + 1) / 2)
+
+r = np.sqrt(2) / 2
+print(bf10_jzs(t, N, nu, r))                           # 0.3965
+
+# 3) Savage-Dickey: posterior y prior de delta en 0
+verosim = lambda d: stats.nct.pdf(t, nu, d * np.sqrt(N))
+marg = integrate.quad(lambda d: verosim(d) * stats.cauchy.pdf(d, 0, r), -np.inf, np.inf)[0]
+post0 = verosim(0) * stats.cauchy.pdf(0, 0, r) / marg
+print(post0, stats.cauchy.pdf(0, 0, r), post0 / stats.cauchy.pdf(0, 0, r))  # 1.1355 0.4502 2.52
+
+# 4) Aproximación por BIC
+Ntot = n1 + n2
+print(np.sqrt(Ntot) * (1 + t**2 / nu) ** (-Ntot / 2))  # 4.51
+
+# 5) Sensibilidad a r y BF01 máximo alcanzable con este diseño (t = 0)
+for r_ in (0.5, 0.707, 1, 1.414):
+    print(r_, round(1 / pg.bayesfactor_ttest(t, n1, n2, r=r_), 2))   # 2.03 2.52 3.26 4.34
+print(1 / pg.bayesfactor_ttest(0, n1, n2, r=0.707))  # 2.97
+
+# 6) BF unilateral (H+: delta > 0, genérico con valles más altos) con la Cauchy truncada
+num = integrate.quad(lambda d: verosim(d) * 2 * stats.cauchy.pdf(d, 0, r), 0, np.inf)[0]
+print(num / stats.t.pdf(t, nu))                        # 0.566
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages("BayesFactor")
+library(BayesFactor)
+
+# Nivel valle de tacrolimus (ng/mL) a las 4 semanas
+generico   <- c(6.0, 6.9, 6.6, 8.7, 7.8, 8.4, 9.6, 9.6, 9.0, 7.2, 6.6, 6.6, 7.5, 8.1, 6.3, 6.0)
+referencia <- c(8.4, 4.5, 7.5, 8.7, 6.0, 5.7, 6.3, 9.0, 7.5, 4.5, 6.9, 9.6, 9.6, 9.0, 7.5, 4.5)
+
+# Test t JZS; rscale = "medium" equivale a r = sqrt(2)/2
+bf <- ttestBF(x = generico, y = referencia, rscale = "medium")
+bf            # BF10 aprox. 0.3965 ±0.01 %
+1 / bf        # BF01 aprox. 2.52
+
+# Sensibilidad a la escala de la prior
+sapply(c(0.5, sqrt(2)/2, 1, sqrt(2)), function(r)
+  1 / extractBF(ttestBF(x = generico, y = referencia, rscale = r))$bf)
+# 2.03 2.52 3.26 4.34 (aprox.)
+
+# Unilateral: H+ (delta > 0) frente a H0
+ttestBF(x = generico, y = referencia, nullInterval = c(0, Inf))
+# el primer modelo (0<d<Inf) da BF aprox. 0.57
+
+# A partir de t y los tamaños muestrales
+ttest.tstat(t = 0.6552, n1 = 16, n2 = 16, rscale = "medium", simple = TRUE)
+
+# Posterior de delta bajo H1 (muestras MCMC)
+post <- posterior(bf, iterations = 10000)
+summary(post[, "delta"])   # media aprox. 0.18; IC creíble 95 % aprox. [-0.42, 0.80]
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+Modelo en estilo APA 7:
+
+> Para comparar el nivel valle de tacrolimus entre el genérico y la referencia se calculó un factor de Bayes para el test *t* de dos muestras independientes (Rouder et al., 2009) con una prior de Cauchy sobre el tamaño del efecto con escala *r* = 0.707. Los datos fueron 2.52 veces más probables bajo la hipótesis nula que bajo la alternativa, BF₀₁ = 2.52, lo que constituye evidencia anecdótica de ausencia de diferencia entre formulaciones. La conclusión fue estable en el rango *r* = 0.5–1.414 (BF₀₁ entre 2.03 y 4.34). La media posterior del tamaño del efecto fue δ = 0.18, IC creíble 95 % [−0.42, 0.80].
+
+No omitas: la prior (familia y escala) y su justificación; qué modelos se comparan y si el test es uni o bilateral; el BF con su dirección explícita (BF₁₀ o BF₀₁); el análisis de sensibilidad; la estimación posterior del efecto; el software y su versión. Las guías de JASP para análisis bayesianos (van Doorn et al., 2021) proponen una lista de verificación completa.
+
+## Errores frecuentes
+
+1. **Leer el BF como probabilidad posterior.** $\mathrm{BF}_{01} = 3$ no significa que $H_0$ tenga probabilidad 0.75; eso solo es cierto con odds previas 1:1.
+2. **Usar la prior por defecto sin pensar.** La escala 0.707 es una hipótesis concreta sobre el tamaño de los efectos; en campos con efectos típicamente pequeños penaliza a $H_1$.
+3. **Interpretar un BF cercano a 1 como evidencia de nada en particular sin revisar el diseño.** Con muestras pequeñas el BF no puede alejarse mucho de 1 a favor de $H_0$; un BF de 2 a favor de la nula con $n = 15$ no es "apoyo a la nula".
+4. **Tratar las etiquetas verbales como umbrales de decisión.** "Moderada" o "fuerte" son convenciones; cambiar el BF de 2.9 a 3.1 no cambia la evidencia.
+5. **Confundir BF y tamaño del efecto**, o informar el BF sin la estimación posterior.
+6. **Elegir la prior después de ver los datos** para obtener el BF deseado. El análisis de sensibilidad se informa entero, no se selecciona.
+7. **Comparar BF calculados con priors distintas** (por ejemplo, entre programas con valores por defecto diferentes) como si midieran lo mismo.
+
+## Variantes, extensiones y estado del arte
+
+- **Priors informadas** (Gronau, Ly y Wagenmakers, 2020): sustituir la Cauchy centrada en cero por una t desplazada y escalada que refleje efectos previos; especialmente útiles en réplicas, donde la prior puede ser la posterior del estudio original (*replication Bayes factor*, Verhagen y Wagenmakers, 2014).
+- **ANOVA y regresión:** priors $g$ de Zellner-Siow para coeficientes (BayesFactor::anovaBF, lmBF; Rouder, Morey, Speckman y Province, 2012).
+- **Tablas de contingencia y proporciones:** BayesFactor::contingencyTableBF y proportionBF.
+- **Tests de rangos y correlaciones bayesianos** en JASP (van Doorn et al., 2020; Ly et al., 2016).
+- **Muestreo secuencial con BF** (Schönbrodt, Wagenmakers, Zehetleitner y Perugini, 2017): añadir participantes hasta que el BF cruce un umbral (por ejemplo, 10 o 1/10) o se alcance un $n$ máximo. Es eficiente: en promedio requiere menos participantes que un diseño de $n$ fijo con potencia equivalente.
+- **Relación con los e-valores:** el BF con una prior fija sobre $H_1$ y una $H_0$ simple es un e-valor, y por tanto da tests válidos en cualquier momento de parada; con $H_0$ compuesta esto deja de cumplirse en general, y es lo que estudia la teoría de *safe testing* (Grünwald, de Heide y Koolen). Véase el [estado del arte](/conceptos/estado-del-arte/).
+- **Factores de Bayes fraccionales e intrínsecos** (O'Hagan, 1995; Berger y Pericchi, 1996), que usan parte de los datos para construir priors propias cuando solo se dispone de priors impropias.
+
+## Uso en la literatura
+
+El factor de Bayes es hoy la forma más común de inferencia bayesiana para contrastes en psicología, gracias a JASP (que lo ofrece con un clic junto al test clásico) y a la defensa sostenida del grupo de Wagenmakers y del de Rouder y Morey. Aparece con frecuencia en réplicas a gran escala y en *Registered Reports*, donde permite afirmar resultados nulos con evidencia. En genética y en comparación de modelos cognitivos es habitual desde hace más tiempo.
+
+En medicina y ecología se usa poco como contraste: los análisis bayesianos de ensayos clínicos suelen centrarse en la probabilidad posterior de un beneficio clínico relevante, no en el BF frente a una nula puntual. Hay una crítica persistente: el BF depende de la prior bajo $H_1$ de una forma que la estimación posterior no tiene, y varios autores (entre ellos Kruschke, véase [BEST](/tests/best-rope/), y Gelman) prefieren la estimación con intervalos y ROPE.
+
+## Referencias
+
+- Dickey, J. M. (1971). The weighted likelihood ratio, linear hypotheses on normal location parameters. *The Annals of Mathematical Statistics*, 42(1), 204–223.
+- de Heide, R. y Grünwald, P. D. (2021). Why optional stopping can be a problem for Bayesians. *Psychonomic Bulletin & Review*, 28.
+- Gronau, Q. F., Ly, A. y Wagenmakers, E.-J. (2020). Informed Bayesian t-tests. *The American Statistician*, 74(2), 137–143.
+- Jeffreys, H. (1935). Some tests of significance, treated by the theory of probability. *Proceedings of the Cambridge Philosophical Society*, 31, 203–222.
+- Jeffreys, H. (1961). *Theory of probability* (3.ª ed.). Oxford University Press. (1.ª ed., 1939).
+- Kass, R. E. y Raftery, A. E. (1995). Bayes factors. *Journal of the American Statistical Association*, 90(430), 773–795.
+- Kass, R. E. y Wasserman, L. (1995). A reference Bayesian test for nested hypotheses and its relationship to the Schwarz criterion. *Journal of the American Statistical Association*, 90(431), 928–934.
+- Lee, M. D. y Wagenmakers, E.-J. (2013). *Bayesian cognitive modeling: A practical course*. Cambridge University Press.
+- Liang, F., Paulo, R., Molina, G., Clyde, M. A. y Berger, J. O. (2008). Mixtures of g priors for Bayesian variable selection. *Journal of the American Statistical Association*, 103(481), 410–423.
+- Lindley, D. V. (1957). A statistical paradox. *Biometrika*, 44(1–2), 187–192.
+- Ly, A., Verhagen, J. y Wagenmakers, E.-J. (2016). Harold Jeffreys's default Bayes factor hypothesis tests: Explanation, extension, and application in psychology. *Journal of Mathematical Psychology*, 72, 19–32.
+- Morey, R. D. y Rouder, J. N. (2011). Bayes factor approaches for testing interval null hypotheses. *Psychological Methods*, 16(4), 406–419.
+- Rouder, J. N. (2014). Optional stopping: No problem for Bayesians. *Psychonomic Bulletin & Review*, 21(2), 301–308.
+- Rouder, J. N., Morey, R. D., Speckman, P. L. y Province, J. M. (2012). Default Bayes factors for ANOVA designs. *Journal of Mathematical Psychology*, 56(5), 356–374.
+- Rouder, J. N., Speckman, P. L., Sun, D., Morey, R. D. e Iverson, G. (2009). Bayesian t tests for accepting and rejecting the null hypothesis. *Psychonomic Bulletin & Review*, 16(2), 225–237.
+- Schönbrodt, F. D. y Wagenmakers, E.-J. (2018). Bayes factor design analysis: Planning for compelling evidence. *Psychonomic Bulletin & Review*, 25(1), 128–142.
+- Schönbrodt, F. D., Wagenmakers, E.-J., Zehetleitner, M. y Perugini, M. (2017). Sequential hypothesis testing with Bayes factors: Efficiently testing mean differences. *Psychological Methods*, 22(2), 322–339.
+- Sellke, T., Bayarri, M. J. y Berger, J. O. (2001). Calibration of p values for testing precise null hypotheses. *The American Statistician*, 55(1), 62–71.
+- van Doorn, J., Ly, A., Marsman, M. y Wagenmakers, E.-J. (2020). Bayesian rank-based hypothesis testing for the rank sum test, the signed rank test, and Spearman's ρ. *Journal of Applied Statistics*, 47.
+- van Doorn, J. et al. (2021). The JASP guidelines for conducting and reporting a Bayesian analysis. *Psychonomic Bulletin & Review*, 28.
+- Verhagen, J. y Wagenmakers, E.-J. (2014). Bayesian tests to quantify the result of a replication attempt. *Journal of Experimental Psychology: General*, 143(4), 1457–1475.
+- Wagenmakers, E.-J. (2007). A practical solution to the pervasive problems of p values. *Psychonomic Bulletin & Review*, 14(5), 779–804.
+- Wagenmakers, E.-J., Lodewyckx, T., Kuriyal, H. y Grasman, R. (2010). Bayesian hypothesis testing for psychologists: A tutorial on the Savage–Dickey method. *Cognitive Psychology*, 60(3), 158–189.
+- Wakefield, J. (2009). Bayes factors for genome-wide association studies: Comparison with P-values. *Genetic Epidemiology*, 33(1), 79–86.
+- Zellner, A. y Siow, A. (1980). Posterior odds ratios for selected regression hypotheses. En J. M. Bernardo et al. (Eds.), *Bayesian statistics* (pp. 585–603). Valencia University Press.

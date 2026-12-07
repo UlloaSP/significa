@@ -1,0 +1,52 @@
+---
+// Barras agrupadas (p. ej., observado frente a esperado) o apiladas al 100 % (proporciones por grupo).
+import Figura from "./Figura.astro";
+import Lienzo from "./Lienzo.astro";
+import { crearMarco, dominio, serie, fmt, barraVertical } from "../../lib/svg";
+
+interface Props {
+  titulo: string;
+  categorias: string[];
+  series: { nombre: string; valores: number[] }[];
+  modo?: "agrupadas" | "apiladas100";
+  etiquetaY?: string;
+  etiquetaX?: string;
+  pie?: string;
+  simulado?: boolean;
+}
+const { titulo, categorias, series, modo = "agrupadas", etiquetaY, etiquetaX, pie, simulado = false } = Astro.props;
+const apil = modo === "apiladas100";
+const k = crearMarco({
+  x: { categorias, etiqueta: etiquetaX },
+  y: { dominio: apil ? [0, 1] : dominio(series.flatMap((s) => s.valores), { cero: true, pad: 0.08 }), etiqueta: etiquetaY ?? (apil ? "Proporción" : "Frecuencia"), formato: apil ? (v) => `${Math.round(v * 100)} %` : undefined },
+});
+const paso = k.bx!.paso;
+const w = Math.min(24, (paso * 0.7) / (apil ? 1 : series.length));
+const totales = categorias.map((_, i) => series.reduce((s, se) => s + se.valores[i], 0));
+---
+<Figura titulo={titulo} pie={pie} simulado={simulado} leyenda={series.map((s) => s.nombre)}>
+  <Lienzo marco={k} descripcion={`${titulo}. ` + categorias.map((c, i) => `${c}: ${series.map((s) => `${s.nombre} ${fmt(s.valores[i])}`).join(", ")}`).join("; ")}>
+    {categorias.map((c, i) => {
+      const cx = k.bx!.centro(i);
+      if (apil) {
+        let acc = 0;
+        return series.map((s, j) => {
+          const p = s.valores[i] / totales[i];
+          const y0 = k.sy(acc) - (j ? 1 : 0), y1 = k.sy(acc + p) + (j < series.length - 1 ? 1 : 0);
+          acc += p;
+          const ult = j === series.length - 1;
+          return <path d={ult ? barraVertical(cx - w / 2, w, y0, y1) : `M${cx - w / 2},${y0}V${y1}H${cx + w / 2}V${y0}Z`} fill={serie(j)}><title>{`${c}, ${s.nombre}: ${s.valores[i]} (${fmt(p * 100, 1)} %)`}</title></path>;
+        });
+      }
+      return series.map((s, j) => {
+        const x = cx - (series.length * (w + 2)) / 2 + j * (w + 2) + 1;
+        return (
+          <g>
+            <path d={barraVertical(x, w, k.sy(0), k.sy(s.valores[i]))} fill={serie(j)}><title>{`${c}, ${s.nombre}: ${fmt(s.valores[i])}`}</title></path>
+            {series.length <= 2 && categorias.length <= 8 && <text x={x + w / 2} y={k.sy(s.valores[i]) - 5} text-anchor="middle" class="anotacion">{fmt(s.valores[i], Number.isInteger(s.valores[i]) ? 0 : 1)}</text>}
+          </g>
+        );
+      });
+    })}
+  </Lienzo>
+</Figura>

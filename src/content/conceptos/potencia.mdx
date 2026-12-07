@@ -1,0 +1,342 @@
+---
+titulo: "Potencia estadística y tamaño muestral"
+corto: "Potencia y tamaño muestral"
+seccion: fundamentos
+orden: 60
+resumen: "Qué es la potencia de un contraste, de qué factores depende, cómo se calcula el tamaño muestral para la t, las proporciones, el ANOVA y la correlación, por qué la potencia post hoc observada no informa de nada, cómo usar la simulación cuando no hay fórmula y por qué los estudios con poca potencia sobrestiman los efectos."
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Potencia from "../../components/graficas/Potencia.astro";
+import AlfaBeta from "../../components/graficas/AlfaBeta.astro";
+
+Un estudio puede fracasar de dos formas: encontrar un efecto que no existe o no encontrar uno que sí existe. La primera se controla con el nivel de significación $\alpha$; la segunda, con la **potencia**. Planificar la potencia es decidir cuántos datos hacen falta para que el estudio tenga una probabilidad razonable de responder a su pregunta. Es el paso del diseño que más condiciona la calidad de un resultado y el que más a menudo se omite o se hace mal. Los conceptos de partida están en [errores tipo I y II](/conceptos/errores/).
+
+## Definición
+
+<Nota tipo="definicion">
+La **potencia** de un contraste es la probabilidad de rechazar $H_0$ cuando es falsa: $1 - \beta$, donde $\beta$ es la probabilidad de error tipo II. Como $H_0$ puede ser falsa de muchas maneras, la potencia es una **función** del valor verdadero del parámetro:
+$$
+\pi(\theta) = P(\text{rechazar } H_0 \mid \theta) .
+$$
+</Nota>
+
+La función de potencia resume el comportamiento de un test:
+
+- En los valores de la nula, $\pi(\theta_0) = \alpha$ (o menos, si el test es conservador).
+- Fuera de la nula, crece al alejarse $\theta$ de $\theta_0$, y tiende a 1 para efectos muy grandes o muestras muy grandes. Un test con esta última propiedad se llama **consistente**.
+- Un test es **insesgado** si $\pi(\theta) \ge \alpha$ para todo $\theta$ de la alternativa: nunca es más probable rechazar cuando $H_0$ es falsa que cuando es cierta.
+
+Decir "el estudio tiene una potencia del 80 %" es una abreviatura de "el estudio tiene una probabilidad del 80 % de dar un resultado significativo **si el efecto verdadero es igual a $\theta_1$**". Sin especificar $\theta_1$, la frase no significa nada.
+
+## De qué depende la potencia
+
+Para una prueba z bilateral que compara dos medias con $n$ observaciones por grupo y DE común $\sigma$, el estadístico bajo la alternativa se distribuye aproximadamente como una normal centrada en el **parámetro de no centralidad**
+
+$$
+\delta = \frac{\mu_1 - \mu_2}{\sigma\sqrt{2/n}} = d\sqrt{\frac{n}{2}},
+$$
+
+donde $d = (\mu_1 - \mu_2)/\sigma$ es el [tamaño del efecto](/conceptos/tamano-efecto/) estandarizado. La potencia es, despreciando la cola contraria,
+
+$$
+1 - \beta \approx \Phi\!\left(d\sqrt{\frac{n}{2}} - z_{1-\alpha/2}\right),
+$$
+
+y despejando $n$ se obtiene la fórmula clásica del tamaño muestral por grupo:
+
+$$
+n = \frac{2\,(z_{1-\alpha/2} + z_{1-\beta})^2}{d^2} .
+$$
+
+Con $\alpha = 0.05$ y potencia 0.80, $(1.960 + 0.842)^2 = 7.85$ y $n = 15.7/d^2$: unos 63 por grupo para $d = 0.5$. El cálculo exacto con la t no central añade una o dos observaciones (64).
+
+La fórmula muestra los seis factores de la potencia:
+
+1. **El nivel $\alpha$.** Un $\alpha$ más exigente aleja el valor crítico y reduce la potencia. Pasar de 0.05 a 0.005 con potencia del 80 % exige multiplicar $n$ por $(2.807 + 0.842)^2/(1.960 + 0.842)^2 = 1.70$. Un contraste unilateral sustituye $z_{1-\alpha/2}$ por $z_{1-\alpha}$ y gana potencia en la dirección prevista.
+2. **El tamaño del efecto.** Entra al cuadrado: reducir a la mitad el efecto que se quiere detectar **cuadruplica** el tamaño muestral. Para $d = 0.2$, $0.5$ y $0.8$ hacen falta 394, 64 y 26 personas por grupo.
+3. **El tamaño muestral.** La potencia crece con $\sqrt{n}$, y por eso con rendimientos decrecientes: pasar de 20 a 40 por grupo aumenta mucho la potencia; pasar de 200 a 220, casi nada.
+4. **La variabilidad.** $\sigma$ está en el denominador de $d$. Medidas más precisas, poblaciones más homogéneas o promediar varias medidas por persona reducen $\sigma$ y aumentan la potencia sin cambiar $n$. Reducir $\sigma$ a la mitad equivale a cuadruplicar $n$.
+5. **El diseño.** Un diseño pareado o de medidas repetidas elimina la variabilidad entre sujetos. Si la correlación entre las dos medidas es $\rho$, el efecto relevante es $d_z = d/\sqrt{2(1-\rho)}$: con $\rho = 0.5$, $d_z = d$ y basta con 34 pares en lugar de 64 por grupo (128 personas en total); con $\rho = 0.8$, 15 pares. Del mismo modo, una covariable pronóstica con correlación $\rho$ en un [ANCOVA](/tests/ancova/) reduce la varianza residual en un factor $1 - \rho^2$: con $\rho = 0.5$ el $n$ por grupo baja de 64 a 49.
+6. **El test.** Para los mismos datos, distintos tests tienen distinta potencia. Con datos normales la t es óptima; con colas pesadas, [Mann-Whitney](/tests/mann-whitney/) o las [t de Yuen](/tests/t-yuen/) pueden ser mucho más potentes. La comparación asintótica se hace con la eficiencia relativa de Pitman (ver [paramétrico y no paramétrico](/conceptos/parametrico-no-parametrico/)). Dicotomizar una variable continua, por el contrario, destruye potencia.
+
+<AlfaBeta titulo="La potencia como área bajo la distribución alternativa" efecto={2.8} alfa={0.025} pie="Contraste con α = 0.025 en cada cola (equivale a un bilateral al 5 %). Con δ = 2.8 errores típicos, la potencia es 0.80. Aumentar n, reducir σ o estudiar un efecto mayor desplaza la curva de H₁ a la derecha." />
+
+## Los tres usos del análisis de potencia
+
+### Análisis a priori: calcular el tamaño muestral
+
+Es el uso legítimo por excelencia. Antes de recoger datos se fijan $\alpha$, la potencia deseada y el **efecto mínimo de interés**, y se calcula $n$. Su resultado es una frase de este tipo, que muchas revistas y todos los protocolos de ensayos clínicos exigen: "Para detectar una diferencia de 5 mL/min/1.73 m² en el filtrado glomerular a los 12 meses del trasplante hepático (DE supuesta 10, $d = 0.5$) con una potencia del 80 % y $\alpha = 0.05$ bilateral, hacen falta 64 receptores por grupo; previendo un 15 % de pérdidas, se reclutarán 76".
+
+### Análisis de sensibilidad: qué efecto podía detectar el estudio
+
+Cuando el tamaño muestral viene dado (una base de datos existente, una población rara, un presupuesto cerrado), se invierte la pregunta: con este $n$, $\alpha$ y una potencia deseada, ¿cuál es el menor efecto detectable? Con 30 personas por grupo y $\alpha = 0.05$, el efecto detectable con potencia del 80 % es $d = 0.74$, y con potencia del 90 %, $d = 0.85$. Si los efectos plausibles en el campo son de $d \approx 0.3$, el estudio no podrá responder a su pregunta, y conviene saberlo antes de empezar. Faul y colaboradores (2007) describen también los análisis de **compromiso** (elegir $\alpha$ y $\beta$ con un cociente fijado) y de **criterio** (calcular $\alpha$ dados $n$, potencia y efecto).
+
+### La falacia de la potencia observada
+
+La **potencia observada** (o post hoc, o retrospectiva) es la potencia calculada tras el estudio usando el efecto **estimado** como si fuera el verdadero. La ofrecen algunos programas por defecto y aparece con frecuencia en artículos que intentan justificar un resultado no significativo ("la potencia observada era baja, así que el estudio no puede descartar el efecto").
+
+Hoenig y Heisey (2001) mostraron que este cálculo no añade ninguna información: la potencia observada es una **función monótona del valor p**. Para una prueba z bilateral,
+
+$$
+\text{potencia observada} = \Phi\big(\lvert z_{\text{obs}} \rvert - z_{1-\alpha/2}\big) + \Phi\big(-\lvert z_{\text{obs}} \rvert - z_{1-\alpha/2}\big),
+$$
+
+y como $\lvert z_{\text{obs}}\rvert$ se deduce del valor p, la potencia observada también.
+
+<div className="tabla-desplazable">
+
+| Valor p | 0.50 | 0.20 | 0.10 | 0.05 | 0.01 | 0.001 |
+|---|---|---|---|---|---|---|
+| Potencia observada | 0.10 | 0.25 | 0.38 | 0.50 | 0.73 | 0.91 |
+
+</div>
+
+Consecuencias:
+
+- Un resultado con $p = 0.05$ siempre tiene una potencia observada de 0.50, y cualquier resultado no significativo tiene una potencia observada menor que 0.5. Decir "el resultado no fue significativo porque la potencia era baja" es circular.
+- Hoenig y Heisey describieron además la **paradoja del enfoque de la potencia**: entre dos estudios no significativos, el que tiene mayor potencia observada se suele interpretar como evidencia más fuerte a favor de $H_0$, cuando en realidad tiene un valor p menor y por tanto **más** evidencia contra ella.
+- La potencia observada es además un estimador muy ruidoso de la potencia verdadera, porque hereda toda la variabilidad del efecto estimado.
+
+<Nota tipo="cuidado">
+Para interpretar un resultado no significativo, no calcules la potencia observada. Haz una de estas dos cosas: informa el **intervalo de confianza** del efecto, que dice qué efectos son compatibles con los datos, o informa un **análisis de sensibilidad** con efectos fijados por razones externas al estudio ("con nuestro $n$, la potencia para detectar $d = 0.3$ era del 21 %"). Si se quiere afirmar que el efecto es despreciable, hace falta un [test de equivalencia](/tests/tost/).
+</Nota>
+
+## Cálculo para los casos habituales
+
+### t de dos muestras independientes
+
+El cálculo exacto usa la distribución **t no central**. Bajo la alternativa, el estadístico de la [t de Student](/tests/t-student/) con $n_1$ y $n_2$ observaciones sigue una $t_{\nu}(\delta)$ con $\nu = n_1 + n_2 - 2$ y
+
+$$
+\delta = d\sqrt{\frac{n_1 n_2}{n_1 + n_2}} .
+$$
+
+La potencia bilateral es $P\big(\lvert t_\nu(\delta)\rvert \ge t_{1-\alpha/2,\,\nu}\big)$. Con $d = 0.5$ y 64 por grupo vale 0.801; con 20 por grupo, solo 0.338. A igual $n$ total, los grupos equilibrados maximizan la potencia; con una razón $k = n_2/n_1$, el $n$ total necesario se multiplica aproximadamente por $(1+k)^2/(4k)$ (un 12.5 % más con una razón 2 : 1).
+
+<Potencia titulo="Potencia de la t de dos muestras según el tamaño del efecto" tipo="t2" efectos={[0.2, 0.5, 0.8]} nMax={400} />
+
+### Una muestra y datos pareados
+
+Para la [t de una muestra](/tests/t-una-muestra/) o la [t pareada](/tests/t-pareada/), $\delta = d\sqrt{n}$ con $n - 1$ gl, donde en el caso pareado $d$ es $d_z$, la media de las diferencias dividida por su DE. Para $d_z = 0.5$, 34 pares dan una potencia del 80 %.
+
+### Dos proporciones
+
+La forma más cómoda usa la $h$ de Cohen, una diferencia en la escala arcoseno que estabiliza la varianza:
+
+$$
+h = 2\arcsin\sqrt{p_1} - 2\arcsin\sqrt{p_2}, \qquad n = \frac{(z_{1-\alpha/2} + z_{1-\beta})^2}{h^2} .
+$$
+
+La fórmula clásica de la [z de dos proporciones](/tests/z-proporciones/), con $\bar{p} = (p_1 + p_2)/2$ y $\bar{q} = 1 - \bar{p}$, es
+
+$$
+n = \frac{\left[z_{1-\alpha/2}\sqrt{2\bar{p}\bar{q}} + z_{1-\beta}\sqrt{p_1 q_1 + p_2 q_2}\right]^2}{(p_1 - p_2)^2} .
+$$
+
+Para detectar un aumento de 0.50 a 0.65 en la proporción de receptores con el nivel valle de tacrolimus dentro del rango objetivo, con $\alpha = 0.05$ y potencia 0.80, $h = 0.305$ y ambas fórmulas dan 170 por grupo. Las diferencias de proporciones pequeñas exigen muestras grandes: es la razón por la que los ensayos clínicos con desenlaces binarios suelen tener cientos o miles de participantes.
+
+### ANOVA de una vía
+
+Para $k$ grupos con $n$ observaciones cada uno, el estadístico F sigue bajo la alternativa una **F no central** con $(k-1,\ k(n-1))$ gl y parámetro de no centralidad
+
+$$
+\lambda = f^2 \cdot N = f^2 \cdot k n, \qquad f = \frac{\sigma_{\mu}}{\sigma},
+$$
+
+donde $f$ es la $f$ de Cohen, el cociente entre la DE de las medias de los grupos y la DE dentro de los grupos. Para $k = 3$, $f = 0.25$ (efecto "medio" de Cohen), $\alpha = 0.05$ y potencia 0.80 hacen falta 53 personas por grupo (159 en total). La potencia del ANOVA global no garantiza la potencia de las comparaciones por pares posteriores, que suelen necesitar más.
+
+<Potencia titulo="Potencia del ANOVA de una vía con tres grupos" tipo="anova" grupos={3} efectos={[0.1, 0.25, 0.4]} nMax={200} />
+
+### Correlación
+
+Con la transformación de Fisher, $\operatorname{atanh}(r)$ es aproximadamente normal con ET $1/\sqrt{n-3}$, así que
+
+$$
+n = \left(\frac{z_{1-\alpha/2} + z_{1-\beta}}{\operatorname{atanh}(\rho)}\right)^2 + 3 .
+$$
+
+Para detectar $\rho = 0.3$ con potencia del 80 % hacen falta 85 pares; para $\rho = 0.1$, 783; para $\rho = 0.5$, 30.
+
+<Potencia titulo="Potencia del contraste de una correlación de Pearson" tipo="r" efectos={[0.1, 0.3, 0.5]} nMax={300} />
+
+### Resumen
+
+<div className="tabla-desplazable">
+
+| Contraste | Efecto | $n$ para potencia 0.80 ($\alpha = 0.05$ bilateral) | Software |
+|---|---|---|---|
+| t de dos muestras | $d = 0.2 / 0.5 / 0.8$ | 394 / 64 / 26 por grupo | `pwr.t.test`, `TTestIndPower` |
+| t pareada | $d_z = 0.5$ | 34 pares | `pwr.t.test(type = "paired")`, `TTestPower` |
+| Dos proporciones | 0.50 frente a 0.65 | 170 por grupo | `pwr.2p.test`, `power.prop.test`, `NormalIndPower` |
+| ANOVA, 3 grupos | $f = 0.25$ | 53 por grupo | `pwr.anova.test`, `FTestAnovaPower` |
+| Correlación | $\rho = 0.3$ | 85 | `pwr.r.test` |
+
+</div>
+
+Las curvas de las figuras usan aproximaciones normales y pueden diferir en una o dos observaciones de los cálculos exactos de la tabla.
+
+### Ajustes habituales del tamaño muestral
+
+El $n$ que sale de las fórmulas supone datos completos, observaciones independientes, el test previsto y un único contraste. En la práctica casi siempre hay que corregirlo. Partiendo de los 63.8 por grupo de la t con $d = 0.5$:
+
+<div className="tabla-desplazable">
+
+| Situación | Ajuste | Ejemplo ($d = 0.5$, potencia 0.80) |
+|---|---|---|
+| Pérdidas previstas del 15 % | Dividir por $1 - 0.15$ | 76 por grupo |
+| Datos en conglomerados de tamaño $m$ con correlación intraclase $\rho$ | Multiplicar por el efecto de diseño $1 + (m - 1)\rho$ | Con $m = 20$ y $\rho = 0.05$ (efecto de diseño 1.95): 125 por grupo |
+| Análisis previsto con Mann-Whitney | Dividir por la ERA frente a la t (0.955 bajo normalidad) | 67 por grupo; con datos de colas pesadas, menos |
+| Tres comparaciones con corrección de Bonferroni | Usar $\alpha = 0.05/3$ | 86 por grupo |
+| Diez comparaciones con corrección de Bonferroni | Usar $\alpha = 0.005$ | 109 por grupo |
+
+</div>
+
+El ajuste por conglomerados es el que más se olvida y el que más pesa: una correlación intraclase de solo 0.05, habitual entre centros de trasplante o de salud, casi duplica la muestra necesaria con 20 personas por conglomerado (ver [población y muestra](/conceptos/poblacion-muestra/)). Para la ERA de los tests no paramétricos, ver [paramétrico y no paramétrico](/conceptos/parametrico-no-parametrico/); para la corrección por multiplicidad, [comparaciones múltiples](/conceptos/comparaciones-multiples/).
+
+## Qué efecto usar para planificar
+
+El resultado de un análisis de potencia depende casi por completo del efecto elegido, y es ahí donde suele fallar. Opciones, de mejor a peor justificadas:
+
+1. **El efecto mínimo de interés** (en inglés, *smallest effect size of interest*, SESOI): el menor efecto que tendría importancia práctica o teórica. En medicina, la **diferencia mínima clínicamente importante** de la escala. Es la opción preferible porque no depende de adivinar el efecto real: si el efecto es mayor, la potencia será mayor.
+2. **Un efecto estimado en un metaanálisis** de estudios similares, preferiblemente corregido por sesgo de publicación.
+3. **Un efecto de un estudio previo concreto.** Los efectos publicados están inflados por la filtración por significación (la maldición del ganador, abajo); planificar con ellos produce estudios con menos potencia de la prevista.
+4. **Un efecto de un estudio piloto.** Los pilotos son demasiado pequeños para estimar efectos con precisión; Albers y Lakens (2018) mostraron que usarlos para calcular la potencia produce sistemáticamente estudios infradimensionados. El piloto sirve para estimar la **variabilidad** y la viabilidad, no el efecto.
+5. **Los valores de referencia de Cohen** ("pequeño", "medio", "grande"). Son un último recurso; ver [tamaños del efecto](/conceptos/tamano-efecto/) sobre por qué no deben usarse mecánicamente.
+
+<Nota tipo="literatura">
+Lakens (2022) revisa seis formas de justificar el tamaño muestral: medir a toda la población, restricciones de recursos, análisis de potencia a priori, precisión deseada del intervalo de confianza, heurísticas y ausencia de justificación. Recomienda declarar explícitamente cuál se usó y, cuando el $n$ viene impuesto, informar qué efectos se podían detectar.
+</Nota>
+
+### Planificar por precisión
+
+Una alternativa al análisis de potencia es elegir $n$ para que el [intervalo de confianza](/conceptos/intervalos-confianza/) tenga una anchura deseada (*accuracy in parameter estimation*). Para una diferencia de medias con DE $\sigma$, la semianchura del IC 95 % es aproximadamente $1.96\,\sigma\sqrt{2/n}$; para que no supere $w$, $n \ge 2(1.96\,\sigma/w)^2$. Este enfoque no depende de un efecto hipotético y encaja con la tendencia a informar estimaciones en lugar de decisiones.
+
+## La simulación como método general
+
+Las fórmulas cubren los diseños sencillos con supuestos ideales. Para todo lo demás (datos asimétricos, modelos mixtos, interacciones, tests no paramétricos, pérdidas de seguimiento, conglomerados), el método general es la **simulación de Monte Carlo**:
+
+1. Escribe un modelo generador de datos que represente el escenario previsto: distribuciones, tamaños de grupo, efecto, correlaciones, pérdidas.
+2. Genera un conjunto de datos con ese modelo.
+3. Aplica el análisis exactamente como se hará con los datos reales.
+4. Repite muchas veces (1000 a 10 000) y calcula la proporción de réplicas con $p \le \alpha$. Esa proporción es la potencia estimada.
+5. Repite para varios valores de $n$ y elige el menor que alcance la potencia deseada.
+
+El error de Monte Carlo de la potencia estimada es $\sqrt{\hat\pi(1-\hat\pi)/R}$ con $R$ réplicas: con $R = 5000$ y potencia 0.8, unos 0.006. Simular con $\alpha$ y $H_0$ cierta comprueba además que el test mantiene su tasa de error tipo I en ese escenario. El código del final de la página compara por simulación la potencia de la [t de Welch](/tests/t-welch/) y de Mann-Whitney con datos lognormales: con 30 por grupo y un desplazamiento de 0.5 en la escala logarítmica, la potencia estimada es de 0.32 para Welch y de 0.45 para Mann-Whitney.
+
+<Nota tipo="avanzado">
+Para modelos mixtos existen paquetes específicos (en R, `simr` sobre `lme4`; en Python, simulación directa con `statsmodels`). La parte difícil no es la programación sino elegir valores plausibles para las varianzas de los efectos aleatorios y las correlaciones, que rara vez se conocen. Conviene simular con un rango de valores y elegir $n$ para el escenario pesimista razonable.
+</Nota>
+
+## La maldición del ganador
+
+Cuando un estudio tiene poca potencia, los resultados que consiguen ser significativos son, por fuerza, los que sobrestimaron el efecto. Con $d = 0.5$ y 20 personas por grupo (potencia 0.34), una simulación de 200 000 estudios da:
+
+- media de la $d$ estimada en **todos** los estudios: 0.51 (prácticamente insesgada);
+- media de la $d$ estimada en los estudios **significativos**: 0.87, un 74 % por encima del valor real.
+
+Si solo se publican los significativos, la literatura dirá que el efecto es "grande" cuando es "medio". Las replicaciones planificadas con ese efecto inflado tendrán una potencia real mucho menor que la prevista, y fracasarán con más frecuencia de lo esperado, lo que alimenta la [crisis de replicación](/conceptos/crisis-replicacion/). Gelman y Carlin (2014) cuantificaron este sesgo como **error tipo M** (ver [errores](/conceptos/errores/)).
+
+<Nota tipo="idea">
+La potencia no es solo la probabilidad de encontrar un efecto: también es una garantía de que, cuando se encuentra, la estimación no está muy inflada. Un estudio con potencia del 80 % exagera los efectos significativos en torno a un 13 %; uno con potencia del 20 %, al doble o más.
+</Nota>
+
+## La potencia en la literatura
+
+Cohen (1962) analizó los artículos de un volumen del *Journal of Abnormal and Social Psychology* y encontró que la potencia media para detectar efectos de tamaño medio estaba por debajo de 0.5. Sedlmeier y Gigerenzer (1989) repitieron el análisis un cuarto de siglo después en la misma revista y no encontraron mejora. Button y colaboradores (2013) estimaron una potencia mediana en torno al 21 % en metaanálisis de neurociencia. El problema persiste, aunque la exigencia de justificar el tamaño muestral se ha generalizado: forma parte de CONSORT para ensayos clínicos, de las guías de la APA y de los formatos de informe registrado.
+
+## Código
+
+<Codigo titulo="Tamaño muestral, potencia observada y potencia por simulación">
+<Fragment slot="python">
+
+```python
+# Requiere: pip install numpy scipy statsmodels
+import numpy as np
+from scipy import stats
+from statsmodels.stats.power import TTestIndPower, TTestPower, NormalIndPower, FTestAnovaPower
+from statsmodels.stats.proportion import proportion_effectsize
+
+t2 = TTestIndPower()
+for d in [0.2, 0.5, 0.8]:
+    print(d, np.ceil(t2.solve_power(effect_size=d, alpha=0.05, power=0.8)))  # 394 64 26
+print(t2.power(effect_size=0.5, nobs1=20, alpha=0.05))           # 0.338
+print(t2.solve_power(nobs1=30, alpha=0.05, power=0.8))           # d detectable 0.736
+print(np.ceil(TTestPower().solve_power(0.5, alpha=0.05, power=0.8)))  # 34 pares
+
+h = proportion_effectsize(0.65, 0.50)                            # 0.305
+print(np.ceil(NormalIndPower().solve_power(h, alpha=0.05, power=0.8)))  # 170
+
+N = FTestAnovaPower().solve_power(effect_size=0.25, alpha=0.05, power=0.8, k_groups=3)
+print(np.ceil(N / 3))                                            # 53 por grupo
+
+za, zb = stats.norm.ppf(0.975), stats.norm.ppf(0.80)
+print(np.ceil(((za + zb) / np.arctanh(0.3))**2 + 3))             # 85
+
+# Potencia observada en función del valor p (Hoenig y Heisey, 2001)
+for p in [0.5, 0.2, 0.1, 0.05, 0.01, 0.001]:
+    z = stats.norm.isf(p / 2)
+    print(p, round(stats.norm.cdf(z - za) + stats.norm.cdf(-z - za), 2))
+
+# Potencia por simulación: Welch frente a Mann-Whitney con datos lognormales
+rng = np.random.default_rng(42)
+def potencia_sim(n, desplazamiento=0.5, R=5000):
+    ok_t = ok_mw = 0
+    for _ in range(R):
+        a = rng.lognormal(0.0, 1.0, n)
+        b = rng.lognormal(desplazamiento, 1.0, n)
+        ok_t += stats.ttest_ind(a, b, equal_var=False).pvalue < 0.05
+        ok_mw += stats.mannwhitneyu(a, b).pvalue < 0.05
+    return ok_t / R, ok_mw / R
+print(potencia_sim(30))   # aprox. (0.32, 0.45): Mann-Whitney es más potente aquí
+
+# Maldición del ganador: d = 0.5, n = 20 por grupo
+x = rng.normal(0, 1, (200_000, 20)); y = rng.normal(0.5, 1, (200_000, 20))
+p = stats.ttest_ind(y, x, axis=1).pvalue
+d = (y.mean(1) - x.mean(1)) / np.sqrt((x.var(1, ddof=1) + y.var(1, ddof=1)) / 2)
+print((p < 0.05).mean(), d.mean(), d[p < 0.05].mean())          # 0.34 0.51 0.87
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages("pwr")
+library(pwr)
+pwr.t.test(d = 0.5, power = 0.80, sig.level = 0.05)                # n = 63.77 por grupo
+pwr.t.test(n = 20, d = 0.5, sig.level = 0.05)$power                # 0.338
+pwr.t.test(n = 30, power = 0.80, sig.level = 0.05)$d               # 0.736
+pwr.t.test(d = 0.5, power = 0.80, type = "paired")                 # n = 33.4 pares
+pwr.2p.test(h = ES.h(0.65, 0.50), power = 0.80)                    # n = 169.1 por grupo
+power.prop.test(p1 = 0.50, p2 = 0.65, power = 0.80)                # n = 169.3 por grupo
+pwr.anova.test(k = 3, f = 0.25, power = 0.80)                      # n = 52.4 por grupo
+pwr.r.test(r = 0.3, power = 0.80)                                  # n = 84.1 (pwr usa una corrección)
+
+# Potencia por simulación
+set.seed(42)
+potencia_sim <- function(n, desplazamiento = 0.5, R = 5000) {
+  res <- replicate(R, {
+    a <- rlnorm(n, 0, 1); b <- rlnorm(n, desplazamiento, 1)
+    c(t.test(a, b)$p.value < 0.05, wilcox.test(a, b)$p.value < 0.05)
+  })
+  rowMeans(res)
+}
+potencia_sim(30)
+```
+
+</Fragment>
+</Codigo>
+
+## Referencias
+
+- Albers, C., y Lakens, D. (2018). When power analyses based on pilot data are biased: Inaccurate effect size estimators and follow-up bias. *Journal of Experimental Social Psychology*, 74, 187–195.
+- Button, K. S., Ioannidis, J. P. A., Mokrysz, C., Nosek, B. A., Flint, J., Robinson, E. S. J., y Munafò, M. R. (2013). Power failure: Why small sample size undermines the reliability of neuroscience. *Nature Reviews Neuroscience*, 14(5), 365–376.
+- Champely, S. (2020). *pwr: Basic Functions for Power Analysis*. Paquete de R.
+- Cohen, J. (1962). The statistical power of abnormal-social psychological research: A review. *Journal of Abnormal and Social Psychology*, 65(3), 145–153.
+- Cohen, J. (1988). *Statistical Power Analysis for the Behavioral Sciences* (2.ª ed.). Lawrence Erlbaum.
+- Faul, F., Erdfelder, E., Lang, A.-G., y Buchner, A. (2007). G*Power 3: A flexible statistical power analysis program for the social, behavioral, and biomedical sciences. *Behavior Research Methods*, 39(2), 175–191.
+- Fleiss, J. L., Levin, B., y Paik, M. C. (2003). *Statistical Methods for Rates and Proportions* (3.ª ed.). Wiley.
+- Gelman, A., y Carlin, J. (2014). Beyond power calculations: Assessing Type S (sign) and Type M (magnitude) errors. *Perspectives on Psychological Science*, 9(6), 641–651.
+- Hoenig, J. M., y Heisey, D. M. (2001). The abuse of power: The pervasive fallacy of power calculations for data analysis. *The American Statistician*, 55(1), 19–24.
+- Lakens, D. (2022). Sample size justification. *Collabra: Psychology*, 8(1), 33267.
+- Sedlmeier, P., y Gigerenzer, G. (1989). Do studies of statistical power have an effect on the power of studies? *Psychological Bulletin*, 105(2), 309–316.

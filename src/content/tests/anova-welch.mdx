@@ -1,0 +1,504 @@
+---
+titulo: "ANOVA de Welch (F para varianzas desiguales)"
+corto: "ANOVA de Welch"
+alias: ["Welch's ANOVA", "Welch's F test", "F de Welch", "ANOVA heterocedástico", "oneway.test", "ANOVA de Brown-Forsythe para medias"]
+familia: k-independientes
+orden: 20
+tipo: paramétrico
+anio: 1951
+autores: "Bernard L. Welch (1951); variante de Morton B. Brown y Alan B. Forsythe (1974), con la corrección de gl de Devan V. Mehrotra (1997)"
+pregunta: "¿Difieren las medias de tres o más poblaciones independientes cuando sus varianzas pueden ser distintas?"
+resumen: "Generaliza la t de Welch a k grupos: pondera cada media por su precisión (n/s²) y ajusta los grados de libertad del denominador, de modo que no necesita varianzas iguales. Mantiene el error tipo I donde la F clásica falla (varianzas y tamaños desiguales) y apenas pierde potencia cuando las varianzas son iguales; por eso se recomienda como opción por defecto."
+respuesta: "Cuantitativa continua (escala de intervalo o de razón)"
+escala: [continua]
+predictor: "Un factor categórico con k ≥ 2 niveles fijos (con k = 2 equivale a la t de Welch)"
+diseno: "k grupos independientes, entre sujetos; tamaños y varianzas pueden diferir"
+uso: 3
+usoNota: "Su uso crece desde que la literatura metodológica lo recomienda por defecto (Delacre et al., 2019); en R es la opción por defecto de oneway.test(), pero en muchos campos sigue informándose la F clásica por inercia."
+requisitos:
+  - texto: "Observaciones independientes dentro de cada grupo y entre grupos"
+    critico: true
+    comprobar: "Por diseño: sin medidas repetidas, parejas ni agrupamiento (aulas, centros, camadas)."
+    siFalla: "ANOVA de medidas repetidas o modelos mixtos con varianzas residuales por grupo; GEE si hay agrupamiento."
+  - texto: "Respuesta cuantitativa en escala de intervalo o de razón"
+    critico: true
+    comprobar: "Por el instrumento: las diferencias deben tener el mismo significado en toda la escala."
+    siFalla: "Kruskal-Wallis o procedimientos de rangos heterocedásticos (Brunner, Dette y Munk) para respuestas ordinales."
+  - texto: "Normalidad dentro de cada grupo (o n suficiente para que la media lo sea)"
+    critico: false
+    comprobar: "QQ de los residuos por grupo y cajas. Welch depende más que la F clásica de la normalidad en grupos pequeños, porque estima una varianza por grupo con pocos datos."
+    siFalla: "ANOVA heterocedástico de medias recortadas (Wilcox, WRS2::t1way) si hay colas pesadas o atípicos; bootstrap del estadístico de Welch si hay asimetría con n pequeños."
+  - texto: "Cada grupo con al menos dos observaciones y varianza muestral mayor que cero; en la práctica, n por grupo no demasiado pequeño"
+    critico: true
+    comprobar: "Revisar n y DE por grupo. Con grupos de 2–4 casos, la varianza de ese grupo está tan mal estimada que los pesos y los gl se vuelven inestables."
+    siFalla: "Aumentar el tamaño muestral, fusionar niveles si tiene sentido sustantivo o usar métodos bayesianos o de remuestreo con cautela."
+  - texto: "Ausencia de atípicos que dominen medias y varianzas"
+    critico: false
+    comprobar: "Cajas por grupo y residuos estandarizados por la DE de su grupo."
+    siFalla: "Medias recortadas con gl de tipo Welch; nunca eliminar atípicos a posteriori."
+  - texto: "Niveles del factor fijos y definidos a priori"
+    critico: false
+    comprobar: "Por diseño: los grupos son los de interés y no se forman cortando una variable continua."
+    siFalla: "Modelo de efectos aleatorios si los niveles son una muestra; regresión con el predictor continuo en lugar de categorizarlo."
+efecto: "Diferencias de medias por pares con IC de Games-Howell; η² u ω² de la descomposición clásica como descripción (no hay un índice global consensuado para el caso heterocedástico)"
+alternativas: ["anova-una-via", "kruskal-wallis", "bootstrap", "permutacion", "t-welch", "games-howell"]
+graficas: ["Cajas", "MediasIC", "DistribucionNula", "Dispersion", "Forest"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const sinAzol = [6.6, 7.8, 5.8, 7.4, 7.0, 6.2, 8.2, 6.6, 7.4, 7.0, 7.8, 6.2];
+export const fluconazol = [8.6, 7.4, 9.8, 7.8, 9.0, 7.0, 9.4, 8.2];
+export const voriconazol = [11.0, 5.4, 14.2, 8.2, 4.2];
+export const observados = [...sinAzol, ...fluconazol, ...voriconazol];
+export const ajustados = [...sinAzol.map(() => 7.0), ...fluconazol.map(() => 8.4), ...voriconazol.map(() => 8.6)];
+
+## Qué pregunta responde
+
+El ANOVA de Welch contrasta la misma hipótesis que el [ANOVA de una vía](/tests/anova-una-via/) clásico, que las $k$ medias poblacionales son iguales, pero sin suponer que las varianzas lo sean. Es la extensión a $k$ grupos de la [t de Welch](/tests/t-welch/), y con $k = 2$ coincide exactamente con ella.
+
+La heterocedasticidad (varianzas distintas) es la regla más que la excepción en datos reales:
+
+- **Tiempos de reacción y de tarea:** los grupos más lentos casi siempre son también más variables.
+- **Ensayos con tratamientos activos:** un tratamiento que funciona en unos pacientes y no en otros aumenta la dispersión del grupo tratado.
+- **Biomarcadores y concentraciones:** la DE crece con la media, como en muchas variables positivas.
+- **Educación y psicología diferencial:** comparar grupos (cursos, centros, perfiles clínicos) con heterogeneidad interna muy distinta.
+- **Ecología:** abundancias o biomasas en hábitats con variabilidad espacial dispar.
+
+En todos estos casos, y siempre que los tamaños de los grupos difieran, la F clásica puede dar valores p engañosos. El ANOVA de Welch los evita con un coste mínimo cuando las varianzas sí son iguales.
+
+## Gráficas habituales
+
+El caso que recorre la página (datos ilustrativos): concentración valle de tacrolimus (ng/mL) en 25 receptores de un trasplante hepático, medida a los 7 días de iniciar la profilaxis antifúngica con el ajuste de dosis que marca el protocolo. Se comparan tres grupos de tamaño desigual: sin azol (12 pacientes), con fluconazol (8) y con voriconazol (5). Los azoles inhiben el metabolismo del tacrolimus, y el voriconazol con una intensidad muy variable de un paciente a otro.
+
+<Galeria>
+
+<Cajas titulo="Valle de tacrolimus según el antifúngico" grupos={[{ nombre: "Sin azol (n = 12)", valores: sinAzol }, { nombre: "Fluconazol (n = 8)", valores: fluconazol }, { nombre: "Voriconazol (n = 5)", valores: voriconazol }]} modo="caja" etiquetaY="Tacrolimus valle (ng/mL)" simulado={false} pie="Cada punto es un paciente. Qué mirar: la caja del voriconazol es mucho más alta que las otras y corresponde al grupo más pequeño. Esa combinación, dispersión grande con n pequeño, es la que hace fallar a la F clásica y la que el ANOVA de Welch tiene en cuenta." />
+
+<MediasIC titulo="Valle medio con IC 95 % por grupo" grupos={[{ nombre: "Sin azol", valores: sinAzol }, { nombre: "Fluconazol", valores: fluconazol }, { nombre: "Voriconazol", valores: voriconazol }]} etiquetaY="Tacrolimus valle medio (ng/mL)" simulado={false} pie="Cada IC usa la DE de su propio grupo, igual que Welch. El IC del voriconazol es enorme: con cinco pacientes tan dispersos, su media apenas aporta información. Un gráfico de medias con un IC común (basado en la varianza combinada de los tres grupos) daría la falsa impresión de que las tres medias son igual de precisas." />
+
+<DistribucionNula titulo="Distribución F con 2 y 8.14 gl bajo H₀" dist="f" gl={2} gl2={8.14} observado={5.656} etiquetaX="F de Welch" pie="Valores que tomaría el estadístico de Welch si los tres grupos tuvieran el mismo valle medio. La región de rechazo al 5 % empieza en F = 4.43. El valor p es el área a la derecha de 5.66: 0.029. Con tan pocos gl en el denominador la cola derecha es larga y el valor crítico, alto; la F clásica con 2 y 22 gl tendría el corte en 3.44." />
+
+<Dispersion titulo="Residuos frente a valores ajustados" x={ajustados} y={observados} modo="residuos" simulado={false} pie="Tres columnas, una por grupo (medias de 7.0, 8.4 y 8.6 ng/mL). La columna del voriconazol, a la derecha, tiene una dispersión que multiplica la de las otras: heterocedasticidad evidente. En un ANOVA clásico este gráfico debería ser una franja de altura constante." />
+
+<Forest titulo="Comparaciones por pares de Games-Howell" filas={[{ etiqueta: "Fluconazol − Sin azol", est: 1.4, li: 0.32, ls: 2.48 }, { etiqueta: "Voriconazol − Sin azol", est: 1.6, li: -4.88, ls: 8.08 }, { etiqueta: "Voriconazol − Fluconazol", est: 0.2, li: -6.23, ls: 6.63 }]} referencia={0} etiquetaX="Diferencia de valle medio (ng/mL) con IC 95 % simultáneo" pie="Cada fila es la diferencia de valle medio entre dos grupos, con un intervalo que usa solo las varianzas de esos dos grupos. Las comparaciones con el voriconazol son muy imprecisas; la de fluconazol frente a sin azol es la única que excluye el 0." />
+
+</Galeria>
+
+## Origen e historia
+
+El problema de comparar medias con varianzas desconocidas y posiblemente distintas se conoce como **problema de Behrens-Fisher** desde los trabajos de Behrens (1929) y Fisher (1935) para dos grupos. Bernard L. Welch propuso entre 1938 y 1947 la solución aproximada para dos grupos que hoy usa casi todo el software: estandarizar con los errores típicos de cada grupo y ajustar los grados de libertad.
+
+En 1951 aparecieron en el mismo número de *Biometrika* dos generalizaciones a $k$ grupos. G. S. James propuso un test con valores críticos corregidos mediante desarrollos en serie; Welch, uno basado en un estadístico F con grados de libertad del denominador estimados a partir de los datos. La propuesta de Welch, más sencilla de calcular, es la que se impuso.
+
+Morton B. Brown y Alan B. Forsythe (1974) propusieron otro estadístico, más cercano en su forma a la F clásica: mantiene el numerador del ANOVA y cambia el denominador por una combinación de varianzas que no supone homocedasticidad. Ese mismo año publicaron, en otra revista, su conocido test de **igualdad de varianzas** basado en la mediana. Son dos procedimientos distintos con el mismo nombre, y conviene no confundirlos. Mehrotra (1997) mostró que el test de Brown-Forsythe para medias puede ser liberal y propuso corregir también los gl del numerador.
+
+Los estudios de simulación de las décadas de 1980 y 1990 (Tomarken y Serlin, 1986; Lix, Keselman y Keselman, 1996) compararon estas alternativas y encontraron que el test de Welch controla bien el error tipo I en la mayoría de las condiciones realistas. Delacre, Leys, Mora y Lakens (2019) retomaron la cuestión con simulaciones amplias y recomendaron usarlo por defecto en lugar de la F clásica.
+
+## Intuición
+
+La F clásica trata todas las medias de grupo como si tuvieran la misma precisión, salvo por su tamaño muestral: el error típico de cada media es $\sigma/\sqrt{n_i}$ con un único $\sigma$. Si un grupo es mucho más variable, su media es mucho menos precisa de lo que la F supone, y una diferencia producida por puro ruido en ese grupo se interpreta como señal.
+
+Welch hace dos cosas:
+
+1. **Pondera cada media por su precisión real.** El peso de cada grupo es la inversa de la varianza estimada de su media, $w_i = n_i/s_i^2$. Un grupo grande y homogéneo pesa mucho; uno pequeño y disperso, poco. La media de referencia ya no es la media general simple, sino una media ponderada por esa precisión.
+2. **Paga por estimar $k$ varianzas en lugar de una.** Como cada peso se estima con error, el estadístico no sigue exactamente una F. Welch ajusta el estadístico y los gl del denominador para que su distribución se aproxime a una F. Cuando algunos grupos tienen pocos datos o mucha varianza, los gl bajan y el valor crítico sube.
+
+## Hipótesis
+
+Con $\mu_i$ y $\sigma_i^2$ la media y la varianza de la población $i$:
+
+- $H_0: \mu_1 = \mu_2 = \cdots = \mu_k$, sin ninguna restricción sobre $\sigma_1^2, \dots, \sigma_k^2$.
+- $H_1$: al menos una $\mu_i$ difiere de las demás.
+
+La diferencia con el ANOVA clásico no está en la hipótesis sino en el modelo: aquí $Y_{ij} \sim N(\mu_i, \sigma_i^2)$, con una varianza propia por grupo. Igual que en el ANOVA clásico, no hay versión unilateral.
+
+## Estadístico de contraste
+
+### El estadístico de Welch (1951)
+
+Para cada grupo $i$ se calculan $n_i$, la media $\bar{y}_i$ y la varianza $s_i^2$ (con denominador $n_i - 1$). Después:
+
+$$
+w_i = \frac{n_i}{s_i^2}, \qquad W = \sum_{i=1}^{k} w_i, \qquad \bar{y}_w = \frac{\sum_i w_i \bar{y}_i}{W}
+$$
+
+$w_i$ es la precisión estimada de $\bar{y}_i$ (la inversa de su varianza $s_i^2/n_i$) y $\bar{y}_w$ es la media ponderada por precisión. El estadístico es
+
+$$
+F_W = \frac{\dfrac{1}{k - 1}\displaystyle\sum_{i=1}^{k} w_i(\bar{y}_i - \bar{y}_w)^2}{1 + \dfrac{2(k - 2)}{k^2 - 1}\,\Lambda}, \qquad \Lambda = \sum_{i=1}^{k} \frac{(1 - w_i/W)^2}{n_i - 1}
+$$
+
+y bajo H₀ se aproxima por una F con
+
+$$
+\nu_1 = k - 1, \qquad \nu_2 = \frac{k^2 - 1}{3\Lambda}
+$$
+
+- El numerador es la dispersión de las medias alrededor de la media ponderada, medida en unidades de su propia precisión. Si los pesos fueran conocidos, $\sum_i w_i(\bar{y}_i - \bar{y}_w)^2$ seguiría exactamente una $\chi^2_{k-1}$ bajo H₀.
+- $\Lambda$ resume cuánta incertidumbre añade estimar los pesos: crece cuando hay grupos con pocos gl ($n_i - 1$ pequeño) que, además, pesan poco en el total. Si todos los $n_i$ son grandes, $\Lambda \to 0$, el denominador tiende a 1 y $\nu_2 \to \infty$: el test se convierte en una $\chi^2_{k-1}/(k-1)$.
+- El factor $1 + 2(k-2)\Lambda/(k^2-1)$ y la fórmula de $\nu_2$ salen de igualar los primeros momentos del estadístico, desarrollados en potencias de $1/(n_i - 1)$, con los de una F. Es la misma idea que la aproximación de Satterthwaite de la t de Welch.
+
+Con $k = 2$ el factor de corrección vale 1 y $F_W = t_W^2$ con exactamente los gl de Welch-Satterthwaite: los dos tests son el mismo. En el ejemplo resuelto, comparar solo los grupos sin azol y con fluconazol da $F_W = 11.80 = (-3.436)^2$ con $\nu_2 = 12.26$ en ambos casos.
+
+El [valor p](/conceptos/valor-p/) es $P(F_{\nu_1,\nu_2} \ge F_W)$. Los [grados de libertad](/conceptos/grados-libertad/) del denominador no son enteros, y conviene informarlos con decimales. No existe versión exacta: el test es asintótico en el sentido de que la aproximación F mejora con los $n_i$. Para muestras pequeñas con datos no normales, la alternativa es obtener la distribución del estadístico por bootstrap.
+
+### El ANOVA de Brown-Forsythe para medias (1974)
+
+Brown y Forsythe conservan el numerador de la F clásica y sustituyen el denominador por la varianza esperada de ese numerador cuando las varianzas difieren:
+
+$$
+F^* = \frac{\sum_i n_i(\bar{y}_i - \bar{y})^2}{\sum_i \left(1 - \dfrac{n_i}{N}\right) s_i^2}
+$$
+
+donde $\bar{y}$ es la media general sin ponderar y $N = \sum_i n_i$. Se compara con una F de $k - 1$ y $\nu$ gl, con $\nu$ obtenido por Satterthwaite:
+
+$$
+\frac{1}{\nu} = \sum_{i=1}^{k} \frac{c_i^2}{n_i - 1}, \qquad c_i = \frac{(1 - n_i/N)\,s_i^2}{\sum_j (1 - n_j/N)\,s_j^2}
+$$
+
+Mehrotra (1997) mostró que mantener $k - 1$ gl en el numerador hace el test liberal en algunas configuraciones y propuso estimarlos también:
+
+$$
+\nu_1 = \frac{\left[\sum_i (1 - n_i/N)\,s_i^2\right]^2}{\sum_i s_i^4 + \left(\sum_i n_i s_i^2/N\right)^2 - 2\sum_i n_i s_i^4/N}
+$$
+
+Es la versión que calcula `statsmodels` con `use_var="bf"`.
+
+<Nota tipo="cuidado">
+El **ANOVA de Brown-Forsythe para medias** no es el **test de Brown-Forsythe de igualdad de varianzas** (un test de [Levene](/tests/levene/) con medianas, que tiene su propia página: [Brown-Forsythe para varianzas](/tests/brown-forsythe/)). Al informar, di cuál se usó: «ANOVA de Brown-Forsythe para medias» o «test de Brown-Forsythe para la homogeneidad de varianzas».
+</Nota>
+
+### Diferencias entre ambos
+
+Welch pondera cada grupo por su **precisión**, y su numerador refleja diferencias entre medias precisas. Brown-Forsythe pondera por el **tamaño muestral**, como la F clásica, y solo corrige la escala del denominador. Cuando un grupo pequeño es muy variable, Welch apenas lo deja influir y Brown-Forsythe sí. Ninguno de los dos domina al otro en todas las condiciones, pero las simulaciones suelen favorecer a Welch en control del error tipo I y en potencia cuando las varianzas difieren mucho (Tomarken y Serlin, 1986; Delacre et al., 2019).
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** Igual que en cualquier ANOVA, es el supuesto crítico. Welch corrige la heterogeneidad de varianzas, no la dependencia entre observaciones.
+
+**Normalidad dentro de cada grupo.** Welch estima una varianza distinta para cada grupo, con $n_i - 1$ gl cada una, en lugar de una sola varianza combinada con $N - k$ gl. Con grupos pequeños y asimétricos, cada $s_i^2$ es inestable y está correlacionada con $\bar{y}_i$ (en distribuciones asimétricas a la derecha, las muestras con media alta suelen tener varianza alta). Eso puede hacer el test algo liberal o conservador según la dirección de la asimetría. Con $n_i$ moderados, el efecto se diluye.
+
+**Tamaños mínimos.** La fórmula necesita $n_i \ge 2$ y $s_i^2 > 0$ en todos los grupos. Un grupo con todos los valores iguales recibe peso infinito y el test falla; un grupo con dos o tres valores tiene una varianza tan imprecisa que el peso que recibe es casi aleatorio.
+
+**Escala de intervalo.** Igual que el ANOVA clásico, el test compara medias y presupone que las diferencias de la escala son interpretables.
+
+**Lo que no necesita:** varianzas iguales, ni tamaños iguales, ni un test previo de homogeneidad de varianzas.
+
+## Cómo comprobar los supuestos
+
+1. **Cajas o violines por grupo**, con los puntos visibles. Permiten ver asimetrías, atípicos y la diferencia de dispersión que motiva el test.
+2. **Tabla de $n_i$, medias y DE.** Mirar qué grupos combinan tamaño pequeño y DE grande: son los que más pesan en $\Lambda$ y reducen $\nu_2$.
+3. **QQ de los residuos estandarizados por grupo** ($(y_{ij} - \bar{y}_i)/s_i$). Estandarizar con la DE de cada grupo evita que la heterocedasticidad se confunda con colas pesadas en el QQ conjunto.
+4. **Residuos frente a ajustados.** Un embudo confirma la heterocedasticidad; si la dispersión crece con la media de forma sistemática, una transformación logarítmica o un modelo lineal generalizado con otra distribución pueden ser más naturales que comparar medias en la escala original.
+
+No hace falta un test de [Levene](/tests/levene/) para decidir si usar Welch: se usa en cualquier caso. Un Levene sirve, como mucho, para describir la heterogeneidad.
+
+## Robustez y qué hacer si fallan
+
+Con las DE y los $n$ del ejemplo resuelto (12, 8 y 5 pacientes; DE 0.74, 0.98 y 4.09 ng/mL), una simulación propia de 10 000 réplicas con H₀ cierta y datos normales da estas tasas de rechazo al 5 %:
+
+<div className="tabla-desplazable">
+
+| Test | Error tipo I real |
+|---|---|
+| F clásica | 0.236 |
+| Welch | 0.059 |
+| Brown-Forsythe (gl de Mehrotra) | 0.059 |
+| Alexander-Govern | 0.054 |
+
+</div>
+
+La F clásica rechaza una H₀ verdadera casi una de cada cuatro veces, porque su varianza combinada, dominada por los dos grupos grandes y homogéneos, subestima la imprecisión de la media del grupo con voriconazol. Las tres alternativas heterocedásticas quedan cerca del 5 %, con un pequeño exceso atribuible al grupo de cinco casos.
+
+Los resultados publicados van en la misma dirección. En las condiciones de Delacre et al. (2019), Welch mantuvo el error tipo I mejor que la F clásica y que Brown-Forsythe cuando las varianzas y los tamaños diferían, y su pérdida de potencia frente a la F clásica con varianzas iguales fue pequeña. Con asimetría fuerte y grupos pequeños, ningún test paramétrico es del todo fiable. En la página del ANOVA de una vía hay una tabla comparativa con otras configuraciones.
+
+Qué hacer si los supuestos de Welch fallan:
+
+- **Colas pesadas o atípicos:** ANOVA heterocedástico de medias recortadas al 20 % (`WRS2::t1way`), que combina recorte con gl de tipo Welch (Wilcox, 2022).
+- **Asimetría con $n$ pequeños:** bootstrap del estadístico $F_W$ (remuestrear los residuos de cada grupo por separado, centrados en su media, y recalcular $F_W$) o una transformación justificada por la escala.
+- **Interés en la dominancia estocástica y no en la media:** [Kruskal-Wallis](/tests/kruskal-wallis/), teniendo en cuenta que tampoco es robusto a varianzas distintas si la hipótesis de interés es la igualdad de las probabilidades de superioridad; para esa hipótesis, los procedimientos de rangos de Brunner, Dette y Munk (1997).
+- **Recuentos, proporciones o tiempos positivos:** un modelo lineal generalizado con la distribución adecuada.
+
+## Tamaño del efecto e intervalos
+
+No existe un índice global de [tamaño del efecto](/conceptos/tamano-efecto/) consensuado para el caso heterocedástico. La razón es de fondo: η² y ω² se definen como proporciones de una varianza total que, con varianzas distintas por grupo, no tiene una descomposición única. Hay tres opciones defendibles:
+
+1. **Diferencias de medias con IC simultáneos de Games-Howell.** Es lo más informativo: en las unidades originales y sin suponer varianzas iguales.
+2. **η² u ω² de la descomposición clásica**, calculados como en el ANOVA de una vía e informados como **descripción** de la proporción de variabilidad muestral asociada a los grupos. Su IC por F no central supone homocedasticidad, así que debe interpretarse con cautela.
+3. **Diferencias estandarizadas por pares**, dividiendo cada diferencia por una DE de referencia explícita: la del grupo control (Δ de Glass) o la raíz de la media de las dos varianzas, $\sqrt{(s_i^2 + s_j^2)/2}$.
+
+Algunos programas convierten $F_W$ y sus gl en un ω² con las fórmulas del caso homocedástico. Es una aproximación sin justificación formal sólida; si se usa, hay que decirlo.
+
+Los IC de Games-Howell para la diferencia $\bar{y}_i - \bar{y}_j$ son
+
+$$
+(\bar{y}_i - \bar{y}_j) \pm \frac{q_{1-\alpha;\,k,\,\nu_{ij}}}{\sqrt{2}}\sqrt{\frac{s_i^2}{n_i} + \frac{s_j^2}{n_j}}, \qquad \nu_{ij} = \frac{\left(s_i^2/n_i + s_j^2/n_j\right)^2}{\dfrac{(s_i^2/n_i)^2}{n_i - 1} + \dfrac{(s_j^2/n_j)^2}{n_j - 1}}
+$$
+
+donde $q$ es el cuantil de la distribución del rango estudentizado para $k$ medias. Los detalles están en [Games-Howell](/tests/games-howell/).
+
+## Potencia y tamaño muestral
+
+La [potencia](/conceptos/potencia/) del test de Welch depende de las medias, de las varianzas y de los tamaños de cada grupo por separado, no solo de un índice como la f de Cohen. No hay una fórmula cerrada de uso general; lo práctico es **simular**:
+
+1. Fijar las medias y DE plausibles de cada grupo (de estudios previos o del menor efecto relevante) y los $n_i$ candidatos.
+2. Generar muchos conjuntos de datos (por ejemplo, 5000), aplicar el test a cada uno y contar la proporción de rechazos.
+3. Ajustar los $n_i$ hasta alcanzar la potencia deseada.
+
+La simulación responde además a una pregunta de diseño importante: **dónde poner a los pacientes**. Con varianzas distintas, el reparto óptimo no es igualitario; los grupos más variables necesitan más casos para que su media alcance la misma precisión.
+
+Como referencia, con las medias, DE y tamaños del ejemplo resuelto (7.0, 8.4 y 8.6 ng/mL; DE 0.74, 0.98 y 4.09; 12, 8 y 5 pacientes), una simulación propia da una potencia de 0.73 para Welch y de solo 0.49 para la F clásica: aquí la heterocedasticidad no solo infla el error tipo I de la F, también le resta potencia, porque el ruido del grupo pequeño contamina la varianza combinada con la que se juzgan todas las diferencias.
+
+Si las varianzas son aproximadamente iguales, la potencia de Welch es casi la del ANOVA clásico, y el cálculo con la f de Cohen (G\*Power, `pwr.anova.test`) es una aproximación razonable.
+
+## Ejemplo resuelto
+
+Un servicio de farmacia revisa la concentración valle de tacrolimus (ng/mL) de 25 receptores de un trasplante hepático a los 7 días de iniciar la profilaxis antifúngica, con el ajuste de dosis del protocolo: **sin azol** (12 pacientes), **fluconazol** (8) y **voriconazol** (5). El voriconazol inhibe el metabolismo del tacrolimus con una intensidad que varía mucho entre pacientes, así que cabe esperar valles muy dispersos en ese grupo. Datos ilustrativos:
+
+- **Sin azol** ($n_1 = 12$): 6.6, 7.8, 5.8, 7.4, 7.0, 6.2, 8.2, 6.6, 7.4, 7.0, 7.8, 6.2
+- **Fluconazol** ($n_2 = 8$): 8.6, 7.4, 9.8, 7.8, 9.0, 7.0, 9.4, 8.2
+- **Voriconazol** ($n_3 = 5$): 11.0, 5.4, 14.2, 8.2, 4.2
+
+**Paso 1. Descriptivos.**
+
+<div className="tabla-desplazable">
+
+| Grupo | $n_i$ | $\bar{y}_i$ | $s_i^2$ | $s_i$ | $w_i = n_i/s_i^2$ |
+|---|---|---|---|---|---|
+| Sin azol | 12 | 7.00 | 0.553 | 0.74 | 21.7105 |
+| Fluconazol | 8 | 8.40 | 0.960 | 0.98 | 8.3333 |
+| Voriconazol | 5 | 8.60 | 16.720 | 4.09 | 0.2990 |
+
+</div>
+
+La DE del grupo con voriconazol es 5.5 veces la del grupo sin azol, y es el grupo más pequeño: la configuración en la que la F clásica falla.
+
+**Paso 2. Media ponderada.** $W = 21.7105 + 8.3333 + 0.2990 = 30.3429$.
+
+$$
+\bar{y}_w = \frac{21.7105 \times 7.0 + 8.3333 \times 8.4 + 0.2990 \times 8.6}{30.3429} = 7.400
+$$
+
+La media ponderada queda cerca de las dos medias precisas; la del voriconazol apenas influye.
+
+**Paso 3. Numerador.**
+
+$$
+\sum_i w_i(\bar{y}_i - \bar{y}_w)^2 = 21.7105(-0.400)^2 + 8.3333(1.000)^2 + 0.2990(1.200)^2 = 12.238
+$$
+
+Dividido por $k - 1 = 2$: $12.238/2 = 6.119$.
+
+**Paso 4. Corrección.** $w_i/W = 0.7155,\ 0.2746,\ 0.0099$.
+
+$$
+\Lambda = \frac{(1 - 0.7155)^2}{11} + \frac{(1 - 0.2746)^2}{7} + \frac{(1 - 0.0099)^2}{4} = 0.00736 + 0.07516 + 0.24510 = 0.3276
+$$
+
+Casi todo $\Lambda$ procede del voriconazol, el grupo con menos gl. El denominador es $1 + \frac{2(3 - 2)}{3^2 - 1} \times 0.3276 = 1 + 0.25 \times 0.3276 = 1.0819$.
+
+**Paso 5. Estadístico y gl.** $F_W = 6.119/1.0819 = 5.656$, con $\nu_1 = 2$ y $\nu_2 = 8/(3 \times 0.3276) = 8.14$.
+
+**Paso 6. Decisión.** El valor crítico es $F_{0.95;\,2,\,8.14} = 4.43$. Como $5.656 > 4.43$, se rechaza H₀. El valor p es $P(F_{2,\,8.14} \ge 5.656) = 0.029$.
+
+**Paso 7. Comparación con la F clásica y con Brown-Forsythe.** La media general es 7.768, $SC_E = 13.734$ y $SC_D = 79.68$, así que $MC_D = 79.68/22 = 3.622$ y $F(2, 22) = 6.867/3.622 = 1.90$, $p = .174$: la F clásica no detecta nada. Su varianza combinada (3.62) está inflada por el voriconazol y se usa para juzgar también la diferencia entre los grupos sin azol y con fluconazol, que tienen varianzas de 0.55 y 0.96. Brown-Forsythe da $F^* = 13.734/14.316 = 0.96$ con $\nu = 4.58$ gl ($p = .45$; con los gl de Mehrotra, $\nu_1 = 1.12$, $p = .39$): su numerador también pondera por $n$, y la diferencia que importa queda diluida. η² descriptivo de la descomposición clásica: $13.734/93.414 = 0.147$.
+
+**Paso 8. Games-Howell.**
+
+<div className="tabla-desplazable">
+
+| Comparación | Diferencia | ET | gl | IC 95 % simultáneo | p |
+|---|---|---|---|---|---|
+| Fluconazol − Sin azol | 1.4 | 0.408 | 12.26 | [0.32, 2.48] | 0.012 |
+| Voriconazol − Sin azol | 1.6 | 1.841 | 4.11 | [−4.88, 8.08] | 0.685 |
+| Voriconazol − Fluconazol | 0.2 | 1.861 | 4.29 | [−6.23, 6.63] | 0.994 |
+
+</div>
+
+**Interpretación.** El valle medio de tacrolimus difiere entre los grupos. La única diferencia bien establecida es que con fluconazol el valle medio es más alto que sin azol, en unos 1.4 ng/mL (IC 95 % simultáneo de 0.3 a 2.5). Del grupo con voriconazol no se puede decir casi nada sobre su media: su variabilidad es tan grande que el IC de su diferencia con el grupo sin azol va de 4.9 ng/mL menos a 8.1 más. Lo que sí muestra con claridad es una dispersión enorme entre pacientes, que en un estudio de interacciones es un hallazgo en sí mismo. Como los grupos no se asignaron al azar, las diferencias describen asociaciones.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pandas statsmodels pingouin
+import numpy as np
+import pandas as pd
+from scipy import stats
+from statsmodels.stats.oneway import anova_oneway
+import pingouin as pg
+
+# Tacrolimus valle (ng/mL) a los 7 días de la profilaxis antifúngica, datos ilustrativos
+sin_azol    = [6.6, 7.8, 5.8, 7.4, 7.0, 6.2, 8.2, 6.6, 7.4, 7.0, 7.8, 6.2]
+fluconazol  = [8.6, 7.4, 9.8, 7.8, 9.0, 7.0, 9.4, 8.2]
+voriconazol = [11.0, 5.4, 14.2, 8.2, 4.2]
+datos = pd.DataFrame({
+    "valle": sin_azol + fluconazol + voriconazol,
+    "grupo": ["Sin azol"] * 12 + ["Fluconazol"] * 8 + ["Voriconazol"] * 5,
+})
+
+# 1) ANOVA de Welch con scipy (argumento equal_var en versiones recientes)
+print(stats.f_oneway(sin_azol, fluconazol, voriconazol, equal_var=False))
+# statistic=5.6556, pvalue=0.02886
+
+# 2) Con pingouin (gl del denominador con decimales)
+print(pg.welch_anova(data=datos, dv="valle", between="grupo"))
+# ddof1 = 2, ddof2 = 8.14, F = 5.656, p = 0.0289
+
+# 3) Clásico, Welch y Brown-Forsythe con statsmodels
+for var in ["equal", "unequal", "bf"]:
+    r = anova_oneway(datos["valle"], datos["grupo"], use_var=var)
+    print(var, round(r.statistic, 3), np.round(r.df, 2), round(r.pvalue, 4))
+# equal    1.896 [ 2. 22.]   0.1739
+# unequal  5.656 [2.   8.14] 0.0289
+# bf       0.959 [1.12 4.58] 0.3886   (gl del numerador de Mehrotra)
+
+# 4) Welch paso a paso
+g = [np.array(x, float) for x in (sin_azol, fluconazol, voriconazol)]
+k = len(g)
+n = np.array([len(x) for x in g])
+m = np.array([x.mean() for x in g])
+s2 = np.array([x.var(ddof=1) for x in g])
+w = n / s2
+W = w.sum()
+yw = (w * m).sum() / W                               # 7.400
+num = (w * (m - yw) ** 2).sum() / (k - 1)            # 6.119
+lam = ((1 - w / W) ** 2 / (n - 1)).sum()             # 0.3276
+F_w = num / (1 + 2 * (k - 2) * lam / (k**2 - 1))     # 5.656
+gl2 = (k**2 - 1) / (3 * lam)                         # 8.14
+print(F_w, gl2, stats.f.sf(F_w, k - 1, gl2))
+
+# 5) Brown-Forsythe para medias (gl originales de 1974)
+N = n.sum()
+ybar = np.concatenate(g).mean()
+den = ((1 - n / N) * s2).sum()
+F_bf = (n * (m - ybar) ** 2).sum() / den             # 0.959
+c = (1 - n / N) * s2 / den
+gl_bf = 1 / ((c**2 / (n - 1)).sum())                 # 4.58
+print(F_bf, gl_bf, stats.f.sf(F_bf, k - 1, gl_bf))   # p = 0.449
+
+# 6) Post hoc de Games-Howell
+print(pg.pairwise_gameshowell(data=datos, dv="valle", between="grupo"))
+# Fluconazol-Sin azol: diff = 1.4, df = 12.26, p = 0.0124
+
+# 7) Alternativa: Alexander-Govern
+print(stats.alexandergovern(sin_azol, fluconazol, voriconazol))  # p = 0.015
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("rstatix", "PMCMRplus", "onewaytests"))
+# Tacrolimus valle (ng/mL) a los 7 días de la profilaxis antifúngica, datos ilustrativos
+datos <- data.frame(
+  valle = c(6.6, 7.8, 5.8, 7.4, 7.0, 6.2, 8.2, 6.6, 7.4, 7.0, 7.8, 6.2,
+            8.6, 7.4, 9.8, 7.8, 9.0, 7.0, 9.4, 8.2,
+            11.0, 5.4, 14.2, 8.2, 4.2),
+  grupo = factor(rep(c("SinAzol", "Fluconazol", "Voriconazol"), times = c(12, 8, 5)),
+                 levels = c("SinAzol", "Fluconazol", "Voriconazol"))
+)
+
+# 1) ANOVA de Welch (var.equal = FALSE es el valor por defecto)
+oneway.test(valle ~ grupo, data = datos, var.equal = FALSE)
+# F = 5.6556, num df = 2.000, denom df = 8.1395, p-value = 0.02886
+
+# Comparación: F clásica
+oneway.test(valle ~ grupo, data = datos, var.equal = TRUE)   # p = 0.1739
+
+# 2) Brown-Forsythe para medias (gl de 1974), a mano
+n  <- tapply(datos$valle, datos$grupo, length)
+m  <- tapply(datos$valle, datos$grupo, mean)
+s2 <- tapply(datos$valle, datos$grupo, var)
+N  <- sum(n); k <- length(n); ybar <- mean(datos$valle)
+den  <- sum((1 - n / N) * s2)
+F_bf <- sum(n * (m - ybar)^2) / den
+ci   <- (1 - n / N) * s2 / den
+gl2  <- 1 / sum(ci^2 / (n - 1))
+c(F = F_bf, gl2 = gl2, p = pf(F_bf, k - 1, gl2, lower.tail = FALSE))  # 0.959, 4.58, 0.449
+
+# Paquete onewaytests: welch.test(), bf.test(), ag.test()
+library(onewaytests)
+bf.test(valle ~ grupo, data = datos)
+
+# 3) Games-Howell
+library(rstatix)
+welch_anova_test(datos, valle ~ grupo)
+games_howell_test(datos, valle ~ grupo, conf.level = 0.95)
+# Alternativa: PMCMRplus::gamesHowellTest(valle ~ grupo, data = datos)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+Frase modelo en estilo APA 7:
+
+> La concentración valle de tacrolimus difirió entre grupos según el ANOVA de Welch, *F*(2, 8.14) = 5.66, *p* = .029. Las varianzas eran muy distintas (DE de 0.74 a 4.09 ng/mL) y los grupos, de tamaño desigual, por lo que no se usó la F clásica. Las comparaciones de Games-Howell indicaron que el valle fue más alto con fluconazol (*M* = 8.40, *DE* = 0.98, *n* = 8) que sin azol (*M* = 7.00, *DE* = 0.74, *n* = 12), diferencia = 1.4 ng/mL, IC 95 % [0.32, 2.48], *p* = .012. Las comparaciones con el voriconazol (*M* = 8.60, *DE* = 4.09, *n* = 5) fueron muy imprecisas (IC 95 % de la diferencia con el grupo sin azol: [−4.88, 8.08] ng/mL).
+
+Qué no omitir:
+
+- Que se trata del ANOVA **de Welch** (o de Brown-Forsythe para medias), no del clásico.
+- Los gl del denominador **con decimales**: son la marca de que se usó Welch, y permiten recalcular el valor p.
+- $n$, media y DE de cada grupo, porque el resultado depende de ellos por separado.
+- El procedimiento post hoc heterocedástico (Games-Howell, T3 de Dunnett) y las diferencias con sus IC.
+- Si se informa η² u ω², aclarar que procede de la descomposición clásica y es descriptivo.
+
+## Errores frecuentes
+
+1. **Decidir entre F clásica y Welch con un test de Levene.** El procedimiento en dos pasos distorsiona el error tipo I y no protege donde hace falta (Zimmerman, 2004). Welch se usa directamente.
+2. **Combinar Welch con un post hoc homocedástico.** Hacer un ANOVA de Welch y después Tukey HSD reintroduce el supuesto que se quería evitar: Tukey usa la varianza combinada. Con Welch van Games-Howell o la T3 de Dunnett.
+3. **Confundir los dos Brown-Forsythe.** Escribir «se aplicó el test de Brown-Forsythe» sin decir si era el de varianzas o el de medias deja el método sin identificar.
+4. **Redondear los gl a enteros** o informar los gl de la F clásica junto al F de Welch.
+5. **Creer que Welch resuelve la no normalidad.** Corrige la heterocedasticidad. Con colas pesadas o asimetría fuerte en grupos pequeños hacen falta medias recortadas o remuestreo.
+6. **Ignorar la heterocedasticidad como hallazgo.** Que un grupo tenga una dispersión cinco veces mayor puede ser más importante que la diferencia de medias: indica respuestas heterogéneas al tratamiento, subgrupos o un problema de medición.
+
+## Variantes, extensiones y estado del arte
+
+**Otros tests heterocedásticos.** El test de James (1951) de segundo orden, que corrige el valor crítico en lugar de los gl; el de Alexander y Govern (1994), que transforma cada estadístico t a una normal y suma sus cuadrados (disponible en `scipy.stats.alexandergovern` y en `onewaytests::ag.test`). Las simulaciones muestran comportamientos parecidos a Welch, con ventajas puntuales en algunas configuraciones.
+
+**Post hoc heterocedásticos.** [Games-Howell](/tests/games-howell/) (Games y Howell, 1976) es el más usado; puede ser algo liberal con grupos muy pequeños. La T3 y la C de Dunnett (1980) son alternativas más conservadoras. Para comparaciones con un control, existen versiones de [Dunnett](/tests/dunnett/) heterocedásticas, y para [contrastes planificados](/tests/contrastes-planificados/), el error típico de cada contraste puede calcularse con las varianzas de cada grupo y gl de Satterthwaite.
+
+**Robustos.** El ANOVA de medias recortadas con gl de Welch (Wilcox, 2022), implementado en `WRS2::t1way` (Mair y Wilcox, 2020), es la opción recomendada en la literatura de estadística robusta cuando hay colas pesadas, junto con sus post hoc (`lincon`).
+
+**Modelo lineal con varianzas por grupo.** En lugar de un test aislado, se puede ajustar un modelo de mínimos cuadrados generalizados con una varianza por grupo (`nlme::gls` con `weights = varIdent(form = ~ 1 | grupo)` en R) o una regresión con errores típicos robustos HC3. Así se extiende la lógica de Welch a diseños factoriales y con covariables, y se obtienen contrastes con `emmeans`.
+
+**Bootstrap.** El bootstrap paramétrico o el *wild bootstrap* del estadístico de Welch mejora el control del error tipo I con $n$ pequeños y no normalidad.
+
+## Uso en la literatura
+
+El ANOVA de Welch es habitual en psicología experimental, ciencias del comportamiento y biomedicina preclínica, sobre todo desde que varios programas lo incorporan por defecto o en sus opciones principales: `oneway.test()` en R lo usa salvo que se pida lo contrario, y JASP, jamovi y SPSS lo ofrecen junto al ANOVA clásico. La recomendación de usarlo por defecto (Delacre et al., 2019), en la misma línea que la de la [t de Welch](/tests/t-welch/) para dos grupos, se ha difundido en las guías metodológicas de psicología. Aun así, la F clásica sigue siendo mayoritaria en muchos campos, a menudo sin mención de los supuestos.
+
+Las revisiones de Lix et al. (1996) y Keselman et al. (1998) ya señalaban que las alternativas heterocedásticas eran preferibles en la mayoría de las condiciones realistas y que los investigadores casi nunca las usaban.
+
+## Referencias
+
+- Alexander, R. A. y Govern, D. M. (1994). A new and simpler approximation for ANOVA under variance heterogeneity. *Journal of Educational Statistics, 19*(2), 91–101.
+- Behrens, W.-U. (1929). Ein Beitrag zur Fehlerberechnung bei wenigen Beobachtungen. *Landwirtschaftliche Jahrbücher, 68*, 807–837.
+- Brown, M. B. y Forsythe, A. B. (1974a). The small sample behavior of some statistics which test the equality of several means. *Technometrics, 16*(1), 129–132.
+- Brown, M. B. y Forsythe, A. B. (1974b). Robust tests for the equality of variances. *Journal of the American Statistical Association, 69*(346), 364–367.
+- Brunner, E., Dette, H. y Munk, A. (1997). Box-type approximations in nonparametric factorial designs. *Journal of the American Statistical Association, 92*(440), 1494–1502.
+- Delacre, M., Leys, C., Mora, Y. L. y Lakens, D. (2019). Taking parametric assumptions seriously: Arguments for the use of Welch's F-test instead of the classical F-test in one-way ANOVA. *International Review of Social Psychology, 32*(1), 13.
+- Dunnett, C. W. (1980). Pairwise multiple comparisons in the unequal variance case. *Journal of the American Statistical Association, 75*(372), 796–800.
+- Fisher, R. A. (1935). The fiducial argument in statistical inference. *Annals of Eugenics, 6*, 391–398.
+- Games, P. A. y Howell, J. F. (1976). Pairwise multiple comparison procedures with unequal n's and/or variances: A Monte Carlo study. *Journal of Educational Statistics, 1*(2), 113–125.
+- James, G. S. (1951). The comparison of several groups of observations when the ratios of the population variances are unknown. *Biometrika, 38*(3/4), 324–329.
+- Keselman, H. J., Huberty, C. J., Lix, L. M. et al. (1998). Statistical practices of educational researchers: An analysis of their ANOVA, MANOVA, and ANCOVA analyses. *Review of Educational Research, 68*(3), 350–386.
+- Lix, L. M., Keselman, J. C. y Keselman, H. J. (1996). Consequences of assumption violations revisited: A quantitative review of alternatives to the one-way analysis of variance F test. *Review of Educational Research, 66*(4), 579–619.
+- Mair, P. y Wilcox, R. (2020). Robust statistical methods in R using the WRS2 package. *Behavior Research Methods, 52*(2), 464–488.
+- Mehrotra, D. V. (1997). Improving the Brown-Forsythe solution to the generalized Behrens-Fisher problem. *Communications in Statistics – Simulation and Computation, 26*(3), 1139–1145.
+- Tomarken, A. J. y Serlin, R. C. (1986). Comparison of ANOVA alternatives under variance heterogeneity and specific noncentrality structures. *Psychological Bulletin, 99*(1), 90–99.
+- Welch, B. L. (1947). The generalization of «Student's» problem when several different population variances are involved. *Biometrika, 34*(1/2), 28–35.
+- Welch, B. L. (1951). On the comparison of several mean values: An alternative approach. *Biometrika, 38*(3/4), 330–336.
+- Wilcox, R. R. (2022). *Introduction to robust estimation and hypothesis testing* (5.ª ed.). Academic Press.
+- Zimmerman, D. W. (2004). A note on preliminary tests of equality of variances. *British Journal of Mathematical and Statistical Psychology, 57*(1), 173–181.

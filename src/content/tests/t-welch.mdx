@@ -1,0 +1,479 @@
+---
+titulo: "t de Welch para dos muestras independientes con varianzas distintas"
+corto: "t de Welch"
+alias: ["Welch's t-test", "unequal variances t-test", "prueba t de Welch", "t de Aspin-Welch", "t de Welch-Satterthwaite"]
+familia: dos-independientes
+orden: 20
+tipo: paramétrico
+anio: 1947
+autores: "Bernard Lewis Welch (1938, 1947); aproximación de los grados de libertad de Franklin E. Satterthwaite (1946)"
+pregunta: "¿Difieren las medias de dos poblaciones independientes, sin suponer que tengan la misma varianza?"
+resumen: "Compara las medias de dos grupos independientes con un error típico que estima por separado la varianza de cada grupo y unos grados de libertad aproximados (Welch-Satterthwaite). Controla el error tipo I tanto si las varianzas son iguales como si no, y apenas pierde potencia frente a Student cuando sí lo son: por eso es la opción recomendada por defecto."
+respuesta: "Cuantitativa continua (escala de intervalo o de razón)"
+escala: [continua]
+predictor: "Factor con dos niveles independientes"
+diseno: "Dos grupos independientes, entre sujetos; admite tamaños y varianzas distintos"
+uso: 5
+usoNota: "Es la t por defecto en R (t.test) y la recomendada por la literatura metodológica reciente; en artículos aparece a menudo como «t con corrección de Welch» o con gl no enteros."
+requisitos:
+  - texto: "Observaciones independientes dentro de cada grupo y entre grupos"
+    critico: true
+    comprobar: "Por diseño: sin medidas repetidas, emparejamientos ni agrupamiento (aulas, camadas, centros)."
+    siFalla: "t pareada para datos emparejados; modelos mixtos o GEE si hay agrupamiento."
+  - texto: "Variable de respuesta cuantitativa en escala de intervalo o de razón"
+    critico: true
+    comprobar: "Por el instrumento de medida; que la media sea un resumen con sentido."
+    siFalla: "Brunner-Munzel (también admite varianzas distintas) o Mann-Whitney para respuestas ordinales."
+  - texto: "Normalidad de cada población, o n suficiente para que cada media sea aproximadamente normal"
+    critico: false
+    comprobar: "QQ y nube de puntos por grupo. La asimetría importa más que en Student cuando los n son desiguales, porque Welch no se beneficia de la compensación entre grupos."
+    siFalla: "Bootstrap-t o permutación estudentizada para asimetría; t de Yuen para colas pesadas; transformación logarítmica si el efecto es multiplicativo."
+  - texto: "Sin atípicos extremos que dominen media y DE"
+    critico: false
+    comprobar: "Cajas y nubes de lluvia; revisar errores de registro."
+    siFalla: "t de Yuen (medias recortadas y varianzas winsorizadas), que también es heterocedástica."
+  - texto: "Al menos 2 observaciones por grupo (en la práctica, 5 o más)"
+    critico: true
+    comprobar: "Con n muy pequeños la varianza de un grupo se estima con muy pocos gl y los gl de Welch pueden quedar cerca de 1."
+    siFalla: "Aumentar n; con n tan pequeños ningún test de medias es fiable y conviene reportar los datos individuales."
+efecto: "Diferencia de medias con IC 95 % (Welch); d con DE no combinada (Bonett) con IC; Δ de Glass si hay un grupo de referencia; g de Hedges con DE combinada solo si las DE son parecidas"
+alternativas: ["t-student", "t-yuen", "brunner-munzel", "permutacion", "bootstrap", "anova-welch"]
+graficas: ["Cajas", "MediasIC", "Histograma", "QQ", "DistribucionNula", "Forest", "Potencia"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import QQ from "../../components/graficas/QQ.astro";
+import Histograma from "../../components/graficas/Histograma.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Potencia from "../../components/graficas/Potencia.astro";
+import Densidades from "../../components/graficas/Densidades.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const azol = [9.8, 14.2, 7.4, 15.6, 10.4, 6.5, 12.5, 11.8];
+export const sinAzol = [8.1, 9.0, 7.6, 8.8, 9.4, 8.3, 7.9, 9.1, 8.6, 10.0, 8.2, 8.9, 7.7, 9.3, 8.5, 9.6];
+
+## Qué pregunta responde
+
+La t de Welch responde a la misma pregunta que la [t de Student](/tests/t-student/), si difieren las medias de dos poblaciones independientes, pero sin exigir que las dos poblaciones tengan la misma varianza. Ese supuesto se incumple a menudo en datos reales:
+
+- **Clínica:** los pacientes de una enfermedad suelen ser más heterogéneos que los controles sanos en casi cualquier medida funcional (velocidad de marcha, función pulmonar, rendimiento cognitivo).
+- **Experimentos con intervención:** un tratamiento que funciona en unos sujetos y no en otros aumenta la dispersión del grupo tratado además de desplazar su media.
+- **Grupos preexistentes:** edades, niveles educativos o especies distintas rara vez comparten varianza.
+- **Variables con efecto suelo o techo:** el grupo cuya media está cerca del límite de la escala tiene menos espacio para variar.
+- **Datos de proporción o de recuento tratados como continuos:** la varianza depende de la media por construcción.
+
+En todos estos casos, y también cuando las varianzas son iguales, la t de Welch da un valor p correcto. Por eso la pregunta práctica no es «¿cuándo uso Welch?» sino «¿hay alguna razón para no usarlo?», y casi nunca la hay.
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto: niveles valle de tacrolimus (ng/mL) en receptores de trasplante hepático estables, 8 que toman además un antifúngico azólico, que inhibe el metabolismo del tacrolimus, y 16 sin azol. Datos ilustrativos. El grupo con azol es el pequeño y el más disperso, justo la situación en la que Student y Welch discrepan.
+
+<Galeria>
+
+<Cajas titulo="Valle de tacrolimus con y sin azol" grupos={[{ nombre: "Con azol", valores: azol }, { nombre: "Sin azol", valores: sinAzol }]} modo="nube" etiquetaY="Valle de tacrolimus (ng/mL)" simulado={false} pie="Cada punto es un paciente. Qué mirar: la dispersión del grupo con azol es varias veces mayor y ese grupo es el pequeño. Esa combinación es la que hace que Student y Welch discrepen." />
+
+<MediasIC titulo="Valle medio con IC 95 % por grupo" grupos={[{ nombre: "Con azol", valores: azol }, { nombre: "Sin azol", valores: sinAzol }]} etiquetaY="Valle medio (ng/mL)" simulado={false} pie="El IC del grupo con azol es amplio y el del grupo sin azol muy estrecho. Cada IC usa la DE de su propio grupo, la misma lógica que sigue Welch." />
+
+<QQ titulo="QQ normal de los valles con azol" valores={azol} etiquetaY="Valle de tacrolimus (ng/mL)" simulado={false} pie="Compara los 8 valles con lo que daría una normal: si los puntos siguen la recta, la forma es compatible. Con 8 puntos solo se detectan desviaciones groseras; aquí no hay asimetría marcada ni atípicos aislados." />
+
+<Histograma titulo="Distribución de los valles por grupo" grupos={[{ nombre: "Con azol", valores: azol }, { nombre: "Sin azol", valores: sinAzol }]} clases={8} etiquetaX="Valle de tacrolimus (ng/mL)" simulado={false} pie="Sin azol los valles forman un pico estrecho; con azol se reparten a lo largo de 9 ng/mL. Dos histogramas con anchuras tan distintas son la señal visual de heterocedasticidad (varianzas desiguales)." />
+
+<Densidades titulo="Distribución de referencia: Welch frente a Student" desde={-5} hasta={5} curvas={[{ nombre: "t con 7.35 gl (Welch)", dist: "t", gl: 7.35 }, { nombre: "t con 22 gl (Student)", dist: "t", gl: 22 }]} etiquetaX="t" pie="Las dos curvas con las que se juzgaría el estadístico en este caso. Welch no solo cambia el estadístico; también usa una distribución de referencia con colas más gruesas cuando la información sobre la varianza es escasa (aquí, la de solo 8 pacientes con azol)." />
+
+<DistribucionNula titulo="t con 7.35 gl bajo H₀ y estadístico de Welch observado" dist="t" gl={7.35} observado={2.076} etiquetaX="t de Welch" pie="Lo que cabría esperar del estadístico si el valle medio fuera igual con y sin azol. El valor observado (2.076) queda dentro de la región de aceptación (±2.342); valor p bilateral = 0.075 (véase el ejemplo resuelto)." />
+
+<Forest titulo="Diferencia con azol − sin azol según el método" filas={[{ etiqueta: "Student (no válido aquí)", est: 2.34, li: 0.66, ls: 4.01 }, { etiqueta: "Welch", est: 2.34, li: -0.30, ls: 4.97 }]} referencia={0} etiquetaX="Diferencia de medias (ng/mL) con IC 95 %" pie="El mismo dato con dos intervalos. El de Student es demasiado estrecho porque supone que los pacientes con azol son tan homogéneos como los que no lo toman; el de Welch incluye el 0." />
+
+</Galeria>
+
+## Origen e historia
+
+El problema de comparar dos medias normales con varianzas distintas y desconocidas se llama **problema de Behrens-Fisher**. Walter-Ulrich Behrens (1929) propuso una solución para ensayos agrícolas y Ronald A. Fisher (1935) la reformuló con su argumento fiducial. La solución de Behrens-Fisher no controla el error tipo I en el sentido frecuentista habitual, y el problema se convirtió en uno de los más discutidos de la estadística del siglo XX, porque no tiene una solución exacta sencilla.
+
+Bernard Lewis Welch, en el University College de Londres, atacó el problema desde la teoría de Neyman-Pearson. En 1938 estudió el error tipo I de la t de Student con varianzas desiguales y mostró lo mucho que podía desviarse del nominal. En 1947 publicó en *Biometrika* «The generalization of "Student's" problem when several different population variances are involved», con una serie de aproximaciones para la distribución del estadístico con ET no combinado; la de primer orden es la que hoy llamamos t de Welch. Alice A. Aspin (1948) desarrolló la versión de orden superior, de ahí el nombre ocasional de test de Aspin-Welch.
+
+Franklin E. Satterthwaite (1946), trabajando en componentes de la varianza, obtuvo la misma fórmula de los gl como regla general para aproximar cualquier combinación lineal de varianzas muestrales por una ji cuadrado escalada. Por eso la fórmula se conoce como **ecuación de Welch-Satterthwaite**.
+
+Durante décadas los manuales enseñaron un procedimiento en dos pasos: contrastar la igualdad de varianzas (con Levene o F) y elegir Student o Welch según el resultado. Moser y Stevens (1992) y Zimmerman (2004) mostraron que ese filtro no mejora nada: es mejor usar Welch siempre. Ruxton (2006) defendió en *Behavioral Ecology* que Welch está infrautilizado frente a Student y Mann-Whitney, y Delacre, Lakens y Leys (2017) llevaron el argumento a la psicología con un título explícito: los psicólogos deberían usar Welch por defecto. R adoptó esta postura mucho antes: `t.test` aplica Welch salvo que se pida `var.equal = TRUE`.
+
+## Intuición
+
+El ET de una diferencia de medias independientes es $\sqrt{\sigma_1^2/n_1 + \sigma_2^2/n_2}$. Student lo estima suponiendo $\sigma_1 = \sigma_2$ y combinando las dos varianzas con pesos proporcionales a sus gl, de modo que el grupo grande domina la estimación. Si el grupo grande es el menos variable, Student subestima la incertidumbre real de la diferencia, que está dominada por el grupo pequeño y ruidoso.
+
+Welch hace lo obvio: estima cada varianza por separado y las suma con sus propios pesos $1/n_j$. El coste es que ese ET ya no es la raíz de una ji cuadrado escalada, así que el cociente no sigue exactamente una $t$. Welch y Satterthwaite resolvieron esto buscando la $t$ cuyos gl hacen que la varianza estimada tenga la misma media y la misma varianza que su aproximación ji cuadrado. El resultado son unos gl «efectivos» que reflejan cuánta información hay de verdad sobre la varianza relevante: si casi toda la incertidumbre viene de un grupo con 8 observaciones, los gl se acercan a 7, aunque el otro grupo tenga 100.
+
+## Hipótesis
+
+Con $\mu_1$ y $\mu_2$ las medias poblacionales y $\Delta_0$ la diferencia bajo $H_0$ (normalmente 0):
+
+- **Bilateral:** $H_0: \mu_1 - \mu_2 = \Delta_0$ frente a $H_1: \mu_1 - \mu_2 \neq \Delta_0$.
+- **Unilateral derecha:** $H_0: \mu_1 - \mu_2 \le \Delta_0$ frente a $H_1: \mu_1 - \mu_2 > \Delta_0$.
+- **Unilateral izquierda:** $H_0: \mu_1 - \mu_2 \ge \Delta_0$ frente a $H_1: \mu_1 - \mu_2 < \Delta_0$.
+
+A diferencia de Student, el modelo no impone nada sobre $\sigma_1^2$ y $\sigma_2^2$. Esto tiene una consecuencia conceptual importante: Welch contrasta **solo** la igualdad de medias, mientras que bajo los supuestos de Student $H_0$ implica en la práctica que las dos distribuciones son idénticas.
+
+## Estadístico de contraste
+
+$$
+t_W = \frac{(\bar{x}_1 - \bar{x}_2) - \Delta_0}{\sqrt{\dfrac{s_1^2}{n_1} + \dfrac{s_2^2}{n_2}}}
+$$
+
+- $\bar{x}_j$, $s_j^2$, $n_j$: media, varianza muestral (con denominador $n_j - 1$) y tamaño del grupo $j$.
+- $s_j^2/n_j$: varianza estimada de la media del grupo $j$ (el cuadrado de su ET).
+- El denominador es el ET estimado de la diferencia, sin combinar varianzas.
+
+### Ecuación de Welch-Satterthwaite
+
+Bajo $H_0$, $t_W$ se aproxima por una $t$ con
+
+$$
+\hat{\nu} = \frac{\left(\dfrac{s_1^2}{n_1} + \dfrac{s_2^2}{n_2}\right)^2}{\dfrac{\left(s_1^2/n_1\right)^2}{n_1 - 1} + \dfrac{\left(s_2^2/n_2\right)^2}{n_2 - 1}}
+$$
+
+grados de libertad, en general no enteros. Escrito con $a_j = s_j^2/n_j$ queda más compacto: $\hat{\nu} = (a_1 + a_2)^2 / \left[a_1^2/(n_1 - 1) + a_2^2/(n_2 - 1)\right]$.
+
+### De dónde sale
+
+Sea $V = a_1 S_1^2 + a_2 S_2^2$ con $a_j = 1/n_j$, la varianza estimada de $\bar{X}_1 - \bar{X}_2$. En muestras normales, $(n_j - 1) S_j^2/\sigma_j^2 \sim \chi^2_{n_j - 1}$, de donde $E[S_j^2] = \sigma_j^2$ y $\mathrm{Var}(S_j^2) = 2\sigma_j^4/(n_j - 1)$. Por tanto:
+
+$$
+E[V] = \frac{\sigma_1^2}{n_1} + \frac{\sigma_2^2}{n_2}, \qquad \mathrm{Var}(V) = \frac{2\,(\sigma_1^2/n_1)^2}{n_1 - 1} + \frac{2\,(\sigma_2^2/n_2)^2}{n_2 - 1}
+$$
+
+Se busca un $\nu$ tal que $\nu V / E[V]$ se comporte como una $\chi^2_\nu$. Una $\chi^2_\nu$ tiene media $\nu$ y varianza $2\nu$; igualar la varianza de $\nu V/E[V]$, que es $\nu^2\,\mathrm{Var}(V)/E[V]^2$, a $2\nu$ da
+
+$$
+\nu = \frac{2\,E[V]^2}{\mathrm{Var}(V)} = \frac{\left(\dfrac{\sigma_1^2}{n_1} + \dfrac{\sigma_2^2}{n_2}\right)^2}{\dfrac{(\sigma_1^2/n_1)^2}{n_1 - 1} + \dfrac{(\sigma_2^2/n_2)^2}{n_2 - 1}}
+$$
+
+Sustituyendo las varianzas desconocidas por sus estimaciones se obtiene $\hat{\nu}$. Como el numerador $Z$ es normal e independiente de $V$, el cociente $Z/\sqrt{V/E[V]}$ queda aproximado por una $t_\nu$. Es una aproximación de dos momentos, no un resultado exacto, pero su precisión es notable: en las simulaciones de esta página el error tipo I se mantiene entre 0.049 y 0.054 en todos los escenarios normales.
+
+### Propiedades de los gl
+
+- **Cotas:** $\min(n_1 - 1,\ n_2 - 1) \le \hat{\nu} \le n_1 + n_2 - 2$.
+- **Máximo:** se alcanza cuando $s_1^2/n_1 \cdot (n_2 - 1) = s_2^2/n_2 \cdot (n_1 - 1)$; con $n_1 = n_2$, cuando $s_1 = s_2$. En ese caso Welch y Student coinciden en estadístico y casi en gl.
+- **Mínimo:** cuando una de las dos varianzas de la media domina por completo, $\hat{\nu}$ se acerca a los gl de ese grupo.
+- **Software:** R, scipy, statsmodels, SPSS, Stata y pingouin usan $\hat{\nu}$ sin redondear. Algunos manuales antiguos recomendaban redondear hacia abajo o usar la cota conservadora $\min(n_1, n_2) - 1$; hoy no hace falta.
+
+### Valor p e IC
+
+El valor p bilateral es $2\,P(T_{\hat{\nu}} \ge \lvert t_W \rvert)$ y el IC para la diferencia es
+
+$$
+(\bar{x}_1 - \bar{x}_2) \pm t_{1-\alpha/2,\,\hat{\nu}}\sqrt{\frac{s_1^2}{n_1} + \frac{s_2^2}{n_2}}
+$$
+
+Con dos grupos, el [ANOVA de Welch](/tests/anova-welch/) da $F = t_W^2$ con $(1, \hat{\nu})$ gl: es la misma prueba.
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** Igual que en cualquier t: si falla, ninguna corrección de varianzas lo arregla, porque el ET real es otro.
+
+**Normalidad.** La aproximación de Welch-Satterthwaite se deriva bajo normalidad: usa $\mathrm{Var}(S_j^2) = 2\sigma_j^4/(n_j - 1)$, que solo es cierta en la normal. Con colas pesadas la varianza muestral es mucho más inestable (depende de la curtosis), y los gl de Welch sobrestiman la información disponible. Con asimetría y tamaños desiguales hay un segundo problema: Student, bajo $H_0$ de distribuciones idénticas, se beneficia de que la asimetría de los dos grupos se compensa parcialmente; Welch, que permite poblaciones distintas, no. En la simulación de la sección siguiente, con lognormales idénticas y tamaños 10 y 40, Welch rechaza un 8 % de las veces.
+
+**Varianzas.** No se exige igualdad; ese es el sentido del test. Sí conviene saber que con varianzas muy distintas la pregunta por las medias puede ser insuficiente: si un tratamiento duplica la DE, eso es un hallazgo en sí mismo.
+
+**Tamaño mínimo.** Cada grupo necesita estimar su propia varianza. Con 3 o 4 observaciones esa estimación es tan inestable que el test pierde potencia y la aproximación empeora.
+
+## Cómo comprobar los supuestos
+
+- **Cajas o nubes de lluvia por grupo.** La forma de comprobar dispersión, asimetría y atípicos a la vez.
+- **QQ por grupo.** Con Welch los grupos pueden tener varianzas distintas, así que los residuos no deben mezclarse en un único gráfico QQ sin estandarizarlos por la DE de su grupo.
+- **Cociente de DE y cociente de n.** Solo sirven para entender cuánto diferirían Student y Welch; no para elegir entre ellos.
+
+<Nota tipo="cuidado">
+No hace falta (y no conviene) un test de Levene o de Bartlett antes de Welch. Welch es válido con varianzas iguales o distintas, así que el test previo no cambia la decisión correcta y sí altera el error tipo I del procedimiento conjunto si se usa como filtro (Zimmerman, 2004). Si quieres informar sobre la heterogeneidad de varianzas, reporta las DE y, si interesa, un IC para su cociente.
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+### El debate Student frente a Welch, con números
+
+Simulación propia de Significa: datos normales, $H_0$ cierta, 100 000 réplicas por fila, α = 0.05 bilateral. La última columna es la mediana de los gl de Welch.
+
+<div className="tabla-desplazable">
+
+| $n_1$ | $n_2$ | $\sigma_1 : \sigma_2$ | Student | Welch | gl de Welch | Qué ocurre con Student |
+|---|---|---|---|---|---|---|
+| 10 | 10 | 1 : 1 | 0.051 | 0.050 | 17.1 | correcto |
+| 10 | 10 | 1 : 4 | 0.063 | 0.052 | 10.1 | algo liberal |
+| 30 | 30 | 1 : 4 | 0.054 | 0.050 | 32.6 | casi correcto |
+| 10 | 40 | 1 : 1 | 0.051 | 0.052 | 14.2 | correcto |
+| 10 | 40 | 4 : 1 | 0.292 | 0.051 | 9.3 | muy liberal |
+| 10 | 40 | 1 : 4 | 0.001 | 0.050 | 47.1 | muy conservador |
+| 20 | 60 | 2 : 1 | 0.151 | 0.049 | 22.3 | liberal |
+| 20 | 60 | 1 : 2 | 0.008 | 0.051 | 66.5 | conservador |
+| 5 | 25 | 3 : 1 | 0.303 | 0.054 | 4.2 | muy liberal |
+| 5 | 25 | 1 : 3 | 0.001 | 0.049 | 22.1 | muy conservador |
+
+</div>
+
+La regla que resume la tabla es sencilla:
+
+- **Grupo pequeño con varianza grande → Student liberal.** La varianza combinada la domina el grupo grande y poco variable, de modo que el ET de Student es demasiado pequeño y aparecen falsos positivos (hasta un 30 % en la tabla).
+- **Grupo grande con varianza grande → Student conservador.** El ET de Student es demasiado grande; el error tipo I cae casi a cero, y con él la potencia.
+- **Tamaños iguales → Student aceptable.** Los dos estadísticos son idénticos; solo difieren los gl, y la desviación es pequeña salvo con varianzas muy dispares y n pequeños.
+- **Welch → correcto en todos los casos**, con una ligera tendencia liberal (0.054) solo cuando un grupo tiene 5 observaciones.
+
+¿Cuánto cuesta usar Welch cuando Student sería correcto? Muy poco. Con datos normales y varianzas iguales, la potencia simulada para un efecto $\delta = 1$ con 10 por grupo fue 0.559 (Student) frente a 0.553 (Welch); con 20 por grupo y $\delta = 0.5$, 0.337 frente a 0.336. La pérdida solo se nota con tamaños muy desiguales y pequeños (con 10 y 30, $\delta = 0.8$: 0.568 frente a 0.537). Delacre, Lakens y Leys (2017) llegaron a la misma conclusión con un diseño mucho más amplio: la ganancia de Student en su terreno es mínima y su pérdida fuera de él puede ser grande.
+
+### Los tres argumentos para usar Welch por defecto
+
+1. **La igualdad de varianzas es la excepción.** Cualquier intervención con efectos heterogéneos, grupos preexistentes o variables acotadas produce varianzas distintas (Delacre, Lakens y Leys, 2017).
+2. **Los tests de varianzas no sirven de filtro.** Tienen poca potencia con n pequeños, que es justo donde Student falla más, y son sensibles a la no normalidad (Zimmerman, 2004).
+3. **El coste de Welch cuando no hace falta es despreciable**, como muestra la tabla.
+
+Ruxton (2006) añadió un cuarto argumento: con varianzas distintas, Mann-Whitney tampoco es una alternativa segura, porque deja de contrastar una diferencia de posición y su error tipo I también se descontrola. En ecología y biología, la opción natural es Welch, no el salto a un test no paramétrico.
+
+### No normalidad
+
+Simulación propia (20 000 réplicas, $H_0$ cierta, mismas distribuciones en ambos grupos):
+
+<div className="tabla-desplazable">
+
+| Distribución | $n_1, n_2$ | Student | Welch | Yuen | Mann-Whitney |
+|---|---|---|---|---|---|
+| Normal | 15, 15 | 0.053 | 0.053 | 0.053 | 0.047 |
+| Lognormal | 15, 15 | 0.038 | 0.033 | 0.034 | 0.046 |
+| Lognormal | 10, 40 | 0.044 | 0.080 | 0.061 | 0.043 |
+| t con 3 gl | 10, 40 | 0.052 | 0.043 | 0.051 | 0.047 |
+| Normal contaminada | 10, 40 | 0.053 | 0.028 | 0.052 | 0.043 |
+
+</div>
+
+Welch soluciona la heterocedasticidad, no la asimetría ni las colas pesadas. Con asimetría fuerte y n desiguales conviene un **bootstrap-t** o una permutación del estadístico de Welch (estudentizado), que mantiene la validez asintótica aunque las varianzas difieran; con colas pesadas, la [t de Yuen](/tests/t-yuen/), que es la versión de Welch para medias recortadas. Si el interés no está en la media sino en si un grupo tiende a dar valores mayores, [Brunner-Munzel](/tests/brunner-munzel/) es la alternativa por rangos que también tolera varianzas distintas.
+
+## Tamaño del efecto e intervalos
+
+Con varianzas distintas la elección de la DE de referencia deja de ser un detalle técnico, porque cada opción responde a una pregunta distinta. Lo primero que hay que reportar es la **diferencia de medias en unidades originales** con el IC de Welch.
+
+**d con DE combinada (Cohen) y g de Hedges.** $d = (\bar{x}_1 - \bar{x}_2)/s_p$, con $g = J(n_1 + n_2 - 2)\,d$ y $J(\nu) \approx 1 - 3/(4\nu - 1)$. Con varianzas distintas $s_p$ queda dominada por el grupo grande y el resultado depende de los tamaños muestrales, que no son una propiedad de la población. Solo tiene sentido si las DE son parecidas.
+
+**d con DE no combinada (Bonett, 2008).** Estandariza por la media cuadrática de las dos DE:
+
+$$
+d' = \frac{\bar{x}_1 - \bar{x}_2}{\sqrt{(s_1^2 + s_2^2)/2}}
+$$
+
+No depende de los tamaños muestrales, así que es comparable entre estudios con asignaciones distintas. Bonett dio su varianza aproximada sin suponer varianzas iguales:
+
+$$
+\widehat{\mathrm{Var}}(d') = \frac{d'^2\left(\dfrac{s_1^4}{n_1 - 1} + \dfrac{s_2^4}{n_2 - 1}\right)}{8\,\bar{s}^4} + \frac{\dfrac{s_1^2}{n_1 - 1} + \dfrac{s_2^2}{n_2 - 1}}{\bar{s}^2}, \qquad \bar{s}^2 = \frac{s_1^2 + s_2^2}{2}
+$$
+
+y el IC es $d' \pm z_{1-\alpha/2}\sqrt{\widehat{\mathrm{Var}}(d')}$. En simulaciones propias con varianzas y tamaños distintos (8 y 16 con DE 3 y 0.7; 15 y 40 con DE 2 y 1) la cobertura de este IC fue 0.95. Un bootstrap BCa de $d'$ es una alternativa con menos supuestos.
+
+**Δ de Glass.** $\Delta = (\bar{x}_T - \bar{x}_C)/s_C$: la diferencia en unidades de la DE del grupo de referencia. Es la opción natural cuando un grupo es la referencia poblacional (controles sanos, normas del test) y la pregunta es «¿a cuántas DE de lo normal están los pacientes?». Su IC aproximado se obtiene por bootstrap o con la varianza de Hedges y Olkin (1985).
+
+**Medidas no estandarizadas de solapamiento.** Si las DE difieren mucho, la probabilidad de superioridad $P(X_1 > X_2)$ (que estima el estadístico de Brunner-Munzel) suele comunicar mejor la separación de los grupos que cualquier d.
+
+En el ejemplo resuelto las tres d dan 1.25, 1.03 y 3.35: la elección importa, y hay que decir cuál se usó.
+
+## Potencia y tamaño muestral
+
+No hay una distribución exacta del estadístico de Welch bajo $H_1$, pero la aproximación por t no central funciona muy bien. Con varianzas planificadas $\sigma_1^2$ y $\sigma_2^2$:
+
+$$
+\lambda = \frac{\mu_1 - \mu_2}{\sqrt{\sigma_1^2/n_1 + \sigma_2^2/n_2}}, \qquad 1 - \beta \approx P\!\left(\lvert T'_{\nu,\lambda} \rvert \ge t_{1-\alpha/2,\,\nu}\right)
+$$
+
+con $\nu$ dado por la ecuación de Welch-Satterthwaite aplicada a las varianzas planificadas. En simulaciones propias (40 000 réplicas) la diferencia entre la potencia simulada y esta aproximación no superó 0.005.
+
+**Asignación óptima.** Para un n total fijo, la varianza de la diferencia $\sigma_1^2/n_1 + \sigma_2^2/n_2$ es mínima cuando $n_1/n_2 = \sigma_1/\sigma_2$ (asignación de Neyman): hay que poner más observaciones en el grupo más variable.
+
+**Ejemplo numérico.** Con los parámetros del ejemplo resuelto ($\sigma_1 = 3$ ng/mL con azol, $\sigma_2 = 0.7$ ng/mL sin azol) y una diferencia de 2 ng/mL, el diseño real (8 y 16) tiene una potencia de 0.37. Con grupos iguales hacen falta 21 por grupo (42 en total) para llegar al 80 %. Asignando según Neyman bastan 23 pacientes con azol y 6 sin azol, 29 en total. Duplicar el grupo sin azol, en cambio, no ayuda: casi toda la incertidumbre viene del grupo con azol.
+
+<Potencia titulo="Potencia de una t de dos muestras con varianzas iguales (referencia)" tipo="t2" efectos={[0.2, 0.5, 0.8]} nMax={200} pie="Curvas para varianzas iguales y grupos del mismo tamaño, donde Welch y Student tienen prácticamente la misma potencia. Con varianzas distintas, calcula la potencia con la t no central y los gl de Welch-Satterthwaite, o por simulación." />
+
+Software: G*Power, `pwr` y `TTestIndPower` de statsmodels suponen varianzas iguales; para Welch la vía más segura es el cálculo directo con la t no central (véase el código) o la simulación.
+
+## Ejemplo resuelto
+
+Una unidad de trasplante hepático revisa el nivel valle de tacrolimus (ng/mL) en receptores estables con la misma pauta de tacrolimus: 8 que reciben además un antifúngico azólico, que inhibe su metabolismo por el CYP3A, y 16 que no lo reciben. Datos ilustrativos:
+
+- **Con azol** ($n_1 = 8$): 9.8, 14.2, 7.4, 15.6, 10.4, 6.5, 12.5, 11.8
+- **Sin azol** ($n_2 = 16$): 8.1, 9.0, 7.6, 8.8, 9.4, 8.3, 7.9, 9.1, 8.6, 10.0, 8.2, 8.9, 7.7, 9.3, 8.5, 9.6
+
+**Paso 1. Medias.** $\bar{x}_1 = 88.2/8 = 11.025$; $\bar{x}_2 = 139.0/16 = 8.6875$. Diferencia: $2.3375$ ng/mL.
+
+**Paso 2. Varianzas.** $SC_1 = 69.295$, $s_1^2 = 69.295/7 = 9.8993$ ($s_1 = 3.146$). $SC_2 = 7.3175$, $s_2^2 = 7.3175/15 = 0.48783$ ($s_2 = 0.698$). Las DE difieren en un factor de 4.5, y el grupo más variable es el pequeño: el caso en el que Student es liberal.
+
+**Paso 3. Varianzas de cada media.** $a_1 = 9.8993/8 = 1.23741$; $a_2 = 0.48783/16 = 0.030490$. La incertidumbre de la diferencia procede casi toda del grupo con azol.
+
+**Paso 4. Error típico y estadístico.** $\mathrm{ET} = \sqrt{1.23741 + 0.03049} = \sqrt{1.26790} = 1.12601$. $t_W = 2.3375/1.12601 = 2.076$.
+
+**Paso 5. Grados de libertad.**
+
+$$
+\hat{\nu} = \frac{1.26790^2}{\dfrac{1.23741^2}{7} + \dfrac{0.030490^2}{15}} = \frac{1.60757}{0.218741 + 0.000062} = \frac{1.60757}{0.218803} = 7.35
+$$
+
+Aunque hay 24 observaciones, la información sobre la varianza relevante equivale a la de una muestra de unas 8: el grupo con azol.
+
+**Paso 6. Valor p y decisión.** $t_{0.975,\,7.35} = 2.342$. Como $2.076 < 2.342$, no se rechaza $H_0$ al 5 %. El valor p bilateral es $2\,P(T_{7.35} \ge 2.076) = 0.075$.
+
+**Paso 7. IC 95 %.** $2.3375 \pm 2.342 \times 1.12601 = 2.3375 \pm 2.637$, es decir, $[-0.30,\ 4.97]$ ng/mL.
+
+**Paso 8. Lo que habría dicho Student.** $s_p^2 = (69.295 + 7.3175)/22 = 3.4824$, $\mathrm{ET} = \sqrt{3.4824 \times (1/8 + 1/16)} = 0.8081$, $t(22) = 2.893$, $p = .008$, IC $[0.66,\ 4.01]$. Student da un ET un 28 % menor y un valor p nueve veces más pequeño, porque su varianza combinada está dominada por los 16 pacientes sin azol, poco variables.
+
+**Paso 9. Tamaños del efecto.** Con DE combinada, $d = 2.3375/\sqrt{3.4824} = 1.25$ ($g = 1.21$). Con DE no combinada, $\bar{s} = \sqrt{(9.8993 + 0.48783)/2} = 2.279$ y $d' = 1.03$, con IC 95 % de Bonett $[-0.13,\ 2.18]$. Con la DE del grupo sin azol como referencia, $\Delta = 2.3375/0.698 = 3.35$.
+
+**Interpretación.** Con azol, el valle medio fue 2.3 ng/mL más alto, pero con tanta variabilidad y solo 8 pacientes los datos son compatibles con diferencias poblacionales de entre −0.3 y 5.0 ng/mL. El resultado no permite afirmar una diferencia de medias, aunque sugiere que podría ser considerable. Lo que sí es claro es que la **variabilidad** con azol es mucho mayor, coherente con una interacción de intensidad distinta en cada paciente, y eso es un hallazgo clínico relevante. Student habría convertido un resultado incierto en uno aparentemente concluyente.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pingouin
+import numpy as np
+from scipy import stats
+import pingouin as pg
+
+# Valle de tacrolimus (ng/mL), datos ilustrativos
+azol = np.array([9.8, 14.2, 7.4, 15.6, 10.4, 6.5, 12.5, 11.8])             # con azol
+sin_azol = np.array([8.1, 9.0, 7.6, 8.8, 9.4, 8.3, 7.9, 9.1,
+                     8.6, 10.0, 8.2, 8.9, 7.7, 9.3, 8.5, 9.6])             # sin azol
+n1, n2 = len(azol), len(sin_azol)
+v1, v2 = azol.var(ddof=1), sin_azol.var(ddof=1)
+
+# 1. t de Welch (scipy usa Student por defecto: hay que pedir equal_var=False)
+w = stats.ttest_ind(azol, sin_azol, equal_var=False)
+print(w.statistic, w.df, w.pvalue)        # 2.076  7.347  0.0747
+print(w.confidence_interval())            # (-0.300, 4.975)
+
+# 2. Grados de libertad de Welch-Satterthwaite a mano
+a1, a2 = v1 / n1, v2 / n2
+gl = (a1 + a2) ** 2 / (a1 ** 2 / (n1 - 1) + a2 ** 2 / (n2 - 1))
+print(gl)                                 # 7.347
+
+# 3. Lo que habría dicho Student (no usar con estas varianzas)
+s = stats.ttest_ind(azol, sin_azol, equal_var=True)
+print(s.statistic, s.pvalue)              # 2.893  0.0084
+
+# 4. Tamaños del efecto
+dif = azol.mean() - sin_azol.mean()
+s_av = np.sqrt((v1 + v2) / 2)             # DE no combinada (Bonett, 2008)
+d_b = dif / s_av
+var_d = d_b**2 * (v1**2/(n1-1) + v2**2/(n2-1)) / (8 * s_av**4) + (v1/(n1-1) + v2/(n2-1)) / s_av**2
+print(d_b, d_b - 1.96 * np.sqrt(var_d), d_b + 1.96 * np.sqrt(var_d))   # 1.03  [-0.13, 2.18]
+print(dif / sin_azol.std(ddof=1))         # Delta de Glass con DE del grupo sin azol: 3.35
+
+# 5. pingouin aplica Welch automáticamente si los n difieren (correction="auto")
+print(pg.ttest(azol, sin_azol).round(4))
+#              T     dof alternative   p_val          CI95  cohen_d   power   BF10
+# T_test  2.0759  7.3471   two-sided  0.0747  [-0.3, 4.97]   1.2526  0.7895  1.673
+# Ojo: cohen_d usa la DE combinada y "power" es potencia observada.
+
+# 6. Potencia planificada para Welch con la t no central (sigma1 = 3, sigma2 = 0.7, diferencia = 2)
+def potencia_welch(n1, n2, s1, s2, dif, alfa=0.05):
+    A1, A2 = s1**2 / n1, s2**2 / n2
+    nu = (A1 + A2) ** 2 / (A1**2 / (n1 - 1) + A2**2 / (n2 - 1))
+    lam = dif / np.sqrt(A1 + A2)
+    c = stats.t.ppf(1 - alfa / 2, nu)
+    return stats.nct.sf(c, nu, lam) + stats.nct.cdf(-c, nu, lam)
+
+print(potencia_welch(8, 16, 3, 0.7, 2))   # 0.37
+print(potencia_welch(21, 21, 3, 0.7, 2))  # 0.81
+print(potencia_welch(23, 6, 3, 0.7, 2))   # 0.80 (asignación de Neyman)
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# Valle de tacrolimus (ng/mL), datos ilustrativos
+azol     <- c(9.8, 14.2, 7.4, 15.6, 10.4, 6.5, 12.5, 11.8)
+sin_azol <- c(8.1, 9.0, 7.6, 8.8, 9.4, 8.3, 7.9, 9.1,
+              8.6, 10.0, 8.2, 8.9, 7.7, 9.3, 8.5, 9.6)
+
+# Welch es el comportamiento por defecto de t.test
+t.test(azol, sin_azol)
+# t = 2.0759, df = 7.3471, p-value = 0.07466
+# 95 percent confidence interval: -0.2998019  4.9748019
+
+# Student, solo para comparar
+t.test(azol, sin_azol, var.equal = TRUE)   # t = 2.8928, df = 22, p-value = 0.008444
+
+# Gl de Welch-Satterthwaite a mano
+a1 <- var(azol) / length(azol); a2 <- var(sin_azol) / length(sin_azol)
+(a1 + a2)^2 / (a1^2 / (length(azol) - 1) + a2^2 / (length(sin_azol) - 1))   # 7.347
+
+# Tamaños del efecto
+# install.packages("effectsize")
+library(effectsize)
+cohens_d(azol, sin_azol, pooled_sd = FALSE)   # d con DE no combinada: 1.03
+glass_delta(azol, sin_azol)                   # DE del segundo grupo (sin azol): 3.35
+
+# Con dos grupos, el ANOVA de Welch es la misma prueba (F = t^2)
+datos <- data.frame(y = c(azol, sin_azol), g = rep(c("azol", "sin_azol"), c(8, 16)))
+oneway.test(y ~ g, data = datos, var.equal = FALSE)   # F = 4.3094, num df = 1, denom df = 7.3471
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> El nivel valle de tacrolimus fue en promedio 2.34 ng/mL más alto en los receptores tratados con un azol (*M* = 11.03 ng/mL, *DE* = 3.15, *n* = 8) que en los que no lo recibían (*M* = 8.69 ng/mL, *DE* = 0.70, *n* = 16), pero la diferencia no fue estadísticamente significativa según la t de Welch, *t*(7.35) = 2.08, *p* = .075, IC 95 % de la diferencia [−0.30, 4.97]. El tamaño del efecto con DE no combinada fue *d* = 1.03, IC 95 % [−0.13, 2.18]. La DE fue unas 4.5 veces mayor en el grupo con azol.
+
+Qué no omitir:
+
+- Que se usó Welch (o «t para varianzas desiguales»). Los gl no enteros lo delatan, pero conviene decirlo.
+- Los gl con dos decimales: *t*(7.35), no *t*(7) ni *t*(22).
+- Las DE de cada grupo: la heterogeneidad es información sustantiva.
+- Qué DE se usó para estandarizar el tamaño del efecto.
+
+## Errores frecuentes
+
+1. **Usar Student cuando el grupo pequeño es el más variable.** Es el escenario en que Student es más liberal; en el ejemplo convierte $p = .075$ en $p = .008$.
+2. **Elegir entre Student y Welch con un test de Levene.** Desaconsejado (Moser y Stevens, 1992; Zimmerman, 2004): basta con usar Welch siempre.
+3. **Reportar los gl de Student junto al estadístico de Welch**, o redondear los gl a un entero. Cambia el valor p y hace el resultado irreproducible.
+4. **Fiarse de los valores por defecto del software.** `scipy.stats.ttest_ind` usa Student si no se indica `equal_var=False`; R usa Welch. El mismo análisis «por defecto» da resultados distintos según el programa.
+5. **Calcular d con DE combinada cuando las DE difieren mucho** y presentarlo como si fuera independiente del diseño.
+6. **Creer que Welch corrige la no normalidad.** Corrige la heterocedasticidad; con asimetría fuerte y n desiguales puede ser liberal (8 % en la simulación).
+7. **Pasar a Mann-Whitney porque las varianzas difieren.** Mann-Whitney no es un test de medianas ni de medias bajo heterocedasticidad, y su error tipo I tampoco se mantiene (Ruxton, 2006).
+8. **Errores generales de las t**: comparar significaciones entre subgrupos en lugar de contrastar la interacción (Gelman y Stern, 2006), interpretar el solapamiento de barras de error como contraste (Cumming y Finch, 2005), y analizar como independientes datos pareados.
+
+## Variantes, extensiones y estado del arte
+
+- **Aproximaciones de orden superior.** Welch (1947) y Aspin (1948) dieron series asintóticas más precisas; hoy apenas se usan porque la versión de primer orden basta.
+- **Permutación estudentizada.** Permutar etiquetas y recalcular $t_W$ (no la diferencia de medias) da un test exacto bajo intercambiabilidad y asintóticamente válido para la igualdad de medias aunque las varianzas difieran; la permutación de la diferencia bruta no tiene esa propiedad (Chung y Romano, 2013). Véase [test de permutación](/tests/permutacion/).
+- **Bootstrap-t de Welch.** Remuestrear cada grupo por separado y usar la distribución de $t_W^*$ para construir el IC; mejora la cobertura con asimetría. Véase [bootstrap](/tests/bootstrap/).
+- **[t de Yuen](/tests/t-yuen/).** Welch para medias recortadas; robusta frente a colas pesadas y atípicos.
+- **[Brunner-Munzel](/tests/brunner-munzel/).** Contrasta $P(X_1 > X_2) = 0.5$ sin suponer varianzas iguales; alternativa por rangos.
+- **[ANOVA de Welch](/tests/anova-welch/)** y **[Games-Howell](/tests/games-howell/)**: la extensión a tres o más grupos y sus comparaciones por pares.
+- **Errores típicos robustos a la heterocedasticidad.** En regresión, los ET de tipo HC3 cumplen la misma función que Welch en el caso de dos grupos.
+- **Bayesiano.** El factor de Bayes JZS de Rouder et al. (2009), tal como lo implementan `BayesFactor` y pingouin, supone varianzas iguales; con heterogeneidad fuerte conviene un modelo con varianzas separadas, como [BEST](/tests/best-rope/) (Kruschke, 2013).
+- **Equivalencia.** El [TOST](/tests/tost/) con ET y gl de Welch es la versión recomendada para mostrar que dos medias no difieren más de un margen.
+
+## Uso en la literatura
+
+La t de Welch está muy extendida, a menudo sin que el autor lo sepa: cualquier `t.test` de R con opciones por defecto es un Welch. En psicología, Delacre, Lakens y Leys (2017) partieron de que la práctica dominante seguía siendo Student, a menudo precedido de un test de Levene, y argumentaron que debía invertirse. En ecología y biología evolutiva el argumento de Ruxton (2006) ha sido muy citado. En ensayos clínicos con grandes muestras la distinción importa menos, porque con n grandes y parecidos Student y Welch convergen.
+
+Cada vez más textos metodológicos adoptan Welch como opción por defecto. Las guías generales de reporte (APA JARS, Appelbaum et al., 2018; CONSORT 2010) no imponen una versión concreta de la t, pero sí exigen describir el método con detalle suficiente para reproducirlo, lo que incluye especificar si se combinaron varianzas.
+
+## Referencias
+
+- Appelbaum, M., Cooper, H., Kline, R. B., Mayo-Wilson, E., Nezu, A. M. y Rao, S. M. (2018). Journal article reporting standards for quantitative research in psychology. *American Psychologist, 73*(1), 3–25.
+- Aspin, A. A. (1948). An examination and further development of a formula arising in the problem of comparing two mean values. *Biometrika, 35*(1–2), 88–96.
+- Behrens, W.-U. (1929). Ein Beitrag zur Fehlerberechnung bei wenigen Beobachtungen. *Landwirtschaftliche Jahrbücher, 68*, 807–837.
+- Bonett, D. G. (2008). Confidence intervals for standardized linear contrasts of means. *Psychological Methods, 13*(2), 99–109.
+- Chung, E. y Romano, J. P. (2013). Exact and asymptotically robust permutation tests. *The Annals of Statistics, 41*(2), 484–507.
+- Cumming, G. y Finch, S. (2005). Inference by eye: Confidence intervals and how to read pictures of data. *American Psychologist, 60*(2), 170–180.
+- Delacre, M., Lakens, D. y Leys, C. (2017). Why psychologists should by default use Welch's t-test instead of Student's t-test. *International Review of Social Psychology, 30*(1), 92–101.
+- Fisher, R. A. (1935). The fiducial argument in statistical inference. *Annals of Eugenics, 6*, 391–398.
+- Gelman, A. y Stern, H. (2006). The difference between «significant» and «not significant» is not itself statistically significant. *The American Statistician, 60*(4), 328–331.
+- Hedges, L. V. y Olkin, I. (1985). *Statistical methods for meta-analysis*. Academic Press.
+- Kruschke, J. K. (2013). Bayesian estimation supersedes the t test. *Journal of Experimental Psychology: General, 142*(2), 573–603.
+- Moser, B. K. y Stevens, G. R. (1992). Homogeneity of variance in the two-sample means test. *The American Statistician, 46*(1), 19–21.
+- Rouder, J. N., Speckman, P. L., Sun, D., Morey, R. D. e Iverson, G. (2009). Bayesian t tests for accepting and rejecting the null hypothesis. *Psychonomic Bulletin & Review, 16*(2), 225–237.
+- Ruxton, G. D. (2006). The unequal variance t-test is an underused alternative to Student's t-test and the Mann–Whitney U test. *Behavioral Ecology, 17*(4), 688–690.
+- Satterthwaite, F. E. (1946). An approximate distribution of estimates of variance components. *Biometrics Bulletin, 2*(6), 110–114.
+- Welch, B. L. (1938). The significance of the difference between two means when the population variances are unequal. *Biometrika, 29*(3–4), 350–362.
+- Welch, B. L. (1947). The generalization of «Student's» problem when several different population variances are involved. *Biometrika, 34*(1–2), 28–35.
+- Zimmerman, D. W. (2004). A note on preliminary tests of equality of variances. *British Journal of Mathematical and Statistical Psychology, 57*(1), 173–181.

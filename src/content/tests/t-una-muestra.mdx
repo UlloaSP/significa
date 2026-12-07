@@ -1,0 +1,449 @@
+---
+titulo: "t de Student para una muestra"
+corto: "t de una muestra"
+alias: ["one-sample t-test", "prueba t para una muestra", "t de una media", "Student's one-sample t"]
+familia: una-muestra
+orden: 20
+tipo: paramétrico
+anio: 1908
+autores: "William Sealy Gosset («Student», 1908); forma t y grados de libertad de Ronald A. Fisher (1925)"
+pregunta: "¿Es la media de una población distinta de un valor de referencia, cuando la DE poblacional es desconocida?"
+resumen: "Compara la media de una muestra con un valor fijado de antemano dividiendo la diferencia por el error típico estimado con la DE muestral. La distribución t de Student corrige la incertidumbre de estimar σ; es exacta con datos normales y aproximada con n moderados si no hay asimetría fuerte."
+respuesta: "Cuantitativa continua (escala de intervalo o de razón)"
+escala: [continua]
+predictor: "Ninguno: una sola muestra comparada con un valor teórico, normativo o histórico"
+diseno: "Una muestra de unidades independientes y un valor de referencia μ₀ fijado antes de ver los datos"
+uso: 4
+usoNota: "Frecuente para comparar con normas, valores nominales, niveles de azar o umbrales clínicos; su uso más extendido es indirecto, como t pareada sobre diferencias."
+requisitos:
+  - texto: "Observaciones independientes"
+    critico: true
+    comprobar: "Por diseño: muestreo aleatorio, sin medidas repetidas de la misma unidad ni agrupamiento; en series temporales, revisar la autocorrelación."
+    siFalla: "Modelos mixtos si hay agrupamiento; métodos de series temporales (errores típicos HAC) si hay autocorrelación."
+  - texto: "Variable cuantitativa en escala de intervalo o de razón"
+    critico: true
+    comprobar: "Por el instrumento: la media debe ser un resumen con sentido."
+    siFalla: "Wilcoxon de rangos con signo o prueba del signo frente a la mediana de referencia."
+  - texto: "Distribución normal de la población, o n suficiente para que la media sea aproximadamente normal"
+    critico: false
+    comprobar: "QQ, histograma y caja. La asimetría es lo que más afecta: con asimetría fuerte, incluso 50–100 observaciones pueden no bastar, sobre todo en contrastes unilaterales."
+    siFalla: "Bootstrap-t, Wilcoxon (si la mediana o la simetría son la pregunta), transformación logarítmica, t recortada (Tukey-McLaughlin)."
+  - texto: "Sin atípicos extremos"
+    critico: false
+    comprobar: "Caja y QQ; revisar errores de registro."
+    siFalla: "t recortada al 20 %, Wilcoxon o bootstrap; no eliminar atípicos a posteriori sin justificación."
+  - texto: "Valor de referencia μ₀ fijado de antemano y externo a los datos"
+    critico: true
+    comprobar: "Por el plan de análisis: norma publicada, valor nominal, nivel de azar, umbral clínico."
+    siFalla: "Si μ₀ se estima de otra muestra, el problema es de dos muestras (t de Welch)."
+efecto: "Diferencia media frente a μ₀ con IC 95 %; d de Cohen para una muestra y g de Hedges con IC por t no central"
+alternativas: ["z-una-muestra", "wilcoxon-signo-rango", "prueba-signo", "bootstrap", "tost", "factor-bayes"]
+graficas: ["Cajas", "Histograma", "QQ", "MediasIC", "DistribucionNula", "Forest", "Potencia"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import Histograma from "../../components/graficas/Histograma.astro";
+import QQ from "../../components/graficas/QQ.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Potencia from "../../components/graficas/Potencia.astro";
+import Densidades from "../../components/graficas/Densidades.astro";
+import { lognormal } from "../../lib/estadistica";
+import Galeria from "../../components/Galeria.astro";
+
+export const valle = [5.6, 6.3, 5.1, 7.4, 6.8, 5.3, 8.3, 6.0, 4.7, 7.5, 5.8, 6.2];
+export const asimetricos = lognormal(40, 0, 0.8, 21);
+
+## Qué pregunta responde
+
+La t de una muestra contrasta si la media de una población coincide con un valor de referencia $\mu_0$ conocido de antemano, cuando la DE de la población no se conoce y hay que estimarla con los propios datos. Esa última condición es la que la distingue de la [prueba z](/tests/z-una-muestra/) y la que la hace aplicable en la práctica, porque σ casi nunca se conoce.
+
+Usos típicos:
+
+- **Comparar con una norma o un valor de referencia clásico.** ¿Es la temperatura corporal media de los adultos sanos 37.0 °C, el valor que fijó Wunderlich en el siglo XIX? Mackowiak, Wasserman y Levine (1992) concluyeron que la media está más cerca de 36.8 °C.
+- **Control de calidad y metrología.** ¿Coincide el contenido medio de un lote con el valor nominal de la etiqueta? ¿Tiene sesgo un instrumento al medir un patrón certificado?
+- **Rendimiento frente al azar.** ¿Es la precisión media de los participantes en una tarea de elección forzada distinta del 50 %? (Con la cautela de que una media por encima del azar no implica que cada participante esté por encima.)
+- **Umbrales clínicos o reglamentarios.** ¿Supera la concentración media de un contaminante el límite legal?
+- **Diferencias pareadas.** La [t pareada](/tests/t-pareada/) es exactamente esta prueba aplicada a las diferencias dentro de cada par, con $\mu_0 = 0$. Es, con diferencia, su uso más frecuente.
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto (datos ilustrativos): el nivel valle de tacrolimus en sangre total (ng/mL) a los 3 meses del trasplante hepático en 12 receptores, comparado con el objetivo de 7 ng/mL que fija para esa etapa el protocolo de inmunosupresión de la unidad. La pregunta es si el nivel medio de los pacientes se aparta de ese objetivo.
+
+<Galeria>
+
+<Cajas titulo="Nivel valle de tacrolimus a los 3 meses (12 receptores)" grupos={[{ nombre: "Receptores", valores: valle }]} modo="nube" etiquetaY="Nivel valle (ng/mL)" simulado={false} pie="Cada punto es un paciente. Qué mirar: la distribución es compacta y aproximadamente simétrica, sin atípicos. Nueve de los 12 niveles quedan por debajo del objetivo de 7 ng/mL." />
+
+<Histograma titulo="Distribución de los niveles valle" grupos={[{ nombre: "Receptores", valores: valle }]} clases={6} etiquetaX="Nivel valle (ng/mL)" lineas={[{ valor: 7.0, etiqueta: "Objetivo μ₀ = 7.0" }, { valor: 6.25, etiqueta: "Media" }]} simulado={false} pie="La línea del objetivo queda a la derecha del grueso de los datos; la media de la muestra, 0.75 ng/mL por debajo." />
+
+<QQ titulo="QQ normal de los niveles valle" valores={valle} etiquetaY="Nivel valle (ng/mL)" simulado={false} pie="Compara cada nivel ordenado con el que cabría esperar en una normal. Los puntos siguen la recta: no hay indicios de asimetría ni de colas pesadas." />
+
+<MediasIC titulo="Nivel medio con IC 95 % frente al objetivo" grupos={[{ nombre: "Nivel valle", valores: valle }]} referencia={7.0} etiquetaY="Nivel valle medio (ng/mL)" simulado={false} pie="El IC 95 % de la media (5.57 a 6.93 ng/mL) no alcanza la línea del objetivo, aunque se queda cerca: es la lectura gráfica del rechazo de H₀ al 5 %." />
+
+<DistribucionNula titulo="t con 11 gl bajo H₀ y estadístico observado" dist="t" gl={11} observado={-2.417} etiquetaX="t" pie="Distribución del estadístico si la media poblacional fuera exactamente 7 ng/mL. Región de rechazo bilateral al 5 %: más allá de ±2.201. El estadístico observado (−2.42) cae en la cola izquierda; valor p = 0.034." />
+
+<Forest titulo="Diferencia media frente al objetivo de 7 ng/mL según el método" filas={[{ etiqueta: "t de una muestra", est: -0.75, li: -1.433, ls: -0.067 }, { etiqueta: "Bootstrap BCa", est: -0.75, li: -1.275, ls: -0.117 }]} referencia={0} etiquetaX="Diferencia (ng/mL) con IC 95 %" pie="Los dos intervalos excluyen el 0, aunque por poco, y son parecidos: con datos sin asimetría marcada, el bootstrap no cambia la conclusión." />
+
+</Galeria>
+
+## Origen e historia
+
+William Sealy Gosset entró en 1899 en la cervecera Arthur Guinness Son & Co. de Dublín, que contrataba a jóvenes científicos para hacer más previsible la producción de cerveza. Los experimentos de la fábrica (variedades de cebada, contenido de resinas del lúpulo, condiciones de malteado) producían muestras de 4, 5 o 10 observaciones. La teoría de errores de la época, heredada de la astronomía y de Pearson, trabajaba con muestras grandes y trataba la DE muestral como si fuera la verdadera; con n tan pequeños, eso subestimaba la incertidumbre de forma grave. Gosset pasó el curso 1906–1907 en el laboratorio biométrico de Karl Pearson en Londres para estudiar el problema.
+
+En 1908 publicó «The probable error of a mean» en *Biometrika* con el seudónimo «Student», porque Guinness no permitía a sus empleados publicar con su nombre. El artículo hacía tres cosas:
+
+1. Calculaba los primeros momentos de la distribución de la varianza muestral en muestras normales, observaba que coincidían con los de una curva de Pearson de tipo III (lo que hoy reconocemos como una ji cuadrado escalada) y suponía, correctamente, que media y DE muestral eran independientes.
+2. Con esos dos ingredientes obtenía la distribución de $z = (\bar{x} - \mu)/s$, donde $s$ se calculaba dividiendo por $n$, y tabulaba sus probabilidades para $n$ de 4 a 10.
+3. Comprobaba el resultado empíricamente: escribió en 3000 tarjetas la estatura y la longitud del dedo corazón de 3000 delincuentes, las barajó, formó 750 muestras de 4 y comparó la distribución observada de $z$ con la teórica. Fue una de las primeras simulaciones de Monte Carlo publicadas.
+
+Gosset no tenía una demostración rigurosa de la independencia entre media y varianza. Ronald A. Fisher se la proporcionó con un argumento geométrico en el espacio de $n$ dimensiones, que comunicó a Gosset por carta en 1912, y en 1925 («Applications of "Student's" distribution», *Metron*, y *Statistical Methods for Research Workers*) redefinió el estadístico como $t = z\sqrt{n - 1}$, lo parametrizó por sus [grados de libertad](/conceptos/grados-libertad/) y mostró su alcance: comparación de dos medias, coeficientes de regresión, correlaciones. La letra $t$ y el nombre «distribución t de Student» proceden de ese periodo.
+
+La distribución no era del todo nueva: Jakob Lüroth la había obtenido en 1876 en un contexto bayesiano de teoría de errores, sin que tuviera eco (Pfanzagl y Sheynin, 1996). La aportación de Gosset fue plantear el problema de las muestras pequeñas como un problema práctico y darle una solución usable.
+
+## Intuición
+
+Si se conociera σ, el estadístico $(\bar{x} - \mu_0)/(\sigma/\sqrt{n})$ sería exactamente normal estándar. Al sustituir σ por la DE muestral $s$, se introduce una segunda fuente de azar: $s$ a veces sale por debajo de σ y entonces el cociente se hace más grande de lo que debería. Con n pequeños eso pasa a menudo y de forma marcada, así que los valores extremos del cociente son más frecuentes que en una normal: la distribución tiene **colas más pesadas**.
+
+La distribución t cuantifica exactamente cuánto más pesadas. Con pocos gl la penalización es grande (con 4 gl, el valor crítico bilateral al 5 % es 2.78 en lugar de 1.96); al crecer n, $s$ se acerca a σ y la t converge a la normal (con 100 gl el valor crítico es 1.98).
+
+<Densidades titulo="La t de Student converge a la normal" desde={-5} hasta={5} curvas={[{ nombre: "Normal estándar", dist: "normal" }, { nombre: "t con 2 gl", dist: "t", gl: 2 }, { nombre: "t con 5 gl", dist: "t", gl: 5 }, { nombre: "t con 30 gl", dist: "t", gl: 30 }]} etiquetaX="Valor del estadístico" pie="Con 2 gl las colas son muy pesadas; con 30 gl la t es casi indistinguible de la normal en el centro, aunque todavía algo más gruesa en las colas." />
+
+### Qué pasa si se usa la normal en lugar de la t
+
+Si se calcula el cociente con $s$ y se compara con ±1.96, el [error tipo I](/conceptos/errores/) real (con datos normales) es:
+
+<div className="tabla-desplazable">
+
+| n | gl | Valor crítico t al 5 % bilateral | Error tipo I real usando ±1.96 |
+|---|---|---|---|
+| 5 | 4 | 2.776 | 0.122 |
+| 10 | 9 | 2.262 | 0.082 |
+| 20 | 19 | 2.093 | 0.065 |
+| 30 | 29 | 2.045 | 0.060 |
+| 50 | 49 | 2.010 | 0.056 |
+| 100 | 99 | 1.984 | 0.053 |
+
+</div>
+
+Con 5 observaciones, usar la normal multiplica el error tipo I por 2.4. La regla escolar de que «con n mayor que 30 la t es una normal» es una aproximación: el exceso de error tipo I con 30 observaciones es pequeño, pero no nulo, y no hay ninguna razón para no usar la t.
+
+## Hipótesis
+
+Con $\mu$ la media poblacional y $\mu_0$ el valor de referencia:
+
+- **Bilateral:** $H_0: \mu = \mu_0$ frente a $H_1: \mu \neq \mu_0$.
+- **Unilateral derecha:** $H_0: \mu \le \mu_0$ frente a $H_1: \mu > \mu_0$ (por ejemplo, ¿supera la concentración el límite legal?).
+- **Unilateral izquierda:** $H_0: \mu \ge \mu_0$ frente a $H_1: \mu < \mu_0$ (¿contiene el envase menos de lo declarado?).
+
+El contraste unilateral es apropiado cuando solo una dirección tiene consecuencias y la dirección se fijó antes de recoger los datos. No sirve para «rescatar» un resultado bilateral no significativo.
+
+## Estadístico de contraste
+
+$$
+t = \frac{\bar{x} - \mu_0}{s/\sqrt{n}}, \qquad \bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i, \qquad s = \sqrt{\frac{1}{n - 1}\sum_{i=1}^{n}(x_i - \bar{x})^2}
+$$
+
+- $\bar{x}$: media muestral, estimador de $\mu$.
+- $s$: DE muestral con denominador $n - 1$ (corrección de Bessel), que hace a $s^2$ insesgado para $\sigma^2$.
+- $s/\sqrt{n}$: [error típico](/conceptos/distribuciones-muestrales/) estimado de la media.
+- $\mu_0$: valor de referencia fijado de antemano.
+
+Bajo $H_0$ y con datos normales, $t \sim t_{n-1}$.
+
+### Derivación de la distribución t
+
+Sea $X_1, \dots, X_n$ una muestra aleatoria de $N(\mu, \sigma^2)$. Tres resultados la hacen funcionar:
+
+1. **Numerador normal.** $Z = \dfrac{\bar{X} - \mu}{\sigma/\sqrt{n}} \sim N(0, 1)$.
+2. **Varianza ji cuadrado.** $V = \dfrac{(n - 1)S^2}{\sigma^2} = \sum_i \left(\dfrac{X_i - \bar{X}}{\sigma}\right)^2 \sim \chi^2_{n-1}$. Hay $n$ sumandos, pero las desviaciones suman cero, así que solo $n - 1$ son libres: de ahí los gl.
+3. **Independencia.** En muestras normales, $\bar{X}$ y $S^2$ son independientes. Una forma de verlo es con una transformación ortogonal (de Helmert): $\bar{X}$ depende solo de la primera coordenada transformada y $S^2$ solo de las $n - 1$ restantes, que bajo normalidad son independientes de la primera. La normal es la única distribución con esta propiedad.
+
+Por tanto,
+
+$$
+T = \frac{\bar{X} - \mu}{S/\sqrt{n}} = \frac{Z}{\sqrt{V/(n - 1)}}
+$$
+
+es el cociente entre una normal estándar y la raíz de una ji cuadrado independiente dividida por sus gl. Calculando la densidad del cociente (cambio de variable e integración de la densidad conjunta de $Z$ y $V$) se obtiene la densidad t con $\nu = n - 1$ gl:
+
+$$
+f(t) = \frac{\Gamma\!\left(\frac{\nu + 1}{2}\right)}{\sqrt{\nu\pi}\;\Gamma\!\left(\frac{\nu}{2}\right)}\left(1 + \frac{t^2}{\nu}\right)^{-\frac{\nu + 1}{2}}
+$$
+
+### Propiedades de la distribución t
+
+- Simétrica alrededor de 0, con media 0 para $\nu > 1$.
+- Varianza $\nu/(\nu - 2)$ para $\nu > 2$: siempre mayor que 1, la de la normal.
+- Curtosis en exceso $6/(\nu - 4)$ para $\nu > 4$: colas más pesadas que la normal.
+- Con $\nu = 1$ es la distribución de Cauchy, sin media ni varianza.
+- Cuando $\nu \to \infty$, converge a $N(0, 1)$, porque $V/\nu \to 1$.
+- Sus colas decrecen como una potencia, $\lvert t \rvert^{-(\nu + 1)}$, y no exponencialmente como la normal.
+
+### Valor p, región de rechazo e IC
+
+El [valor p](/conceptos/valor-p/) bilateral es $2\,P(T_{n-1} \ge \lvert t \rvert)$; el unilateral derecho, $P(T_{n-1} \ge t)$; el izquierdo, $P(T_{n-1} \le t)$. El [intervalo de confianza](/conceptos/intervalos-confianza/) para $\mu$:
+
+$$
+\bar{x} \pm t_{1-\alpha/2,\,n-1}\,\frac{s}{\sqrt{n}}
+$$
+
+contiene exactamente los $\mu_0$ que el test bilateral no rechazaría al nivel α.
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** El ET $s/\sqrt{n}$ supone que cada observación aporta información nueva. Con correlación positiva entre observaciones (medidas sucesivas del mismo proceso, sujetos agrupados), el ET real es mayor y el test es liberal. Si la autocorrelación de primer orden es $\rho$, la varianza de la media se multiplica aproximadamente por $(1 + \rho)/(1 - \rho)$ para n grande: con $\rho = 0.3$, casi por 1.9.
+
+**Normalidad.** La derivación exacta la exige: sin ella fallan a la vez la normalidad de $\bar{X}$ (salvo por el TCL) y la independencia entre $\bar{X}$ y $S$. El segundo fallo es el más dañino con distribuciones asimétricas: si la distribución tiene cola derecha, las muestras con media alta tienden a tener también DE alta, y el estadístico t queda sesgado en la dirección contraria a la asimetría. Por eso la t de una muestra es mucho más sensible a la asimetría que la de dos muestras con grupos de igual tamaño y forma.
+
+**Atípicos.** La media y la DE tienen punto de ruptura 0. Un valor extremo mueve la media, pero infla todavía más la DE, y el resultado neto suele ser una pérdida de potencia.
+
+**μ₀ externo.** Si el valor de referencia procede de otra muestra con su propio error, tratarlo como constante subestima la incertidumbre total.
+
+## Cómo comprobar los supuestos
+
+- **Gráfico QQ normal:** el mejor diagnóstico de forma. Una curva cóncava o convexa indica asimetría; una S, colas anómalas.
+- **Histograma o caja:** asimetría y atípicos.
+- **Plan de muestreo:** la independencia se juzga por el diseño. Si hay orden temporal, un gráfico de la serie y de su autocorrelación.
+
+<QQ titulo="QQ normal de una variable asimétrica: ADN libre derivado del donante (n = 40)" valores={asimetricos} etiquetaY="ADN libre del donante (%)" pie="Fracción de ADN libre derivado del donante en plasma de 40 receptores simulados, con distribución lognormal, como es habitual en concentraciones de biomarcadores. Ejemplo de lo que preocupa: la curva se arquea hacia arriba en el extremo derecho (cola larga) y se aplana a la izquierda. Con esta forma y un contraste unilateral, la t puede tener un error tipo I muy distinto del nominal incluso con 40 datos." />
+
+<Nota tipo="cuidado">
+Un test de normalidad no es un buen filtro. Con n pequeño casi nunca rechaza aunque la asimetría sea importante; con n grande rechaza desviaciones triviales cuando la t ya es robusta. Además, elegir el test según su resultado altera el error tipo I del procedimiento. Decide el método por el conocimiento previo de la variable (tiempos, concentraciones e ingresos son asimétricos casi siempre) y por los gráficos.
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+Simulación propia de Significa: 100 000 réplicas por celda, $H_0$ cierta, α = 0.05. Proporción de rechazos en el contraste bilateral y en los dos unilaterales:
+
+<div className="tabla-desplazable">
+
+| Distribución | n | Bilateral | Unilateral derecha | Unilateral izquierda |
+|---|---|---|---|---|
+| Normal | 10 | 0.051 | 0.050 | 0.050 |
+| Uniforme | 10 | 0.054 | 0.051 | 0.050 |
+| t con 3 gl (colas pesadas) | 10 | 0.041 | 0.046 | 0.046 |
+| t con 3 gl | 50 | 0.046 | 0.049 | 0.048 |
+| Exponencial (asimetría 2) | 10 | 0.101 | 0.014 | 0.135 |
+| Exponencial | 50 | 0.066 | 0.026 | 0.088 |
+| Exponencial | 100 | 0.057 | 0.031 | 0.074 |
+| Lognormal (σ = 1, asimetría 6.2) | 10 | 0.163 | 0.005 | 0.207 |
+| Lognormal | 50 | 0.099 | 0.013 | 0.134 |
+| Lognormal | 100 | 0.082 | 0.018 | 0.112 |
+| Lognormal | 500 | 0.060 | — | — |
+
+</div>
+
+Las lecciones:
+
+- **Distribuciones simétricas**, incluso de colas pesadas: la t es robusta en error tipo I (ligeramente conservadora). Lo que pierde es potencia.
+- **Asimetría:** el error tipo I se descontrola, y mucho más en los contrastes unilaterales, que fallan en direcciones opuestas. Con datos lognormales, incluso 500 observaciones dejan un 6 % de rechazos bilaterales. La convergencia del TCL es lenta cuando la asimetría es grande.
+- La regla de «n mayor que 30» no tiene base general: depende de la asimetría.
+
+Qué hacer:
+
+- **Asimetría y la media es el parámetro de interés:** bootstrap-t (mejor que el percentil en este caso; Hall, 1992; Efron y Tibshirani, 1993) o la t modificada de Johnson (1978), que corrige el estadístico por la asimetría muestral.
+- **Asimetría y el efecto es multiplicativo:** t sobre $\log x$ frente a $\log \mu_0$, que contrasta la media geométrica (o la mediana, si el logaritmo es simétrico).
+- **Colas pesadas o atípicos:** t recortada al 20 % de Tukey y McLaughlin (1963), que contrasta la media recortada; véase la [t de Yuen](/tests/t-yuen/).
+- **La mediana o la simetría alrededor de μ₀ son la pregunta:** [Wilcoxon de rangos con signo](/tests/wilcoxon-signo-rango/) o [prueba del signo](/tests/prueba-signo/).
+
+## Tamaño del efecto e intervalos
+
+**Diferencia frente a la referencia con IC.** $\bar{x} - \mu_0$ en unidades originales es lo primero que hay que reportar.
+
+**d de Cohen para una muestra.**
+
+$$
+d = \frac{\bar{x} - \mu_0}{s} = \frac{t}{\sqrt{n}}
+$$
+
+estima $\delta = (\mu - \mu_0)/\sigma$: a cuántas DE de la referencia está la media. Está sesgado al alza en valor absoluto con n pequeños; la corrección de Hedges usa los gl de la t:
+
+$$
+g = J(n - 1)\, d, \qquad J(\nu) = \frac{\Gamma(\nu/2)}{\sqrt{\nu/2}\;\Gamma\!\left(\frac{\nu - 1}{2}\right)} \approx 1 - \frac{3}{4\nu - 1}
+$$
+
+**IC exacto para δ.** Si $\delta \neq 0$, el estadístico sigue una t no central con $n - 1$ gl y parámetro $\lambda = \delta\sqrt{n}$. Se buscan los $\lambda$ que dejan el $t$ observado en los percentiles 97.5 y 2.5 y se dividen por $\sqrt{n}$ (Steiger y Fouladi, 1997; Cumming y Finch, 2001).
+
+Cohen (1988) propuso 0.2, 0.5 y 0.8 como referencias, pero en una muestra única la interpretación depende mucho de la escala: en el ejemplo resuelto, que 0.75 ng/mL por debajo del objetivo ($d = -0.70$) importe o no depende del margen que se considere aceptable, no de la etiqueta de Cohen.
+
+## Potencia y tamaño muestral
+
+$$
+1 - \beta = P\!\left(T'_{n-1,\,\lambda} \ge t_{1-\alpha/2,\,n-1}\right) + P\!\left(T'_{n-1,\,\lambda} \le -t_{1-\alpha/2,\,n-1}\right), \qquad \lambda = \delta\sqrt{n}
+$$
+
+Aproximación normal con la corrección de Guenther (1981): $n \approx \left(\dfrac{z_{1-\alpha/2} + z_{1-\beta}}{\delta}\right)^2 + \dfrac{z_{1-\alpha/2}^2}{2}$.
+
+**Ejemplo numérico.** Para $\delta = 0.5$, α = 0.05 bilateral y potencia 0.80: la aproximación normal da 31.4, Guenther 33.3, y el cálculo exacto con la t no central da 33.37, es decir, **34 observaciones**. Para $\delta = 0.8$ bastan 15; para $\delta = 0.2$, 199. Con las 12 observaciones del ejemplo resuelto, la potencia para $\delta = 0.5$ sería 0.35.
+
+<Potencia titulo="Potencia de la t de una muestra según n" tipo="t1" efectos={[0.2, 0.5, 0.8]} nMax={150} />
+
+Software: `pwr.t.test(type = "one.sample")` y `power.t.test(type = "one.sample")` en R; `TTestPower` en statsmodels; G*Power.
+
+## Ejemplo resuelto
+
+El protocolo de inmunosupresión de una unidad de trasplante hepático fija como objetivo un nivel valle de tacrolimus de 7 ng/mL a los 3 meses del trasplante. ¿Se aparta de ese objetivo el nivel medio de sus receptores? Se toman los niveles valle a los 3 meses de 12 receptores (datos ilustrativos, en ng/mL):
+
+5.6, 6.3, 5.1, 7.4, 6.8, 5.3, 8.3, 6.0, 4.7, 7.5, 5.8, 6.2
+
+**Paso 1. Media.** $\sum x_i = 75.0$; $\bar{x} = 75.0/12 = 6.25$ ng/mL.
+
+**Paso 2. DE.** Desviaciones respecto a la media: −0.65, 0.05, −1.15, 1.15, 0.55, −0.95, 2.05, −0.25, −1.55, 1.25, −0.45, −0.05. Suma de sus cuadrados: 12.71. $s^2 = 12.71/11 = 1.1555$; $s = 1.0749$ ng/mL.
+
+**Paso 3. Error típico.** $s/\sqrt{12} = 1.0749/3.4641 = 0.3103$.
+
+**Paso 4. Estadístico.** $t = (6.25 - 7.0)/0.3103 = -0.75/0.3103 = -2.417$, con 11 gl.
+
+**Paso 5. Valor p y decisión.** $t_{0.975,\,11} = 2.201$. Como $\lvert -2.417 \rvert > 2.201$, se rechaza $H_0$. Valor p bilateral: $2\,P(T_{11} \ge 2.417) = 0.034$.
+
+**Paso 6. IC 95 %.** $6.25 \pm 2.201 \times 0.3103 = 6.25 \pm 0.683$: $[5.57,\ 6.93]$ ng/mL. No incluye 7.0, aunque se queda cerca.
+
+**Paso 7. Tamaño del efecto.** $d = -0.75/1.0749 = -0.70$. $J(11) = 0.9300$ (la aproximación da 0.9302), $g = -0.65$. IC 95 % de $d$ por t no central: $[-1.32,\ -0.05]$.
+
+**Paso 8. Comprobaciones.** El QQ no muestra desviaciones apreciables; el Wilcoxon de rangos con signo frente a 7.0 da $p = .042$ y un bootstrap BCa de la media da un IC de aproximadamente [5.72, 6.88] ng/mL. Las conclusiones no dependen del método.
+
+**Interpretación.** En esta muestra, el nivel valle medio es 0.75 ng/mL inferior al objetivo; los datos son compatibles con una media poblacional de entre 5.57 y 6.93 ng/mL, es decir, con una diferencia de apenas unas centésimas o de casi 1.5 ng/mL. El test habla de la media del grupo: no dice cuántos pacientes quedan lejos del objetivo (en la muestra, tres están por encima y cinco por debajo de 6 ng/mL).
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pingouin statsmodels
+import numpy as np
+from scipy import stats, optimize
+from scipy.special import gammaln
+import pingouin as pg
+from statsmodels.stats.power import TTestPower
+
+# Nivel valle de tacrolimus (ng/mL) a los 3 meses en 12 receptores
+valle = np.array([5.6, 6.3, 5.1, 7.4, 6.8, 5.3, 8.3, 6.0, 4.7, 7.5, 5.8, 6.2])
+mu0 = 7.0                                     # objetivo del protocolo
+n = len(valle)
+
+# 1. t de una muestra
+r = stats.ttest_1samp(valle, popmean=mu0)
+print(r.statistic, r.df, r.pvalue)            # -2.417  11  0.0342
+print(r.confidence_interval())                # (5.567, 6.933)
+print(stats.ttest_1samp(valle, mu0, alternative="less").pvalue)   # 0.0171
+
+# 2. d de Cohen, g de Hedges (J exacta) e IC por t no central
+d = (valle.mean() - mu0) / valle.std(ddof=1)
+gl = n - 1
+J = np.exp(gammaln(gl / 2) - np.log(np.sqrt(gl / 2)) - gammaln((gl - 1) / 2))
+t = r.statistic
+lo = optimize.brentq(lambda nc: stats.nct.sf(t, gl, nc) - 0.025, -10, 5)
+hi = optimize.brentq(lambda nc: stats.nct.cdf(t, gl, nc) - 0.025, -10, 5)
+print(d, J, J * d)                            # -0.698  0.930  -0.649
+print(lo / np.sqrt(n), hi / np.sqrt(n))       # IC de d: -1.320  -0.050
+
+# 3. pingouin
+print(pg.ttest(valle, mu0).round(4))
+#              T  dof alternative   p_val          CI95  cohen_d   power   BF10
+# T_test -2.417   11   two-sided  0.0342  [5.57, 6.93]   0.6977  0.5962  2.223
+# Ojo: cohen_d sale en valor absoluto y "power" es potencia observada.
+
+# 4. Potencia y tamaño muestral
+print(TTestPower().power(effect_size=0.5, nobs=12, alpha=0.05))           # 0.353
+print(TTestPower().solve_power(effect_size=0.5, alpha=0.05, power=0.80))  # 33.37 -> 34
+
+# 5. Alternativas: Wilcoxon y bootstrap BCa de la media
+print(stats.wilcoxon(valle - mu0).pvalue)     # 0.0425 (exacto: sin empates ni ceros)
+b = stats.bootstrap((valle,), np.mean, n_resamples=9999, method="BCa", random_state=1)
+print(b.confidence_interval)                  # aprox. (5.72, 6.88)
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# Nivel valle de tacrolimus (ng/mL) a los 3 meses; objetivo del protocolo: 7 ng/mL
+valle <- c(5.6, 6.3, 5.1, 7.4, 6.8, 5.3, 8.3, 6.0, 4.7, 7.5, 5.8, 6.2)
+
+t.test(valle, mu = 7)
+# t = -2.417, df = 11, p-value = 0.03419
+# 95 percent confidence interval: 5.567028 6.932972
+
+t.test(valle, mu = 7, alternative = "less")   # p = 0.01709
+
+# Tamaño del efecto con IC por t no central
+# install.packages(c("effectsize", "pwr"))
+library(effectsize)
+cohens_d(valle, mu = 7)    # d = -0.70, IC 95 % [-1.32, -0.05]
+hedges_g(valle, mu = 7)    # g = -0.65
+
+# Potencia
+library(pwr)
+pwr.t.test(d = 0.5, sig.level = 0.05, power = 0.80, type = "one.sample")   # n = 33.37
+pwr.t.test(n = 12, d = 0.5, sig.level = 0.05, type = "one.sample")        # potencia = 0.35
+
+# Alternativas
+wilcox.test(valle, mu = 7)   # V = 13, p-value = 0.04248 (exacto: sin empates ni ceros)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> El nivel valle medio de tacrolimus a los 3 meses del trasplante en los 12 receptores (*M* = 6.25 ng/mL, *DE* = 1.07) fue inferior al objetivo de 7 ng/mL fijado por el protocolo, diferencia = −0.75 ng/mL, IC 95 % [−1.43, −0.07], *t*(11) = −2.42, *p* = .034, *d* = −0.70, IC 95 % [−1.32, −0.05].
+
+Qué no omitir:
+
+- El valor de referencia y su origen.
+- n, media y DE.
+- La diferencia con su IC (o el IC de la media).
+- *t*, gl y valor p exacto; si es unilateral, decirlo y justificarlo.
+- El tamaño del efecto, especificando que es una d de una muestra.
+
+## Errores frecuentes
+
+1. **Usar la normal con la DE muestral** («prueba z» con $s$) en muestras pequeñas: el error tipo I real supera el nominal (0.082 con 10 observaciones).
+2. **Confiar en «n mayor que 30»** con datos muy asimétricos, sobre todo en contrastes unilaterales.
+3. **Fijar μ₀ después de ver los datos** o estimarlo de otra muestra y tratarlo como constante.
+4. **Interpretar $p > .05$ como prueba de que μ = μ₀.** Para afirmar que la media no difiere de la referencia más de un margen, usa un [TOST](/tests/tost/).
+5. **Ignorar la dependencia** en medidas repetidas o series temporales.
+6. **Comparar significaciones**: que una muestra difiera de μ₀ y otra no, no demuestra que las dos muestras difieran entre sí (Gelman y Stern, 2006); hay que compararlas directamente.
+7. **Leer barras de error como contrastes**: una barra de ET que no toca μ₀ no implica $p$ menor que .05 (hace falta una distancia de $t_{0.975,\,n-1}$ ET: 2.26 ET con 10 observaciones). Si se muestran barras, que sean IC 95 % y que se diga qué representan (Cumming y Finch, 2005).
+8. **Hacer un test de normalidad previo** y cambiar de prueba según su resultado.
+
+## Variantes, extensiones y estado del arte
+
+- **[Prueba z](/tests/z-una-muestra/):** si σ se conoce de verdad.
+- **Bootstrap-t y BCa:** IC y contrastes para la media con asimetría (Efron y Tibshirani, 1993). Véase [bootstrap](/tests/bootstrap/).
+- **t de Johnson (1978):** corrección de la t por la asimetría muestral.
+- **t recortada de Tukey y McLaughlin (1963):** media recortada y varianza winsorizada.
+- **[Wilcoxon de rangos con signo](/tests/wilcoxon-signo-rango/)** y **[prueba del signo](/tests/prueba-signo/).**
+- **Permutación de signos:** si la distribución es simétrica bajo $H_0$, cambiar el signo de las desviaciones respecto a μ₀ da un test exacto.
+- **Bayesiano:** el factor de Bayes JZS de Rouder et al. (2009) para una muestra; en el ejemplo, $BF_{10} \approx 2.2$ (escala de la prior $\sqrt{2}/2$), una evidencia débil pese a que $p = .034$. Véase [factor de Bayes](/tests/factor-bayes/).
+- **Equivalencia:** [TOST](/tests/tost/) con dos t unilaterales frente a $\mu_0 \pm \Delta_E$ (Schuirmann, 1987; Lakens, 2017).
+- **Errores típicos robustos a la autocorrelación (HAC, Newey-West)** cuando las observaciones forman una serie temporal.
+
+## Uso en la literatura
+
+Como test de una muestra en sentido estricto, aparece sobre todo en metrología y control de calidad, en psicología y neurociencia (rendimiento frente al azar, contrastes de segundo nivel sobre coeficientes individuales), en estudios de referencia clínica y en ciencias ambientales (comparación con límites legales). Su uso más frecuente es indirecto, como [t pareada](/tests/t-pareada/). El estudio de Mackowiak et al. (1992) sobre la temperatura corporal es un ejemplo clásico de cómo un valor de referencia aceptado durante más de un siglo puede no resistir un contraste con datos modernos.
+
+## Referencias
+
+- Cohen, J. (1988). *Statistical power analysis for the behavioral sciences* (2.ª ed.). Lawrence Erlbaum.
+- Cumming, G. y Finch, S. (2001). A primer on the understanding, use, and calculation of confidence intervals that are based on central and noncentral distributions. *Educational and Psychological Measurement, 61*(4), 532–574.
+- Cumming, G. y Finch, S. (2005). Inference by eye: Confidence intervals and how to read pictures of data. *American Psychologist, 60*(2), 170–180.
+- Efron, B. y Tibshirani, R. J. (1993). *An introduction to the bootstrap*. Chapman & Hall.
+- Fisher, R. A. (1925). Applications of «Student's» distribution. *Metron, 5*, 90–104.
+- Fisher, R. A. (1925). *Statistical methods for research workers*. Oliver and Boyd.
+- Gelman, A. y Stern, H. (2006). The difference between «significant» and «not significant» is not itself statistically significant. *The American Statistician, 60*(4), 328–331.
+- Guenther, W. C. (1981). Sample size formulas for normal theory t tests. *The American Statistician, 35*(4), 243–244.
+- Hall, P. (1992). *The bootstrap and Edgeworth expansion*. Springer.
+- Hedges, L. V. (1981). Distribution theory for Glass's estimator of effect size and related estimators. *Journal of Educational Statistics, 6*(2), 107–128.
+- Johnson, N. J. (1978). Modified t tests and confidence intervals for asymmetrical populations. *Journal of the American Statistical Association, 73*(363), 536–544.
+- Lakens, D. (2017). Equivalence tests: A practical primer for t tests, correlations, and meta-analyses. *Social Psychological and Personality Science, 8*(4), 355–362.
+- Mackowiak, P. A., Wasserman, S. S. y Levine, M. M. (1992). A critical appraisal of 98.6 °F, the upper limit of the normal body temperature, and other legacies of Carl Reinhold August Wunderlich. *JAMA, 268*(12), 1578–1580.
+- Pfanzagl, J. y Sheynin, O. (1996). Studies in the history of probability and statistics XLIV: A forerunner of the t-distribution. *Biometrika, 83*(4), 891–898.
+- Rouder, J. N., Speckman, P. L., Sun, D., Morey, R. D. e Iverson, G. (2009). Bayesian t tests for accepting and rejecting the null hypothesis. *Psychonomic Bulletin & Review, 16*(2), 225–237.
+- Schuirmann, D. J. (1987). A comparison of the two one-sided tests procedure and the power approach for assessing the equivalence of average bioavailability. *Journal of Pharmacokinetics and Biopharmaceutics, 15*(6), 657–680.
+- Steiger, J. H. y Fouladi, R. T. (1997). Noncentrality interval estimation and the evaluation of statistical models. En L. L. Harlow, S. A. Mulaik y J. H. Steiger (Eds.), *What if there were no significance tests?* Lawrence Erlbaum.
+- Student. (1908). The probable error of a mean. *Biometrika, 6*(1), 1–25.
+- Tukey, J. W. y McLaughlin, D. H. (1963). Less vulnerable confidence and significance procedures for location based on a single sample: Trimming/Winsorization 1. *Sankhyā, Series A, 25*(3), 331–352.

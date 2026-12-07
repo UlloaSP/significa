@@ -1,0 +1,396 @@
+---
+titulo: "Estadística robusta"
+corto: "Estadística robusta"
+seccion: decisiones
+orden: 60
+resumen: "Por qué la media, la desviación típica y los mínimos cuadrados fallan con colas pesadas y contaminación, cómo se mide la robustez (punto de ruptura y función de influencia) y qué estimadores y tests la ofrecen: medias recortadas y winsorizadas, mediana, MAD, M-estimadores, regresión robusta y la t de Yuen."
+---
+import Nota from "../../components/Nota.astro";
+import Codigo from "../../components/Codigo.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Densidades from "../../components/graficas/Densidades.astro";
+
+export const grupoA = [4.1, 4.6, 4.8, 5.0, 5.2, 5.3, 5.5, 5.9, 6.2, 19.7];
+export const grupoB = [5.6, 6.0, 6.3, 6.5, 6.8, 7.0, 7.2, 7.5, 7.9, 8.4];
+
+## El problema
+
+La media muestral, la desviación típica (DE) y los mínimos cuadrados son óptimos si los datos son exactamente normales. Esa optimalidad es frágil: una pequeña fracción de observaciones anómalas, o unas colas algo más pesadas que las normales, basta para que pierdan buena parte de su eficiencia o den resultados engañosos. La **estadística robusta** estudia procedimientos que se comportan bien en un **entorno** del modelo supuesto, no solo en el modelo exacto.
+
+Tukey (1960) planteó el problema con un ejemplo que se convirtió en el punto de partida del campo. Supóngase que los datos proceden casi todos de una $N(\mu, \sigma^2)$, pero una fracción $\varepsilon$ procede de una normal con la misma media y una DE tres veces mayor:
+
+$$
+F_\varepsilon = (1 - \varepsilon)\,N(\mu, \sigma^2) + \varepsilon\,N(\mu, 9\sigma^2).
+$$
+
+A simple vista, una muestra de $F_\varepsilon$ con $\varepsilon$ pequeño es indistinguible de una normal. Tukey comparó dos estimadores de la escala: la DE y la desviación media absoluta $d = \frac{1}{n}\sum \lvert x_i - \bar x \rvert$. Con datos exactamente normales, la DE es más eficiente; la eficiencia relativa asintótica de $d$ frente a la DE es 0.876. Pero basta muy poca contaminación para invertir el orden. Calculando esa eficiencia relativa en el modelo de Tukey:
+
+<div className="tabla-desplazable">
+
+| Contaminación $\varepsilon$ | 0 | 0.001 | 0.002 | 0.005 | 0.01 | 0.05 | 0.10 |
+|---|---|---|---|---|---|---|---|
+| Eficiencia de $d$ frente a la DE | 0.876 | 0.948 | 1.016 | 1.198 | 1.439 | 2.035 | 1.903 |
+
+</div>
+
+Con menos de dos observaciones contaminadas por cada mil, la desviación media ya es mejor estimador de la escala que la DE; con un 5 %, es el doble de eficiente. Ninguna prueba de normalidad detectaría una contaminación del 0.2 % con muestras de tamaño habitual.
+
+<Nota tipo="idea">
+La lección de Tukey no es que la desviación media sea un buen estimador (no lo es especialmente), sino que la optimalidad bajo el modelo exacto no protege frente a desviaciones mínimas e indetectables. Un buen procedimiento debe perder poco si el modelo es cierto y ganar mucho si no lo es.
+</Nota>
+
+Los datos reales no son normales con frecuencia. Micceri (1989) examinó 440 distribuciones de puntuaciones de tests de rendimiento y psicométricos y encontró que ninguna superaba todos sus criterios de normalidad; muchas eran asimétricas o tenían colas pesadas. Wilcox ha documentado durante décadas cómo esas desviaciones reducen la potencia de los métodos clásicos y pueden distorsionar sus intervalos (Wilcox, 2022).
+
+<Densidades titulo="Normal frente a distribuciones t de colas pesadas" desde={-5} hasta={5} curvas={[{ nombre: "Normal", dist: "normal" }, { nombre: "t con 3 gl", dist: "t", gl: 3 }, { nombre: "t con 1 gl (Cauchy)", dist: "t", gl: 1 }]} pie="En el centro, las tres curvas se parecen. La diferencia está en las colas: la t con 3 gl tiene varianza finita pero curtosis infinita; la Cauchy ni siquiera tiene media. La media muestral de datos Cauchy tiene la misma distribución que una sola observación: promediar no ayuda." />
+
+## Un ejemplo con un atípico
+
+Diez niveles valle de tacrolimus (ng/mL) de receptores de trasplante hepático sin tratamiento antifúngico (datos ilustrativos): 4.1, 4.6, 4.8, 5.0, 5.2, 5.3, 5.5, 5.9, 6.2 y 19.7. El último es un error de transcripción (debía ser 6.7), pero el analista no lo sabe.
+
+<div className="tabla-desplazable">
+
+| Estimador | Con el atípico | Sin el atípico (9 datos) |
+|---|---|---|
+| Media | 6.63 | 5.18 |
+| DE | 4.63 | 0.65 |
+| Mediana | 5.25 | 5.20 |
+| Media recortada al 20 % | 5.28 | — |
+| Media winsorizada al 20 % | 5.31 | — |
+| M-estimador de Huber ($k = 1.345$) | 5.31 | — |
+| M-estimador bisquare ($c = 4.685$) | 5.18 | — |
+| MADN (MAD × 1.4826) | 0.82 | — |
+
+</div>
+
+Un solo valor mueve la media 1.45 ng/mL, más de dos DE del resto de los datos, y multiplica la DE por siete. Los estimadores robustos apenas cambian.
+
+<Nota tipo="cuidado">
+El atípico **se enmascara a sí mismo**. Su puntuación z clásica, calculada con la media y la DE que él mismo ha inflado, es $(19.7 - 6.63)/4.63 = 2.82$: no supera la regla habitual de 3 DE. Con la mediana y la MADN, su puntuación robusta es $(19.7 - 5.25)/0.815 = 17.7$. Las reglas de detección de atípicos basadas en la media y la DE fallan precisamente cuando más se necesitan, y fallan aún más con varios atípicos (efecto de enmascaramiento).
+</Nota>
+
+## Punto de ruptura
+
+El **punto de ruptura** (Hampel, 1971; en su versión para muestras finitas, Donoho y Huber, 1983) es la mayor fracción de observaciones que se pueden sustituir por valores arbitrarios sin que el estimador se vaya a infinito. Mide la robustez global: cuánta contaminación aguanta un estimador antes de dejar de significar nada.
+
+<div className="tabla-desplazable">
+
+| Estimador | Punto de ruptura (asintótico) |
+|---|---|
+| Media, DE, mínimos cuadrados | 0 (con $n$ datos, $1/n$: un solo valor basta) |
+| Media recortada al $\gamma$ | $\gamma$ (20 % para la recortada al 20 %) |
+| Media winsorizada al $\gamma$ | $\gamma$ |
+| Rango intercuartílico | 25 % |
+| Mediana, MAD | 50 %, el máximo posible para estimadores equivariantes |
+| M-estimadores de localización con escala MAD | 50 % |
+| Regresión LMS, LTS, S y MM | Hasta 50 % |
+| Regresión M de Huber | 0 frente a puntos de apalancamiento alto |
+
+</div>
+
+<Nota tipo="definicion">
+Un estimador es **equivariante** por localización y escala si, al transformar los datos con $a + bx$, el estimador se transforma igual. Para estos estimadores el punto de ruptura no puede superar el 50 %: si más de la mitad de los datos están contaminados, ya no se puede distinguir cuál es la "buena" mitad.
+</Nota>
+
+## Función de influencia
+
+El punto de ruptura dice cuánta contaminación tolera un estimador; la **función de influencia** (Hampel, 1974) dice cómo reacciona a una contaminación infinitesimal en un punto concreto $x$. Si $T$ es el funcional que define al estimador y $F$ la distribución de los datos,
+
+$$
+\text{IF}(x;\, T, F) = \lim_{\varepsilon \to 0} \frac{T\big((1 - \varepsilon)F + \varepsilon\,\delta_x\big) - T(F)}{\varepsilon},
+$$
+
+con $\delta_x$ una masa puntual en $x$. Es la derivada del estimador en la dirección de añadir un poco de probabilidad en $x$.
+
+- **Media**: $\text{IF}(x) = x - \mu$. Crece sin límite: un dato lo bastante lejano puede mover la media tanto como se quiera.
+- **Mediana**: $\text{IF}(x) = \dfrac{\operatorname{sign}(x - m)}{2 f(m)}$. Acotada: un dato muy lejano no influye más que uno ligeramente por encima de la mediana.
+- **M-estimador** con función $\psi$: $\text{IF}(x) \propto \psi\big((x - \mu)/\sigma\big)$. La robustez se diseña eligiendo $\psi$ acotada.
+
+Tres propiedades se leen en la función de influencia. La **sensibilidad a errores groseros**, $\gamma^{*} = \sup_x \lvert \text{IF}(x) \rvert$, mide el peor efecto posible de una observación; un estimador es robusto en sentido B si es finita. La **varianza asintótica** del estimador es $E_F[\text{IF}(X)^2]$, lo que conecta robustez y eficiencia. Y si la función vuelve a cero para $x$ grande (funciones **redescendentes**), las observaciones muy alejadas se ignoran por completo.
+
+<Nota tipo="avanzado">
+La versión empírica de la función de influencia es la **curva de sensibilidad**: se añade una observación $x$ a la muestra y se representa el cambio del estimador, multiplicado por $n + 1$, en función de $x$. Para la media es una recta; para la mediana, un escalón; para el bisquare, una curva que sube y vuelve a cero. Es una forma rápida de ver la robustez de cualquier estimador nuevo.
+</Nota>
+
+## Estimadores robustos de localización
+
+### Medias recortadas y winsorizadas
+
+La **media recortada al $\gamma$** ordena los datos, elimina $g = \lfloor \gamma n \rfloor$ observaciones de cada extremo y promedia las restantes:
+
+$$
+\bar x_t = \frac{1}{n - 2g} \sum_{i = g + 1}^{n - g} x_{(i)} .
+$$
+
+La **media winsorizada** en lugar de eliminar los extremos los sustituye por el valor más extremo que se conserva. En el ejemplo, con $\gamma = 0.2$ y $n = 10$, $g = 2$: la recortada promedia 4.8, 5.0, 5.2, 5.3, 5.5 y 5.9 y vale 5.28; la winsorizada promedia 4.8, 4.8, 4.8, 5.0, 5.2, 5.3, 5.5, 5.9, 5.9 y 5.9 y vale 5.31.
+
+La winsorización sirve sobre todo para estimar el **error típico** de la media recortada. Como los valores que quedan tras el recorte no son independientes (son estadísticos de orden), su varianza muestral ingenua subestima la variabilidad. Tukey y McLaughlin (1963) mostraron que el ET correcto es
+
+$$
+\text{ET}(\bar x_t) = \frac{s_w}{(1 - 2\gamma)\sqrt{n}},
+$$
+
+con $s_w$ la DE de los datos winsorizados.
+
+El 20 % es el recorte que Wilcox (2022) recomienda por defecto: conserva buena eficiencia con datos normales y protege bien frente a colas pesadas. La mediana es el caso extremo de recorte, casi al 50 %.
+
+### Eficiencia
+
+La eficiencia de un estimador robusto se mide frente a la media con datos normales (lo que se pierde si no hacía falta) y con datos de colas pesadas (lo que se gana si hacía falta). Asintóticamente, con datos normales, la eficiencia de la mediana es $2/\pi = 0.637$, la de la media recortada al 10 % es 0.943 y la de la recortada al 20 %, 0.874.
+
+Con $n = 20$ y 20 000 simulaciones por distribución, las eficiencias relativas a la media (cociente de varianzas; un valor mayor que 1 significa que el estimador es mejor que la media) son:
+
+<div className="tabla-desplazable">
+
+| Distribución | Mediana | Media recortada al 20 % |
+|---|---|---|
+| Normal | 0.67 | 0.87 |
+| Normal contaminada ($\varepsilon = 0.1$, DE ×3) | 1.06 | 1.34 |
+| t con 3 gl | 1.67 | 1.91 |
+
+</div>
+
+<Barras titulo="Eficiencia relativa a la media según la distribución (n = 20)" categorias={["Normal", "Normal contaminada al 10 %", "t con 3 gl"]} series={[{ nombre: "Media", valores: [1, 1, 1] }, { nombre: "Mediana", valores: [0.665, 1.061, 1.669] }, { nombre: "Media recortada al 20 %", valores: [0.874, 1.338, 1.908] }]} etiquetaY="Eficiencia (varianza de la media / varianza del estimador)" pie="Resultado de 20 000 simulaciones por distribución (código al final). La media recortada al 20 % pierde un 13 % con datos normales y gana un 34 % con un 10 % de contaminación y casi el doble con colas t. La mediana pierde más con datos normales." />
+
+## Estimadores robustos de escala
+
+La DE tiene punto de ruptura 0, así que una medida robusta de localización necesita una escala robusta para estandarizar.
+
+- **MAD** (desviación absoluta mediana): $\text{MAD} = \operatorname{med}_i \lvert x_i - \operatorname{med}(x) \rvert$. Para que estime $\sigma$ con datos normales se multiplica por $1/\Phi^{-1}(3/4) = 1.4826$, y se llama **MADN**. Punto de ruptura del 50 %, pero eficiencia de solo el 37 % con datos normales.
+- **Rango intercuartílico** dividido por 1.349: punto de ruptura del 25 %.
+- **$S_n$ y $Q_n$** de Rousseeuw y Croux (1993): basados en las distancias entre pares de observaciones, con punto de ruptura del 50 % y eficiencias gaussianas del 58 % y el 82 %, respectivamente. A diferencia de la MAD, no suponen simetría.
+
+Para marcar atípicos, la regla robusta usa $\lvert x_i - \operatorname{med} \rvert / \text{MADN}$ con un umbral de 2.5 o 3. Leys et al. (2013) defendieron esta regla frente a la de media ± 3 DE y propusieron 2.5 como umbral por defecto.
+
+## M-estimadores
+
+Huber (1964) generalizó la idea de máxima verosimilitud. En lugar de maximizar la verosimilitud normal (que equivale a minimizar la suma de cuadrados), el **M-estimador** minimiza una función $\rho$ que crece más despacio que el cuadrado:
+
+$$
+\hat\mu = \arg\min_\mu \sum_{i=1}^{n} \rho\!\left(\frac{x_i - \mu}{\hat\sigma}\right)
+\quad\Longleftrightarrow\quad
+\sum_{i=1}^{n} \psi\!\left(\frac{x_i - \mu}{\hat\sigma}\right) = 0, \qquad \psi = \rho' ,
+$$
+
+donde $\hat\sigma$ es una escala robusta fijada previamente, normalmente la MADN. Con $\rho(u) = u^2$ se recupera la media; con $\rho(u) = \lvert u \rvert$, la mediana. Las dos elecciones más usadas son:
+
+- **Huber**: cuadrática en el centro y lineal en las colas.
+
+$$
+\psi_k(u) = \begin{cases} u, & \lvert u \rvert \le k,\\ k\,\operatorname{sign}(u), & \lvert u \rvert \gt k. \end{cases}
+$$
+
+Con $k = 1.345$ tiene una eficiencia del 95 % con datos normales. Su influencia está acotada, pero no se anula: un atípico enorme pesa lo mismo que uno moderado.
+
+- **Bisquare de Tukey** (Beaton y Tukey, 1974): redescendente.
+
+$$
+\psi_c(u) = \begin{cases} u\left[1 - (u/c)^2\right]^2, & \lvert u \rvert \le c,\\ 0, & \lvert u \rvert \gt c. \end{cases}
+$$
+
+Con $c = 4.685$ también tiene una eficiencia del 95 % con datos normales, y las observaciones a más de $c$ escalas del centro reciben peso cero.
+
+Las ecuaciones se resuelven por **mínimos cuadrados reponderados iterativamente** (IRLS): cada observación recibe un peso $w_i = \psi(u_i)/u_i$, se calcula la media ponderada, se recalculan los residuos y se repite hasta converger. En el ejemplo, el M-estimador de Huber da 5.31 y el bisquare 5.18, prácticamente la media sin el atípico: el bisquare le ha asignado peso cero.
+
+<Nota tipo="cuidado">
+Los estimadores redescendentes pueden tener varias soluciones de las ecuaciones de estimación. El resultado depende del valor inicial, que debe ser robusto (la mediana, o un estimador S en regresión). Empezar desde la media puede llevar a un mínimo local equivocado.
+</Nota>
+
+## Regresión robusta
+
+En regresión hay dos tipos de observación problemática: los **atípicos en $y$** (residuo grande) y los **puntos de apalancamiento** (valores extremos en los predictores). Un punto de apalancamiento alto puede atraer la recta hacia sí y quedar con un residuo pequeño, invisible en el gráfico de residuos.
+
+- **Mínimos cuadrados**: punto de ruptura 0 frente a ambos.
+- **Regresión M de Huber**: robusta frente a atípicos en $y$, pero no frente a apalancamiento.
+- **LMS y LTS** (Rousseeuw, 1984): minimizan la mediana de los residuos al cuadrado o la suma de los $h$ menores. Punto de ruptura del 50 %, pero eficiencia muy baja.
+- **Estimadores S**: minimizan una escala robusta de los residuos. Ruptura alta, eficiencia moderada.
+- **Estimadores MM** (Yohai, 1987): parten de un estimador S (ruptura del 50 %) y refinan con un M-estimador redescendente con la escala fija, alcanzando a la vez ruptura alta y eficiencia del 95 % con errores normales. Son el estándar actual (`lmrob` del paquete `robustbase` en R, por defecto).
+
+La [regresión cuantílica](/tests/regresion-cuantilica/) (Koenker y Bassett, 1978) es otra alternativa robusta frente a atípicos en $y$: la regresión de la mediana minimiza la suma de residuos absolutos.
+
+<Nota tipo="cuidado">
+"Regresión robusta" y "errores típicos robustos" son cosas distintas. Los ET robustos a la heterocedasticidad (HC0–HC3, ver [supuestos](/conceptos/supuestos/)) corrigen la **inferencia** sobre los coeficientes de mínimos cuadrados, pero los coeficientes siguen siendo los de mínimos cuadrados, con su punto de ruptura 0. La regresión robusta cambia los **coeficientes**.
+</Nota>
+
+## Tests robustos
+
+### La t de Yuen
+
+Yuen (1974) adaptó la t de Welch a las medias recortadas. Para dos grupos con tamaños $n_j$, recorte $\gamma$, $g_j = \lfloor \gamma n_j \rfloor$ observaciones recortadas por extremo y $h_j = n_j - 2g_j$ observaciones efectivas:
+
+$$
+d_j = \frac{(n_j - 1)\, s_{wj}^2}{h_j (h_j - 1)}, \qquad
+T_y = \frac{\bar x_{t1} - \bar x_{t2}}{\sqrt{d_1 + d_2}}, \qquad
+\nu_y = \frac{(d_1 + d_2)^2}{\dfrac{d_1^2}{h_1 - 1} + \dfrac{d_2^2}{h_2 - 1}} .
+$$
+
+Bajo H₀ (medias recortadas iguales), $T_y$ sigue aproximadamente una t con $\nu_y$ grados de libertad. No supone normalidad ni varianzas iguales. Ver [t de Yuen](/tests/t-yuen/).
+
+**Ejemplo.** Se comparan los diez niveles anteriores (grupo A, con el atípico) con los de diez receptores tratados con un antifúngico azólico, que inhibe el metabolismo del tacrolimus (grupo B): 5.6, 6.0, 6.3, 6.5, 6.8, 7.0, 7.2, 7.5, 7.9 y 8.4 ng/mL.
+
+<Cajas titulo="Nivel valle de tacrolimus sin y con azol, con un atípico" grupos={[{ nombre: "A: sin azol", valores: grupoA }, { nombre: "B: con azol", valores: grupoB }]} modo="caja" puntos mostrarMedia etiquetaY="Nivel valle de tacrolimus (ng/mL)" simulado={false} pie="Datos ilustrativos de 10 receptores por grupo; el 19.7 del grupo A es un error de transcripción. La caja del grupo A queda claramente por debajo de la del B, pero su media (marcada) está arrastrada hacia arriba por el atípico de 19.7. Un test basado en medias y DE ve dos grupos con medias parecidas y uno de ellos con una dispersión enorme." />
+
+Paso a paso con $\gamma = 0.2$, $g = 2$, $h = 6$ en ambos grupos:
+
+1. Medias recortadas: $\bar x_{tA} = 5.283$, $\bar x_{tB} = 6.883$.
+2. Varianzas winsorizadas: $s_{wA}^2 = 0.2188$, $s_{wB}^2 = 0.2699$.
+3. $d_A = 9 \times 0.2188 / (6 \times 5) = 0.0656$ y $d_B = 9 \times 0.2699 / 30 = 0.0810$.
+4. $T_y = (5.283 - 6.883)/\sqrt{0.0656 + 0.0810} = -1.600/0.383 = -4.18$.
+5. $\nu_y = 0.1466^2 / (0.0656^2/5 + 0.0810^2/5) = 9.89$.
+6. Valor p bilateral: 0.0019.
+
+Para comparar, la t de Student da $t(18) = -0.19$, $p = 0.85$, y la de Welch $p = 0.85$: el atípico ha inflado tanto la varianza del grupo A que la diferencia desaparece. La [U de Mann-Whitney](/tests/mann-whitney/) da $U = 13$, con $p = 0.004$ exacto ($p = 0.006$ con la aproximación normal). Sin el atípico, la t de Student daría $t(17) = -4.92$, $p \lt 0.001$.
+
+### Potencia en simulación
+
+Con $n = 20$ por grupo, desplazamiento de 0.8 DE y 20 000 réplicas:
+
+<div className="tabla-desplazable">
+
+| Distribución | t de Student | t de Welch | t de Yuen (20 %) | Mann-Whitney |
+|---|---|---|---|---|
+| Normal | 0.69 | 0.69 | 0.62 | 0.67 |
+| Normal contaminada ($\varepsilon = 0.1$, DE ×3) | 0.49 | 0.48 | 0.54 | 0.57 |
+
+</div>
+
+Las dos versiones de la t mantienen su error tipo I (0.049 y 0.044 en las simulaciones con H₀ cierta), pero con contaminación pierden potencia frente a Yuen y Mann-Whitney. Con datos normales, el precio de Yuen es moderado. Esa asimetría (perder poco cuando el modelo es cierto, ganar mucho cuando no lo es) es el argumento de la estadística robusta.
+
+### Otras herramientas
+
+Wilcox (2022) y el paquete `WRS2` (Mair y Wilcox, 2020) reúnen versiones robustas de casi todos los análisis habituales: ANOVA de una vía y factorial con medias recortadas, comparaciones múltiples, medidas repetidas, ANCOVA robusta, correlaciones winsorizadas y de "porcentaje doblado" (*percentage bend*), y IC por bootstrap percentil para M-estimadores. El [bootstrap](/tests/bootstrap/) combinado con estimadores robustos es una de las combinaciones más fiables con muestras pequeñas y distribuciones desconocidas.
+
+## Por qué fallan los métodos clásicos
+
+Los mecanismos son cuatro, y conviene distinguirlos porque cada uno tiene un remedio distinto:
+
+1. **Influencia no acotada.** Un solo valor puede llevar la media, la DE, la correlación de Pearson o una pendiente de mínimos cuadrados a cualquier valor. El resultado describe al atípico, no a los datos.
+2. **Inflación de la varianza.** Con colas pesadas, la DE crece mucho y el ET de la media con ella. El test sigue siendo aproximadamente válido, pero pierde [potencia](/conceptos/potencia/): un efecto real queda oculto, como en el ejemplo de Yuen.
+3. **Enmascaramiento.** Los atípicos inflan la escala con la que se juzga si son atípicos, y escapan a la detección.
+4. **Interacción con asimetría y tamaños desiguales.** Con distribuciones asimétricas, varianzas distintas y grupos desiguales, el problema deja de ser de eficiencia y pasa a ser de validez: el error tipo I real se aleja de α (ver [supuestos](/conceptos/supuestos/)).
+
+<Nota tipo="cuidado">
+Cambiar de estimador cambia el parámetro. La media recortada al 20 % de una distribución asimétrica no coincide con su media. Si la pregunta científica es sobre la media (por ejemplo, el coste total de un programa, que es $n$ veces el coste medio), una media recortada responde a otra pregunta. En distribuciones simétricas, media, mediana y media recortada estiman el mismo centro y la elección es solo de eficiencia.
+</Nota>
+
+## Recomendaciones prácticas
+
+1. **Mirar los datos antes de resumirlos.** Gráficos de cajas, de nube de puntos o de violín revelan atípicos, asimetría y colas que la media y la DE ocultan.
+2. **Reportar descriptivos robustos junto a los clásicos** cuando las distribuciones son asimétricas o tienen atípicos: mediana y rango intercuartílico, media recortada y MADN.
+3. **Preferir medias recortadas al 20 % y la t de Yuen** (o sus extensiones a varios grupos) cuando se sospechan colas pesadas y el parámetro de interés es el centro de la distribución.
+4. **No eliminar atípicos con reglas automáticas a posteriori.** Si se excluyen datos, que sea por una razón sustantiva y documentada, o con un procedimiento robusto declarado de antemano que los pondere a la baja.
+5. **En regresión, usar estimadores MM** como análisis principal o de sensibilidad, y diagnosticar el apalancamiento con la distancia de Cook y los residuos estudentizados.
+6. **Presentar análisis de sensibilidad**: si las conclusiones cambian entre el análisis clásico y el robusto, eso es un resultado que el lector necesita conocer.
+7. **Recordar que la robustez frente a atípicos no arregla la dependencia** ni la mala especificación del modelo.
+
+## Código
+
+<Codigo titulo="Estimadores robustos, M-estimadores y t de Yuen">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy statsmodels
+import numpy as np
+from scipy import stats
+from scipy.stats.mstats import winsorize
+import statsmodels.api as sm
+
+# Niveles valle de tacrolimus (ng/mL): a, sin azol; b, con azol
+a = np.array([4.1, 4.6, 4.8, 5.0, 5.2, 5.3, 5.5, 5.9, 6.2, 19.7])
+b = np.array([5.6, 6.0, 6.3, 6.5, 6.8, 7.0, 7.2, 7.5, 7.9, 8.4])
+
+print(a.mean(), a.std(ddof=1), np.median(a))           # 6.63 4.63 5.25
+print(stats.trim_mean(a, 0.2))                          # 5.283
+w = np.asarray(winsorize(a, limits=(0.2, 0.2)))
+print(w.mean(), w.var(ddof=1))                          # 5.31 0.2188
+madn = stats.median_abs_deviation(a, scale="normal")
+print(madn)                                             # 0.815
+
+# Puntuaciones z clásicas frente a robustas del atípico
+print((a[-1] - a.mean()) / a.std(ddof=1))               # 2.82
+print((a[-1] - np.median(a)) / madn)                    # 17.7
+
+# M-estimadores de localización (escala MAD)
+X = np.ones_like(a)
+huber = sm.RLM(a, X, M=sm.robust.norms.HuberT(t=1.345)).fit()
+bisq = sm.RLM(a, X, M=sm.robust.norms.TukeyBiweight(c=4.685)).fit()
+print(huber.params, bisq.params)                        # [5.31] [5.18]
+
+# t de Student, Welch, Yuen y Mann-Whitney
+print(stats.ttest_ind(a, b))                            # t = -0.19, p = 0.848
+print(stats.ttest_ind(a, b, equal_var=False))           # p = 0.850
+print(stats.ttest_ind(a, b, equal_var=False, trim=0.2)) # Yuen: T = -4.18, gl = 9.89, p = 0.0019
+print(stats.mannwhitneyu(a, b))                         # U = 13, p = 0.0058 (aprox. normal)
+print(stats.mannwhitneyu(a, b, method="exact"))         # p = 0.0039
+
+# Eficiencias por simulación (n = 20)
+rng = np.random.default_rng(10)
+R, n = 20_000, 20
+def contaminada(forma, eps=0.1, k=3):
+    z = rng.normal(size=forma)
+    return np.where(rng.uniform(size=forma) < eps, z * k, z)
+for nombre, gen in [("normal", lambda s: rng.normal(size=s)),
+                    ("contaminada", contaminada),
+                    ("t3", lambda s: rng.standard_t(3, size=s))]:
+    M = gen((R, n))
+    v_media = M.mean(1).var()
+    print(nombre, round(v_media / np.median(M, 1).var(), 3),
+          round(v_media / stats.trim_mean(M, 0.2, axis=1).var(), 3))
+# normal 0.665 0.874 / contaminada 1.061 1.338 / t3 1.669 1.908
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("WRS2", "robustbase", "MASS"))
+a <- c(4.1, 4.6, 4.8, 5.0, 5.2, 5.3, 5.5, 5.9, 6.2, 19.7)
+b <- c(5.6, 6.0, 6.3, 6.5, 6.8, 7.0, 7.2, 7.5, 7.9, 8.4)
+
+mean(a); sd(a); median(a)          # 6.63 4.63 5.25
+mean(a, trim = 0.2)                # 5.283
+mad(a)                             # MADN (incluye 1.4826): 0.815
+
+# M-estimadores de localización
+library(MASS)
+rlm(a ~ 1, psi = psi.huber, k = 1.345)$coefficients       # ~5.31
+rlm(a ~ 1, psi = psi.bisquare, c = 4.685)$coefficients    # ~5.18
+
+# t de Yuen
+library(WRS2)
+winmean(a, tr = 0.2); winvar(a, tr = 0.2)   # 5.31 0.2188
+d <- data.frame(y = c(a, b), grupo = factor(rep(c("A", "B"), each = 10)))
+yuen(y ~ grupo, data = d, tr = 0.2)      # T = 4.18, gl = 9.89, p = 0.002
+t.test(a, b, var.equal = TRUE)           # t = -0.19, p = 0.848
+wilcox.test(a, b)                        # W = 13; sin empates, R da el p exacto: 0.0039
+
+# Regresión robusta MM
+library(robustbase)
+# lmrob(y ~ x, data = datos)             # MM por defecto: ruptura 50 %, eficiencia 95 %
+```
+
+</Fragment>
+</Codigo>
+
+## Referencias
+
+- Beaton, A. E. y Tukey, J. W. (1974). The fitting of power series, meaning polynomials, illustrated on band-spectroscopic data. *Technometrics*, 16(2), 147–185.
+- Donoho, D. L. y Huber, P. J. (1983). The notion of breakdown point. En P. J. Bickel, K. A. Doksum y J. L. Hodges (Eds.), *A Festschrift for Erich L. Lehmann* (pp. 157–184). Wadsworth.
+- Hampel, F. R. (1971). A general qualitative definition of robustness. *The Annals of Mathematical Statistics*, 42(6), 1887–1896.
+- Hampel, F. R. (1974). The influence curve and its role in robust estimation. *Journal of the American Statistical Association*, 69(346), 383–393.
+- Hampel, F. R., Ronchetti, E. M., Rousseeuw, P. J. y Stahel, W. A. (1986). *Robust Statistics: The Approach Based on Influence Functions*. Wiley.
+- Huber, P. J. (1964). Robust estimation of a location parameter. *The Annals of Mathematical Statistics*, 35(1), 73–101.
+- Huber, P. J. y Ronchetti, E. M. (2009). *Robust Statistics* (2.ª ed.). Wiley.
+- Koenker, R. y Bassett, G. (1978). Regression quantiles. *Econometrica*, 46(1), 33–50.
+- Leys, C., Ley, C., Klein, O., Bernard, P. y Licata, L. (2013). Detecting outliers: Do not use standard deviation around the mean, use absolute deviation around the median. *Journal of Experimental Social Psychology*, 49(4), 764–766.
+- Mair, P. y Wilcox, R. (2020). Robust statistical methods in R using the WRS2 package. *Behavior Research Methods*, 52(2), 464–488.
+- Maronna, R. A., Martin, R. D., Yohai, V. J. y Salibián-Barrera, M. (2019). *Robust Statistics: Theory and Methods (with R)* (2.ª ed.). Wiley.
+- Micceri, T. (1989). The unicorn, the normal curve, and other improbable creatures. *Psychological Bulletin*, 105(1), 156–166.
+- Rousseeuw, P. J. (1984). Least median of squares regression. *Journal of the American Statistical Association*, 79(388), 871–880.
+- Rousseeuw, P. J. y Croux, C. (1993). Alternatives to the median absolute deviation. *Journal of the American Statistical Association*, 88(424), 1273–1283.
+- Tukey, J. W. (1960). A survey of sampling from contaminated distributions. En I. Olkin et al. (Eds.), *Contributions to Probability and Statistics: Essays in Honor of Harold Hotelling* (pp. 448–485). Stanford University Press.
+- Tukey, J. W. y McLaughlin, D. H. (1963). Less vulnerable confidence and significance procedures for location based on a single sample: Trimming/Winsorization 1. *Sankhyā, Series A*, 25(3), 331–352.
+- Wilcox, R. R. (2022). *Introduction to Robust Estimation and Hypothesis Testing* (5.ª ed.). Academic Press.
+- Wilcox, R. R. y Keselman, H. J. (2003). Modern robust data analysis methods: Measures of central tendency. *Psychological Methods*, 8(3), 254–274.
+- Yohai, V. J. (1987). High breakdown-point and high efficiency robust estimates for regression. *The Annals of Statistics*, 15(2), 642–656.
+- Yuen, K. K. (1974). The two-sample trimmed t for unequal population variances. *Biometrika*, 61(1), 165–170.

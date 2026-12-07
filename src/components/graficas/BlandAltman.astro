@@ -1,0 +1,40 @@
+---
+// Gráfico de Bland-Altman: diferencia entre dos métodos frente a su media, con sesgo y límites de concordancia.
+import Figura from "./Figura.astro";
+import Lienzo from "./Lienzo.astro";
+import { crearMarco, dominio, fmt } from "../../lib/svg";
+import { media, de } from "../../lib/estadistica";
+
+interface Props {
+  titulo: string;
+  a: number[];
+  b: number[];
+  etiquetaX?: string;
+  etiquetaY?: string;
+  pie?: string;
+  simulado?: boolean;
+}
+const { titulo, a, b, etiquetaX = "Media de los dos métodos", etiquetaY = "Diferencia (A − B)", pie, simulado } = Astro.props;
+const med = a.map((v, i) => (v + b[i]) / 2);
+const dif = a.map((v, i) => v - b[i]);
+const sesgo = media(dif), s = de(dif);
+const lim = [sesgo - 1.96 * s, sesgo + 1.96 * s];
+const k = crearMarco({ x: { dominio: dominio(med, { pad: 0.05 }), etiqueta: etiquetaX }, y: { dominio: dominio([...dif, ...lim, 0], { pad: 0.1 }), etiqueta: etiquetaY }, margen: { derecha: 120 } });
+const lineas = [
+  { v: lim[1], t: `+1.96 DE: ${fmt(lim[1], 2)}`, c: "var(--s2)" },
+  { v: sesgo, t: `Sesgo: ${fmt(sesgo, 2)}`, c: "var(--rojo)" },
+  { v: lim[0], t: `−1.96 DE: ${fmt(lim[0], 2)}`, c: "var(--s2)" },
+];
+---
+<Figura titulo={titulo} pie={pie ?? "Si los puntos no muestran tendencia ni embudo y los límites son clínicamente aceptables, los métodos concuerdan."} simulado={simulado}>
+  <Lienzo marco={k} descripcion={`${titulo}. Sesgo ${fmt(sesgo)}, límites de concordancia ${fmt(lim[0])} y ${fmt(lim[1])}.`} rejillaX>
+    <line x1={k.x0} x2={k.x1} y1={k.sy(0)} y2={k.sy(0)} stroke="var(--tinta-suave)" />
+    {lineas.map((l) => (
+      <g>
+        <line x1={k.x0} x2={k.x1} y1={k.sy(l.v)} y2={k.sy(l.v)} stroke={l.c} stroke-width="1.5" stroke-dasharray="6 4" />
+        <text x={k.x1 + 6} y={k.sy(l.v) + 4} class="anotacion">{l.t}</text>
+      </g>
+    ))}
+    {med.map((m, i) => <circle cx={k.sx(m)} cy={k.sy(dif[i])} r="4.5" fill="var(--s1)" fill-opacity="0.8" stroke="var(--papel)" stroke-width="2"><title>{`media ${fmt(m)}, diferencia ${fmt(dif[i])}`}</title></circle>)}
+  </Lienzo>
+</Figura>

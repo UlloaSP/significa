@@ -1,0 +1,444 @@
+---
+titulo: "Test de Conover-Iman: comparaciones por pares con t sobre rangos"
+corto: "Conover-Iman"
+alias: ["Conover-Iman test", "Conover's test", "test de Conover", "comparaciones de Conover tras Kruskal-Wallis"]
+familia: post-hoc
+orden: 100
+tipo: no paramétrico
+anio: 1979
+autores: "W. J. Conover y Ronald L. Iman"
+pregunta: "Tras un Kruskal-Wallis significativo, ¿qué pares de grupos difieren, usando un error típico basado en la variabilidad de los rangos dentro de los grupos?"
+resumen: "Compara los rangos medios de cada par de grupos con una t de Student cuyo error típico procede de la variabilidad de los rangos dentro de los grupos. Equivale a comparaciones t con varianza combinada aplicadas a los rangos y es más potente que Dunn con los mismos datos."
+respuesta: "Ordinal o cuantitativa (al menos ordinal)"
+escala: [ordinal, continua]
+predictor: "Factor con k ≥ 3 niveles independientes"
+diseno: "k grupos independientes, entre sujetos; tamaños iguales o distintos"
+uso: 2
+usoNota: "Mucho menos citado que Dunn, aunque está disponible en scikit-posthocs, PMCMRplus y Stata; aparece sobre todo en ecología, ciencias agrarias y biología experimental."
+requisitos:
+  - texto: "Respuesta al menos ordinal"
+    critico: true
+    comprobar: "Por la naturaleza de la medida: los valores deben poder ordenarse."
+    siFalla: "Con respuesta nominal, tablas de contingencia y sus residuos."
+  - texto: "Observaciones independientes dentro y entre grupos"
+    critico: true
+    comprobar: "Por diseño: una medida por unidad, sin agrupamiento ni medidas repetidas."
+    siFalla: "Con bloques o medidas repetidas, Friedman y sus post hoc (Conover para Friedman, Nemenyi o Wilcoxon pareado con ajuste); con agrupamiento, modelos mixtos u ordinales."
+  - texto: "Grupos independientes (diseño entre sujetos)"
+    critico: true
+    comprobar: "Cada unidad aparece en un solo grupo."
+    siFalla: "Usa la versión de Conover para diseños por bloques tras Friedman."
+  - texto: "Ajuste por multiplicidad, o bien Kruskal-Wallis significativo y k = 3 si se usa la versión original sin ajuste"
+    critico: true
+    comprobar: "Cuenta los grupos y fija el ajuste en el plan de análisis."
+    siFalla: "Con k ≥ 4, aplica Holm o Bonferroni; la protección del test global no controla el FWER en sentido fuerte."
+  - texto: "Dispersión de los rangos parecida entre grupos (el error típico combina todos los grupos)"
+    critico: false
+    comprobar: "Cajas de los rangos por grupo; desviaciones típicas de los rangos por grupo."
+    siFalla: "Comparaciones de Brunner-Munzel por pares, Steel-Dwass-Critchlow-Fligner o Mann-Whitney por pares con ajuste."
+  - texto: "Para leer las diferencias como diferencias de posición o de mediana, distribuciones con forma parecida"
+    critico: false
+    comprobar: "Cajas, violines o ECDF de los datos originales por grupo."
+    siFalla: "Interpreta el resultado como diferencia de efectos relativos (dominancia estocástica)."
+  - texto: "Empates tratados con rangos medios"
+    critico: false
+    comprobar: "Tabla de frecuencias de los valores."
+    siFalla: "La fórmula con S² ya incorpora los empates; con muy pocos valores distintos, valora la regresión ordinal."
+efecto: "Diferencia de rangos medios con IC (simultáneo o no); por pares, δ de Cliff o probabilidad de superioridad; ε² para el test global"
+alternativas: ["dunn", "nemenyi", "mann-whitney", "brunner-munzel", "kruskal-wallis", "lsd-fisher"]
+graficas: ["Cajas", "Forest", "Barras", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const rEstandar = [10.5, 14, 14, 17, 19.5, 21, 23, 24];
+export const rParcial = [4.5, 7.5, 10.5, 10.5, 14, 17, 19.5, 22];
+export const rCompleto = [1.5, 1.5, 4.5, 4.5, 4.5, 7.5, 10.5, 17];
+
+## Qué pregunta responde
+
+La misma que el [test de Dunn](/tests/dunn/): tras un [Kruskal-Wallis](/tests/kruskal-wallis/) que indica diferencias entre k grupos independientes, ¿qué pares difieren? La diferencia está en cómo se mide el ruido. Dunn divide la diferencia de rangos medios por un error típico que usa la variabilidad **total** de los rangos; Conover-Iman usa solo la variabilidad **dentro** de los grupos, como haría un ANOVA. Cuando los grupos difieren de verdad, ese error típico es menor y el test detecta más diferencias.
+
+Se usa en los mismos contextos que Dunn: estancias hospitalarias, escalas ordinales, recuentos sesgados, biomasa, puntuaciones de daño en ensayos agronómicos. Es la opción adecuada cuando se quiere el análisis de rangos conjuntos de Kruskal-Wallis con la mayor potencia posible y se acepta la t de Student como aproximación.
+
+## Gráficas habituales
+
+Las gráficas usan los datos del ejemplo resuelto, los mismos que la página del [test de Dunn](/tests/dunn/): días de estancia hospitalaria tras un trasplante hepático en 24 receptores, 8 con cada uno de tres protocolos de recuperación (estándar, ERAS parcial y ERAS completo; ERAS es la recuperación intensificada tras cirugía). Las medianas son 13.5, 11.5 y 9 días. El test no trabaja con los días, sino con su rango en la muestra conjunta (1 la estancia más corta, 24 la más larga). Datos ilustrativos.
+
+<Galeria>
+
+<Cajas titulo="Rangos conjuntos de la estancia por protocolo" grupos={[{ nombre: "Estándar", valores: rEstandar }, { nombre: "ERAS parcial", valores: rParcial }, { nombre: "ERAS completo", valores: rCompleto }]} modo="caja" etiquetaY="Rango en la muestra conjunta (1 a 24)" pie="Lo que ve el test: Conover-Iman es un ANOVA sobre estos rangos, con un error típico combinado. Qué mirar: si las cajas tienen anchuras parecidas. Aquí las DE de los rangos son 4.8, 6.0 y 5.2, suficientemente parecidas para combinarlas. Los días originales están en la gráfica de cajas de la página de Dunn." />
+
+<Forest titulo="Diferencias de rangos medios: IC simultáneos de Bonferroni (95 %), Dunn frente a Conover-Iman" filas={[{ etiqueta: "Dunn: Est. − parcial", est: 4.6875, li: -3.72, ls: 13.09 }, { etiqueta: "Conover: Est. − parcial", est: 4.6875, li: -2.30, ls: 11.67 }, { etiqueta: "Dunn: Est. − completo", est: 11.4375, li: 3.03, ls: 19.84 }, { etiqueta: "Conover: Est. − completo", est: 11.4375, li: 4.45, ls: 18.42 }, { etiqueta: "Dunn: parcial − completo", est: 6.75, li: -1.66, ls: 15.16 }, { etiqueta: "Conover: parcial − completo", est: 6.75, li: -0.23, ls: 13.73 }]} referencia={0} etiquetaX="Diferencia de rangos medios" pie="La figura central del post hoc, en unidades de rango, no de días. Misma estimación con los dos métodos y distinto error típico: los intervalos de Conover-Iman son aquí un 17 % más estrechos porque usan la variabilidad de los rangos dentro de los grupos. De ahí sale su ganancia de potencia." />
+
+<DistribucionNula titulo="t de ERAS parcial frente a ERAS completo en el segundo paso de Holm" dist="t" gl={21} observado={2.514} alfa={0.025} etiquetaX="t (21 gl)" pie="En el segundo paso, Holm compara el p con α/2 = 0.025. Con t = 2.514 el p es 0.020 y se rechaza. Bonferroni exigiría α/3 y no rechazaría." />
+
+<Barras titulo="Pares con p ajustado menor que 0.05 según el ajuste" categorias={["Sin ajuste", "Bonferroni", "Holm", "Benjamini-Hochberg"]} series={[{ nombre: "Dunn", valores: [1, 1, 1, 1] }, { nombre: "Conover-Iman", valores: [2, 1, 2, 2] }]} etiquetaY="Número de pares significativos (de 3)" pie="Cuánto dependen las conclusiones del post hoc y del ajuste elegidos. Con los mismos datos y el mismo ajuste, Conover-Iman da al menos tantos descubrimientos como Dunn, lo habitual cuando el test global rechaza. Si una conclusión aparece solo con una combinación concreta, el informe debe decirlo." />
+
+</Galeria>
+
+## Origen e historia
+
+W. J. Conover, autor del manual *Practical Nonparametric Statistics* (primera edición en 1971), y Ronald L. Iman trabajaron a finales de los años setenta en la idea de que muchos tests no paramétricos son simplemente tests paramétricos aplicados a los rangos. En un informe técnico del Laboratorio Científico de Los Álamos (Conover e Iman, 1979, LA-7677-MS) estudiaron procedimientos de comparaciones múltiples y propusieron la versión con t de Student sobre rangos que hoy lleva sus nombres. Dos años después publicaron en *The American Statistician* el artículo "Rank transformations as a bridge between parametric and nonparametric statistics" (1981), que generalizó la estrategia: transformar a rangos y aplicar el procedimiento paramétrico habitual.
+
+En el manual de Conover (3.ª ed., 1999), el procedimiento aparece como el paso que sigue a Kruskal-Wallis: si, y solo si, el test global rechaza, se comparan los pares con el cuantil $t_{1-\alpha/2}$ de una t con $N-k$ [grados de libertad](/conceptos/grados-libertad/), sin más ajuste. Es la misma lógica que el [LSD protegido de Fisher](/tests/lsd-fisher/). La práctica actual combina el estadístico de Conover con un ajuste explícito de los valores p (Holm, Bonferroni o Benjamini-Hochberg), y así lo implementan `scikit-posthocs` y `PMCMRplus`.
+
+## Intuición
+
+Sustituye cada dato por su rango en la muestra conjunta y olvida los datos originales. Ahora tienes k grupos de rangos. Si sobre esos rangos haces un ANOVA de una vía y luego comparaciones t por pares usando la varianza combinada dentro de los grupos (el cuadrado medio del error), obtienes exactamente el test de Conover-Iman.
+
+Por qué es más potente que Dunn se ve con una identidad. La suma de cuadrados total de los rangos se reparte en una parte entre grupos y otra dentro, y el estadístico de Kruskal-Wallis mide precisamente la fracción entre grupos. Dunn usa como varianza de referencia la total, que incluye la parte debida al efecto; Conover-Iman la descuenta. Cuanto mayor es H, mayor es la diferencia entre ambos errores típicos.
+
+<Nota tipo="idea">
+Conover-Iman es al test de Dunn lo que una t con el cuadrado medio del ANOVA es a una z con la varianza de todos los datos mezclados. La segunda opción es válida bajo H₀ global, pero infla el error típico justo cuando hay efecto.
+</Nota>
+
+## Hipótesis
+
+Las mismas que en el test de Dunn. Para cada par $(i, j)$:
+
+$$
+H_0^{(ij)}: \; \mathbb{E}(\bar R_i) = \mathbb{E}(\bar R_j) \qquad \text{frente a} \qquad H_1^{(ij)}: \; \mathbb{E}(\bar R_i) \neq \mathbb{E}(\bar R_j),
+$$
+
+con alternativas unilaterales si la dirección se fijó de antemano. Como en Dunn, $\mathbb{E}(\bar R_i) = \tfrac{1}{2} + N p_i$, donde $p_i$ es el efecto relativo del grupo i frente a la mezcla de todos los grupos ponderada por los tamaños muestrales (Brunner et al., 2017). La interpretación como diferencia de medianas solo es directa si las distribuciones difieren únicamente en posición.
+
+## Estadístico de contraste
+
+### Varianza de los rangos
+
+Con $N = \sum_i n_i$ observaciones y rangos $R_{ij}$ en la muestra conjunta (rango medio en los empates),
+
+$$
+S^2 = \frac{1}{N-1} \left( \sum_{i=1}^{k} \sum_{j=1}^{n_i} R_{ij}^2 - \frac{N(N+1)^2}{4} \right) .
+$$
+
+$S^2$ es la varianza muestral de todos los rangos. Sin empates vale $N(N+1)/12$; con empates coincide exactamente con la varianza corregida $\sigma^2$ que usa Dunn.
+
+### El estadístico t
+
+Sea $H$ el estadístico de Kruskal-Wallis **corregido por empates**. Entonces
+
+$$
+t_{ij} = \frac{\bar R_i - \bar R_j}{\sqrt{S^2 \, \dfrac{N - 1 - H}{N - k} \left( \dfrac{1}{n_i} + \dfrac{1}{n_j} \right)}}, \qquad \text{gl} = N - k .
+$$
+
+Bajo $H_0$, $t_{ij}$ se compara con una t de Student con $N - k$ gl. El valor p sin ajustar es $p_{ij} = 2\,P(T_{N-k} \ge \lvert t_{ij} \rvert)$.
+
+### Por qué aparece $N - 1 - H$
+
+La suma de cuadrados total de los rangos es $SC_T = (N-1) S^2$. El estadístico de Kruskal-Wallis corregido cumple
+
+$$
+H = (N - 1)\, \frac{SC_E}{SC_T}, \qquad SC_E = \sum_{i=1}^{k} n_i \left( \bar R_i - \frac{N+1}{2} \right)^2 ,
+$$
+
+de modo que $SC_E = H\,S^2$ y la suma de cuadrados dentro de los grupos es $SC_D = SC_T - SC_E = (N - 1 - H)\,S^2$. Dividida por sus gl,
+
+$$
+CM_D = \frac{S^2 (N - 1 - H)}{N - k}
+$$
+
+es el cuadrado medio del error de un ANOVA de una vía sobre los rangos. El estadístico de Conover-Iman es, literalmente, la t de Fisher del LSD aplicada a los rangos.
+
+### Relación con Dunn
+
+Como Dunn usa $S^2$ en lugar de $CM_D$,
+
+$$
+t_{ij} = z_{ij} \sqrt{\frac{N - k}{N - 1 - H}} .
+$$
+
+Bajo H₀ global, $H$ es pequeño frente a $N$ y el factor ronda 1: los dos tests se parecen. Cuando hay diferencias, $H$ crece y el factor supera 1. Bajo alternativas locales (efectos que se reducen a medida que crece N), $H$ se mantiene acotado y el factor tiende a 1, de modo que la ventaja de Conover-Iman es sobre todo de muestra finita: importa más cuanto mayor es el efecto global en relación con N.
+
+### Ajuste por multiplicidad
+
+Hay dos formas de usar el estadístico:
+
+1. **Versión protegida original:** si Kruskal-Wallis rechaza al nivel α, se comparan los pares con $t_{1-\alpha/2,\,N-k}$ sin ajuste. Como el LSD de Fisher, controla la tasa de error por familia (FWER, la probabilidad de al menos un falso positivo) en sentido fuerte solo con k = 3. Con k = 3 solo caben tres situaciones: los tres grupos iguales (el test global, a nivel α, protege), dos iguales y uno distinto (un único par nulo, contrastado a nivel α) o los tres distintos (no hay falsos positivos posibles). Con k ≥ 4 puede haber dos o más pares nulos a la vez (por ejemplo, los grupos 1 y 2 iguales entre sí, los grupos 3 y 4 iguales entre sí y ambos bloques muy separados): el global rechaza casi siempre y los pares nulos se contrastan sin protección.
+2. **Versión con ajuste explícito:** se aplican Holm, Bonferroni, Hochberg o Benjamini-Hochberg a los valores p. Es lo recomendable con k ≥ 4 y lo más fácil de defender ante revisores. Los detalles de cada ajuste están en [Bonferroni, Holm y afines](/tests/bonferroni-holm/) y en [Benjamini-Hochberg](/tests/benjamini-hochberg/).
+
+`PMCMRplus` ofrece además un ajuste de "paso único" basado en el rango studentizado, análogo a Tukey.
+
+## Requisitos y supuestos en detalle
+
+**Independencia y grupos independientes.** Como en todo procedimiento de rangos conjuntos, la distribución bajo H₀ se deduce de que todas las asignaciones de rangos a grupos son igualmente probables. El agrupamiento o las medidas repetidas rompen esa base y producen valores p demasiado pequeños.
+
+**Escala ordinal.** Solo cuenta el orden, así que el resultado es invariante ante transformaciones monótonas de la respuesta.
+
+**Dispersión de los rangos.** Al ser una t con varianza combinada, Conover-Iman hereda la sensibilidad de esa t a la heterogeneidad de varianzas, ahora en la escala de rangos. Si un grupo pequeño tiene rangos mucho más dispersos que uno grande, el error típico combinado es engañoso para ese par. Las desviaciones típicas de los rangos de cada grupo y un gráfico de cajas de los rangos bastan para verlo.
+
+**Aproximación t.** No es exacta: los rangos son discretos y acotados. Para n moderados funciona bien; con grupos de 3 o 4 observaciones conviene una versión de permutación.
+
+**El test global.** En la versión original, el rechazo de Kruskal-Wallis es parte del procedimiento y no puede omitirse. En la versión con ajuste explícito no es necesario para controlar el FWER, aunque se informa por costumbre y como resumen.
+
+## Cómo comprobar los supuestos
+
+- **Diseño:** independencia y ausencia de bloques se comprueban en el protocolo.
+- **Gráfico de cajas de los rangos por grupo:** como el test es un ANOVA sobre rangos, este gráfico muestra exactamente lo que el test ve. Busca cajas de anchura muy distinta.
+- **Desviaciones típicas de los rangos:** como regla práctica, cocientes mayores que 2 entre la mayor y la menor, combinados con tamaños desiguales, piden cautela.
+- **Datos originales:** cajas, violines o ECDF para decidir si la lectura en términos de posición o mediana es razonable.
+
+<Nota tipo="cuidado">
+No pongas un test de Levene sobre los rangos como filtro automático. Con muestras pequeñas no detecta problemas relevantes y con muestras grandes marca diferencias irrelevantes. Decide por el tamaño de la discrepancia y el equilibrio del diseño.
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+Una simulación propia de esta página (10 000 réplicas por escenario; k = 3 grupos de n = 10; desplazamientos de 0, 0.6 y 1.2 DE en datos normales, y de 0, 0.6 y 1.2 unidades en datos lognormales con σ = 1) da estas potencias por par:
+
+<div className="tabla-desplazable">
+
+| Datos | Par | Dunn + Holm | Conover-Iman + Holm | Conover protegido sin ajuste |
+|---|---|---|---|---|
+| Normales | 1 y 2 (0.6 DE) | 0.11 | 0.17 | 0.24 |
+| Normales | 1 y 3 (1.2 DE) | 0.51 | 0.54 | 0.56 |
+| Lognormales | 1 y 2 (desplazamiento 0.6) | 0.14 | 0.22 | 0.28 |
+| Lognormales | 1 y 3 (desplazamiento 1.2) | 0.54 | 0.56 | 0.58 |
+
+</div>
+
+Bajo H₀ completa (n = 8), el FWER fue 0.048 con Holm y 0.047 en la versión protegida para k = 3; con k = 5, 0.039 y 0.042. Sin ajuste ni protección, el FWER llegó a 0.12 (k = 3) y 0.27 (k = 5). La versión protegida mantiene el nivel bajo H₀ **completa** también con k = 5, pero eso es control débil: no garantiza nada cuando algunas hipótesis por pares son falsas y otras ciertas.
+
+Qué hacer según el problema:
+
+- **Rangos con dispersión muy distinta entre grupos:** comparaciones de [Brunner-Munzel](/tests/brunner-munzel/) por pares o Steel-Dwass-Critchlow-Fligner.
+- **Quieres que cada comparación dependa solo de sus dos grupos:** [Mann-Whitney](/tests/mann-whitney/) por pares con Holm.
+- **Grupos muy pequeños:** permutación de las etiquetas con el máximo de $\lvert t_{ij} \rvert$ como estadístico, que controla el FWER de forma exacta.
+- **Diseño factorial o con covariables:** la transformación a rangos sin más funciona bien en la vía única, pero falla en diseños factoriales al contrastar interacciones; usa el [ANOVA de rangos alineados](/tests/art-anova/) o modelos ordinales.
+
+## Tamaño del efecto e intervalos
+
+La diferencia de rangos medios admite un intervalo de confianza basado en la t:
+
+$$
+(\bar R_i - \bar R_j) \pm t_{1-\alpha^{\ast}/2,\; N-k} \sqrt{CM_D \left( \frac{1}{n_i} + \frac{1}{n_j} \right)},
+$$
+
+con $\alpha^{\ast} = \alpha$ para intervalos individuales y $\alpha^{\ast} = \alpha/m$ para intervalos simultáneos de Bonferroni con $m$ pares. Como en Dunn, la escala de rangos depende de N, así que conviene añadir para cada par el δ de Cliff (o la correlación biserial de rangos), la probabilidad de superioridad o la diferencia de Hodges-Lehmann en unidades originales. Para el test global, $\varepsilon^2_H = H/(N-1)$. La página del [test de Dunn](/tests/dunn/) detalla estas medidas y sus valores de referencia.
+
+## Potencia y tamaño muestral
+
+No hay fórmula cerrada útil. La forma práctica de planificar es:
+
+1. Calcular el n por grupo para comparaciones t con el ajuste elegido y el [tamaño del efecto](/conceptos/tamano-efecto/) previsto, y dividirlo por 0.955 (la eficiencia relativa asintótica de los tests de rangos frente a la t bajo normalidad, $3/\pi$). Conover-Iman se comporta como esa t sobre rangos, así que la aproximación es razonable con datos aproximadamente normales.
+2. Con datos sesgados o con muchos empates, simular: generar datos con la forma esperada, aplicar el procedimiento completo y contar rechazos.
+
+Con datos de colas pesadas, los tests de rangos pueden ser bastante más potentes que la t sobre los datos originales; la eficiencia relativa asintótica nunca baja de 0.864.
+
+## Ejemplo resuelto
+
+Usamos los mismos datos que en la página del [test de Dunn](/tests/dunn/): días de estancia hospitalaria tras un trasplante hepático con tres protocolos de recuperación y 8 receptores por grupo (datos ilustrativos).
+
+<div className="tabla-desplazable">
+
+| Grupo | Días | Rangos conjuntos | Rango medio |
+|---|---|---|---|
+| Estándar | 11, 12, 12, 13, 14, 15, 17, 20 | 10.5, 14, 14, 17, 19.5, 21, 23, 24 | 17.875 |
+| ERAS parcial | 9, 10, 11, 11, 12, 13, 14, 16 | 4.5, 7.5, 10.5, 10.5, 14, 17, 19.5, 22 | 13.1875 |
+| ERAS completo | 8, 8, 9, 9, 9, 10, 11, 13 | 1.5, 1.5, 4.5, 4.5, 4.5, 7.5, 10.5, 17 | 6.4375 |
+
+</div>
+
+**Paso 1. Kruskal-Wallis.** Con la corrección por empates (detalle del cálculo en la página de Dunn), $H = 10.7233$ con 2 gl y $p = 0.0047$.
+
+**Paso 2. Varianza de los rangos.** La suma de los cuadrados de los 24 rangos es $\sum R_{ij}^2 = 4884.5$. Entonces
+
+$$
+S^2 = \frac{4884.5 - 24 \cdot 25^2 / 4}{23} = \frac{4884.5 - 3750}{23} = \frac{1134.5}{23} = 49.326 .
+$$
+
+Es el mismo valor que la varianza corregida por empates de Dunn.
+
+**Paso 3. Cuadrado medio dentro de grupos.**
+
+$$
+CM_D = 49.326 \cdot \frac{24 - 1 - 10.7233}{24 - 3} = 49.326 \cdot \frac{12.2767}{21} = 28.836 .
+$$
+
+Un ANOVA de una vía sobre los rangos da el mismo cuadrado medio del error y $F(2, 21) = 9.17$, que es $(H/2) / (CM_D/S^2)$.
+
+**Paso 4. Error típico y estadísticos t.** Con $n_i = n_j = 8$, $ET = \sqrt{28.836 \cdot 2/8} = 2.685$, con 21 gl.
+
+<div className="tabla-desplazable">
+
+| Par | $\bar R_i - \bar R_j$ | t (21 gl) | p sin ajustar | p Holm | p Bonferroni | z de Dunn |
+|---|---|---|---|---|---|---|
+| Estándar − ERAS parcial | 4.6875 | 1.746 | 0.0955 | 0.0955 | 0.2864 | 1.335 |
+| Estándar − ERAS completo | 11.4375 | 4.260 | 0.0003 | 0.0010 | 0.0010 | 3.257 |
+| ERAS parcial − ERAS completo | 6.7500 | 2.514 | 0.0202 | 0.0403 | 0.0605 | 1.922 |
+
+</div>
+
+Cada t es el z de Dunn multiplicado por $\sqrt{21/12.2767} = 1.308$.
+
+**Paso 5. Holm.** Ordenados: $0.00035 \times 3 = 0.0010$; $0.0202 \times 2 = 0.0403$; $0.0955 \times 1 = 0.0955$. Se rechazan las dos primeras hipótesis: ERAS completo difiere del estándar y de ERAS parcial.
+
+**Paso 6. Versión protegida original.** Como Kruskal-Wallis rechaza y k = 3, se compara cada $\lvert t \rvert$ con $t_{0.975,\,21} = 2.080$: mismas dos conclusiones. Con Bonferroni ($t_{1-0.05/6,\,21} = 2.601$) solo se rechazaría el par estándar frente a ERAS completo.
+
+**Paso 7. Intervalos.** Individuales al 95 % (semiamplitud $2.080 \times 2.685 = 5.58$): 4.69 [−0.90, 10.27], 11.44 [5.85, 17.02] y 6.75 [1.17, 12.33]. Simultáneos de Bonferroni (semiamplitud $2.601 \times 2.685 = 6.98$): 4.69 [−2.30, 11.67], 11.44 [4.45, 18.42] y 6.75 [−0.23, 13.73].
+
+**Interpretación.** Con Conover-Iman y Holm, ERAS completo se asocia a estancias más cortas que el protocolo estándar (δ de Cliff = 0.88) y que ERAS parcial (δ = 0.64). Dunn con Holm, con los mismos datos, solo detectaba la primera diferencia. La comparación entre estándar y ERAS parcial sigue siendo imprecisa (δ = 0.47, p ajustado = 0.096).
+
+Fíjate en que el intervalo simultáneo de Bonferroni para ERAS parcial frente a completo incluye el 0 mientras que Holm rechaza: Holm es más potente que Bonferroni y no tiene intervalos simultáneos equivalentes, así que intervalos y decisiones pueden no coincidir en los casos límite.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: Conover-Iman con Holm y comparación con Dunn">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pandas statsmodels scikit-posthocs
+import itertools
+import numpy as np
+import pandas as pd
+from scipy import stats
+from statsmodels.stats.multitest import multipletests
+import scikit_posthocs as sp
+
+# Días de estancia tras el trasplante hepático (datos ilustrativos)
+dias = {
+    "Estándar":      [11, 12, 12, 13, 14, 15, 17, 20],
+    "ERAS parcial":  [9, 10, 11, 11, 12, 13, 14, 16],
+    "ERAS completo": [8, 8, 9, 9, 9, 10, 11, 13],
+}
+df = pd.DataFrame([(g, v) for g, vs in dias.items() for v in vs],
+                  columns=["grupo", "dias"])
+N, k = len(df), len(dias)
+
+# 1. Kruskal-Wallis con corrección por empates
+H, p_kw = stats.kruskal(*dias.values())
+print(f"H = {H:.4f}, p = {p_kw:.4f}")           # H = 10.7233, p = 0.0047
+
+# 2. Conover-Iman a mano
+df["rango"] = stats.rankdata(df["dias"])
+S2 = (np.sum(df["rango"]**2) - N * (N + 1)**2 / 4) / (N - 1)
+print(f"S2 = {S2:.4f}")                          # S2 = 49.3261
+medios = df.groupby("grupo", sort=False)["rango"].mean()
+n = df.groupby("grupo", sort=False).size()
+gl = N - k
+pares, t, p = [], [], []
+for a, b in itertools.combinations(medios.index, 2):
+    et = np.sqrt(S2 * (N - 1 - H) / gl * (1 / n[a] + 1 / n[b]))
+    t_ab = (medios[a] - medios[b]) / et
+    pares.append(f"{a} - {b}")
+    t.append(t_ab)
+    p.append(2 * stats.t.sf(abs(t_ab), gl))
+res = pd.DataFrame({"t": t, "p": p,
+                    "p_holm": multipletests(p, method="holm")[1]}, index=pares)
+print(res.round(4))
+#                                    t       p  p_holm
+# Estándar - ERAS parcial       1.7458  0.0955  0.0955
+# Estándar - ERAS completo      4.2598  0.0003  0.0010
+# ERAS parcial - ERAS completo  2.5140  0.0202  0.0403
+
+# 3. scikit-posthocs
+print(sp.posthoc_conover(df, val_col="dias", group_col="grupo",
+                         p_adjust="holm").round(4))
+
+# 4. Comparación con Dunn: cuántos pares quedan con p ajustado < 0.05
+p_dunn = sp.posthoc_dunn(df, val_col="dias", group_col="grupo", p_adjust="holm")
+p_con = sp.posthoc_conover(df, val_col="dias", group_col="grupo", p_adjust="holm")
+tri = np.triu_indices(k, 1)
+print("Dunn:", (p_dunn.values[tri] < 0.05).sum(),
+      "Conover-Iman:", (p_con.values[tri] < 0.05).sum())   # Dunn: 1 Conover-Iman: 2
+
+# 5. Equivalencia: t por pares con DE combinada sobre los rangos
+print(sp.posthoc_ttest(df, val_col="rango", group_col="grupo",
+                       pool_sd=True, p_adjust="holm").round(4))
+# Mismos valores p ajustados: 0.0955, 0.0010, 0.0403
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages("PMCMRplus")
+d <- data.frame(
+  grupo = factor(rep(c("Estándar", "ERAS parcial", "ERAS completo"), each = 8),
+                 levels = c("Estándar", "ERAS parcial", "ERAS completo")),
+  dias  = c(11, 12, 12, 13, 14, 15, 17, 20,
+            9, 10, 11, 11, 12, 13, 14, 16,
+            8, 8, 9, 9, 9, 10, 11, 13)
+)
+
+kw <- kruskal.test(dias ~ grupo, data = d)
+kw   # Kruskal-Wallis chi-squared = 10.723, df = 2, p-value = 0.004693
+
+# 1. Conover-Iman a mano
+r  <- rank(d$dias)
+N  <- nrow(d); k <- nlevels(d$grupo); H <- unname(kw$statistic)
+S2 <- (sum(r^2) - N * (N + 1)^2 / 4) / (N - 1)           # 49.326
+CMD <- S2 * (N - 1 - H) / (N - k)                          # 28.836
+rm <- tapply(r, d$grupo, mean); n <- tapply(r, d$grupo, length)
+pares <- combn(levels(d$grupo), 2)
+tt <- apply(pares, 2, function(p)
+  (rm[p[1]] - rm[p[2]]) / sqrt(CMD * (1 / n[p[1]] + 1 / n[p[2]])))
+p <- 2 * pt(-abs(tt), df = N - k)
+data.frame(par = paste(pares[1, ], "-", pares[2, ]), t = round(tt, 3),
+           p = round(p, 4), p_holm = round(p.adjust(p, "holm"), 4))
+# t = 1.746, 4.260, 2.514; p_holm = 0.0955, 0.0010, 0.0403
+
+# 2. Equivalencia: t por pares con DE combinada sobre los rangos (base R)
+pairwise.t.test(r, d$grupo, p.adjust.method = "holm")
+
+# 3. PMCMRplus (indica el ajuste: por defecto usa "single-step")
+PMCMRplus::kwAllPairsConoverTest(dias ~ grupo, data = d,
+                                 p.adjust.method = "holm")
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> La estancia hospitalaria tras el trasplante hepático difirió entre protocolos de recuperación, Kruskal-Wallis $H(2) = 10.72$, $p = .005$, $\varepsilon^2 = 0.47$. En las comparaciones por pares de Conover-Iman (t sobre rangos con 21 gl, ajuste de Holm), ERAS completo se asoció a estancias más cortas que el protocolo estándar (mediana 9 frente a 13.5 días; $t(21) = 4.26$, $p_{\text{Holm}} = .001$; δ de Cliff = 0.88) y que ERAS parcial (mediana 9 frente a 11.5 días; $t(21) = 2.51$, $p_{\text{Holm}} = .040$; δ = 0.64). La diferencia entre estándar y ERAS parcial no fue significativa ($t(21) = 1.75$, $p_{\text{Holm}} = .096$; δ = 0.47).
+
+Qué no omitir:
+
+- Que el procedimiento es Conover-Iman (no Dunn) y qué ajuste se aplicó, o que se usó la versión protegida sin ajuste.
+- El test global con su corrección por empates.
+- Los gl de la t ($N - k$).
+- Medianas por grupo y un tamaño del efecto por par.
+- Si se probaron varios post hoc, todos ellos, no solo el que dio más diferencias.
+
+## Errores frecuentes
+
+1. **Usar la versión protegida sin ajuste con k ≥ 4.** La protección del test global solo garantiza control fuerte del FWER con tres grupos.
+2. **Elegir Conover-Iman después de ver que Dunn "no salía".** La elección del post hoc se fija antes de ver los datos. Si se cambia, hay que informarlo.
+3. **No indicar el ajuste en `PMCMRplus`.** `kwAllPairsConoverTest` usa por defecto un ajuste de paso único basado en el rango studentizado, distinto de Holm. Si no especificas `p.adjust.method`, los valores p no corresponden al ajuste que quizá creas haber aplicado.
+4. **Usar H sin corrección por empates en la fórmula.** El factor $N - 1 - H$ exige el H corregido; con el no corregido el cuadrado medio dentro de grupos no coincide con el del ANOVA de rangos.
+5. **Leer los resultados como diferencias de medianas sin mirar las formas.** Igual que Dunn, compara efectos relativos.
+6. **Aplicarlo a diseños con medidas repetidas.** Para bloques existe una versión de Conover específica tras Friedman; la de grupos independientes no es válida.
+
+## Variantes, extensiones y estado del arte
+
+- **Conover para Friedman:** comparaciones por pares en diseños por bloques con un estadístico t análogo construido a partir de los rangos dentro de bloques (`posthoc_conover_friedman` en `scikit-posthocs`; `frdAllPairsConoverTest` en `PMCMRplus`).
+- **Ajustes de paso único:** `PMCMRplus` permite comparar los estadísticos con el rango studentizado, una versión tipo Tukey sobre rangos.
+- **Transformación a rangos en general:** el marco de Conover e Iman (1981) justifica aplicar procedimientos paramétricos a rangos en diseños de una vía; en diseños factoriales, las interacciones requieren rangos alineados ([ART](/tests/art-anova/)) o enfoques de efectos relativos.
+- **Comparaciones sin dependencia de terceros grupos:** Steel-Dwass-Critchlow-Fligner y Mann-Whitney por pares, para quien prefiera que la comparación A frente a B no cambie al añadir un grupo C.
+- **Efectos relativos con intervalos simultáneos:** el enfoque de Konietschke, Hothorn y Brunner (2012), con el paquete `nparcomp`, admite varianzas distintas y produce intervalos interpretables como probabilidades.
+- **Permutación:** permutar etiquetas y usar el máximo de $\lvert t_{ij} \rvert$ da control exacto del FWER y elimina la dependencia de la aproximación t.
+
+## Uso en la literatura
+
+Conover-Iman se usa mucho menos que Dunn. La diferencia tiene más que ver con el software que con la estadística: SPSS y GraphPad Prism ofrecen Dunn tras Kruskal-Wallis, mientras que Conover-Iman requiere `scikit-posthocs`, `PMCMRplus` o el comando correspondiente de Stata. Aparece con más frecuencia en ecología, ciencias agrarias, microbiología y biología experimental, a menudo de la mano de `PMCMRplus` o de su predecesor `PMCMR`.
+
+Las guías de comunicación estadística no recomiendan un post hoc no paramétrico concreto, pero sí exigen nombrar el procedimiento, el ajuste y los criterios de decisión. Con Conover-Iman es especialmente importante decir si se usó la versión protegida sin ajuste, porque su control del error depende del número de grupos.
+
+## Referencias
+
+- Brunner, E., Konietschke, F., Pauly, M. y Puri, M. L. (2017). Rank-based procedures in factorial designs: hypotheses about non-parametric treatment effects. *Journal of the Royal Statistical Society: Series B*, 79(5), 1463–1485.
+- Conover, W. J. (1999). *Practical nonparametric statistics* (3.ª ed.). Wiley.
+- Conover, W. J. e Iman, R. L. (1979). *On multiple-comparisons procedures* (Informe técnico LA-7677-MS). Los Alamos Scientific Laboratory.
+- Conover, W. J. e Iman, R. L. (1981). Rank transformations as a bridge between parametric and nonparametric statistics. *The American Statistician*, 35(3), 124–129.
+- Critchlow, D. E. y Fligner, M. A. (1991). On distribution-free multiple comparisons in the one-way analysis of variance. *Communications in Statistics: Theory and Methods*, 20(1), 127–139.
+- Dunn, O. J. (1964). Multiple comparisons using rank sums. *Technometrics*, 6(3), 241–252.
+- Hollander, M., Wolfe, D. A. y Chicken, E. (2014). *Nonparametric statistical methods* (3.ª ed.). Wiley.
+- Konietschke, F., Hothorn, L. A. y Brunner, E. (2012). Rank-based multiple test procedures and simultaneous confidence intervals. *Electronic Journal of Statistics*, 6.
+- Kruskal, W. H. y Wallis, W. A. (1952). Use of ranks in one-criterion variance analysis. *Journal of the American Statistical Association*, 47(260), 583–621.

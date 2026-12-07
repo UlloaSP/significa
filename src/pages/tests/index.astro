@@ -1,0 +1,213 @@
+---
+import Base from "../../layouts/Base.astro";
+import { testsPorFamilia, USO, url } from "../../lib/catalogo";
+import Uso from "../../components/Uso.astro";
+import Icono from "../../components/Icono.astro";
+import { mayuscula } from "../../lib/tipos";
+import { ESCALA_NOMBRE } from "../../lib/iconos";
+import { rico } from "../../lib/texto";
+import { TIPOS, ESCALAS } from "../../content.config";
+
+const familias = await testsPorFamilia();
+const total = familias.reduce((s, f) => s + f.tests.length, 0);
+---
+<Base titulo="Catálogo de tests" seccion="tests" descripcion="Todos los tests estadísticos, filtrables por nombre, tipo, variable respuesta y peso en la literatura.">
+  <form class="filtros" role="search" onsubmit="return false" aria-label="Filtrar el catálogo">
+    <div class="filtros-dentro">
+      <label class="buscar">
+        <span class="visualmente-oculto">Buscar</span>
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.4" /><path d="m10.2 10.2 4.3 4.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg>
+        <input type="search" name="q" placeholder="Buscar por nombre, alias o pregunta" autocomplete="off" />
+        <span class="contador" aria-live="polite"><b data-contador>{total}</b> / {total}<span class="visualmente-oculto"> tests</span></span>
+      </label>
+      <label>Tipo
+        <select name="tipo">
+          <option value="">Todos</option>
+          {TIPOS.map((t) => <option value={t}>{mayuscula(t)}</option>)}
+        </select>
+      </label>
+      <label>Respuesta
+        <select name="escala">
+          <option value="">Todas</option>
+          {ESCALAS.map((e) => <option value={e}>{ESCALA_NOMBRE[e]}</option>)}
+        </select>
+      </label>
+      <label>Peso mínimo
+        <select name="uso">
+          <option value="0">Cualquiera</option>
+          {[2, 3, 4, 5].map((u) => <option value={u}>{USO[u]} o más</option>)}
+        </select>
+      </label>
+    </div>
+  </form>
+
+  <main id="contenido" class="catalogo">
+    <h1 class="visualmente-oculto">Catálogo de tests</h1>
+    {familias.map((f) => (
+      <section class="familia" id={f.clave} data-familia>
+        <h2>{f.nombre}</h2>
+        <div class="tabla-desplazable">
+          <table>
+            <colgroup><col class="c-test" /><col /><col class="c-resp" /><col class="c-tipo" /><col class="c-peso" /></colgroup>
+            <thead>
+              <tr><th scope="col">Test</th><th scope="col">Pregunta</th><th scope="col">Respuesta</th><th scope="col">Tipo</th><th scope="col">Peso</th></tr>
+            </thead>
+            <tbody>
+              {f.tests.map((t) => (
+                <tr data-fila data-texto={[t.data.titulo, t.data.corto, ...t.data.alias, t.data.pregunta].join(" ").toLowerCase()} data-tipo={t.data.tipo} data-escala={t.data.escala.join(" ")} data-uso={t.data.uso}>
+                  <th scope="row"><a href={url(`/tests/${t.id}/`)}>{t.data.corto}</a></th>
+                  <td set:html={rico(t.data.pregunta)} />
+                  <td class="iconos">{t.data.escala.map((e) => <Icono grupo="escala" clave={e} tamano={20} />)}</td>
+                  <td class="iconos"><Icono grupo="tipo" clave={t.data.tipo} tamano={20} /></td>
+                  <td class="iconos"><Uso nivel={t.data.uso} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    ))}
+    <p class="vacio" data-vacio hidden>Ningún test coincide con estos filtros. Prueba con otra palabra o quita un filtro.</p>
+  </main>
+</Base>
+
+<script>
+  const f = document.querySelector<HTMLFormElement>(".filtros")!;
+  const filas = [...document.querySelectorAll<HTMLTableRowElement>("[data-fila]")];
+  const secciones = [...document.querySelectorAll<HTMLElement>("[data-familia]")];
+  const contador = document.querySelector("[data-contador]")!;
+  const vacio = document.querySelector<HTMLElement>("[data-vacio]")!;
+  const normalizar = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const valor = (n: string) => (f.elements.namedItem(n) as HTMLInputElement | HTMLSelectElement).value;
+  function filtrar() {
+    const q = normalizar(valor("q").trim());
+    const tipo = valor("tipo");
+    const escala = valor("escala");
+    const uso = Number(valor("uso"));
+    let n = 0;
+    filas.forEach((r) => {
+      const ok =
+        (!q || normalizar(r.dataset.texto!).includes(q)) &&
+        (!tipo || r.dataset.tipo === tipo) &&
+        (!escala || r.dataset.escala!.split(" ").includes(escala)) &&
+        Number(r.dataset.uso) >= uso;
+      r.hidden = !ok;
+      if (ok) n++;
+    });
+    secciones.forEach((s) => (s.hidden = !s.querySelector("[data-fila]:not([hidden])")));
+    contador.textContent = String(n);
+    vacio.hidden = n > 0;
+  }
+  f.addEventListener("input", filtrar);
+</script>
+
+<style>
+  .filtros {
+    position: sticky;
+    top: var(--cabecera);
+    z-index: 15;
+    background: var(--papel);
+    border-bottom: 1px solid var(--reticula-fuerte);
+    font-family: var(--f-titulo);
+    font-size: var(--t-s);
+  }
+  .filtros-dentro {
+    padding: 0.6rem var(--margen);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem 1.2rem;
+  }
+  .filtros label {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-weight: 620;
+  }
+  .filtros input,
+  .filtros select {
+    font: 400 var(--t-s) var(--f-titulo);
+    padding: 0.35rem 0.55rem;
+    border: 1px solid var(--reticula-fuerte);
+    border-radius: 6px;
+    background: var(--papel);
+    color: var(--tinta);
+  }
+  .buscar {
+    position: relative;
+    flex: 1 1 16rem;
+  }
+  .buscar svg {
+    position: absolute;
+    left: 0.6rem;
+    color: var(--tinta-suave);
+    pointer-events: none;
+  }
+  .buscar input {
+    width: 100%;
+    padding-left: 2rem;
+    padding-right: 5.5rem;
+  }
+  /* Recuento integrado al final del buscador */
+  .contador {
+    position: absolute;
+    right: 0.7rem;
+    color: var(--tinta-suave);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .contador b {
+    color: var(--tinta);
+    font-weight: 700;
+  }
+  .catalogo {
+    padding: 0.5rem var(--margen) 3rem;
+  }
+  .familia h2 {
+    margin-top: 2.2rem;
+    scroll-margin-top: 8rem;
+  }
+  .familia table {
+    font-size: var(--t-m);
+    table-layout: fixed;
+  }
+  .c-test {
+    width: 16rem;
+  }
+  .c-resp {
+    width: 6.5rem;
+  }
+  .c-tipo {
+    width: 4rem;
+  }
+  .c-peso {
+    width: 7rem;
+  }
+  .familia th[scope="row"] {
+    font-family: var(--f-titulo);
+    font-size: var(--t-m);
+  }
+  td.iconos {
+    white-space: nowrap;
+  }
+  td.iconos :global(.icono) {
+    margin-right: 0.35rem;
+  }
+  tbody tr {
+    border-bottom: 1px solid var(--reticula);
+  }
+  .vacio {
+    margin-top: 2rem;
+    font-size: var(--t-l);
+  }
+  .visualmente-oculto {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+</style>

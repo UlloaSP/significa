@@ -1,0 +1,310 @@
+---
+titulo: "Test F de razón de varianzas (dos grupos)"
+corto: "F de razón de varianzas"
+alias: ["F-test for equality of variances", "test F de Fisher-Snedecor para varianzas", "var.test", "prueba F de dos varianzas"]
+familia: supuestos
+orden: 110
+tipo: paramétrico
+anio: 1924
+autores: "Ronald A. Fisher (distribución z, 1924); George W. Snedecor (tablas y nombre F, 1934)"
+pregunta: "¿Tienen la misma varianza dos poblaciones normales?"
+resumen: "Divide las dos varianzas muestrales y compara el cociente con una distribución F. Bajo normalidad es el test óptimo y da un IC exacto para el cociente de varianzas; con datos no normales es tan poco robusto que su error tipo I puede multiplicarse por diez, y el problema no desaparece al aumentar n."
+respuesta: "Cuantitativa continua con distribución normal en cada grupo"
+escala: [continua]
+predictor: "Factor con dos niveles independientes"
+diseno: "Dos grupos independientes"
+uso: 3
+usoNota: "Habitual en química analítica y metrología para comparar la precisión de dos métodos; Excel lo ofrece en su complemento de análisis de datos, lo que ha extendido su uso (inadecuado) como test previo a la t."
+requisitos:
+  - texto: "Normalidad en cada grupo, con especial atención a las colas"
+    critico: true
+    comprobar: "Conocimiento de la variable (errores de medida instrumentales suelen ser normales); gráficos QQ por grupo."
+    siFalla: "El error tipo I se dispara con colas pesadas. Usa Brown-Forsythe, Fligner-Killeen o un IC bootstrap del cociente."
+  - texto: "Observaciones independientes dentro de cada grupo"
+    critico: true
+    comprobar: "Por diseño: réplicas independientes, sin deriva temporal del instrumento."
+    siFalla: "Con autocorrelación, la varianza muestral está sesgada y los gl efectivos son menores."
+  - texto: "Grupos independientes entre sí"
+    critico: true
+    comprobar: "Por diseño: muestras distintas o mediciones no emparejadas."
+    siFalla: "Si las mediciones están emparejadas (dos métodos sobre las mismas muestras), usa el test de Pitman-Morgan."
+  - texto: "Al menos 2 observaciones por grupo"
+    critico: false
+    comprobar: "Cuenta las observaciones; con pocos gl el IC del cociente es enorme."
+    siFalla: "Aumenta las réplicas; con menos de unas 10 por grupo solo se detectan cocientes muy grandes."
+efecto: "Cociente de varianzas s₁²/s₂² (o de DE) con IC exacto bajo normalidad; lnVR."
+alternativas: ["brown-forsythe", "fligner-killeen", "levene", "t-welch"]
+graficas: ["Cajas", "QQ", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import QQ from "../../components/graficas/QQ.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Densidades from "../../components/graficas/Densidades.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const m1 = [9.46, 9.73, 9.85, 10.00, 10.09, 10.24, 10.36, 10.57];
+export const m2 = [9.30, 9.72, 9.99, 10.26, 10.44, 10.68, 10.95, 11.19, 11.52, 11.85];
+
+## Qué pregunta responde
+
+El test F de razón de varianzas contrasta si dos poblaciones normales tienen la misma varianza. Es el más antiguo y sencillo de los tests de varianzas: divide una varianza muestral por la otra.
+
+Tiene dos usos muy distintos:
+
+- **Comparar la precisión de dos métodos o instrumentos**, cuando la variabilidad es la pregunta: dos analizadores de glucosa, dos balanzas, dos técnicos, dos laboratorios. Las réplicas de una misma muestra de control suelen tener errores aproximadamente normales, y en ese contexto el test es adecuado. Es habitual en química analítica, validación de métodos y metrología.
+- **Como paso previo a la t de Student**, para decidir si usar la versión de varianzas iguales. Este uso, que la herramienta de Excel ha popularizado, es el que no debe hacerse: la F es el test de varianzas menos robusto y el procedimiento en dos etapas no controla el error tipo I. La alternativa es usar siempre la [t de Welch](/tests/t-welch/).
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto (datos ilustrativos): un laboratorio de farmacocinética clínica compara la precisión de dos técnicas para medir tacrolimus en sangre total, un inmunoensayo y la cromatografía líquida con espectrometría de masas en tándem (LC-MS/MS), con réplicas de un mismo control de concentración asignada 10 ng/mL: 8 réplicas por LC-MS/MS y 10 por inmunoensayo.
+
+<Galeria>
+
+<Cajas titulo="Réplicas del control de tacrolimus por técnica" grupos={[{ nombre: "LC-MS/MS", valores: m1 }, { nombre: "Inmunoensayo", valores: m2 }]} modo="nube" etiquetaY="Tacrolimus (ng/mL)" simulado={false} pie="Cada punto es una medición del mismo control. Qué mirar: la amplitud de cada nube. El inmunoensayo abarca de 9.3 a 11.85 ng/mL; la LC-MS/MS, de 9.46 a 10.57. La nube del inmunoensayo está además algo desplazada hacia arriba, pero eso es sesgo, no imprecisión: el test F no lo mira." />
+
+<QQ titulo="Gráfico QQ de las réplicas del inmunoensayo" valores={m2} banda etiquetaY="Tacrolimus (ng/mL)" simulado={false} pie="Con 10 réplicas, el QQ solo puede detectar desviaciones groseras de la normalidad; no puede verificar la curtosis (el peso de las colas), que es lo que más afecta al test F." />
+
+<DistribucionNula titulo="Distribución F con 9 y 7 gl bajo H₀" dist="f" gl={9} gl2={7} observado={5.089} colas="dos" pie="Referencia para el cociente entre la varianza del inmunoensayo y la de la LC-MS/MS si las dos técnicas fueran igual de precisas. La F es asimétrica: los valores críticos bilaterales al 5 % son 0.24 y 4.82, no simétricos respecto a 1. El cociente observado (5.09) cae justo en la región de rechazo superior." />
+
+<Densidades titulo="Distribuciones F según los gl" desde={0} hasta={5} curvas={[{ nombre: "F(9, 7)", dist: "f", gl: 9, gl2: 7 }, { nombre: "F(30, 30)", dist: "f", gl: 30, gl2: 30 }, { nombre: "F(100, 100)", dist: "f", gl: 100, gl2: 100 }]} etiquetaX="Cociente de varianzas" pie="Con más gl, la F se concentra alrededor de 1 y el test detecta cocientes menores. Con pocos gl, cocientes de 3 o 4 son frecuentes por puro azar." />
+
+</Galeria>
+
+## Origen e historia
+
+Ronald Fisher estudió en 1924 la distribución de $z = \frac{1}{2}\ln\left(s_1^2/s_2^2\right)$ para datos normales, que necesitaba para su análisis de la varianza. George Snedecor publicó en 1934 tablas del cociente sin logaritmo y lo llamó **F** en honor a Fisher. La distribución F es hoy la referencia del ANOVA, de la regresión y de este test.
+
+En 1953, George Box mostró lo que hace a este test tan problemático: su validez depende de la curtosis de la población, no solo de su forma general, y la dependencia no desaparece con muestras grandes. El mismo artículo acuñó el término "robustez" en su sentido estadístico moderno y defendió que no tiene sentido usar un test de varianzas tan frágil para proteger un análisis de medias, como el ANOVA, que es mucho más robusto.
+
+## Intuición
+
+Si dos poblaciones tienen la misma varianza, las varianzas muestrales serán parecidas y su cociente estará cerca de 1. Cuánto puede alejarse de 1 por azar depende de los gl: con pocas observaciones, un cociente de 3 o 4 es frecuente aunque las varianzas sean iguales.
+
+Para datos normales, $(n - 1)s^2/\sigma^2$ sigue una χ² con $n - 1$ gl. El cociente de dos χ² independientes divididas por sus gl es, por definición, una F. Esa derivación usa la normalidad de forma esencial: la varianza de $s^2$ es $2\sigma^4/(n-1)$ solo si la curtosis en exceso es 0. Con curtosis $\gamma_2$, la varianza de $s^2$ es aproximadamente $\sigma^4\left[2/(n-1) + \gamma_2/n\right]$, de modo que el cociente fluctúa mucho más de lo que la F predice, y esa diferencia no se diluye al crecer $n$.
+
+## Hipótesis
+
+$$
+H_0:\ \sigma_1^2 = \sigma_2^2 \qquad H_1:\ \sigma_1^2 \ne \sigma_2^2 \ \ (\text{bilateral})
+$$
+
+Unilaterales: $H_1: \sigma_1^2 > \sigma_2^2$ (por ejemplo, "el método nuevo es más preciso" se plantea como $\sigma^2_{\text{antiguo}} > \sigma^2_{\text{nuevo}}$).
+
+## Estadístico de contraste
+
+$$
+F = \frac{s_1^2}{s_2^2} \ \sim\ F_{n_1 - 1,\ n_2 - 1} \quad \text{bajo } H_0 \text{ y normalidad}
+$$
+
+- $s_1^2, s_2^2$: varianzas muestrales (divisor $n_i - 1$).
+- Grados de libertad: $n_1 - 1$ del numerador y $n_2 - 1$ del denominador.
+
+**Valor p bilateral.** La F no es simétrica, así que el valor p bilateral se calcula como el doble de la cola menor:
+
+$$
+p = 2\min\left\{P\left(F_{n_1-1,\,n_2-1} \le F_{\text{obs}}\right),\ P\left(F_{n_1-1,\,n_2-1} \ge F_{\text{obs}}\right)\right\}.
+$$
+
+Por la propiedad $F_{a,b,\,q} = 1/F_{b,a,\,1-q}$, es equivalente poner la varianza mayor en el numerador y duplicar la cola superior; es lo que hacen muchas tablas.
+
+**Optimalidad.** Bajo normalidad, el test F es el test de cociente de verosimilitudes y es uniformemente más potente entre los tests insesgados para este problema.
+
+## Requisitos y supuestos en detalle
+
+**Normalidad, y en concreto la curtosis.** El resultado de Box indica que, con curtosis en exceso común $\gamma_2$ en ambas poblaciones, el estadístico $\ln F$ tiene, para muestras grandes, una varianza aproximadamente $(1 + \gamma_2/2)$ veces la que supone la teoría normal. En la simulación propia de Significa (10 000 réplicas, varianzas iguales, $\alpha = 0.05$ bilateral):
+
+<div className="tabla-desplazable">
+
+| Distribución | n por grupo | Test F | Levene (media) | Brown-Forsythe | Fligner-Killeen |
+|---|---|---|---|---|---|
+| Normal | 10 | 0.050 | 0.060 | 0.036 | 0.036 |
+| t con 4 gl | 10 | 0.157 | 0.070 | 0.038 | 0.041 |
+| Exponencial | 10 | 0.223 | 0.145 | 0.048 | 0.071 |
+| Lognormal (σ = 1) | 10 | 0.408 | 0.192 | 0.042 | 0.092 |
+| Normal | 30 | 0.050 | 0.051 | 0.042 | 0.041 |
+| t con 4 gl | 30 | 0.222 | 0.058 | 0.044 | 0.047 |
+| Exponencial | 30 | 0.279 | 0.141 | 0.045 | 0.082 |
+| Lognormal (σ = 1) | 30 | 0.525 | 0.186 | 0.040 | 0.100 |
+
+</div>
+
+Con datos exponenciales, el test F rechaza falsamente uno de cada cuatro o cinco casos, y con lognormales, la mitad. Además, pasar de 10 a 30 por grupo **empeora** el error tipo I: un $n$ mayor estima la varianza con más precisión, y la discrepancia entre la variabilidad real de $s^2$ y la supuesta pesa cada vez más en relación con ella.
+
+**Colas ligeras.** Con distribuciones de curtosis negativa (uniforme), el test es conservador y pierde potencia.
+
+**Independencia.** La deriva de un instrumento a lo largo de la serie de réplicas introduce dependencia y sesga la varianza.
+
+## Cómo comprobar los supuestos
+
+La normalidad no se puede verificar bien con 8 o 10 réplicas: ni los tests de normalidad ni los gráficos tienen resolución suficiente para estimar la curtosis, que es lo que importa. La justificación debe venir del conocimiento del proceso: errores de medida de un instrumento estable, sumas de muchas pequeñas perturbaciones. Si no hay razones para suponer normalidad, usa un test robusto.
+
+Como **test previo a la t de Student**, la F reúne los problemas de todos los tests previos (baja potencia con $n$ pequeño, error tipo I del procedimiento en dos etapas) con la peor robustez de la familia. Ver [Levene](/tests/levene/#el-test-previo-de-homocedasticidad-como-filtro) y [Shapiro-Wilk](/tests/shapiro-wilk/#cómo-comprobar-los-supuestos). La recomendación actual es usar directamente la [t de Welch](/tests/t-welch/).
+
+## Robustez y qué hacer si fallan
+
+- **Comparar dispersiones sin suponer normalidad**: [Brown-Forsythe](/tests/brown-forsythe/) o [Fligner-Killeen](/tests/fligner-killeen/).
+- **IC del cociente sin normalidad**: [bootstrap](/tests/bootstrap/) del logaritmo del cociente de DE, o métodos que corrigen por la curtosis estimada.
+- **Mediciones emparejadas** (dos métodos sobre las mismas muestras): test de Pitman-Morgan, que contrasta la correlación entre sumas y diferencias.
+- **Comparar medias**: t de Welch, sin test previo.
+
+## Tamaño del efecto e intervalos
+
+El cociente de varianzas $s_1^2/s_2^2$ (o su raíz, el cociente de DE) es el tamaño del efecto natural. Bajo normalidad tiene un IC exacto:
+
+$$
+IC_{1-\alpha}\left(\frac{\sigma_1^2}{\sigma_2^2}\right) = \left[\frac{F_{\text{obs}}}{F_{1-\alpha/2;\ n_1-1,\ n_2-1}},\ \ \frac{F_{\text{obs}}}{F_{\alpha/2;\ n_1-1,\ n_2-1}}\right].
+$$
+
+El IC para el cociente de DE se obtiene tomando la raíz de los extremos. Este intervalo hereda la falta de robustez del test: con datos no normales, su cobertura real puede ser muy inferior al 95 %.
+
+En metaanálisis se usa $\ln VR = \ln(s_1/s_2)$, con varianza aproximada $\frac{1}{2(n_1-1)} + \frac{1}{2(n_2-1)}$.
+
+## Potencia y tamaño muestral
+
+La potencia del test F bajo normalidad se calcula exactamente con la propia distribución F: si el cociente verdadero es $\rho = \sigma_1^2/\sigma_2^2$, entonces $F_{\text{obs}}/\rho \sim F_{n_1-1,\,n_2-1}$, y
+
+$$
+1 - \beta = P\left(F_{n_1-1,\,n_2-1} \ge \frac{F_{1-\alpha/2}}{\rho}\right) + P\left(F_{n_1-1,\,n_2-1} \le \frac{F_{\alpha/2}}{\rho}\right).
+$$
+
+Tamaños por grupo para potencia del 80 % ($\alpha = 0.05$ bilateral, grupos iguales):
+
+<div className="tabla-desplazable">
+
+| Cociente de varianzas | Cociente de DE | n por grupo |
+|---|---|---|
+| 4 | 2 | 19 |
+| 2 | 1.41 | 68 |
+| 1.5 | 1.22 | 193 |
+
+</div>
+
+Detectar diferencias moderadas de variabilidad exige muestras mucho mayores que detectar diferencias de medias de tamaño comparable. Los tests robustos necesitan todavía algo más.
+
+## Ejemplo resuelto
+
+Un laboratorio de farmacocinética clínica compara la precisión de dos técnicas para medir tacrolimus en sangre total midiendo repetidamente un mismo control de concentración asignada 10 ng/mL (datos ilustrativos):
+
+- LC-MS/MS ($n_1 = 8$): 9.46, 9.73, 9.85, 10.00, 10.09, 10.24, 10.36, 10.57
+- Inmunoensayo ($n_2 = 10$): 9.30, 9.72, 9.99, 10.26, 10.44, 10.68, 10.95, 11.19, 11.52, 11.85
+
+Al ser réplicas de un mismo control en instrumentos estables, la normalidad de los errores de medida es plausible.
+
+**Paso 1. Varianzas.** $s_1^2 = 0.1280$ ($s_1 = 0.358$ ng/mL, coeficiente de variación 3.6 %); $s_2^2 = 0.6514$ ($s_2 = 0.807$ ng/mL, coeficiente de variación 7.6 %).
+
+**Paso 2. Estadístico.** Con el inmunoensayo en el numerador:
+
+$$
+F = \frac{0.6514}{0.1280} = 5.089, \qquad \text{gl} = (9,\ 7).
+$$
+
+**Paso 3. Valor p.** Valores críticos al 5 % bilateral: $F_{0.975;\,9,\,7} = 4.823$ y $F_{0.025;\,9,\,7} = 0.238$. Como $5.089 > 4.823$, se rechaza. Exactamente, $P(F_{9,7} \ge 5.089) = 0.0217$, y el valor p bilateral es $p = 0.043$.
+
+**Paso 4. Intervalo de confianza del cociente.**
+
+$$
+IC_{95\%}\left(\frac{\sigma_2^2}{\sigma_1^2}\right) = \left[\frac{5.089}{4.823},\ \frac{5.089}{0.2383}\right] = [1.06,\ 21.4]
+$$
+
+y para el cociente de DE, $[1.03,\ 4.62]$.
+
+**Interpretación.** El inmunoensayo es menos preciso: su DE es 2.3 veces la de la LC-MS/MS (IC 95 %: 1.03 a 4.62). El intervalo es muy ancho, como corresponde a 7 y 9 gl, y su extremo inferior roza 1: los datos son compatibles con una DE apenas mayor o hasta cuatro veces y media mayor. Para una conclusión firme harían falta más réplicas. El test no dice nada del sesgo del inmunoensayo (su media, 10.59 ng/mL, está por encima de la asignada): eso es otra pregunta.
+
+Como contraste, Brown-Forsythe da $p = 0.040$ y Fligner-Killeen $p = 0.050$ con los mismos datos: aquí la conclusión no depende del test, porque los datos no tienen colas llamativas.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy
+import numpy as np
+from scipy import stats
+
+# Réplicas de un control de tacrolimus de 10 ng/mL
+m1 = np.array([9.46, 9.73, 9.85, 10.00, 10.09, 10.24, 10.36, 10.57])                # LC-MS/MS
+m2 = np.array([9.30, 9.72, 9.99, 10.26, 10.44, 10.68, 10.95, 11.19, 11.52, 11.85])  # inmunoensayo
+
+s1, s2 = m1.var(ddof=1), m2.var(ddof=1)
+F = s2/s1; d1, d2 = len(m2) - 1, len(m1) - 1
+p = 2*min(stats.f.cdf(F, d1, d2), stats.f.sf(F, d1, d2))
+print(round(s1, 4), round(s2, 4), round(F, 3), round(p, 4))    # 0.128 0.6514 5.089 0.0433
+
+# IC 95 % del cociente de varianzas y de DE
+li = F/stats.f.ppf(0.975, d1, d2); ls = F/stats.f.ppf(0.025, d1, d2)
+print(round(li, 3), round(ls, 2), round(np.sqrt(li), 3), round(np.sqrt(ls), 2))  # 1.055 21.36 1.027 4.62
+
+# Alternativas robustas
+print(stats.levene(m1, m2))    # Brown-Forsythe: p = 0.040
+print(stats.fligner(m1, m2))   # p = 0.050
+
+# Potencia: n por grupo para detectar un cociente de 4 con 80 %
+def potencia(rho, n1, n2, a=0.05):
+    d1, d2 = n1 - 1, n2 - 1
+    return stats.f.sf(stats.f.ppf(1 - a/2, d1, d2)/rho, d1, d2) + \
+           stats.f.cdf(stats.f.ppf(a/2, d1, d2)/rho, d1, d2)
+print(next(n for n in range(3, 500) if potencia(4, n, n) >= 0.8))   # 19
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+m1 <- c(9.46, 9.73, 9.85, 10.00, 10.09, 10.24, 10.36, 10.57)                # LC-MS/MS
+m2 <- c(9.30, 9.72, 9.99, 10.26, 10.44, 10.68, 10.95, 11.19, 11.52, 11.85)  # inmunoensayo
+
+var.test(m2, m1)
+# F = 5.0893, num df = 9, denom df = 7, p-value = 0.04331
+# 95 percent confidence interval: 1.055177 21.360225
+# ratio of variances 5.089347
+
+# Unilateral: ¿es el inmunoensayo menos preciso?
+var.test(m2, m1, alternative = "greater")   # p-value = 0.02166
+
+# Alternativas robustas
+d <- data.frame(y = c(m1, m2), g = factor(rep(1:2, c(8, 10))))
+car::leveneTest(y ~ g, data = d)   # Brown-Forsythe
+fligner.test(y ~ g, data = d)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Con réplicas de un control de tacrolimus de 10 ng/mL, la imprecisión del inmunoensayo fue mayor que la de la LC-MS/MS (DE: 0.81 frente a 0.36 ng/mL; F(9, 7) = 5.09, p = .043; cociente de DE = 2.26, IC 95 % [1.03, 4.62]).
+
+Qué no omitir: las DE (o varianzas), qué grupo va en el numerador, los gl, el IC del cociente y, si el test es unilateral, decirlo.
+
+## Errores frecuentes
+
+- **Usar la F como test previo a la t de Student**, la práctica que fomenta la herramienta de Excel.
+- **Suponer que con $n$ grande el problema de la no normalidad desaparece**: no desaparece, empeora.
+- **Calcular el valor p bilateral duplicando la cola equivocada** o tomar el unilateral de Excel (que reporta una sola cola) como bilateral.
+- **Aplicarlo a mediciones emparejadas** como si fueran independientes.
+- **Interpretar la no significación como precisión equivalente**: con pocos gl, el IC del cociente incluye diferencias grandes. Para demostrar equivalencia, usa un enfoque de equivalencia ([TOST](/tests/tost/)) sobre el cociente.
+
+## Variantes, extensiones y estado del arte
+
+- **$F_{\max}$ de Hartley y C de Cochran**: extensiones a k grupos, igual de sensibles a la normalidad (ver [Bartlett](/tests/bartlett/#variantes-extensiones-y-estado-del-arte)).
+- **Pitman-Morgan (1939)**: para varianzas de dos variables medidas sobre los mismos sujetos; contrasta la correlación entre $X + Y$ y $X - Y$, que es cero si y solo si las varianzas son iguales.
+- **Corrección por curtosis**: ajustar los gl de la F con una estimación de la curtosis (en la línea de Layard, 1973); útil con muestras grandes.
+- **Bootstrap** del cociente de DE o de su logaritmo para IC sin normalidad.
+- **Equivalencia de precisión**: en validación de métodos se plantea a veces demostrar que un método no es menos preciso que otro, con un margen predefinido para el cociente de DE.
+
+## Uso en la literatura
+
+El test F de varianzas es estándar en química analítica, metrología y control de calidad para comparar la precisión de métodos, donde la normalidad de los errores es defendible. En ciencias sociales y de la salud su uso más frecuente es como test previo a la t, un uso que la literatura metodológica desaconseja desde Box (1953) y que Zimmerman (2004) mostró contraproducente. Excel lo ofrece como "Prueba F para varianzas de dos muestras" junto a las dos versiones de la t, lo que ha mantenido viva esa práctica.
+
+## Referencias
+
+- Box, G. E. P. (1953). Non-normality and tests on variances. *Biometrika, 40*(3/4), 318–335.
+- Fisher, R. A. (1924). On a distribution yielding the error functions of several well known statistics. *Proceedings of the International Congress of Mathematics, Toronto, 2*, 805–813.
+- Layard, M. W. J. (1973). Robust large-sample tests for homogeneity of variances. *Journal of the American Statistical Association, 68*(341), 195–198.
+- Morgan, W. A. (1939). A test for the significance of the difference between the two variances in a sample from a normal bivariate population. *Biometrika, 31*(1/2), 13–19.
+- Pitman, E. J. G. (1939). A note on normal correlation. *Biometrika, 31*(1/2), 9–12.
+- Snedecor, G. W. (1934). *Calculation and Interpretation of Analysis of Variance and Covariance*. Collegiate Press.
+- Zimmerman, D. W. (2004). A note on preliminary tests of equality of variances. *British Journal of Mathematical and Statistical Psychology, 57*(1), 173–181.

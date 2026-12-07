@@ -1,0 +1,464 @@
+---
+titulo: "MANOVA: análisis multivariante de la varianza"
+corto: "MANOVA"
+alias: ["multivariate analysis of variance", "análisis de varianza multivariante", "ANOVA multivariante", "Wilks' lambda", "traza de Pillai"]
+familia: factoriales
+orden: 30
+tipo: paramétrico
+anio: 1932
+autores: "Samuel S. Wilks (1932); estadísticos alternativos de Lawley (1938), Hotelling (1951), Roy (1953) y Pillai (1955)"
+pregunta: "¿Difieren los grupos en el vector de medias de varias respuestas continuas consideradas conjuntamente?"
+resumen: "Generaliza el ANOVA a varias respuestas continuas: compara vectores de medias usando las matrices de sumas de cuadrados y productos cruzados entre y dentro de grupos. Supone normalidad multivariante y matrices de covarianza iguales; su seguimiento natural es el análisis discriminante, no una batería de ANOVA univariados."
+respuesta: "Dos o más variables cuantitativas continuas, medidas en las mismas unidades experimentales"
+escala: [multivariante]
+predictor: "Uno o más factores categóricos (diseño de una vía o factorial)"
+diseno: "Grupos independientes, entre sujetos; cada unidad aporta un vector de respuestas"
+uso: 3
+usoNota: "Frecuente en psicología, educación, morfometría y ciencias del deporte; desde Huberty y Morris (1989) se critica su uso como «protección» antes de ANOVA univariados, que sigue siendo habitual."
+requisitos:
+  - texto: "Observaciones (vectores) independientes entre unidades"
+    critico: true
+    comprobar: "Por diseño: aleatorización, sin agrupamiento ni medidas repetidas de la misma unidad en filas distintas."
+    siFalla: "Modelos mixtos multivariantes o GEE; si las respuestas son la misma variable en distintos momentos, análisis de medidas repetidas."
+  - texto: "Respuestas cuantitativas continuas, conceptualmente relacionadas"
+    critico: true
+    comprobar: "Por la naturaleza de las variables y por la pregunta: deben formar un constructo o un perfil con sentido conjunto."
+    siFalla: "Si las respuestas no tienen relación conceptual, analízalas por separado con corrección por multiplicidad. Para respuestas ordinales o de recuento, PERMANOVA o modelos generalizados multivariantes."
+  - texto: "Normalidad multivariante de los residuos dentro de cada grupo"
+    critico: false
+    comprobar: "Gráfico QQ de las distancias de Mahalanobis frente a cuantiles de ji cuadrado; tests de Mardia o Henze-Zirkler."
+    siFalla: "Con n por grupo moderado la traza de Pillai es robusta; si no, transformaciones, PERMANOVA o MANOVA por permutación o bootstrap."
+  - texto: "Homogeneidad de las matrices de covarianza entre grupos"
+    critico: true
+    comprobar: "Comparación de las matrices de covarianza y de las DE por grupo; M de Box solo con α = 0.001, por su hipersensibilidad."
+    siFalla: "Con tamaños iguales, traza de Pillai; con tamaños desiguales, versiones robustas (MANOVA tipo Welch, estadístico de James) o métodos de permutación."
+  - texto: "Más unidades que variables en cada grupo, y bastantes más en total"
+    critico: true
+    comprobar: "n de cada grupo mayor que el número de respuestas p; N − g mucho mayor que p."
+    siFalla: "Con p cercano a N, E es casi singular: reduce dimensiones (componentes principales), usa estadísticos para alta dimensión o PERMANOVA."
+  - texto: "Sin colinealidad extrema entre respuestas"
+    critico: true
+    comprobar: "Matriz de correlaciones dentro de grupos; determinante de E."
+    siFalla: "Elimina la variable redundante o combina las respuestas (una suma o un índice) si miden lo mismo."
+  - texto: "Relaciones lineales entre las respuestas"
+    critico: false
+    comprobar: "Matriz de diagramas de dispersión por grupo."
+    siFalla: "Transformaciones; la MANOVA solo aprovecha relaciones lineales entre respuestas."
+  - texto: "Sin atípicos multivariantes"
+    critico: true
+    comprobar: "Distancia de Mahalanobis de cada observación a la media de su grupo, comparada con un cuantil alto de ji cuadrado con p gl."
+    siFalla: "Comprobar el registro; análisis de sensibilidad; métodos robustos o PERMANOVA."
+efecto: "η² multivariante (1 − Λ^(1/s) o V/s); correlaciones canónicas; distancia de Mahalanobis D² entre centroides; coeficientes discriminantes estandarizados y de estructura"
+alternativas: ["hotelling-t2", "permanova", "anova-una-via", "anova-factorial", "modelos-mixtos", "bonferroni-holm"]
+graficas: ["Dispersion", "MediasIC", "Cajas", "Forest", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const ast = [20, 23, 25, 27, 30, 22, 24, 27, 29, 33, 24, 27, 28, 31, 35];
+export const alt = [32, 31, 37, 35, 40, 27, 31, 29, 34, 38, 28, 26, 31, 30, 35];
+export const fib = [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2];
+
+## Qué pregunta responde
+
+El análisis multivariante de la varianza (MANOVA) compara grupos cuando cada unidad aporta **varias respuestas continuas** a la vez. La hipótesis no es sobre una media, sino sobre un **vector de medias** (un centroide): ¿ocupan los grupos el mismo punto en el espacio de las $p$ respuestas?
+
+Ejemplos de uso:
+
+- **Morfometría.** Varias medidas corporales de individuos de distintas poblaciones o especies. Lo interesante suele ser la forma (proporciones), no cada medida por separado.
+- **Psicología y educación.** Un programa que pretende mejorar a la vez varias subescalas de un mismo constructo (por ejemplo, las dimensiones de un cuestionario de bienestar).
+- **Ciencias del deporte y fisiología.** Varias variables de rendimiento o biomarcadores medidos tras distintos protocolos.
+- **Agronomía.** Rendimiento, contenido proteico y peso del grano de distintas variedades.
+
+El MANOVA tiene sentido cuando la pregunta es multivariante: si los grupos difieren en alguna **combinación** de las respuestas. Su ventaja frente a varios ANOVA es que aprovecha las correlaciones entre respuestas. Dos grupos pueden no diferir en ninguna variable por separado y estar claramente separados en una combinación de ellas; el ejemplo resuelto de esta página es de ese tipo.
+
+Si solo hay dos grupos, el MANOVA se reduce a la [T² de Hotelling](/tests/hotelling-t2/). Si las respuestas no son continuas o hay muchas más variables que unidades (comunidades ecológicas, microbioma), la alternativa habitual es [PERMANOVA](/tests/permanova/).
+
+## Gráficas habituales
+
+Todas las gráficas usan el mismo caso, con datos ilustrativos: quince receptores de trasplante hepático a los que se hace una biopsia de protocolo al año del trasplante, clasificados por el estadio de fibrosis (F0, F1 y F2–F3, cinco por grupo), con la AST y la ALT (U/L) medidas el mismo día.
+
+<Galeria>
+
+<Dispersion titulo="ALT frente a AST por estadio de fibrosis" x={ast} y={alt} grupos={fib} nombresGrupos={["F0", "F1", "F2–F3"]} ajuste={false} etiquetaX="AST (U/L)" etiquetaY="ALT (U/L)" pie="Cada punto es un paciente. Dentro de cada estadio, los puntos forman nubes alargadas en diagonal: las dos transaminasas suben y bajan juntas. Las tres nubes se desplazan en dirección perpendicular a esa diagonal, F0 arriba a la izquierda y F2–F3 abajo a la derecha. Esa dirección perpendicular es la función discriminante. Preocuparían nubes de forma u orientación muy distintas (covarianzas desiguales) o puntos aislados." />
+
+<MediasIC titulo="AST por estadio de fibrosis" grupos={[{ nombre: "F0", valores: [20, 23, 25, 27, 30] }, { nombre: "F1", valores: [22, 24, 27, 29, 33] }, { nombre: "F2–F3", valores: [24, 27, 28, 31, 35] }]} etiquetaY="AST (U/L)" pie="Media con IC 95 % en cada estadio. Las medias aumentan de F0 a F2–F3, pero los intervalos se solapan ampliamente." />
+
+<MediasIC titulo="ALT por estadio de fibrosis" grupos={[{ nombre: "F0", valores: [32, 31, 37, 35, 40] }, { nombre: "F1", valores: [27, 31, 29, 34, 38] }, { nombre: "F2–F3", valores: [28, 26, 31, 30, 35] }]} etiquetaY="ALT (U/L)" pie="Las medias disminuyen de F0 a F2–F3, de nuevo con intervalos muy solapados. Mirar cada variable por separado no revela el efecto, y usar estos gráficos para interpretar el MANOVA engaña." />
+
+<Cajas titulo="Puntuaciones en la primera función discriminante" grupos={[{ nombre: "F0", valores: [-3.14, -1.22, -3.37, -1.4, -2.57] }, { nombre: "F1", valores: [0.37, -0.75, 1.68, 0.04, -0.14] }, { nombre: "F2–F3", valores: [0.79, 3.22, 1.12, 3.04, 2.34] }]} modo="nube" etiquetaY="Función discriminante 1 (AST − ALT)" pie="Cada paciente resumido en un solo número: la combinación de AST y ALT que mejor separa los estadios, que aquí es esencialmente AST menos ALT (véase el ejemplo resuelto). En esa combinación los grupos apenas se solapan. Es el gráfico que corresponde al MANOVA." />
+
+<Forest titulo="Diferencia F2–F3 − F0 en cada variable y en el índice AST − ALT" filas={[{ etiqueta: "AST", est: 4.0, li: -1.65, ls: 9.65 }, { etiqueta: "ALT", est: -5.0, li: -10.26, ls: 0.26 }, { etiqueta: "Índice AST − ALT", est: 9.0, li: 6.16, ls: 11.84 }]} etiquetaX="Diferencia de medias (U/L) con IC 95 %" pie="IC individuales con el error de cada ANOVA (12 gl). Cada transaminasa por separado tiene un intervalo ancho que incluye el cero; su diferencia, que elimina la variación común entre pacientes, tiene un intervalo estrecho y lejos de cero. El índice se eligió a la vista del análisis discriminante: es una ilustración, no un contraste confirmatorio." />
+
+<DistribucionNula titulo="Λ de Wilks transformada: F(4, 22) bajo H₀" dist="f" gl={4} gl2={22} observado={6.99} pie="Valores que tomaría el estadístico si los tres estadios tuvieran el mismo vector de medias de AST y ALT. El valor crítico al 5 % es 2.82; el F observado, 6.99, corresponde a p = 0.0009." />
+
+</Galeria>
+
+## Origen e historia
+
+Wilks (1932) generalizó el cociente de verosimilitudes del ANOVA al caso multivariante y obtuvo el estadístico Λ que lleva su nombre. Hotelling había generalizado la t de Student un año antes (1931). Bartlett (1939, 1947) dio la aproximación ji cuadrado de Λ y Rao (1951) la aproximación F que usan hoy los programas.
+
+Pronto aparecieron alternativas, todas funciones de los mismos autovalores: la traza de Lawley (1938) y Hotelling (1951), la raíz mayor de Roy (1953), derivada de su principio de unión-intersección, y la traza de Pillai (1955). Box (1949) propuso el contraste de igualdad de matrices de covarianza que lleva su nombre.
+
+Olson (1974, 1976) comparó por simulación la robustez de los cuatro estadísticos y recomendó la traza de Pillai por su mejor comportamiento ante violaciones de supuestos, una recomendación que ha llegado a los manuales. Huberty y Morris (1989) cuestionaron el uso del MANOVA como paso previo a ANOVA univariados, la práctica más extendida entonces y ahora.
+
+## Intuición
+
+En un ANOVA, la variabilidad se reparte en una suma de cuadrados entre grupos y otra dentro de grupos, y el F compara ambas. En el caso multivariante, cada suma de cuadrados se convierte en una **matriz de sumas de cuadrados y productos cruzados** (SSCP): en la diagonal están las sumas de cuadrados de cada respuesta y fuera de ella los productos cruzados, que recogen cómo covarían las respuestas. Hay una matriz **H** (hipótesis, entre grupos) y una matriz **E** (error, dentro de grupos).
+
+Comparar dos matrices no es tan directo como comparar dos números. La idea clave es buscar la **combinación lineal de las respuestas** $z = a_1 y_1 + \dots + a_p y_p$ que mejor separa los grupos, es decir, la que maximiza el F univariante de $z$. Esa combinación existe, es la primera **función discriminante**, y el cociente máximo entre sus sumas de cuadrados entre y dentro es el mayor autovalor de $E^{-1}H$. Hay tantas funciones discriminantes como autovalores no nulos, $s = \min(p, g - 1)$, cada una incorrelacionada con las anteriores.
+
+Los cuatro estadísticos clásicos son maneras distintas de resumir esos autovalores en un número. Roy se queda con el mayor; los otros tres combinan todos.
+
+¿Por qué puede el MANOVA detectar lo que los ANOVA no ven? Imagina dos medidas muy correlacionadas dentro de cada grupo, como la AST y la ALT, que suben y bajan juntas con la lesión hepatocelular. Si un grupo de pacientes tiene la AST algo más alta y la ALT algo más baja que otro, cada diferencia por separado queda oculta por la enorme variación de las transaminasas entre pacientes. Pero la combinación «AST menos ALT» elimina casi toda esa variación común y revela la diferencia de perfil con mucha claridad.
+
+## Hipótesis
+
+Para $g$ grupos y $p$ respuestas, el modelo es
+
+$$
+\mathbf{y}_{ij} = \boldsymbol{\mu}_i + \boldsymbol{\varepsilon}_{ij}, \qquad \boldsymbol{\varepsilon}_{ij} \sim \mathcal{N}_p(\mathbf{0}, \boldsymbol{\Sigma}) \text{ independientes},
+$$
+
+donde $\mathbf{y}_{ij}$ es el vector de $p$ respuestas de la unidad $j$ del grupo $i$, $\boldsymbol{\mu}_i$ el centroide del grupo y $\boldsymbol{\Sigma}$ la matriz de covarianza, común a todos los grupos. Las hipótesis son
+
+$$
+H_0: \boldsymbol{\mu}_1 = \boldsymbol{\mu}_2 = \dots = \boldsymbol{\mu}_g \qquad \text{frente a} \qquad H_1: \boldsymbol{\mu}_i \neq \boldsymbol{\mu}_{i'} \text{ para algún par } (i, i').
+$$
+
+$H_0$ equivale a que **ninguna** combinación lineal $\mathbf{a}^\top \mathbf{y}$ tenga medias distintas entre grupos. Por eso un MANOVA significativo dice que alguna combinación separa los grupos, no que lo haga una variable concreta. No hay versiones unilaterales. En diseños factoriales, cada efecto (principales e interacciones) tiene su propia matriz H y su propio contraste, con la misma E.
+
+## Estadístico de contraste
+
+**Matrices SSCP.** Con $\bar{\mathbf{y}}_i$ el centroide del grupo $i$, $n_i$ su tamaño y $\bar{\mathbf{y}}$ el centroide global:
+
+$$
+\mathbf{H} = \sum_{i=1}^{g} n_i (\bar{\mathbf{y}}_i - \bar{\mathbf{y}})(\bar{\mathbf{y}}_i - \bar{\mathbf{y}})^\top, \qquad \mathbf{E} = \sum_{i=1}^{g} \sum_{j=1}^{n_i} (\mathbf{y}_{ij} - \bar{\mathbf{y}}_i)(\mathbf{y}_{ij} - \bar{\mathbf{y}}_i)^\top.
+$$
+
+$\mathbf{H}$ tiene $\nu_h = g - 1$ gl y $\mathbf{E}$, $\nu_e = N - g$ gl. $\mathbf{H} + \mathbf{E} = \mathbf{T}$, la matriz SSCP total.
+
+**Autovalores.** Sean $\lambda_1 \geq \lambda_2 \geq \dots \geq \lambda_s \gt 0$ los autovalores no nulos de $\mathbf{E}^{-1}\mathbf{H}$, con $s = \min(p, \nu_h)$. Cada $\lambda_k$ es el cociente SS entre / SS dentro de la $k$-ésima función discriminante, y $r_k^2 = \lambda_k/(1 + \lambda_k)$ es el cuadrado de la $k$-ésima correlación canónica entre las respuestas y los indicadores de grupo.
+
+**Los cuatro estadísticos.**
+
+$$
+\Lambda_{\text{Wilks}} = \frac{\lvert \mathbf{E} \rvert}{\lvert \mathbf{H} + \mathbf{E} \rvert} = \prod_{k=1}^{s} \frac{1}{1 + \lambda_k}, \qquad V_{\text{Pillai}} = \operatorname{tr}\left[\mathbf{H}(\mathbf{H} + \mathbf{E})^{-1}\right] = \sum_{k=1}^{s} \frac{\lambda_k}{1 + \lambda_k},
+$$
+
+$$
+U_{\text{Hotelling-Lawley}} = \operatorname{tr}(\mathbf{E}^{-1}\mathbf{H}) = \sum_{k=1}^{s} \lambda_k, \qquad \theta_{\text{Roy}} = \lambda_1.
+$$
+
+Λ es pequeña cuando hay efecto (es la proporción de varianza generalizada no explicada); las otras tres son grandes. Λ es el cociente de verosimilitudes elevado a $2/N$. Cuando $s = 1$ (dos grupos o una sola respuesta), los cuatro son funciones unas de otras y dan el mismo F exacto.
+
+**Aproximaciones F.** Define $m = (\lvert p - \nu_h \rvert - 1)/2$ y $n = (\nu_e - p - 1)/2$.
+
+*Wilks (Rao, 1951).* Con $t = \sqrt{(p^2 \nu_h^2 - 4)/(p^2 + \nu_h^2 - 5)}$ (o $t = 1$ si el denominador es cero),
+
+$$
+F = \frac{1 - \Lambda^{1/t}}{\Lambda^{1/t}} \cdot \frac{\text{gl}_2}{\text{gl}_1}, \qquad \text{gl}_1 = p\,\nu_h, \qquad \text{gl}_2 = t\left[\nu_e - \frac{p - \nu_h + 1}{2}\right] - \frac{p\,\nu_h - 2}{2}.
+$$
+
+Es exacta cuando $p \leq 2$ o $\nu_h \leq 2$.
+
+*Pillai.*
+
+$$
+F = \frac{2n + s + 1}{2m + s + 1} \cdot \frac{V}{s - V}, \qquad \text{gl}_1 = s(2m + s + 1), \qquad \text{gl}_2 = s(2n + s + 1).
+$$
+
+*Hotelling-Lawley.* La aproximación que usa R es
+
+$$
+F = \frac{2(sn + 1)\, U}{s^2 (2m + s + 1)}, \qquad \text{gl}_1 = s(2m + s + 1), \qquad \text{gl}_2 = 2(sn + 1).
+$$
+
+statsmodels usa, cuando $n \gt 0$, la aproximación de McKeon (1974), con gl del denominador no enteros. Los F difieren algo entre programas; las conclusiones casi nunca.
+
+*Roy.*
+
+$$
+F = \frac{\nu_e - r + \nu_h}{r}\,\lambda_1, \qquad r = \max(p, \nu_h), \qquad \text{gl} = (r,\ \nu_e - r + \nu_h).
+$$
+
+Este F es una **cota superior**: el valor p que produce es demasiado pequeño, salvo cuando $s = 1$. Las tablas exactas de la distribución de la raíz mayor existen, pero los programas generalistas no las usan.
+
+**Cuál elegir.** Cuando la diferencia entre grupos se concentra en una sola dimensión (un autovalor dominante), Roy es el más potente, seguido de Hotelling-Lawley, Wilks y Pillai. Cuando la diferencia se reparte en varias dimensiones, el orden se invierte y Pillai es el más potente. Ante violaciones de supuestos, sobre todo heterogeneidad de covarianzas con tamaños desiguales, Pillai es el más robusto y Roy el que peor se comporta (Olson, 1974). Por eso la recomendación por defecto es Pillai, y por eso R lo usa por defecto en `summary.manova`.
+
+## Requisitos y supuestos en detalle
+
+**Normalidad multivariante.** Que cada respuesta sea normal no basta: todas sus combinaciones lineales deben serlo. La distribución exacta de los estadísticos depende de ello. En la práctica, con tamaños de grupo moderados y parecidos, el nivel del contraste se mantiene razonablemente ante asimetría moderada; las colas pesadas y los atípicos multivariantes son más dañinos.
+
+**Homogeneidad de las matrices de covarianza.** Es el equivalente multivariante de la homocedasticidad y exige más: que coincidan las varianzas de cada respuesta **y** sus covarianzas en todos los grupos. Con tamaños iguales, los estadísticos son bastante robustos; con tamaños desiguales, si el grupo pequeño tiene la mayor dispersión, el contraste se vuelve liberal, y en el caso contrario, conservador, como en el ANOVA.
+
+**Tamaño muestral y número de respuestas.** E debe ser invertible, lo que exige $\nu_e \geq p$; en la práctica conviene bastante más. Cada respuesta añadida que no separa los grupos cuesta gl y potencia. Tampoco conviene incluir respuestas casi colineales: si dos variables son casi la misma, E es casi singular y los resultados son inestables.
+
+**Relación conceptual entre las respuestas.** No es un supuesto matemático, pero sí de interpretación. El MANOVA busca la combinación de respuestas que mejor separa los grupos; si las respuestas no forman un conjunto con sentido, esa combinación puede no significar nada.
+
+**Independencia.** Como en cualquier modelo lineal, sin ella los errores típicos y los contrastes son incorrectos.
+
+## Cómo comprobar los supuestos
+
+1. **Matriz de diagramas de dispersión por grupo.** Muestra la forma de las nubes (que deberían ser elipses de orientación y tamaño parecidos en todos los grupos), relaciones no lineales y atípicos.
+2. **Distancias de Mahalanobis de cada residuo.** Bajo normalidad multivariante, $D_j^2 = \mathbf{e}_j^\top \mathbf{S}^{-1} \mathbf{e}_j$ sigue aproximadamente una ji cuadrado con $p$ gl. Un QQ de las $D_j^2$ frente a los cuantiles de $\chi^2_p$ resume la normalidad multivariante en un solo gráfico, y los puntos por encima de $\chi^2_{p;\,0.999}$ son candidatos a atípicos.
+3. **Tests formales de normalidad multivariante.** Mardia (1970) contrasta asimetría y curtosis multivariantes por separado; Henze y Zirkler (1990) es un contraste ómnibus consistente. Comparten los problemas de cualquier test de normalidad: poca potencia con $n$ pequeño, demasiada con $n$ grande.
+4. **Matrices de covarianza por grupo.** Compara a ojo las varianzas y correlaciones de cada grupo.
+5. **M de Box.** Contrasta $H_0: \boldsymbol{\Sigma}_1 = \dots = \boldsymbol{\Sigma}_g$ con
+
+$$
+M = (N - g)\ln \lvert \mathbf{S}_p \rvert - \sum_{i} (n_i - 1) \ln \lvert \mathbf{S}_i \rvert,
+$$
+
+donde $\mathbf{S}_i$ son las covarianzas de cada grupo y $\mathbf{S}_p = \mathbf{E}/(N - g)$ la combinada; un factor de corrección convierte $M$ en una ji cuadrado (o en una F) aproximada.
+
+<Nota tipo="cuidado" titulo="La M de Box es hipersensible">
+La M de Box es muy sensible a la falta de normalidad: rechaza a menudo porque las distribuciones tienen colas pesadas, no porque las covarianzas difieran. Además, con muestras grandes detecta diferencias sin importancia práctica. Por eso los manuales (por ejemplo, Tabachnick y Fidell) recomiendan evaluarla con α = 0.001 y, si los tamaños de grupo son iguales, darle poco peso. Un valor no significativo con muestras pequeñas tampoco garantiza nada: el test tiene poca potencia justo cuando la heterogeneidad haría más daño.
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+- **Covarianzas heterogéneas con tamaños desiguales.** Usa la traza de Pillai como mínimo. Mejor, alternativas que no suponen homogeneidad: el estadístico de James (1954) o las aproximaciones tipo Welch para MANOVA, o el bootstrap paramétrico de los contrastes de Wald con covarianzas por grupo (paquete `MANOVA.RM` en R, de Friedrich, Konietschke y Pauly).
+- **Falta de normalidad o atípicos.** Transformaciones de las respuestas; MANOVA por permutación (permutando los vectores completos entre grupos, lo que conserva la correlación entre respuestas); [PERMANOVA](/tests/permanova/) con distancia euclídea sobre variables estandarizadas, que equivale a un MANOVA basado en la traza bajo permutación.
+- **Muchas respuestas y pocas unidades.** Reducción de dimensión previa (componentes principales, preespecificada), estadísticos de alta dimensión, o PERMANOVA.
+- **Respuestas ordinales o de recuento.** Modelos generalizados multivariantes o PERMANOVA con una distancia adecuada.
+
+## Tamaño del efecto e intervalos
+
+- **η² multivariante.** A partir de Wilks, $\eta^2_\Lambda = 1 - \Lambda^{1/s}$; a partir de Pillai, $\eta^2_V = V/s$. Con $s = 1$ coinciden con el η² parcial univariante de la combinación discriminante. Con $s \gt 1$, ambas son promedios de las correlaciones canónicas al cuadrado (geométrico y aritmético, respectivamente) y no son intercambiables: informa cuál usas.
+- **Correlaciones canónicas** $r_k = \sqrt{\lambda_k/(1 + \lambda_k)}$: describen cuánto separa cada función discriminante.
+- **Distancia de Mahalanobis entre centroides,** $D^2 = (\bar{\mathbf{y}}_i - \bar{\mathbf{y}}_{i'})^\top \mathbf{S}_p^{-1} (\bar{\mathbf{y}}_i - \bar{\mathbf{y}}_{i'})$: el análogo multivariante de $d^2$ de Cohen para cada par de grupos.
+- **Diferencias de medias de cada respuesta con IC simultáneos** (Bonferroni o del tipo $T^2$) como descripción complementaria.
+
+Los valores de referencia univariantes de Cohen no se trasladan bien al caso multivariante. Interpreta la magnitud en términos de las variables originales a través de la función discriminante.
+
+## Potencia y tamaño muestral
+
+La potencia depende del número de respuestas, de cómo se reparte el efecto entre las dimensiones y de las correlaciones entre respuestas, lo que hace poco fiables las fórmulas cerradas. G\*Power ofrece módulos de MANOVA para efectos globales con un tamaño de efecto $f^2(V)$ basado en la traza de Pillai, pero exige especificar el efecto en esa métrica, poco intuitiva. Lo más fiable es **simular**: especifica los centroides esperados y una matriz de covarianza plausible, genera datos y cuenta los rechazos.
+
+Dos regularidades orientan el diseño. Si el efecto está en una sola variable y las demás son ruido, el MANOVA pierde potencia frente al ANOVA de esa variable, porque paga gl por las variables inútiles. Si el efecto está en una combinación de variables correlacionadas con signos opuestos, el MANOVA gana con mucha diferencia frente a cualquier análisis univariante. Elige las respuestas por la teoría, no por acumulación.
+
+## Ejemplo resuelto
+
+Quince receptores de trasplante hepático se clasifican según el estadio de fibrosis de la biopsia de protocolo al año del trasplante (F0, F1 y F2–F3, cinco por grupo). El mismo día se miden la AST y la ALT, en U/L (datos ilustrativos).
+
+<div className="tabla-desplazable">
+
+| Fibrosis | AST | ALT |
+|---|---|---|
+| F0 | 20, 23, 25, 27, 30 | 32, 31, 37, 35, 40 |
+| F1 | 22, 24, 27, 29, 33 | 27, 31, 29, 34, 38 |
+| F2–F3 | 24, 27, 28, 31, 35 | 28, 26, 31, 30, 35 |
+
+</div>
+
+**Paso 1. Centroides.** F0 $(25, 35)$, F1 $(27, 31.8)$, F2–F3 $(29, 30)$; global $(27, 32.27)$. Al avanzar la fibrosis, la AST sube y la ALT baja. Dentro de cada grupo, las dos transaminasas están muy correlacionadas (0.86, 0.91 y 0.83): los pacientes con más lesión hepatocelular tienen ambas más altas.
+
+**Paso 2. ANOVA univariados, como descripción.** AST: $F(2, 12) = 1.19$, $p = 0.34$. ALT: $F(2, 12) = 2.20$, $p = 0.15$. Ninguno es significativo.
+
+**Paso 3. Matrices SSCP.**
+
+$$
+\mathbf{H} = \begin{pmatrix} 40 & -50 \\ -50 & 64.13 \end{pmatrix}, \qquad \mathbf{E} = \begin{pmatrix} 202 & 163 \\ 163 & 174.8 \end{pmatrix}, \qquad \mathbf{H} + \mathbf{E} = \begin{pmatrix} 242 & 113 \\ 113 & 238.93 \end{pmatrix}.
+$$
+
+Los elementos diagonales de H y E son las SS de los ANOVA univariados. Los productos cruzados cuentan la historia: entre grupos, la covariación es negativa ($-50$); dentro de grupos, fuertemente positiva ($163$; correlación $163/\sqrt{202 \times 174.8} = 0.87$).
+
+**Paso 4. Λ de Wilks.**
+
+$$
+\lvert \mathbf{E} \rvert = 202 \times 174.8 - 163^2 = 8740.6, \qquad \lvert \mathbf{H} + \mathbf{E} \rvert = 242 \times 238.93 - 113^2 = 45052.9, \qquad \Lambda = \frac{8740.6}{45052.9} = 0.1940.
+$$
+
+Con $p = 2$, la aproximación de Rao es exacta y se simplifica a $F = \frac{1 - \sqrt{\Lambda}}{\sqrt{\Lambda}} \cdot \frac{\nu_e - 1}{\nu_h}$, con gl $(2\nu_h,\ 2(\nu_e - 1))$:
+
+$$
+\sqrt{\Lambda} = 0.4405, \qquad F = \frac{0.5595}{0.4405} \times \frac{11}{2} = 6.99, \qquad F(4, 22), \quad p = 0.0009.
+$$
+
+El valor crítico de $F_{4,22}$ al 5 % es 2.82.
+
+**Paso 5. Autovalores.** Las raíces de $\lvert \mathbf{H} - \lambda \mathbf{E} \rvert = 0$, es decir, de $8740.6\,\lambda^2 - 36246.9\,\lambda + 65.33 = 0$, son $\lambda_1 = 4.1452$ y $\lambda_2 = 0.0018$. Comprobación: $1/[(1 + 4.1452)(1 + 0.0018)] = 0.1940$. Casi toda la separación está en una sola dimensión.
+
+**Paso 6. Los cuatro estadísticos.** Con $p = 2$, $\nu_h = 2$, $\nu_e = 12$: $s = 2$, $m = -0.5$, $n = 4.5$.
+
+<div className="tabla-desplazable">
+
+| Estadístico | Valor | F | gl | p |
+|---|---|---|---|---|
+| Λ de Wilks | 0.1940 | 6.99 | 4, 22 | 0.0009 |
+| Traza de Pillai | 0.8074 | 4.06 | 4, 24 | 0.012 |
+| Traza de Hotelling-Lawley (R) | 4.1470 | 10.37 | 4, 20 | 0.0001 |
+| Traza de Hotelling-Lawley (statsmodels, McKeon) | 4.1470 | 11.15 | 4, 12.24 | 0.0005 |
+| Raíz mayor de Roy (cota superior) | 4.1452 | 24.87 | 2, 12 | 0.0001 |
+
+</div>
+
+Pillai, por ejemplo: $V = 4.1452/5.1452 + 0.0018/1.0018 = 0.8074$ y $F = \frac{12}{2} \times \frac{0.8074}{2 - 0.8074} = 4.06$. Como la separación es unidimensional, Roy y Hotelling-Lawley dan los F mayores y Pillai el menor, exactamente lo que predice la teoría. Todos rechazan $H_0$.
+
+**Paso 7. Tamaño del efecto.** $\eta^2_\Lambda = 1 - \sqrt{0.1940} = 0.56$; $\eta^2_V = 0.8074/2 = 0.40$. Correlaciones canónicas: 0.898 y 0.042.
+
+**Paso 8. Seguimiento con análisis discriminante.** La primera función discriminante tiene coeficientes estandarizados (con la DE dentro de grupos) de $+1.92$ para la AST y $-1.96$ para la ALT: es, en esencia, «AST menos ALT», un índice de la relación entre las dos transaminasas. Las puntuaciones medias de cada grupo en esa función son $-2.34$ (F0), $0.24$ (F1) y $2.10$ (F2–F3): un gradiente ordenado. Los coeficientes de estructura (correlación dentro de grupos de cada variable con la función) son pequeños, 0.22 y −0.30, porque ninguna variable por sí sola se parece a la combinación. Esa discrepancia entre coeficientes y estructura es la firma de un efecto que existe solo en la combinación.
+
+**Paso 9. Supuestos.** M de Box: $\chi^2(6) = 0.56$, $p = 0.997$. Henze-Zirkler sobre los residuos: $p = 0.061$. Con cinco pacientes por grupo, ninguno de los dos tests tiene potencia para detectar violaciones moderadas; el diagrama de dispersión por grupo muestra nubes de forma y orientación parecidas.
+
+**Interpretación.** Los tres estadios difieren en el perfil de transaminasas: a igual nivel general, los pacientes con fibrosis F2–F3 tienen la AST relativamente más alta y la ALT relativamente más baja que los F0, con los F1 en posición intermedia, es decir, un cociente AST/ALT mayor cuanto más avanzada la fibrosis. Esa diferencia es invisible en los análisis por variable porque la variación de las transaminasas entre pacientes la enmascara. Es una asociación transversal en datos ilustrativos, no un criterio para estadificar la fibrosis.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: MANOVA y análisis discriminante">
+<Fragment slot="python">
+
+```python
+# pip install numpy pandas statsmodels pingouin
+import numpy as np
+import pandas as pd
+from statsmodels.multivariate.manova import MANOVA
+import statsmodels.formula.api as smf
+from statsmodels.stats.anova import anova_lm
+import pingouin as pg
+
+# AST y ALT (U/L) al año del trasplante según el estadio de fibrosis; datos ilustrativos
+d = pd.DataFrame({
+    "fib": ["F0"] * 5 + ["F1"] * 5 + ["F2-F3"] * 5,
+    "ast": [20, 23, 25, 27, 30, 22, 24, 27, 29, 33, 24, 27, 28, 31, 35],
+    "alt": [32, 31, 37, 35, 40, 27, 31, 29, 34, 38, 28, 26, 31, 30, 35],
+})
+
+# MANOVA: las cuatro estadísticas con sus aproximaciones F
+fit = MANOVA.from_formula("ast + alt ~ fib", data=d)
+print(fit.mv_test())
+# Wilks' lambda           0.1940  4  22.0000   6.9869  0.0009
+# Pillai's trace          0.8074  4  24.0000   4.0624  0.0118
+# Hotelling-Lawley trace  4.1470  4  12.2353  11.1539  0.0005   (aprox. de McKeon)
+# Roy's greatest root     4.1452  2  12.0000  24.8710  0.0001   (cota superior)
+
+# Matrices SSCP H (entre) y E (dentro) y autovalores de E^-1 H
+Y = d[["ast", "alt"]].to_numpy(float)
+media = Y.mean(axis=0)
+H = np.zeros((2, 2)); E = np.zeros((2, 2))
+for _, s in d.groupby("fib"):
+    Yg = s[["ast", "alt"]].to_numpy(float); mg = Yg.mean(axis=0)
+    H += len(Yg) * np.outer(mg - media, mg - media)
+    E += (Yg - mg).T @ (Yg - mg)
+print(H); print(E)       # H = [[40, -50], [-50, 64.13]]; E = [[202, 163], [163, 174.8]]
+lam = np.sort(np.linalg.eigvals(np.linalg.solve(E, H)).real)[::-1]
+print(lam)               # [4.1452, 0.0018]
+
+# ANOVA univariados (solo como descripción): ninguno es significativo
+for v in ["ast", "alt"]:
+    print(v, anova_lm(smf.ols(f"{v} ~ fib", data=d).fit()).iloc[0, [3, 4]].round(3).tolist())
+# ast [1.188, 0.338] ; alt [2.201, 0.153]
+
+# Seguimiento: función discriminante (coeficientes estandarizados y de estructura)
+vec = np.linalg.eig(np.linalg.solve(E, H))
+a = vec[1][:, np.argmax(vec[0].real)].real
+S_w = E / (len(d) - 3)
+a = a / np.sqrt(a @ S_w @ a)
+print("estandarizados:", (a * np.sqrt(np.diag(S_w))).round(2))        # [ 1.92 -1.96] (el signo global es arbitrario)
+print("estructura:", ((S_w @ a) / np.sqrt(np.diag(S_w))).round(2))     # [ 0.22 -0.30]
+print("correlación canónica:", np.sqrt(lam / (1 + lam)).round(3))      # [0.898 0.042]
+
+# Supuestos: M de Box y normalidad multivariante de los residuos
+print(pg.box_m(d, dvs=["ast", "alt"], group="fib"))  # chi2 = 0.556, gl = 6, p = 0.997
+res = Y - d.groupby("fib")[["ast", "alt"]].transform("mean").to_numpy()
+print(pg.multivariate_normality(res))   # Henze-Zirkler: p = 0.061
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("car", "heplots", "candisc", "MASS"))
+# AST y ALT (U/L) al año del trasplante según el estadio de fibrosis; datos ilustrativos
+d <- data.frame(
+  fib = factor(rep(c("F0", "F1", "F2-F3"), each = 5)),
+  ast = c(20, 23, 25, 27, 30, 22, 24, 27, 29, 33, 24, 27, 28, 31, 35),
+  alt = c(32, 31, 37, 35, 40, 27, 31, 29, 34, 38, 28, 26, 31, 30, 35)
+)
+
+m <- manova(cbind(ast, alt) ~ fib, data = d)
+summary(m)                             # Pillai (por defecto): 0.807, F(4, 24) = 4.06, p = 0.012
+summary(m, test = "Wilks")             # 0.194, F(4, 22) = 6.99, p = 0.0009
+summary(m, test = "Hotelling-Lawley")  # 4.147, F(4, 20) = 10.37, p = 0.0001
+summary(m, test = "Roy")               # 4.145, F(2, 12) = 24.87 (cota superior)
+summary(m)$SS                          # matrices H (fib) y E (Residuals)
+
+# Con car: tipo II o III en diseños factoriales, y las cuatro estadísticas
+car::Manova(lm(cbind(ast, alt) ~ fib, data = d))
+
+# Homogeneidad de covarianzas (evaluar con alfa = 0.001)
+heplots::boxM(d[, c("ast", "alt")], d$fib)   # chi2(6) = 0.56, p = 0.997
+
+# Seguimiento: análisis discriminante canónico
+cd <- candisc::candisc(lm(cbind(ast, alt) ~ fib, data = d))
+cd                     # correlación canónica 0.898; autovalor 4.145
+cd$coeffs.std          # coeficientes estandarizados ≈ (1.92, -1.96), signo arbitrario
+cd$structure           # coeficientes de estructura
+plot(cd)               # puntuaciones canónicas por grupo
+
+# Alternativa con MASS
+MASS::lda(fib ~ ast + alt, data = d)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Se compararon la AST y la ALT al año del trasplante entre tres estadios de fibrosis (F0, F1 y F2–F3) mediante un MANOVA de una vía. Las matrices de covarianza fueron homogéneas según la M de Box, $\chi^2(6) = 0.56$, $p = .997$, aunque con cinco pacientes por grupo el contraste tiene escasa potencia. Los grupos difirieron en el vector de medias, traza de Pillai $V = 0.81$, $F(4, 24) = 4.06$, $p = .012$, $\eta^2 = .40$ (Λ de Wilks $= 0.19$, $F(4, 22) = 6.99$, $p < .001$). Un análisis discriminante canónico mostró que la separación se concentra en una función (correlación canónica $= .90$) con coeficientes estandarizados de 1.92 para la AST y −1.96 para la ALT, que contrapone ambas transaminasas: de F0 a F2–F3, la AST es relativamente más alta y la ALT más baja. Ninguna variable difirió por separado (AST: $F(2, 12) = 1.19$, $p = .34$; ALT: $F(2, 12) = 2.20$, $p = .15$).
+
+No omitas: qué estadístico se usa como principal y por qué, las aproximaciones F con sus gl, los centroides y las matrices de covarianza (o al menos DE y correlaciones por grupo), cómo se comprobaron los supuestos y el análisis de seguimiento.
+
+## Errores frecuentes
+
+1. **Usar el MANOVA como «protección» antes de ANOVA univariados.** Es el uso más común y el menos justificado (Huberty y Morris, 1989). Un MANOVA significativo no protege la tasa de error de los ANOVA univariados posteriores salvo en casos muy particulares, porque el MANOVA puede ser significativo por una sola variable y los demás ANOVA heredan un «permiso» que no les corresponde. Si las preguntas son univariantes, haz ANOVA con corrección por multiplicidad ([Holm](/tests/bonferroni-holm/)) y olvida el MANOVA. Si la pregunta es multivariante, sigue con análisis discriminante.
+2. **Interpretar el MANOVA con ANOVA univariados.** Como muestra el ejemplo, el efecto puede estar solo en la combinación. Los ANOVA univariados posteriores dirían «no hay diferencias» y contradirían al MANOVA.
+3. **Leer los coeficientes discriminantes estandarizados como importancia.** Con respuestas correlacionadas son inestables, como los coeficientes de una regresión con colinealidad. Informa también los coeficientes de estructura y explica la diferencia.
+4. **Meter muchas respuestas «por si acaso».** Cada respuesta sin efecto cuesta potencia y complica la interpretación.
+5. **Usar Roy con su F como si fuera exacto.** Es una cota superior; su valor p es demasiado pequeño.
+6. **Fiarse de la M de Box en cualquier dirección.** Rechaza por no normalidad y, con muestras pequeñas, no detecta nada.
+7. **Analizar medidas repetidas de una misma variable como si fueran respuestas distintas sin pensarlo.** El MANOVA de perfiles es una opción legítima para medidas repetidas, pero entonces las hipótesis interesantes (paralelismo, nivel, planitud) son otras; ver [ANOVA de medidas repetidas](/tests/anova-medidas-repetidas/) y [modelos mixtos](/tests/modelos-mixtos/).
+
+## Variantes, extensiones y estado del arte
+
+- **MANCOVA.** Añade covariables continuas; mismas precauciones que el [ANCOVA](/tests/ancova/).
+- **MANOVA factorial.** Cada efecto tiene su matriz H; los tipos de sumas de cuadrados se generalizan a matrices SSCP (`car::Manova`).
+- **Análisis de perfiles y MANOVA de medidas repetidas.** Trata las mediciones en distintos momentos como un vector y evita el supuesto de esfericidad, a costa de gl.
+- **Versiones sin homogeneidad de covarianzas.** Estadístico de James (1954), aproximaciones de tipo Welch y los estadísticos de tipo Wald y ANOVA con remuestreo de `MANOVA.RM`.
+- **Permutación y distancias.** [PERMANOVA](/tests/permanova/) (Anderson, 2001) generaliza la idea a cualquier medida de distancia y obtiene la distribución nula por permutación; con distancia euclídea es un MANOVA basado en la traza de H dividida por la traza de E, que ignora las correlaciones entre respuestas.
+- **Alta dimensión.** Cuando $p$ se acerca a $N$ o lo supera, los estadísticos clásicos no existen; hay propuestas basadas en trazas (Bai y Saranadasa, 1996, para dos muestras) y métodos regularizados.
+- **Modelos multivariantes de respuesta.** Hoy muchas preguntas multivariantes se plantean con modelos mixtos multivariantes, modelos de ecuaciones estructurales (con las respuestas como indicadores de un constructo latente) o, en ecología, modelos lineales generalizados multivariantes (paquete `mvabund`).
+
+## Uso en la literatura
+
+El MANOVA aparece sobre todo en psicología, educación, ciencias del deporte y morfometría. La revisión de Keselman et al. (1998) sobre artículos de investigación educativa encontró que la mayoría de los estudios con MANOVA lo seguían de ANOVA univariados, la práctica que Huberty y Morris (1989) desaconsejaron, y muy pocos informaban de un análisis discriminante; Warne (2014) ofrece una guía práctica de la alternativa. En morfometría y taxonomía, el MANOVA con análisis discriminante canónico es un análisis de referencia, a menudo sobre medidas transformadas logarítmicamente o sobre coordenadas de forma. En ecología de comunidades y microbioma, donde las respuestas son abundancias de muchas especies, ha sido desplazado por PERMANOVA. La recomendación de manual (Tabachnick y Fidell; Rencher y Christensen) es informar la traza de Pillai como estadístico principal cuando hay dudas sobre los supuestos.
+
+## Referencias
+
+- Anderson, M. J. (2001). A new method for non-parametric multivariate analysis of variance. *Austral Ecology, 26*(1), 32–46.
+- Bai, Z., y Saranadasa, H. (1996). Effect of high dimension: By an example of a two sample problem. *Statistica Sinica, 6*(2), 311–329.
+- Box, G. E. P. (1949). A general distribution theory for a class of likelihood criteria. *Biometrika, 36*(3–4), 317–346.
+- Henze, N., y Zirkler, B. (1990). A class of invariant consistent tests for multivariate normality. *Communications in Statistics — Theory and Methods, 19*(10), 3595–3617.
+- Hotelling, H. (1951). A generalized T test and measure of multivariate dispersion. En J. Neyman (Ed.), *Proceedings of the Second Berkeley Symposium on Mathematical Statistics and Probability*. University of California Press.
+- Huberty, C. J., y Morris, J. D. (1989). Multivariate analysis versus multiple univariate analyses. *Psychological Bulletin, 105*(2), 302–308.
+- James, G. S. (1954). Tests of linear hypotheses in univariate and multivariate analysis when the ratios of the population variances are unknown. *Biometrika, 41*(1–2), 19–43.
+- Keselman, H. J., Huberty, C. J., Lix, L. M., et al. (1998). Statistical practices of educational researchers: An analysis of their ANOVA, MANOVA, and ANCOVA analyses. *Review of Educational Research, 68*(3), 350–386.
+- Lawley, D. N. (1938). A generalization of Fisher's z test. *Biometrika, 30*(1–2), 180–187.
+- Mardia, K. V. (1970). Measures of multivariate skewness and kurtosis with applications. *Biometrika, 57*(3), 519–530.
+- McKeon, J. J. (1974). F approximations to the distribution of Hotelling's $T_0^2$. *Biometrika, 61*(2), 381–383.
+- Olson, C. L. (1974). Comparative robustness of six tests in multivariate analysis of variance. *Journal of the American Statistical Association, 69*(348), 894–908.
+- Olson, C. L. (1976). On choosing a test statistic in multivariate analysis of variance. *Psychological Bulletin, 83*(4), 579–586.
+- Pillai, K. C. S. (1955). Some new test criteria in multivariate analysis. *The Annals of Mathematical Statistics, 26*(1), 117–121.
+- Rao, C. R. (1951). An asymptotic expansion of the distribution of Wilks' criterion. *Bulletin of the International Statistical Institute, 33*(2), 177–180.
+- Rencher, A. C., y Christensen, W. F. (2012). *Methods of Multivariate Analysis* (3.ª ed.). Wiley.
+- Roy, S. N. (1953). On a heuristic method of test construction and its use in multivariate analysis. *The Annals of Mathematical Statistics, 24*(2), 220–238.
+- Tabachnick, B. G., y Fidell, L. S. (2019). *Using Multivariate Statistics* (7.ª ed.). Pearson.
+- Warne, R. T. (2014). A primer on multivariate analysis of variance (MANOVA) for behavioral scientists. *Practical Assessment, Research & Evaluation, 19*(17).
+- Wilks, S. S. (1932). Certain generalizations in the analysis of variance. *Biometrika, 24*(3–4), 471–494.

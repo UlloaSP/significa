@@ -1,0 +1,578 @@
+---
+titulo: "ANOVA de medidas repetidas de un factor"
+corto: "ANOVA de medidas repetidas"
+alias: ["repeated measures ANOVA", "RM-ANOVA", "ANOVA intrasujetos", "within-subjects ANOVA", "ANOVA de bloques aleatorizados con sujetos", "split-plot en el tiempo"]
+familia: k-relacionados
+orden: 10
+tipo: paramétrico
+anio: 1925
+autores: "Ronald A. Fisher (bloques aleatorizados, 1925–1935); corrección de esfericidad de George E. P. Box (1954), Samuel W. Greenhouse y Seymour Geisser (1959) y Huynh Huynh y Leonard S. Feldt (1976); test de esfericidad de John W. Mauchly (1940)"
+pregunta: "¿Cambia la media de una respuesta entre k condiciones o momentos medidos en los mismos sujetos?"
+resumen: "Compara k medias medidas en los mismos sujetos separando la variabilidad estable entre personas de la variabilidad dentro de cada persona, lo que da mucha más potencia que un diseño entre sujetos. Exige esfericidad (varianzas iguales de todas las diferencias entre condiciones); si falla se corrigen los gl con Greenhouse-Geisser o Huynh-Feldt, o se usa el enfoque multivariante. Hoy suele preferirse un modelo mixto, que admite datos incompletos y estructuras de covarianza flexibles."
+respuesta: "Cuantitativa continua (escala de intervalo o de razón)"
+escala: [continua]
+predictor: "Un factor intrasujetos con k ≥ 3 niveles (condiciones o momentos); con k = 2 equivale a la t pareada"
+diseno: "Cada sujeto (o bloque) se mide en todas las condiciones; datos completos"
+uso: 4
+usoNota: "Muy usado en psicología experimental, neurociencia, ciencias del deporte y ensayos clínicos con seguimiento; en estudios longitudinales con pérdidas se está sustituyendo por modelos mixtos, y los artículos omiten con frecuencia la corrección de esfericidad que aplicaron."
+requisitos:
+  - texto: "Sujetos independientes entre sí; las medidas de un mismo sujeto pueden estar correlacionadas"
+    critico: true
+    comprobar: "Por diseño: cada sujeto es una unidad independiente (sin agrupamiento en familias, aulas o centros por encima del sujeto)."
+    siFalla: "Modelos mixtos con efectos aleatorios anidados (sujetos dentro de centros)."
+  - texto: "Datos completos: cada sujeto medido en las k condiciones"
+    critico: true
+    comprobar: "Contar valores perdidos por sujeto y condición."
+    siFalla: "El ANOVA elimina al sujeto entero si le falta una medida; un modelo mixto usa todos los datos disponibles y es válido si los datos faltan al azar (MAR)."
+  - texto: "Esfericidad: la varianza de la diferencia entre cada par de condiciones es la misma"
+    critico: true
+    comprobar: "Varianzas de las diferencias por pares, matriz de covarianzas, ε de Greenhouse-Geisser. El test de Mauchly es poco fiable como filtro."
+    siFalla: "Corrección de Greenhouse-Geisser o Huynh-Feldt de los gl; enfoque multivariante (MANOVA de perfiles); modelo mixto con covarianza no estructurada o AR(1); contrastes con su propio término de error."
+  - texto: "Respuesta cuantitativa en escala de intervalo o de razón"
+    critico: true
+    comprobar: "Por el instrumento."
+    siFalla: "Friedman o modelos mixtos ordinales para respuestas ordinales."
+  - texto: "Normalidad multivariante de las k medidas (en la práctica, de los residuos y de las diferencias)"
+    critico: false
+    comprobar: "QQ de los residuos del modelo aditivo y de las diferencias entre condiciones."
+    siFalla: "Friedman, ANOVA de medidas repetidas con medias recortadas (WRS2::rmanova) o bootstrap por sujetos."
+  - texto: "Aditividad sujeto × condición: el efecto de la condición es parecido en todos los sujetos (salvo error)"
+    critico: false
+    comprobar: "Gráfico de perfiles individuales (líneas por sujeto); test de no aditividad de Tukey."
+    siFalla: "Modelo mixto con pendientes aleatorias por sujeto; transformación si el efecto es proporcional al nivel."
+  - texto: "Ausencia de efectos de orden o arrastre (en condiciones experimentales, no en momentos temporales)"
+    critico: false
+    comprobar: "Por diseño: contrabalanceo del orden de las condiciones; comparar resultados por orden de presentación."
+    siFalla: "Incluir el orden como factor; diseños de cuadrado latino; periodos de lavado."
+efecto: "η² generalizado (η²_G, comparable con diseños entre sujetos), η² parcial (η²_p), diferencias de medias por pares con IC y d_z"
+alternativas: ["modelos-mixtos", "friedman", "hotelling-t2", "page", "gee"]
+graficas: ["Interaccion", "MediasIC", "DistribucionNula", "Dispersion", "QQ", "Forest", "Potencia"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Interaccion from "../../components/graficas/Interaccion.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import QQ from "../../components/graficas/QQ.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Potencia from "../../components/graficas/Potencia.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const datos = [[80, 74, 68], [70, 68, 60], [88, 80, 66], [76, 74, 70], [84, 76, 64], [64, 64, 62], [78, 70, 58], [68, 62, 64]];
+export const mediasT = [76, 71, 64];
+export const observados = datos.flat();
+export const ajustados = datos.flatMap((fila) => {
+  const ms = fila.reduce((a, b) => a + b, 0) / 3;
+  return fila.map((_, j) => ms + mediasT[j] - 1688 / 24);
+});
+export const residuos = observados.map((v, i) => v - ajustados[i]);
+
+## Qué pregunta responde
+
+El ANOVA de medidas repetidas compara las medias de $k$ condiciones cuando **los mismos sujetos** se miden en todas ellas. Es la generalización de la [t pareada](/tests/t-pareada/) a más de dos medidas y el caso más sencillo de diseño intrasujetos. Aparece en dos tipos de estudio:
+
+- **Experimentos con condiciones intrasujetos:** tiempos de reacción de cada participante en tres niveles de dificultad; activación cerebral ante cuatro tipos de estímulo; rendimiento con tres interfaces que cada usuario prueba en orden contrabalanceado.
+- **Seguimiento en el tiempo:** una escala clínica medida en la visita basal, a las 4 y a las 12 semanas; el peso de animales cada semana; el rendimiento de deportistas antes, durante y después de un programa.
+
+La ventaja del diseño es estadística. Las personas difieren mucho entre sí: unas son más rápidas, más ansiosas o más fuertes que otras en todas las condiciones. En un diseño entre sujetos esas diferencias estables forman parte del error; en uno intrasujetos se pueden **restar**, porque cada sujeto sirve de control de sí mismo. El error que queda es solo la inconsistencia de cada sujeto entre condiciones, normalmente mucho menor. El resultado es más [potencia](/conceptos/potencia/) con menos participantes.
+
+El precio es un supuesto adicional, la **esfericidad**, y una sensibilidad mayor a los datos incompletos. Por ambos motivos, en estudios longitudinales los [modelos mixtos](/tests/modelos-mixtos/) han desplazado en buena medida a este ANOVA.
+
+## Gráficas habituales
+
+El caso de esta página (datos ilustrativos): 8 receptores de trasplante hepático en tratamiento con tacrolimus, a los que se mide el filtrado glomerular estimado (FGe, CKD-EPI, en mL/min/1.73 m²) al mes, a los 6 meses y a los 12 meses del trasplante. La pregunta es si el FGe medio cambia a lo largo del primer año. Cada paciente aporta las tres medidas.
+
+<Galeria>
+
+<Interaccion titulo="Perfiles individuales de cuatro pacientes" nivelesA={["Mes 1", "Mes 6", "Mes 12"]} lineas={[{ nombre: "Paciente 3", medias: [88, 80, 66] }, { nombre: "Paciente 1", medias: [80, 74, 68] }, { nombre: "Paciente 8", medias: [68, 62, 64] }, { nombre: "Paciente 6", medias: [64, 64, 62] }]} etiquetaX="Momento tras el trasplante" etiquetaY="FGe (mL/min/1.73 m²)" pie="Una línea por paciente. Qué mirar: si las líneas son aproximadamente paralelas (cada paciente cambia lo mismo) o divergen. Aquí el paciente 3 pierde 22 mL/min/1.73 m² y el 6 solo 2; esa heterogeneidad en el cambio es la que rompe la esfericidad. Con más pacientes se dibujan todas las líneas, finas y semitransparentes, con la media superpuesta." />
+
+<MediasIC titulo="FGe medio por momento con IC 95 % intrasujetos (Cousineau-Morey)" grupos={[{ nombre: "Mes 1", media: 76, li: 72.37, ls: 79.63 }, { nombre: "Mes 6", media: 71, li: 69.45, ls: 72.55 }, { nombre: "Mes 12", media: 64, li: 59.49, ls: 68.51 }]} etiquetaY="FGe medio (mL/min/1.73 m²)" pie="Intervalos calculados tras restar a cada paciente su media y sumar la media general, con la corrección de Morey (2008). Reflejan la precisión de las comparaciones dentro de cada paciente. Los IC habituales incluirían las diferencias estables entre pacientes, que el análisis descuenta: serían mucho más anchos e invitarían a concluir que las medias no difieren." />
+
+<DistribucionNula titulo="Distribución F con 2 y 14 gl bajo H₀ (sin corregir)" dist="f" gl={2} gl2={14} observado={16.96} etiquetaX="F" pie="Curva de referencia si el FGe medio no cambiara. Región de rechazo a partir de 3.74; el valor p sin corregir es 0.00018. Con la corrección de Greenhouse-Geisser (gráfica siguiente) la referencia pasa a ser una F con 1.14 y 7.95 gl, con valor crítico 5.15 y p = 0.0029: el mismo F, otra distribución." />
+
+<DistribucionNula titulo="Distribución F con 1.14 y 7.95 gl (Greenhouse-Geisser)" dist="f" gl={1.136} gl2={7.955} observado={16.96} etiquetaX="F" pie="La misma F observada frente a la distribución con los gl corregidos por la falta de esfericidad. La cola derecha es mucho más pesada y el valor p sube a 0.0029." />
+
+<Dispersion titulo="Residuos del modelo aditivo frente a ajustados" x={ajustados} y={observados} modo="residuos" pie="Los ajustados son media del paciente + media del momento − media general. Qué mirar: una nube sin forma alrededor de 0. Un embudo o una curva indicarían que el efecto del tiempo no es igual en todos, por ejemplo una pérdida proporcional al filtrado de partida." />
+
+<QQ titulo="QQ normal de los residuos" valores={residuos} etiquetaY="Residuo (mL/min/1.73 m²)" pie="Si los residuos fueran normales, los puntos seguirían la recta. Los 24 residuos no son independientes (suman cero por paciente y por momento), así que el gráfico es orientativo. Sin desviaciones marcadas." />
+
+<Forest titulo="Cambios entre momentos (IC 95 % con Bonferroni)" filas={[{ etiqueta: "Mes 6 − mes 1", est: -5, li: -8.55, ls: -1.45 }, { etiqueta: "Mes 12 − mes 1", est: -12, li: -20.69, ls: -3.31 }, { etiqueta: "Mes 12 − mes 6", est: -7, li: -13.14, ls: -0.86 }]} referencia={0} etiquetaX="Diferencia media del FGe (mL/min/1.73 m²) con IC simultáneo" pie="Cada intervalo usa la variabilidad de su propia diferencia entre pacientes. El del cambio del mes 1 al 12 es el más ancho porque es el cambio más heterogéneo, el reflejo directo de la falta de esfericidad." />
+
+</Galeria>
+
+## Origen e historia
+
+La lógica del diseño viene de los **bloques aleatorizados** de Fisher en Rothamsted (1925, 1935): agrupar parcelas parecidas en bloques, aplicar todos los tratamientos dentro de cada bloque y descontar la variación entre bloques. En el ANOVA de medidas repetidas el bloque es el sujeto.
+
+Trasladar la idea a personas medidas varias veces planteó un problema que las parcelas no tenían: las medidas de un mismo sujeto pueden estar más correlacionadas cuanto más próximas son en el tiempo, y entonces la F deja de seguir una distribución F. Mauchly (1940) propuso un test de **esfericidad** de la matriz de covarianzas. Box (1954) demostró que, si la esfericidad falla, la F sigue aproximadamente una F con los gl multiplicados por un factor $\varepsilon \le 1$, y Greenhouse y Geisser (1959) propusieron estimar ese factor con los datos y dieron además el test conservador de cota inferior. Huynh y Feldt (1970) establecieron que la esfericidad (y no la simetría compuesta, más restrictiva) es la condición necesaria y suficiente para que la F sea exacta, y en 1976 propusieron su estimador de $\varepsilon$, menos sesgado que el de Greenhouse-Geisser cuando la esfericidad casi se cumple. Lecoutre (1991) corrigió un error en esa fórmula para diseños con grupos.
+
+En paralelo se desarrolló el **enfoque multivariante**, que trata las $k$ medidas como un vector y aplica la T² de Hotelling a las diferencias entre condiciones, sin suponer esfericidad. O'Brien y Kaiser (1985) lo popularizaron en psicología. Desde los años noventa, los **modelos mixtos** (Laird y Ware, 1982) se han convertido en el estándar para datos longitudinales en biomedicina (Gueorguieva y Krystal, 2004) y, con algo más de retraso, en psicología y lingüística (Baayen, Davidson y Bates, 2008).
+
+## Intuición
+
+Piensa en la tabla de datos como una matriz: una fila por sujeto y una columna por condición. La variabilidad total de la tabla tiene tres fuentes:
+
+1. **Entre filas (sujetos).** Unos sujetos puntúan alto en todo y otros bajo. Es variabilidad real, pero no informa sobre las condiciones.
+2. **Entre columnas (condiciones).** Si las medias de las columnas difieren, es el efecto que se quiere contrastar.
+3. **El resto (interacción sujeto × condición).** Lo que queda cuando a cada celda se le quitan el nivel de su fila y el de su columna: cuánto se aparta cada sujeto del patrón medio de cambio. Es el **error** contra el que se juzga el efecto de las condiciones.
+
+Comparado con un ANOVA entre sujetos con los mismos números, la suma de cuadrados de los sujetos sale del error. Si las diferencias individuales son grandes, el error se reduce mucho y el F aumenta.
+
+La esfericidad se entiende también desde la tabla. Para cada par de condiciones se calcula la diferencia de cada sujeto. El ANOVA usa un único término de error para todos los contrastes entre condiciones, así que supone que todas esas diferencias tienen la misma varianza. En el seguimiento de una escala clínica, la diferencia entre la medida basal y la de 4 semanas suele variar menos entre sujetos que la diferencia entre la basal y la de 12 semanas: las medidas cercanas en el tiempo están más correlacionadas. Esa es la violación típica.
+
+## Hipótesis
+
+Con $n$ sujetos y $k$ condiciones, el modelo univariante es
+
+$$
+Y_{ij} = \mu + \pi_i + \tau_j + \varepsilon_{ij}, \qquad i = 1, \dots, n, \quad j = 1, \dots, k
+$$
+
+donde $\pi_i \sim N(0, \sigma_\pi^2)$ es el efecto aleatorio del sujeto $i$, $\tau_j$ el efecto fijo de la condición $j$ (con $\sum_j \tau_j = 0$) y $\varepsilon_{ij} \sim N(0, \sigma^2)$ el error, independiente de $\pi_i$.
+
+- $H_0: \mu_1 = \mu_2 = \cdots = \mu_k$ (todas las $\tau_j = 0$).
+- $H_1$: al menos una media de condición difiere.
+
+Ese modelo implica **simetría compuesta**: todas las medidas tienen la misma varianza $\sigma_\pi^2 + \sigma^2$ y todos los pares la misma covarianza $\sigma_\pi^2$. La F es exacta bajo una condición más débil, la esfericidad: para cualquier matriz $C$ de $k - 1$ contrastes ortonormales,
+
+$$
+C^\top \Sigma\, C = \lambda I_{k-1}
+$$
+
+lo que equivale a que $\mathrm{Var}(Y_j - Y_{j'})$ sea igual para todos los pares $j \neq j'$.
+
+## Estadístico de contraste
+
+### Descomposición
+
+Con $\bar{y}_{i\cdot}$ la media del sujeto $i$, $\bar{y}_{\cdot j}$ la de la condición $j$ y $\bar{y}_{\cdot\cdot}$ la media general:
+
+$$
+SC_T = \sum_{i}\sum_{j}(y_{ij} - \bar{y}_{\cdot\cdot})^2 = SC_S + SC_C + SC_E
+$$
+
+$$
+SC_S = k\sum_{i=1}^{n}(\bar{y}_{i\cdot} - \bar{y}_{\cdot\cdot})^2, \qquad SC_C = n\sum_{j=1}^{k}(\bar{y}_{\cdot j} - \bar{y}_{\cdot\cdot})^2
+$$
+
+$$
+SC_E = \sum_{i}\sum_{j}(y_{ij} - \bar{y}_{i\cdot} - \bar{y}_{\cdot j} + \bar{y}_{\cdot\cdot})^2
+$$
+
+- $SC_S$: variabilidad **entre sujetos**, que se aparta del análisis.
+- $SC_C$: variabilidad **entre condiciones**, el efecto de interés.
+- $SC_E$: variabilidad **residual**, igual a la interacción sujeto × condición. La suma $SC_C + SC_E$ es la variabilidad intrasujetos.
+
+### Tabla y distribución
+
+<div className="tabla-desplazable">
+
+| Fuente | SC | gl | MC | F |
+|---|---|---|---|---|
+| Sujetos | $SC_S$ | $n-1$ | $SC_S/(n-1)$ | |
+| Condición | $SC_C$ | $k-1$ | $SC_C/(k-1)$ | $MC_C/MC_E$ |
+| Error (sujeto × condición) | $SC_E$ | $(n-1)(k-1)$ | $SC_E/[(n-1)(k-1)]$ | |
+| Total | $SC_T$ | $nk-1$ | | |
+
+</div>
+
+Bajo H₀, normalidad y esfericidad,
+
+$$
+F = \frac{MC_C}{MC_E} \sim F_{k-1,\,(n-1)(k-1)}
+$$
+
+El [valor p](/conceptos/valor-p/) es la cola derecha. Los sujetos no se contrastan: su F no tiene interés, porque nadie duda de que las personas difieren. Con $k = 2$, $F = t^2$ de la t pareada.
+
+### Corrección por falta de esfericidad
+
+Box (1954) demostró que, sin esfericidad, $F$ se distribuye aproximadamente como una $F$ con gl $\varepsilon(k-1)$ y $\varepsilon(n-1)(k-1)$, donde
+
+$$
+\varepsilon = \frac{\left(\sum_{m} \lambda_m\right)^2}{(k - 1)\sum_{m} \lambda_m^2}, \qquad \frac{1}{k - 1} \le \varepsilon \le 1
+$$
+
+y $\lambda_1, \dots, \lambda_{k-1}$ son los autovalores de $C^\top \Sigma C$. Con esfericidad todos son iguales y $\varepsilon = 1$; cuanto más desiguales, más se aleja $\varepsilon$ de 1. El estadístico F no cambia; cambian los [grados de libertad](/conceptos/grados-libertad/) con los que se calcula el valor p.
+
+- **Greenhouse-Geisser** ($\hat\varepsilon$): sustituye $\Sigma$ por la covarianza muestral $S$. Tiende a subestimar $\varepsilon$ cuando el verdadero está cerca de 1, así que es algo conservador.
+- **Huynh-Feldt** ($\tilde\varepsilon$): corrige ese sesgo,
+
+$$
+\tilde\varepsilon = \min\left(1,\ \frac{n(k-1)\hat\varepsilon - 2}{(k-1)\left[n - 1 - (k-1)\hat\varepsilon\right]}\right)
+$$
+
+y puede ser algo liberal cuando $\varepsilon$ es bajo. Con grupos entre sujetos, la fórmula correcta es la de Lecoutre (1991).
+
+- **Cota inferior** ($\varepsilon = 1/(k-1)$): el test más conservador posible, gl 1 y $n - 1$. Útil solo como comprobación.
+
+Una regla extendida (Girden, 1992) es usar Greenhouse-Geisser si $\hat\varepsilon$ es menor que 0.75 y Huynh-Feldt si es mayor. Más sencillo y casi igual de bueno: aplicar siempre Greenhouse-Geisser.
+
+### Test de Mauchly
+
+El test de [Mauchly](/tests/mauchly/) contrasta $H_0$: esfericidad, con
+
+$$
+W = \frac{\det(C^\top S C)}{\left[\operatorname{tr}(C^\top S C)/(k-1)\right]^{k-1}}, \qquad \chi^2 = -\left[(n-1) - \frac{2(k-1)^2 + (k-1) + 2}{6(k-1)}\right]\ln W
+$$
+
+con $k(k-1)/2 - 1$ gl. $W$ es el cociente entre la media geométrica y la aritmética de los autovalores, elevado a $k - 1$: vale 1 con esfericidad perfecta. Con $k = 2$ la esfericidad se cumple siempre (solo hay una diferencia) y el test no tiene sentido.
+
+<Nota tipo="cuidado">
+El test de Mauchly es un mal filtro. Con muestras pequeñas no detecta violaciones que importan; con muestras grandes detecta violaciones triviales; y es muy sensible a la no normalidad. No decidas si corregir según su resultado: aplica la corrección de Greenhouse-Geisser siempre, o usa un enfoque que no necesite esfericidad.
+</Nota>
+
+### Enfoque multivariante (MANOVA de perfiles)
+
+En lugar de suponer una estructura para $\Sigma$, se calculan para cada sujeto $k - 1$ diferencias entre condiciones (por ejemplo, $d_{i1} = y_{i1} - y_{i2}$ y $d_{i2} = y_{i2} - y_{i3}$) y se contrasta que su vector de medias es cero con la [T² de Hotelling](/tests/hotelling-t2/):
+
+$$
+T^2 = n\,\bar{\mathbf{d}}^\top S_d^{-1}\,\bar{\mathbf{d}}, \qquad F = \frac{n - k + 1}{(k - 1)(n - 1)}\,T^2 \sim F_{k-1,\,n-k+1}
+$$
+
+No necesita esfericidad, solo normalidad multivariante, y el resultado no depende de qué conjunto de contrastes linealmente independientes se elija. Requiere $n \ge k$ y pierde potencia frente al univariante corregido cuando $n$ es pequeño respecto a $k$, porque estima $k(k-1)/2$ covarianzas. Cuando la esfericidad falla mucho y $n$ es amplio, puede ser más potente (Maxwell, Delaney y Kelley, 2018). En la salida de SPSS aparece como «pruebas multivariadas» (traza de Pillai, lambda de Wilks…); con un solo factor intrasujetos, los cuatro estadísticos dan el mismo F exacto.
+
+## Requisitos y supuestos en detalle
+
+**Independencia entre sujetos.** Las medidas de un mismo sujeto pueden correlacionar (es la razón de ser del diseño), pero los sujetos deben ser independientes entre sí.
+
+**Esfericidad.** Si falla, el término de error común $MC_E$ es un promedio de varianzas de diferencias que no son iguales. Los contrastes que implican condiciones con diferencias más variables se juzgan con un error demasiado pequeño y el F global se vuelve **liberal**: rechaza H₀ verdadera más del 5 % de las veces. Es una violación casi segura en datos longitudinales con más de dos momentos.
+
+**Datos completos.** El ANOVA clásico necesita la tabla entera. Un sujeto al que le falta una medida se elimina por completo, lo que reduce la potencia y, si la pérdida está relacionada con la evolución (los que empeoran abandonan), sesga los resultados.
+
+**Normalidad.** Afecta sobre todo con $n$ pequeños. Lo relevante es la distribución de los residuos del modelo aditivo y de las diferencias entre condiciones.
+
+**Aditividad.** El modelo supone que el efecto de la condición es igual en todos los sujetos salvo error. Si algunos sujetos responden mucho y otros nada, esa heterogeneidad se acumula en el error (y suele producir no esfericidad). Un modelo mixto con pendientes aleatorias la modela de forma explícita.
+
+**Efectos de orden.** En experimentos, si todas las personas pasan por las condiciones en el mismo orden, el efecto de la condición se confunde con el de la práctica o la fatiga. El contrabalanceo es la solución de diseño.
+
+## Cómo comprobar los supuestos
+
+1. **Perfiles individuales** (una línea por sujeto a través de las condiciones). Muestran si el cambio es parecido en todos (líneas casi paralelas, aditividad) o muy heterogéneo, y si hay sujetos atípicos.
+2. **Varianzas de las diferencias por pares.** Es la comprobación más directa de la esfericidad. En el ejemplo resuelto, las varianzas de las tres diferencias son 10.29, 61.71 y 30.86: una es seis veces la otra.
+3. **El propio $\hat\varepsilon$ de Greenhouse-Geisser.** Más informativo que el valor p de Mauchly: describe cuánto se aleja la estructura de la esfericidad.
+4. **Residuos del modelo aditivo** ($y_{ij} - \bar{y}_{i\cdot} - \bar{y}_{\cdot j} + \bar{y}_{\cdot\cdot}$) frente a ajustados y en un QQ.
+5. **Patrón de datos perdidos.** Si los hay, cuántos y si se asocian con la evolución.
+
+## Robustez y qué hacer si fallan
+
+Las revisiones de Keselman, Algina y Kowalchuk (2001) y Maxwell et al. (2018) coinciden en lo esencial:
+
+- Sin corrección, la violación de esfericidad infla el error tipo I de forma apreciable incluso con desviaciones moderadas.
+- Con la corrección de Greenhouse-Geisser, el error tipo I queda controlado o ligeramente por debajo del nominal en la mayoría de las situaciones; Huynh-Feldt es ligeramente más potente y algo liberal en algunas.
+- El enfoque multivariante controla el error tipo I sin suponer esfericidad, pero necesita $n$ claramente mayor que $k$ para ser competitivo en potencia.
+- Con no normalidad y $n$ pequeño, todos se resienten; las versiones robustas (medias recortadas con bootstrap) y los métodos de rangos son alternativas.
+
+Qué hacer en cada caso:
+
+- **Falta de esfericidad:** Greenhouse-Geisser por defecto; enfoque multivariante si $n$ es amplio; modelo mixto con una estructura de covarianza adecuada (no estructurada, autorregresiva de orden 1); contrastes específicos (por ejemplo, la tendencia lineal) cada uno con su propio término de error, que no necesitan esfericidad global.
+- **Datos incompletos:** [modelo mixto](/tests/modelos-mixtos/) ajustado por máxima verosimilitud restringida, que usa todos los datos disponibles y es válido si los datos faltan al azar condicionalmente a lo observado (MAR); o imputación múltiple.
+- **No normalidad o atípicos:** [Friedman](/tests/friedman/) si interesa la ordenación de condiciones dentro de cada sujeto; ANOVA de medias recortadas para medidas repetidas (`WRS2::rmanova`); bootstrap remuestreando sujetos.
+- **Tendencia predicha en el tiempo:** contraste polinómico (lineal) o el test L de [Page](/tests/page/).
+- **Respuesta binaria o de recuento:** modelos mixtos generalizados o [GEE](/tests/gee/).
+
+### Por qué hoy se prefieren los modelos mixtos
+
+Un modelo mixto con intercepto aleatorio por sujeto y datos completos reproduce exactamente el ANOVA de medidas repetidas sin corregir: en el ejemplo resuelto, la varianza residual estimada (17.14) es $MC_E$ y la varianza del intercepto aleatorio (23.24) es $(MC_S - MC_E)/k$. Pero el modelo mixto añade lo que el ANOVA no puede hacer:
+
+- usa a los sujetos con datos incompletos, sin eliminarlos;
+- admite momentos de medida distintos para cada sujeto y tiempo continuo;
+- permite elegir la estructura de covarianza (no estructurada, AR(1), con varianzas heterogéneas) en lugar de suponer esfericidad y corregir después;
+- incorpora pendientes aleatorias (cada sujeto con su propia evolución), covariables que cambian con el tiempo y varios niveles de agrupamiento;
+- en experimentos con estímulos, trata a sujetos e ítems como efectos aleatorios cruzados (Baayen et al., 2008; Barr, Levy, Scheepers y Tily, 2013).
+
+La inferencia sobre efectos fijos con muestras pequeñas requiere aproximaciones para los gl, como la de Kenward y Roger (1997) o la de Satterthwaite, implementadas en `lmerTest` y `pbkrtest`.
+
+## Tamaño del efecto e intervalos
+
+En diseños de medidas repetidas hay que elegir con cuidado el denominador del [tamaño del efecto](/conceptos/tamano-efecto/), porque la variabilidad entre sujetos se puede incluir o excluir.
+
+**Eta cuadrado parcial**:
+
+$$
+\eta^2_p = \frac{SC_C}{SC_C + SC_E}
+$$
+
+Excluye la variabilidad entre sujetos. Es lo que da SPSS por defecto. Mide el efecto respecto al error intrasujetos y suele ser muy grande; **no es comparable** con un η² de un diseño entre sujetos, ni entre estudios que miden lo mismo con diseños distintos.
+
+**Eta cuadrado generalizado** (Olejnik y Algina, 2003; Bakeman, 2005):
+
+$$
+\eta^2_G = \frac{SC_C}{SC_C + SC_S + SC_E}
+$$
+
+Incluye en el denominador las fuentes de variabilidad que existirían también en un diseño entre sujetos (las diferencias individuales). En un diseño de un solo factor intrasujetos coincide con $SC_C/SC_T$. Es el índice recomendado para comparar con otros estudios y para metaanálisis. Lakens (2013) da las fórmulas y criterios para elegir entre ambos.
+
+**Diferencias de medias por pares** con IC y una estandarización explícita: $d_z = \bar{d}/s_d$ (respecto a la DE de las diferencias, relevante para la potencia de un estudio pareado) o $d_{av}$ (respecto a la DE media de las dos condiciones, comparable con un diseño entre sujetos).
+
+Los IC de η²_p pueden obtenerse invirtiendo la F no central con los gl del efecto y del error (con o sin corrección); para η²_G lo práctico es el bootstrap por sujetos.
+
+## Potencia y tamaño muestral
+
+La [potencia](/conceptos/potencia/) depende del efecto, del número de medidas $k$, de la correlación entre medidas $\rho$ y de $\varepsilon$. Bajo simetría compuesta, la varianza de error del diseño intrasujetos es $\sigma^2(1 - \rho)$, así que el parámetro de no centralidad es
+
+$$
+\lambda = \frac{n\,k\,f^2}{1 - \rho}
+$$
+
+con $f$ la f de Cohen definida respecto a la DE total de una medida. Equivale a un ANOVA con una f efectiva $f/\sqrt{1 - \rho}$. Con $k = 3$, $f = 0.25$ y α = 0.05, la potencia llega al 80 % con 53 sujetos si $\rho = 0$, con 28 si $\rho = 0.5$ y con 12 si $\rho = 0.8$. La falta de esfericidad se incorpora multiplicando los gl por $\varepsilon$, lo que exige algunos sujetos más.
+
+<Potencia titulo="Potencia según la correlación entre medidas (k = 3, f = 0.25)" tipo="anova" grupos={3} efectos={[0.25, 0.354, 0.559]} nMax={80} pie="Las tres curvas corresponden a f = 0.25 con correlaciones entre medidas de 0, 0.5 y 0.8, convertidas en f efectivas de 0.25, 0.354 y 0.559. Eje x: número de sujetos. Aproximación de Patnaik; el cálculo exacto con la F no central da 53, 28 y 12 sujetos para el 80 %." />
+
+G\*Power (procedimiento «ANOVA: Repeated measures, within factors») pide $f$, $\rho$ y $\varepsilon$; conviene revisar en su documentación cómo define $f$, porque la opción por defecto y la de SPSS difieren. Para diseños complejos o modelos mixtos, la simulación (paquetes `simr` o `faux` en R) es la vía más fiable.
+
+## Ejemplo resuelto
+
+Ocho receptores de trasplante hepático en tratamiento con tacrolimus tienen el FGe (CKD-EPI, mL/min/1.73 m²) medido al **mes**, a los **6 meses** y a los **12 meses** del trasplante. Datos ilustrativos:
+
+<div className="tabla-desplazable">
+
+| Paciente | Mes 1 | Mes 6 | Mes 12 | Media del paciente |
+|---|---|---|---|---|
+| 1 | 80 | 74 | 68 | 74.00 |
+| 2 | 70 | 68 | 60 | 66.00 |
+| 3 | 88 | 80 | 66 | 78.00 |
+| 4 | 76 | 74 | 70 | 73.33 |
+| 5 | 84 | 76 | 64 | 74.67 |
+| 6 | 64 | 64 | 62 | 63.33 |
+| 7 | 78 | 70 | 58 | 68.67 |
+| 8 | 68 | 62 | 64 | 64.67 |
+| **Media** | **76.0** | **71.0** | **64.0** | **70.33** |
+
+</div>
+
+**Paso 1. Suma de cuadrados total.** Con media general $\bar{y}_{\cdot\cdot} = 1688/24 = 70.333$, $SC_T = 1429.33$.
+
+**Paso 2. Sujetos.** $SC_S = 3\sum_i(\bar{y}_{i\cdot} - 70.333)^2 = 608.0$.
+
+**Paso 3. Condiciones.** $SC_C = 8\left[(76 - 70.333)^2 + (71 - 70.333)^2 + (64 - 70.333)^2\right] = 8 \times 72.667 = 581.33$.
+
+**Paso 4. Error.** $SC_E = 1429.33 - 608.0 - 581.33 = 240.0$.
+
+**Paso 5. Tabla ANOVA.**
+
+<div className="tabla-desplazable">
+
+| Fuente | SC | gl | MC | F | p |
+|---|---|---|---|---|---|
+| Sujetos | 608.00 | 7 | 86.86 | | |
+| Tiempo | 581.33 | 2 | 290.67 | 16.96 | 0.00018 |
+| Error | 240.00 | 14 | 17.14 | | |
+| Total | 1429.33 | 23 | | | |
+
+</div>
+
+Si se hubiera analizado como un ANOVA entre sujetos, el error sería $SC_S + SC_E = 848$ con 21 gl ($MC = 40.38$) y el F, 7.20. Restar las diferencias individuales multiplica el F por más de dos.
+
+**Paso 6. Esfericidad.** Las varianzas de las diferencias son 10.29 (mes 1 − mes 6), 61.71 (mes 1 − mes 12) y 30.86 (mes 6 − mes 12): claramente desiguales. Con una base ortonormal de contrastes, los autovalores de $C^\top S C$ son 2.198 y 32.088:
+
+$$
+\hat\varepsilon_{GG} = \frac{(2.198 + 32.088)^2}{2\,(2.198^2 + 32.088^2)} = 0.568, \qquad \tilde\varepsilon_{HF} = \frac{8 \times 2 \times 0.568 - 2}{2\,(7 - 2 \times 0.568)} = 0.605
+$$
+
+Mauchly: $W = 0.240$, $\chi^2(2) = 8.56$, $p = .014$.
+
+**Paso 7. F corregido.** Con Greenhouse-Geisser, gl $2 \times 0.568 = 1.14$ y $14 \times 0.568 = 7.95$: $p = .0029$. Con Huynh-Feldt, gl 1.21 y 8.47: $p = .0023$. El efecto sigue siendo claro, pero el valor p se multiplica por 16 respecto al no corregido.
+
+**Paso 8. Enfoque multivariante.** Con las diferencias mes 1 − mes 6 y mes 6 − mes 12: $T^2 = 21.0$, $F(2, 6) = 9.00$, $p = .016$. Menos potente aquí, porque con 8 sujetos hay que estimar una matriz de covarianzas de 2 × 2 con solo 7 gl.
+
+**Paso 9. Tamaños del efecto.** $\eta^2_p = 145.33/(145.33 + 60) = 0.708$; $\eta^2_G = 145.33/357.33 = 0.407$. La diferencia entre ambos es la variabilidad entre sujetos.
+
+**Paso 10. Comparaciones por pares** (t pareadas, IC con Bonferroni para tres comparaciones):
+
+<div className="tabla-desplazable">
+
+| Comparación | Diferencia media | DE de la diferencia | t(7) | p (Holm) | IC 98.3 % | $d_z$ |
+|---|---|---|---|---|---|---|
+| Mes 6 − mes 1 | −5.0 | 3.21 | −4.41 | .009 | [−8.55, −1.45] | −1.56 |
+| Mes 12 − mes 1 | −12.0 | 7.86 | −4.32 | .009 | [−20.69, −3.31] | −1.53 |
+| Mes 12 − mes 6 | −7.0 | 5.55 | −3.56 | .009 | [−13.14, −0.86] | −1.26 |
+
+</div>
+
+Cada comparación usa solo la varianza de su propia diferencia, así que no depende de la esfericidad.
+
+**Interpretación.** El FGe medio disminuyó a lo largo del primer año, de 76.0 mL/min/1.73 m² al mes del trasplante a 71.0 a los 6 meses y 64.0 a los 12 meses. Los tres cambios entre momentos son significativos con corrección por multiplicidad. La esfericidad no se cumple (la pérdida entre el mes 1 y el 12 varía mucho más entre pacientes que la del mes 1 al 6), así que el valor p del test global debe ser el corregido.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pandas statsmodels pingouin
+import numpy as np
+import pandas as pd
+from scipy import stats
+import pingouin as pg
+from statsmodels.stats.anova import AnovaRM
+import statsmodels.formula.api as smf
+
+# FGe (mL/min/1.73 m2) al mes, a los 6 y a los 12 meses del trasplante (datos ilustrativos)
+X = np.array([[80, 74, 68], [70, 68, 60], [88, 80, 66], [76, 74, 70],
+              [84, 76, 64], [64, 64, 62], [78, 70, 58], [68, 62, 64]], float)
+n, k = X.shape
+largo = pd.DataFrame({
+    "id": np.repeat(np.arange(1, n + 1), k),
+    "momento": np.tile(["M01", "M06", "M12"], n),
+    "fge": X.ravel(),
+})
+
+# 1) ANOVA de medidas repetidas con corrección de esfericidad (pingouin)
+print(pg.rm_anova(data=largo, dv="fge", within="momento", subject="id",
+                  correction=True, detailed=True))
+# F = 16.956, p = 0.00018, p corregido GG = 0.0029, eps = 0.568, ng2 = 0.407
+# (los nombres de las columnas varían entre versiones de pingouin)
+
+# 2) Mauchly y épsilon
+print(pg.sphericity(data=largo, dv="fge", within="momento", subject="id"))
+# W = 0.240, chi2 = 8.56, gl = 2, p = 0.0138
+print(pg.epsilon(data=largo, dv="fge", within="momento", subject="id", correction="gg"),
+      pg.epsilon(data=largo, dv="fge", within="momento", subject="id", correction="hf"))
+# 0.568 0.605
+
+# 3) Con statsmodels (sin corrección)
+print(AnovaRM(largo, "fge", "id", within=["momento"]).fit())
+
+# 4) Paso a paso
+gm = X.mean()
+sc_s = k * ((X.mean(1) - gm) ** 2).sum()             # 608.0
+sc_c = n * ((X.mean(0) - gm) ** 2).sum()             # 581.33
+sc_e = ((X - gm) ** 2).sum() - sc_s - sc_c           # 240.0
+F = (sc_c / (k - 1)) / (sc_e / ((n - 1) * (k - 1)))  # 16.956
+S = np.cov(X, rowvar=False)
+Cc = np.array([[1, -1, 0], [1, 1, -2]], float).T
+Cc = Cc / np.linalg.norm(Cc, axis=0)                  # contrastes ortonormales
+lam = np.linalg.eigvalsh(Cc.T @ S @ Cc)              # 2.198, 32.088
+eps_gg = lam.sum() ** 2 / ((k - 1) * (lam ** 2).sum())
+print(F, eps_gg, stats.f.sf(F, (k - 1) * eps_gg, (n - 1) * (k - 1) * eps_gg))
+
+# 5) Enfoque multivariante: T2 de Hotelling sobre diferencias
+D = np.column_stack([X[:, 0] - X[:, 1], X[:, 1] - X[:, 2]])
+dbar, Sd = D.mean(0), np.cov(D, rowvar=False)
+T2 = n * dbar @ np.linalg.solve(Sd, dbar)            # 21.0
+Fm = (n - k + 1) / ((k - 1) * (n - 1)) * T2          # 9.0
+print(T2, Fm, stats.f.sf(Fm, k - 1, n - k + 1))      # p = 0.0156
+
+# 6) Comparaciones por pares con Holm
+print(pg.pairwise_tests(data=largo, dv="fge", within="momento",
+                        subject="id", padjust="holm"))
+
+# 7) Modelo mixto equivalente (intercepto aleatorio por sujeto)
+mm = smf.mixedlm("fge ~ C(momento)", largo, groups=largo["id"]).fit(reml=True)
+print(mm.summary())                                  # escala 17.14, var. sujeto 23.24
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("afex", "emmeans", "rstatix", "ez", "lme4", "lmerTest"))
+# FGe (mL/min/1.73 m2) al mes, a los 6 y a los 12 meses del trasplante
+X <- matrix(c(80, 74, 68,  70, 68, 60,  88, 80, 66,  76, 74, 70,
+              84, 76, 64,  64, 64, 62,  78, 70, 58,  68, 62, 64),
+            ncol = 3, byrow = TRUE)
+largo <- data.frame(
+  id      = factor(rep(1:8, each = 3)),
+  momento = factor(rep(c("M01", "M06", "M12"), times = 8)),
+  fge     = as.vector(t(X))
+)
+
+# 1) afex: muestra Mauchly, GG y HF; es = "ges" da eta cuadrado generalizado
+library(afex)
+fit <- aov_ez(id = "id", dv = "fge", data = largo, within = "momento",
+              anova_table = list(correction = "GG", es = c("ges", "pes")))
+fit
+summary(fit)          # incluye el test de Mauchly y las correcciones GG y HF
+# F(1.14, 7.95) = 16.96, p = .003, ges = .407, pes = .708
+
+# 2) Enfoque multivariante
+summary(fit$Anova, multivariate = TRUE)
+
+# 3) Comparaciones por pares
+library(emmeans)
+pairs(emmeans(fit, ~ momento), adjust = "holm")
+
+# 4) rstatix y ez como alternativas
+library(rstatix)
+res <- anova_test(data = largo, dv = fge, wid = id, within = momento)
+get_anova_table(res, correction = "GG")
+library(ez)
+ezANOVA(data = largo, dv = .(fge), wid = .(id), within = .(momento), detailed = TRUE)
+
+# 5) Modelo mixto (recomendado con datos incompletos)
+library(lmerTest)
+m <- lmer(fge ~ momento + (1 | id), data = largo)
+anova(m, ddf = "Kenward-Roger")     # requiere pbkrtest; igual al ANOVA sin corregir aquí
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+Frase modelo en estilo APA 7:
+
+> Se aplicó un ANOVA de medidas repetidas al FGe de 8 receptores de trasplante hepático, con el momento (mes 1, 6 y 12 tras el trasplante) como factor intrasujetos. La esfericidad no se cumplía (Mauchly, *W* = 0.24, *p* = .014; ε de Greenhouse-Geisser = .57), por lo que se corrigieron los grados de libertad. El FGe cambió entre momentos, *F*(1.14, 7.95) = 16.96, *p* = .003, η²_G = .41 (η²_p = .71). Disminuyó del mes 1 (*M* = 76.0 mL/min/1.73 m², *DE* = 8.21) al mes 6 (*M* = 71.0, *DE* = 6.14), diferencia = −5.0, IC 95 % (Bonferroni) [−8.55, −1.45], y del mes 6 al mes 12 (*M* = 64.0, *DE* = 4.00), diferencia = −7.0, IC [−13.14, −0.86]; todas las comparaciones por pares fueron significativas con corrección de Holm (*p* = .009).
+
+Qué no omitir:
+
+- La corrección de esfericidad aplicada y el valor de ε; los gl **corregidos**, con decimales.
+- Qué tamaño del efecto se informa (η²_G o η²_p); idealmente ambos.
+- Medias y DE por condición, y el número de sujetos con datos completos (y cuántos se excluyeron por datos perdidos).
+- El procedimiento para las comparaciones por pares y su corrección.
+- En experimentos, cómo se contrabalanceó el orden de las condiciones.
+
+## Errores frecuentes
+
+1. **No corregir la falta de esfericidad**, o no decir si se corrigió. Es el error más frecuente: los gl sin decimales en un diseño con tres o más momentos suelen delatar un F sin corregir.
+2. **Usar el test de Mauchly como filtro** para decidir si corregir.
+3. **Analizar medidas repetidas como grupos independientes.** Se pierde la ventaja del diseño y se viola la independencia.
+4. **Eliminar a todos los sujetos con algún dato perdido** sin pensar en el mecanismo de pérdida; un modelo mixto usaría todos los datos.
+5. **Comparar η²_p de diseños intrasujetos con η² de diseños entre sujetos**, o usarlo en un metaanálisis junto a ellos. Para eso está η²_G.
+6. **Mostrar medias con IC entre sujetos** y concluir a ojo que no difieren.
+7. **Usar el error común $MC_E$ para las comparaciones por pares** cuando no hay esfericidad. Cada comparación debe usar la varianza de su propia diferencia.
+8. **Tratar el tiempo como factor categórico** cuando la pregunta es sobre la forma de la evolución. Un contraste de tendencia o un modelo con el tiempo continuo responde mejor y gasta menos gl.
+
+## Variantes, extensiones y estado del arte
+
+**Diseños mixtos (split-plot).** Con un factor entre sujetos (grupo) y otro intrasujetos (tiempo), el interés suele estar en la interacción grupo × tiempo. Se analiza como [ANOVA factorial](/tests/anova-factorial/) mixto, con los mismos problemas de esfericidad más el supuesto de que las matrices de covarianza son iguales entre grupos. En ensayos clínicos con medida basal, el [ANCOVA](/tests/ancova/) del valor final ajustado por el basal es más potente que la interacción grupo × tiempo con dos momentos.
+
+**Modelos mixtos.** El estándar actual para datos longitudinales: intercepto y pendientes aleatorias, estructuras de covarianza a elegir (no estructurada, AR(1), con heterogeneidad por momento) y gl de Kenward-Roger o Satterthwaite (`lme4` + `lmerTest`, `nlme`, `glmmTMB`; `statsmodels` y `pymer4` en Python). El modelo de **medidas repetidas mixtas** (MMRM, con covarianza no estructurada y tiempo categórico) es el análisis principal habitual en ensayos clínicos con seguimiento. Véase [modelos lineales mixtos](/tests/modelos-mixtos/).
+
+**GEE.** Para inferencia marginal (efecto promedio poblacional) con respuestas no normales, las [ecuaciones de estimación generalizadas](/tests/gee/) con errores típicos robustos.
+
+**Robustos y no paramétricos.** [Friedman](/tests/friedman/) y su versión para tendencias, el L de [Page](/tests/page/); el ANOVA de medidas repetidas con medias recortadas (`WRS2::rmanova`) y sus post hoc; métodos de efectos relativos para datos longitudinales (paquete `nparLD`).
+
+**Bayesianos.** El ANOVA bayesiano de medidas repetidas con factores de Bayes (paquete BayesFactor, JASP), que trata a los sujetos como efecto aleatorio.
+
+## Uso en la literatura
+
+El ANOVA de medidas repetidas es uno de los análisis más frecuentes en psicología experimental, neurociencia cognitiva, ciencias del deporte y psicofisiología. La omisión de la corrección de esfericidad, o de la mención de que se aplicó, es un problema señalado desde hace décadas en las revisiones metodológicas (Keselman et al., 2001).
+
+En investigación clínica longitudinal, la revisión de Gueorguieva y Krystal (2004) en *Archives of General Psychiatry* mostró el paso del ANOVA de medidas repetidas a los modelos mixtos en esa revista y argumentó sus ventajas con datos incompletos. En psicolingüística y psicología cognitiva, desde Baayen et al. (2008) y Barr et al. (2013), los modelos mixtos con sujetos e ítems cruzados han sustituido a los análisis por sujetos y por ítems por separado. El informe del National Research Council (2010) sobre datos perdidos en ensayos clínicos desaconseja el análisis de casos completos y la imputación por la última observación, y favorece métodos válidos bajo MAR, como los modelos de verosimilitud (entre ellos los mixtos) y la imputación múltiple.
+
+## Referencias
+
+- Baayen, R. H., Davidson, D. J. y Bates, D. M. (2008). Mixed-effects modeling with crossed random effects for subjects and items. *Journal of Memory and Language, 59*(4), 390–412.
+- Bakeman, R. (2005). Recommended effect size statistics for repeated measures designs. *Behavior Research Methods, 37*(3), 379–384.
+- Barr, D. J., Levy, R., Scheepers, C. y Tily, H. J. (2013). Random effects structure for confirmatory hypothesis testing: Keep it maximal. *Journal of Memory and Language, 68*(3), 255–278.
+- Box, G. E. P. (1954). Some theorems on quadratic forms applied in the study of analysis of variance problems, II. Effects of inequality of variance and of correlation between errors in the two-way classification. *Annals of Mathematical Statistics, 25*(3), 484–498.
+- Cousineau, D. (2005). Confidence intervals in within-subject designs: A simpler solution to Loftus and Masson's method. *Tutorials in Quantitative Methods for Psychology, 1*(1), 42–45.
+- Girden, E. R. (1992). *ANOVA: Repeated measures*. Sage.
+- Greenhouse, S. W. y Geisser, S. (1959). On methods in the analysis of profile data. *Psychometrika, 24*(2), 95–112.
+- Gueorguieva, R. y Krystal, J. H. (2004). Move over ANOVA: Progress in analyzing repeated-measures data and its reflection in papers published in the Archives of General Psychiatry. *Archives of General Psychiatry, 61*(3), 310–317.
+- Huynh, H. y Feldt, L. S. (1970). Conditions under which mean square ratios in repeated measurements designs have exact F-distributions. *Journal of the American Statistical Association, 65*(332), 1582–1589.
+- Huynh, H. y Feldt, L. S. (1976). Estimation of the Box correction for degrees of freedom from sample data in randomized block and split-plot designs. *Journal of Educational Statistics, 1*(1), 69–82.
+- Kenward, M. G. y Roger, J. H. (1997). Small sample inference for fixed effects from restricted maximum likelihood. *Biometrics, 53*(3), 983–997.
+- Keselman, H. J., Algina, J. y Kowalchuk, R. K. (2001). The analysis of repeated measures designs: A review. *British Journal of Mathematical and Statistical Psychology, 54*(1), 1–20.
+- Laird, N. M. y Ware, J. H. (1982). Random-effects models for longitudinal data. *Biometrics, 38*(4), 963–974.
+- Lakens, D. (2013). Calculating and reporting effect sizes to facilitate cumulative science: A practical primer for t-tests and ANOVAs. *Frontiers in Psychology, 4*, 863.
+- Lecoutre, B. (1991). A correction for the ε̃ approximate test in repeated measures designs with two or more independent groups. *Journal of Educational Statistics, 16*(4), 371–372.
+- Loftus, G. R. y Masson, M. E. J. (1994). Using confidence intervals in within-subject designs. *Psychonomic Bulletin & Review, 1*(4), 476–490.
+- Mauchly, J. W. (1940). Significance test for sphericity of a normal n-variate distribution. *Annals of Mathematical Statistics, 11*(2), 204–209.
+- Maxwell, S. E., Delaney, H. D. y Kelley, K. (2018). *Designing experiments and analyzing data: A model comparison perspective* (3.ª ed.). Routledge.
+- Morey, R. D. (2008). Confidence intervals from normalized data: A correction to Cousineau (2005). *Tutorials in Quantitative Methods for Psychology, 4*(2), 61–64.
+- National Research Council. (2010). *The prevention and treatment of missing data in clinical trials*. National Academies Press.
+- O'Brien, R. G. y Kaiser, M. K. (1985). MANOVA method for analyzing repeated measures designs: An extensive primer. *Psychological Bulletin, 97*(2), 316–333.
+- Olejnik, S. y Algina, J. (2003). Generalized eta and omega squared statistics: Measures of effect size for some common research designs. *Psychological Methods, 8*(4), 434–447.

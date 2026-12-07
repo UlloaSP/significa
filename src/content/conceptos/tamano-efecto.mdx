@@ -1,0 +1,437 @@
+---
+titulo: "Tamaños del efecto"
+corto: "Tamaños del efecto"
+seccion: fundamentos
+orden: 80
+resumen: "Las medidas que dicen cuán grande es un efecto: la familia d, la familia r y las de varianza explicada, las medidas de riesgo, las no paramétricas y las de tablas de contingencia; cómo convertir unas en otras, cómo calcular sus intervalos de confianza y por qué los umbrales de Cohen no sustituyen al juicio sobre la relevancia práctica."
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import Densidades from "../../components/graficas/Densidades.astro";
+import Forest from "../../components/graficas/Forest.astro";
+
+Un valor p dice si los datos son compatibles con la ausencia de efecto; no dice si el efecto es grande, pequeño o irrelevante. Esa pregunta la responde el **tamaño del efecto**. Es el resultado que interesa de verdad en casi cualquier estudio, el que se combina en los metaanálisis y el que se usa para planificar la [potencia](/conceptos/potencia/) de los siguientes. Esta página recorre las medidas habituales, sus fórmulas, sus relaciones y sus límites.
+
+## Qué es un tamaño del efecto
+
+<Nota tipo="definicion">
+Un **tamaño del efecto** es una medida cuantitativa de la magnitud de un fenómeno: la diferencia entre grupos, la fuerza de una asociación o la proporción de variabilidad explicada. Como parámetro, describe la población; su estimación con la muestra debe ir acompañada de un [intervalo de confianza](/conceptos/intervalos-confianza/).
+</Nota>
+
+Kelley y Preacher (2012) distinguen tres elementos que conviene no mezclar: la **dimensión** (diferencia, asociación, varianza explicada), el **índice** (la fórmula concreta) y el **valor** (el número obtenido).
+
+Hay dos grandes clases de tamaños del efecto:
+
+- **No estandarizados**, en las unidades originales: una diferencia de 5 mmHg de presión arterial, 3 días menos de hospitalización, 0.12 puntos menos de riesgo absoluto. Son los más interpretables cuando las unidades tienen significado, y deberían informarse siempre que sea así.
+- **Estandarizados**, sin unidades: divididos por una medida de variabilidad (la $d$) o expresados como correlaciones o proporciones de varianza. Permiten comparar estudios con escalas distintas y son imprescindibles en metaanálisis y en cálculos de potencia, pero dependen de la variabilidad de la muestra, que a su vez depende del diseño y de la población.
+
+<Nota tipo="cuidado">
+Un tamaño del efecto estandarizado no es más "objetivo" que uno en bruto. La misma diferencia de 5 puntos da una $d$ de 0.5 en una población heterogénea (DE 10) y de 1.0 en una homogénea (DE 5). Dos estudios con el mismo efecto real pueden dar $d$ muy distintas si sus muestras difieren en variabilidad, por ejemplo por criterios de inclusión distintos o por la fiabilidad de las medidas.
+</Nota>
+
+## Un ejemplo de referencia
+
+Para ilustrar las fórmulas se usará un mismo conjunto de datos: el nivel valle de tacrolimus (ng/mL) en dos grupos independientes de 10 receptores de trasplante hepático, uno sin antifúngico (control) y otro tratado con un antifúngico azólico que inhibe el metabolismo del tacrolimus (tratamiento). Son datos ilustrativos.
+
+- Control: 12, 15, 11, 14, 13, 16, 10, 14, 12, 13 ($\bar{x}_C = 13.0$, $s_C = 1.826$).
+- Tratamiento: 14, 17, 12, 18, 11, 19, 15, 14, 16, 14 ($\bar{x}_T = 15.0$, $s_T = 2.539$).
+
+La [t de Student](/tests/t-student/) da $t(18) = 2.02$, $p = 0.058$.
+
+<Cajas titulo="Nivel valle de tacrolimus en los dos grupos del ejemplo" grupos={[{ nombre: "Control (sin azol)", valores: [12, 15, 11, 14, 13, 16, 10, 14, 12, 13] }, { nombre: "Tratamiento (con azol)", valores: [14, 17, 12, 18, 11, 19, 15, 14, 16, 14] }]} modo="nube" mostrarMedia etiquetaY="Nivel valle (ng/mL)" simulado={false} pie="Datos inventados para el ejemplo: 10 receptores por grupo. El grupo tratado con el azol tiene una media 2 ng/mL mayor y algo más de dispersión." />
+
+## La familia d: diferencias estandarizadas
+
+### d de Cohen
+
+La diferencia de medias dividida por la DE combinada:
+
+$$
+d = \frac{\bar{x}_1 - \bar{x}_2}{s_p}, \qquad s_p = \sqrt{\frac{(n_1 - 1)s_1^2 + (n_2 - 1)s_2^2}{n_1 + n_2 - 2}} .
+$$
+
+En el ejemplo, $s_p = 2.211$ y $d = 2.0/2.211 = 0.905$. Se lee como "la media del grupo tratado está 0.9 desviaciones típicas por encima de la del control". Bajo normalidad con varianzas iguales, $d$ determina por completo el solapamiento de las dos distribuciones, y de ahí salen varias traducciones intuitivas: el porcentaje del grupo tratado que supera la media del control ($U_3$ de Cohen, $\Phi(d)$) o la probabilidad de superioridad ($\Phi(d/\sqrt{2})$, ver más abajo).
+
+<Densidades titulo="Qué significan d = 0.2, 0.5 y 0.8" curvas={[{ nombre: "Control: N(0, 1)", dist: "normal", media: 0, de: 1 }, { nombre: "d = 0.2", dist: "normal", media: 0.2, de: 1 }, { nombre: "d = 0.5", dist: "normal", media: 0.5, de: 1 }, { nombre: "d = 0.8", dist: "normal", media: 0.8, de: 1 }]} desde={-3.5} hasta={4.3} etiquetaX="Puntuación tipificada" pie="Incluso con d = 0.8, el efecto 'grande' de Cohen, las dos distribuciones se solapan en un 69 %, y un 21 % de los tratados queda por debajo de la media del control." />
+
+### g de Hedges
+
+$d$ sobrestima ligeramente el parámetro poblacional $\delta$ en muestras pequeñas. Hedges (1981) derivó el factor de corrección exacto
+
+$$
+J(\nu) = \frac{\Gamma(\nu/2)}{\sqrt{\nu/2}\;\Gamma\big((\nu - 1)/2\big)} \approx 1 - \frac{3}{4\nu - 1}, \qquad g = J(\nu)\, d,
+$$
+
+con $\nu = n_1 + n_2 - 2$. En el ejemplo, $J(18) = 0.958$ y $g = 0.866$. Con $n$ total por encima de 50 la corrección es inferior al 2 % y apenas importa, pero en metaanálisis de estudios pequeños es la medida estándar. La nomenclatura no es uniforme: algunos programas llaman $g$ a la versión sin corregir y $d$ a la corregida, así que conviene indicar la fórmula.
+
+### Δ de Glass
+
+Cuando el tratamiento puede alterar la variabilidad, estandarizar con la DE combinada mezcla dos cosas. Glass (1976) propuso dividir por la DE del grupo **control**:
+
+$$
+\Delta = \frac{\bar{x}_T - \bar{x}_C}{s_C} .
+$$
+
+En el ejemplo, $\Delta = 2.0/1.826 = 1.095$, mayor que $d$ porque el grupo tratado es más disperso. Es útil cuando el control representa una población de referencia, pero con un control pequeño su estimación es inestable.
+
+### d para medidas pareadas
+
+En diseños pareados o de medidas repetidas hay varias $d$ que **no** son intercambiables (Lakens, 2013):
+
+- $d_z = \bar{x}_{\text{dif}}/s_{\text{dif}}$: la media de las diferencias dividida por su DE. Es la que entra en el cálculo de potencia de la [t pareada](/tests/t-pareada/) ($t = d_z\sqrt{n}$), pero no es comparable con la $d$ de un diseño entre grupos: depende de la correlación $\rho$ entre las medidas, ya que $s_{\text{dif}} = s\sqrt{2(1-\rho)}$.
+- $d_{av} = \bar{x}_{\text{dif}}/\big[(s_1 + s_2)/2\big]$: estandariza con la DE media de las dos condiciones. Es comparable con la $d$ entre grupos.
+- $d_{rm} = d_z\sqrt{2(1-r)}$: corrige $d_z$ por la correlación observada.
+
+Con $\rho = 0.8$, $d_z$ es 1.58 veces $d_{av}$. Presentar $d_z$ como si fuera una $d$ entre grupos hace parecer enormes efectos moderados.
+
+### Versiones robustas
+
+La media y la DE son sensibles a atípicos y colas pesadas. Algina, Keselman y Penfield (2005) propusieron una $d$ basada en medias recortadas al 20 % y varianzas winsorizadas, reescalada para coincidir con $d$ bajo normalidad, con intervalos bootstrap. Ver [estadística robusta](/conceptos/robustez/).
+
+## La familia r: asociación y varianza explicada
+
+### r y r²
+
+El coeficiente de correlación de [Pearson](/tests/pearson/) es un tamaño del efecto en sí mismo. Cuando una de las variables es dicotómica (grupo), $r$ se llama **correlación punto-biserial** ([punto-biserial](/tests/punto-biserial/)) y se obtiene del estadístico t:
+
+$$
+r = \sqrt{\frac{t^2}{t^2 + \nu}} .
+$$
+
+En el ejemplo, $r = \sqrt{2.02^2/(2.02^2 + 18)} = 0.430$, y $r^2 = 0.185$: la pertenencia al grupo explica un 18.5 % de la varianza del nivel valle. En regresión, $R^2$ es la proporción de varianza de la respuesta explicada por el conjunto de predictores, y el $R^2$ ajustado corrige su sesgo optimista.
+
+### η², η²ₚ y η²_G
+
+En el ANOVA, la proporción de varianza explicada por un efecto se mide con eta cuadrado:
+
+$$
+\eta^2 = \frac{SC_{\text{efecto}}}{SC_{\text{total}}}, \qquad \eta^2_p = \frac{SC_{\text{efecto}}}{SC_{\text{efecto}} + SC_{\text{error}}} .
+$$
+
+- **$\eta^2$** usa como denominador toda la variabilidad. En un ANOVA de una vía coincide con $R^2$.
+- **$\eta^2$ parcial** ($\eta^2_p$) excluye la variabilidad atribuible a los demás efectos del modelo. Es la que da por defecto SPSS. En diseños factoriales, los $\eta^2_p$ de los distintos efectos pueden sumar más de 1, y dependen de qué otros factores se incluyeron: un mismo efecto tiene un $\eta^2_p$ mayor en un diseño con más factores, que absorben varianza del error.
+- **$\eta^2$ generalizado** ($\eta^2_G$, Olejnik y Algina, 2003) se diseñó para que un mismo efecto dé valores comparables entre diseños entre sujetos, intrasujeto y mixtos: deja en el denominador la variabilidad de los factores medidos (sexo, edad, diferencias individuales) y excluye la de los factores manipulados. Bakeman (2005) lo recomienda para medidas repetidas.
+
+Las tres son **sesgadas hacia arriba**: incluso sin ningún efecto real, su valor esperado es positivo, porque las medias muestrales nunca coinciden exactamente.
+
+### ω² y ε²
+
+Dos estimadores corrigen ese sesgo restando la variabilidad que se esperaría por azar:
+
+$$
+\omega^2 = \frac{SC_{\text{efecto}} - gl_{\text{efecto}}\,MC_{\text{error}}}{SC_{\text{total}} + MC_{\text{error}}}, \qquad \varepsilon^2 = \frac{SC_{\text{efecto}} - gl_{\text{efecto}}\,MC_{\text{error}}}{SC_{\text{total}}} .
+$$
+
+Para un ejemplo con tres grupos se añade al anterior un tercer grupo de 10 receptores tratados con otro azol (14, 16, 13, 15, 17, 14, 15, 16, 13, 15 ng/mL; media 14.8). El [ANOVA de una vía](/tests/anova-una-via/) da $F(2, 27) = 3.16$, $p = 0.058$, con $SC_{\text{entre}} = 24.27$, $SC_{\text{dentro}} = 103.6$ y $SC_{\text{total}} = 127.87$. Entonces $\eta^2 = 0.190$, $\omega^2 = 0.126$ y $\varepsilon^2 = 0.130$. La corrección es grande con muestras pequeñas: aquí reduce la varianza explicada en un tercio. Ambos pueden ser negativos cuando $F \lt 1$; se informan como 0 o tal cual, indicándolo.
+
+### f y f² de Cohen
+
+Para el cálculo de potencia, Cohen usó medidas en escala de "señal entre ruido":
+
+$$
+f = \frac{\sigma_\mu}{\sigma} = \sqrt{\frac{\eta^2}{1 - \eta^2}}, \qquad f^2 = \frac{R^2}{1 - R^2} .
+$$
+
+$f$ se usa en ANOVA ($\sigma_\mu$ es la DE de las medias poblacionales de los grupos); en el ejemplo, $f = \sqrt{0.190/0.810} = 0.48$. $f^2$ se usa en regresión múltiple; para el incremento de un bloque de predictores $B$ sobre un modelo con $A$, $f^2 = (R^2_{AB} - R^2_A)/(1 - R^2_{AB})$.
+
+## Medidas de riesgo para respuestas binarias y de tiempo
+
+Cuando el resultado es un suceso (muerte, curación, recaída), los tamaños del efecto se expresan comparando riesgos. Ejemplo: en un ensayo con 100 receptores de trasplante hepático por grupo, presentan rechazo agudo en el primer año 12 del grupo tratado y 24 del control (datos ilustrativos).
+
+<div className="tabla-desplazable">
+
+| Medida | Fórmula | Ejemplo | IC 95 % |
+|---|---|---|---|
+| Diferencia de riesgos (DR) | $p_T - p_C$ | $0.12 - 0.24 = -0.12$ | $[-0.225,\ -0.015]$ |
+| Riesgo relativo (RR) | $p_T / p_C$ | $0.12/0.24 = 0.50$ | $[0.26,\ 0.94]$ |
+| Odds ratio (OR) | $\dfrac{p_T/(1-p_T)}{p_C/(1-p_C)}$ | $\dfrac{12 \cdot 76}{88 \cdot 24} = 0.43$ | $[0.20,\ 0.92]$ |
+| Número necesario a tratar (NNT) | $1/\lvert \text{DR}\rvert$ | $1/0.12 = 8.3$ | De 4.4 a 67.5 |
+
+</div>
+
+- La **diferencia de riesgos** (reducción absoluta del riesgo) es la más relevante para decidir: indica cuántos eventos se evitan por cada 100 tratados.
+- El **riesgo relativo** es intuitivo ("reduce el riesgo a la mitad") pero oculta el riesgo basal: reducir de 24 % a 12 % y de 0.024 % a 0.012 % dan el mismo RR de 0.5 con consecuencias prácticas muy distintas.
+- La **odds ratio** es la medida natural de la [regresión logística](/tests/regresion-logistica/) y de los estudios de casos y controles, donde el RR no es estimable. Cuando el evento es frecuente, la OR se aleja del RR y exagera la impresión del efecto si se lee como si fuera un riesgo relativo (aquí 0.43 frente a 0.50).
+- El **NNT** (Laupacis, Sackett y Roberts, 1988) es el número de pacientes que hay que tratar para evitar un evento adicional. Se redondea hacia arriba (9 en el ejemplo). Su IC se obtiene invirtiendo el de la DR; cuando el IC de la DR incluye el 0, el del NNT pasa por el infinito y se expresa en dos tramos (NNT de beneficio y NNT de daño).
+- El ***hazard ratio*** (HR), cociente de tasas instantáneas de evento, es el tamaño del efecto del modelo de [Cox](/tests/cox/). La **razón de tasas de incidencia** (IRR) es el de la [regresión de Poisson](/tests/regresion-poisson/).
+
+<Nota tipo="cuidado">
+Las razones (RR, OR, HR, IRR) deben informarse **junto con los riesgos absolutos**. Las guías CONSORT recomiendan presentar, para resultados binarios, tanto el efecto relativo como el absoluto. Un titular del tipo "el fármaco reduce el riesgo un 50 %" puede describir una reducción absoluta de 12 puntos o de 0.01 puntos.
+</Nota>
+
+## Medidas no paramétricas
+
+Cuando los datos son ordinales o las distribuciones están lejos de la normal, conviene un tamaño del efecto que solo use el orden.
+
+### Probabilidad de superioridad
+
+La **probabilidad de superioridad** (PS), o tamaño del efecto en lenguaje común (McGraw y Wong, 1992), es la probabilidad de que una observación elegida al azar de un grupo supere a una del otro. Con empates, se cuenta la mitad (la $A$ de Vargha y Delaney, 2000):
+
+$$
+A = P(X_T \gt X_C) + \tfrac{1}{2}P(X_T = X_C) .
+$$
+
+En el ejemplo, de los 100 pares posibles (tratado, control), el tratado supera al control en 68, empatan 11 y queda por debajo en 21: $A = 0.68 + 0.055 = 0.735$. Un tratado elegido al azar supera a un control elegido al azar con probabilidad de 0.74. Bajo normalidad con varianzas iguales, $A = \Phi(d/\sqrt{2})$, que con $d = 0.905$ da 0.739. Es el parámetro que estima la [U de Mann-Whitney](/tests/mann-whitney/) dividida por $n_1 n_2$ (aquí $U = 73.5$), y coincide con el área bajo la curva ROC.
+
+### Delta de Cliff y correlación biserial de rangos
+
+La **delta de Cliff** (Cliff, 1993) es la diferencia entre las dos probabilidades de dominancia:
+
+$$
+\delta_{\text{Cliff}} = P(X_T \gt X_C) - P(X_T \lt X_C) = 2A - 1 .
+$$
+
+Va de −1 (todos los controles superan a todos los tratados) a 1. En el ejemplo, $\delta = 0.68 - 0.21 = 0.47$. La **correlación biserial de rangos** asociada a Mann-Whitney, $r_{rb} = 2U/(n_1 n_2) - 1$, es numéricamente idéntica (Kerby, 2014): 0.47.
+
+<Nota tipo="cuidado">
+Muchos programas y artículos informan como tamaño del efecto de Mann-Whitney o Wilcoxon $r = Z/\sqrt{N}$ (Rosenthal, 1991). No es una medida de la misma escala que $r_{rb}$ ni que la $r$ de Pearson, depende de la corrección por empates y de cómo se calcule $Z$, y no tiene una interpretación directa. Es preferible informar $A$ o la delta de Cliff.
+</Nota>
+
+### W de Kendall
+
+Para $k$ condiciones medidas en los mismos $n$ sujetos (o $k$ objetos ordenados por $n$ jueces), el **coeficiente de concordancia de Kendall** resume el acuerdo entre las ordenaciones:
+
+$$
+W = \frac{\chi^2_F}{n(k - 1)},
+$$
+
+donde $\chi^2_F$ es el estadístico de [Friedman](/tests/friedman/). Va de 0 (ninguna concordancia) a 1 (todos ordenan igual) y es el tamaño del efecto habitual del test de Friedman.
+
+## Asociación en tablas de contingencia
+
+Para el [χ² de independencia](/tests/chi-cuadrado-independencia/), el estadístico crece con $N$ y no sirve como medida de asociación. Se normaliza:
+
+$$
+w = \sqrt{\frac{\chi^2}{N}}, \qquad V = \sqrt{\frac{\chi^2}{N\,(\min(r, c) - 1)}} .
+$$
+
+- La **$w$ de Cohen** es la medida para el cálculo de potencia del χ².
+- La **V de Cramér** está acotada entre 0 y 1 en tablas de cualquier tamaño. En una tabla 2 × 2 coincide con el valor absoluto del coeficiente **φ**, que a su vez es la correlación de Pearson entre dos variables 0/1.
+
+Ejemplo: disfunción precoz del injerto (EAD) según la esteatosis del donante (ausente, leve o moderada), con 30 injertos por categoría. Sin EAD: 20, 15 y 5; con EAD: 10, 15 y 25 (datos ilustrativos). La tabla 2 × 3, con $N = 90$, da $\chi^2(2) = 15.75$, $p = 0.0004$, y como hay dos filas, $V = w = \sqrt{15.75/90} = 0.42$.
+
+## Conversiones entre medidas
+
+Muchas medidas son transformaciones unas de otras bajo supuestos concretos. Las conversiones son útiles en metaanálisis, cuando los estudios informan índices distintos, y para traducir un índice poco intuitivo a otro más claro.
+
+<div className="tabla-desplazable">
+
+| De | A | Fórmula | Supuestos |
+|---|---|---|---|
+| $d$ | $r$ | $r = d/\sqrt{d^2 + a}$, con $a = (n_1 + n_2)^2/(n_1 n_2)$ ($a = 4$ si $n_1 = n_2$) | Dos grupos |
+| $r$ | $d$ | $d = 2r/\sqrt{1 - r^2}$ | Grupos iguales |
+| $d$ | $\ln(\text{OR})$ | $\ln(\text{OR}) = d\,\pi/\sqrt{3}$ | Variable latente logística (Hasselblad y Hedges, 1995; Chinn, 2000) |
+| $d$ | $A$ (PS) | $A = \Phi(d/\sqrt{2})$ | Normalidad, varianzas iguales |
+| $A$ | $\delta_{\text{Cliff}}$ | $\delta = 2A - 1$ | Ninguno |
+| $d$ | $f$ | $f = d/2$ | Dos grupos iguales |
+| $\eta^2$ | $f$ | $f = \sqrt{\eta^2/(1 - \eta^2)}$ | Ninguno |
+| $R^2$ | $f^2$ | $f^2 = R^2/(1 - R^2)$ | Ninguno |
+| $t$ | $d$ | $d = t\sqrt{1/n_1 + 1/n_2}$ | Dos grupos independientes |
+| $t$ | $d_z$ | $d_z = t/\sqrt{n}$ | Datos pareados |
+| $F(1, \nu)$ | $r$ | $r = \sqrt{F/(F + \nu)}$ | Contraste de 1 gl |
+| $\chi^2$ | $w$, $V$ | $w = \sqrt{\chi^2/N}$ | Ninguno |
+
+</div>
+
+Equivalencias aproximadas para los valores de referencia de $d$:
+
+<div className="tabla-desplazable">
+
+| $d$ | $r$ | $\eta^2$ | $f$ | OR | $A$ (PS) | $\delta_{\text{Cliff}}$ | $U_3$ | Solapamiento |
+|---|---|---|---|---|---|---|---|---|
+| 0.2 | 0.10 | 0.010 | 0.10 | 1.44 | 0.56 | 0.11 | 0.58 | 92 % |
+| 0.5 | 0.24 | 0.059 | 0.25 | 2.48 | 0.64 | 0.28 | 0.69 | 80 % |
+| 0.8 | 0.37 | 0.138 | 0.40 | 4.27 | 0.71 | 0.43 | 0.79 | 69 % |
+
+</div>
+
+<Nota tipo="cuidado">
+Las conversiones solo son exactas bajo sus supuestos. Convertir una OR en $d$ supone una variable latente continua con distribución logística; convertir $d$ en $A$ supone normalidad y varianzas iguales; convertir $d$ en $r$ depende de la proporción de casos en cada grupo. Además, dicotomizar una variable continua y luego convertir la OR en $d$ no recupera la información perdida.
+</Nota>
+
+## Los umbrales de Cohen y por qué no aplicarlos mecánicamente
+
+Cohen (1988) propuso valores orientativos para "pequeño", "mediano" y "grande":
+
+<div className="tabla-desplazable">
+
+| Índice | Pequeño | Mediano | Grande |
+|---|---|---|---|
+| $d$, $h$ | 0.2 | 0.5 | 0.8 |
+| $r$ | 0.1 | 0.3 | 0.5 |
+| $\eta^2$ | 0.01 | 0.06 | 0.14 |
+| $f$ | 0.10 | 0.25 | 0.40 |
+| $f^2$ | 0.02 | 0.15 | 0.35 |
+| $w$ | 0.1 | 0.3 | 0.5 |
+
+</div>
+
+Cohen los presentó como convenciones para la investigación en ciencias del comportamiento cuando no hay mejor base, y advirtió del riesgo de usarlos de forma mecánica. Ese riesgo se ha materializado. Problemas:
+
+1. **No son coherentes entre sí.** Con las conversiones de la tabla anterior, $d = 0.5$ corresponde a $r = 0.24$, no a 0.3; $d = 0.8$ corresponde a $r = 0.37$, no a 0.5. Un mismo efecto es "mediano" en una escala y "pequeño-mediano" en otra.
+2. **No reflejan los efectos típicos de cada campo.** Gignac y Szodorai (2016) analizaron 708 correlaciones de metaanálisis en psicología de las diferencias individuales y encontraron percentiles 25, 50 y 75 de aproximadamente 0.11, 0.19 y 0.29: propusieron 0.10, 0.20 y 0.30 como "pequeño", "típico" y "relativamente grande". Funder y Ozer (2019) argumentaron que un $r$ de 0.05 puede tener consecuencias importantes acumuladas a lo largo de muchas ocasiones o personas, y que 0.30 es ya un efecto grande en psicología.
+3. **Un efecto "pequeño" puede ser muy importante.** El ensayo clásico de la aspirina en prevención cardiovascular tuvo un efecto minúsculo en términos de $r$ y aun así justificaba tratar a millones de personas. Una reducción absoluta del riesgo de muerte del 1 % es enorme; una mejora de 0.8 DE en una escala de satisfacción puede ser irrelevante.
+4. **El tamaño importa en relación con el coste, el riesgo y las alternativas**, no en abstracto.
+
+<Nota tipo="idea">
+Juzga la magnitud en las unidades originales siempre que tengan sentido, y compárala con referencias externas: la **diferencia mínima clínicamente importante** de la escala, el efecto de tratamientos establecidos, el efecto de otras intervenciones en la misma población o el coste de la intervención. Las etiquetas de Cohen sirven, como mucho, para hablar de órdenes de magnitud cuando no hay nada mejor.
+</Nota>
+
+## Intervalos de confianza para tamaños del efecto
+
+Un tamaño del efecto sin intervalo es tan incompleto como un valor p sin tamaño del efecto. Para el ejemplo, $d = 0.905$ parece "grande", pero su IC 95 % es $[-0.03,\ 1.82]$: los datos son compatibles con un efecto nulo y con uno enorme. Que $p = 0.058$ y que el intervalo incluya el 0 son la misma información; lo que el intervalo añade es que tampoco se pueden descartar efectos muy grandes.
+
+### Distribuciones no centrales
+
+Los IC de $d$, $\eta^2$, $f$ o $R^2$ no se pueden construir como "estimación $\pm$ 1.96 ET", porque sus distribuciones muestrales son asimétricas y su varianza depende del propio efecto. El método exacto (bajo normalidad) invierte la distribución del estadístico de contraste en su parámetro de no centralidad (Steiger y Fouladi, 1997; Cumming y Finch, 2001):
+
+1. Bajo un efecto verdadero $\delta$, el estadístico t sigue una t **no central** con parámetro $\lambda = \delta\sqrt{n_1 n_2/(n_1 + n_2)}$.
+2. Se buscan los valores $\lambda_L$ y $\lambda_U$ para los que el $t$ observado queda en el percentil 97.5 y 2.5 de la t no central, respectivamente.
+3. Se transforman a la escala de $d$: $d_L = \lambda_L\sqrt{1/n_1 + 1/n_2}$ y $d_U = \lambda_U\sqrt{1/n_1 + 1/n_2}$.
+
+En el ejemplo, $t = 2.02$ con 18 gl da $\lambda \in [-0.07,\ 4.06]$ y $d \in [-0.03,\ 1.82]$. Para $\eta^2$ se invierte la F no central: con $F(2, 27) = 3.16$, el IC 95 % de $\eta^2$ es $[0,\ 0.39]$. Para $\eta^2$ es habitual informar un IC del **90 %**, porque se corresponde con un contraste F de una cola al 5 % (Steiger, 2004); aquí, $[0,\ 0.36]$.
+
+### Bootstrap
+
+Cuando no hay normalidad, o para índices como la delta de Cliff o las $d$ robustas, se usa el [bootstrap](/tests/bootstrap/): remuestrear los datos dentro de cada grupo, recalcular el índice y tomar percentiles (mejor el método BCa, que corrige sesgo y asimetría). Con 10 observaciones por grupo el bootstrap es poco fiable: en el ejemplo, el intervalo percentil de $d$ es $[0.07,\ 2.06]$, desplazado a la derecha respecto al exacto porque la $d$ remuestreada hereda el sesgo positivo de $d$ y la escasa variabilidad de muestras pequeñas.
+
+### La precisión depende de n
+
+<Forest titulo="IC 95 % de una d observada de 0.5 según el tamaño muestral" filas={[{ etiqueta: "n = 10 por grupo", est: 0.5, li: -0.40, ls: 1.38 }, { etiqueta: "n = 20 por grupo", est: 0.5, li: -0.13, ls: 1.13 }, { etiqueta: "n = 50 por grupo", est: 0.5, li: 0.10, ls: 0.90 }, { etiqueta: "n = 100 por grupo", est: 0.5, li: 0.22, ls: 0.78 }, { etiqueta: "n = 500 por grupo", est: 0.5, li: 0.37, ls: 0.63 }]} referencia={0} etiquetaX="d de Cohen con IC 95 %" pie="Intervalos exactos por la t no central. Con 20 por grupo, una d de 0.5 es compatible con efectos desde ligeramente negativos hasta muy grandes. Hacen falta cientos de observaciones para estimar d con una precisión de ±0.1." />
+
+## Significación estadística y significación práctica
+
+Son preguntas distintas, y sus respuestas pueden discrepar en los cuatro sentidos:
+
+<div className="tabla-desplazable">
+
+| | Efecto prácticamente relevante | Efecto trivial |
+|---|---|---|
+| **Significativo** | Hallazgo útil, si el IC entero queda en la zona relevante | Típico de muestras enormes: real pero sin importancia |
+| **No significativo** | Típico de muestras pequeñas: el IC incluye efectos relevantes (no concluyente) | Si el IC entero queda en la zona trivial, evidencia de efecto despreciable |
+
+</div>
+
+Para responder a la pregunta práctica hace falta fijar, antes del estudio y con criterios del dominio, la **diferencia mínima relevante** (en medicina, la diferencia mínima clínicamente importante; en general, el efecto mínimo de interés). Con ella:
+
+- Si el IC entero está por encima del mínimo relevante, el efecto es relevante.
+- Si el IC entero está por debajo, el efecto es despreciable aunque sea significativo; se puede formalizar con un [test de equivalencia](/tests/tost/).
+- Si el IC cruza el mínimo relevante, el estudio no es concluyente sobre la relevancia, sea cual sea su valor p.
+
+Kirk (1996) pidió hace tres décadas que la investigación pasara de preguntarse si hay efecto a preguntarse cuán grande es; las normas de publicación de la APA piden informar tamaños del efecto con sus intervalos de confianza.
+
+## Código
+
+<Codigo titulo="Tamaños del efecto del ejemplo con sus intervalos">
+<Fragment slot="python">
+
+```python
+# Requiere: pip install numpy scipy
+import numpy as np
+from scipy import stats, optimize, special
+
+# Nivel valle de tacrolimus (ng/mL): c, sin azol; t, con azol
+c = np.array([12, 15, 11, 14, 13, 16, 10, 14, 12, 13.])
+t = np.array([14, 17, 12, 18, 11, 19, 15, 14, 16, 14.])
+n1, n2 = len(t), len(c); gl = n1 + n2 - 2
+
+sp = np.sqrt(((n1 - 1) * t.var(ddof=1) + (n2 - 1) * c.var(ddof=1)) / gl)
+d = (t.mean() - c.mean()) / sp                       # 0.905
+J = special.gamma(gl / 2) / (np.sqrt(gl / 2) * special.gamma((gl - 1) / 2))
+g = J * d                                            # 0.866
+glass = (t.mean() - c.mean()) / c.std(ddof=1)        # 1.095
+
+tt = stats.ttest_ind(t, c)                           # t = 2.023, p = 0.058
+r = np.sqrt(tt.statistic**2 / (tt.statistic**2 + gl))  # 0.430
+
+# IC exacto de d por la t no central
+k = np.sqrt(1 / n1 + 1 / n2)
+f_inf = lambda nc: stats.nct.sf(tt.statistic, gl, nc) - 0.025
+f_sup = lambda nc: stats.nct.cdf(tt.statistic, gl, nc) - 0.025
+print(optimize.brentq(f_inf, -10, 20) * k, optimize.brentq(f_sup, -10, 20) * k)  # -0.03 1.82
+
+# Probabilidad de superioridad, delta de Cliff y r biserial de rangos
+mayor = (t[:, None] > c[None, :]).mean(); igual = (t[:, None] == c[None, :]).mean()
+menor = (t[:, None] < c[None, :]).mean()
+A = mayor + 0.5 * igual                              # 0.735
+cliff = mayor - menor                                # 0.47
+U = stats.mannwhitneyu(t, c).statistic               # 73.5
+print(A, cliff, 2 * U / (n1 * n2) - 1)
+
+# ANOVA con un tercer grupo: eta2, omega2, epsilon2, f
+b = np.array([14, 16, 13, 15, 17, 14, 15, 16, 13, 15.])
+grupos = [c, b, t]; todo = np.concatenate(grupos); gm = todo.mean()
+sct = ((todo - gm)**2).sum()
+sce = sum(len(x) * (x.mean() - gm)**2 for x in grupos)
+mce = (sct - sce) / 27
+eta2 = sce / sct                                     # 0.190
+omega2 = (sce - 2 * mce) / (sct + mce)               # 0.126
+eps2 = (sce - 2 * mce) / sct                         # 0.130
+print(eta2, omega2, eps2, np.sqrt(eta2 / (1 - eta2)))
+
+# Riesgos de rechazo agudo: 12/100 tratados y 24/100 controles
+pT, pC = 0.12, 0.24
+print(pT - pC, pT / pC, (pT / (1 - pT)) / (pC / (1 - pC)), 1 / abs(pT - pC))
+
+# V de Cramér
+tabla = np.array([[20, 15, 5], [10, 15, 25]])
+chi2 = stats.chi2_contingency(tabla, correction=False).statistic   # 15.75
+print(np.sqrt(chi2 / (tabla.sum() * (min(tabla.shape) - 1))))      # 0.418
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("effectsize", "effsize"))
+library(effectsize)
+c_ <- c(12, 15, 11, 14, 13, 16, 10, 14, 12, 13)
+t_ <- c(14, 17, 12, 18, 11, 19, 15, 14, 16, 14)
+
+cohens_d(t_, c_)        # d = 0.90, IC 95 % [-0.03, 1.82]
+hedges_g(t_, c_)        # g = 0.87
+glass_delta(t_, c_)     # usa la DE del segundo grupo: 1.10
+cliffs_delta(t_, c_)    # 0.47
+rank_biserial(t_, c_)   # 0.47
+p_superiority(t_, c_, parametric = FALSE)  # probabilidad de superioridad
+
+b_ <- c(14, 16, 13, 15, 17, 14, 15, 16, 13, 15)
+datos <- data.frame(y = c(c_, b_, t_), g = factor(rep(c("C", "B", "T"), each = 10)))
+modelo <- aov(y ~ g, data = datos)
+eta_squared(modelo)      # 0.19
+omega_squared(modelo)    # 0.13
+epsilon_squared(modelo)  # 0.13
+cohens_f(modelo)         # 0.48
+
+tabla <- matrix(c(20, 15, 5, 10, 15, 25), nrow = 2, byrow = TRUE)
+cramers_v(tabla, adjust = FALSE)  # 0.42 (adjust = TRUE aplica corrección de sesgo)
+```
+
+</Fragment>
+</Codigo>
+
+## Referencias
+
+- Algina, J., Keselman, H. J., y Penfield, R. D. (2005). An alternative to Cohen's standardized mean difference effect size: A robust parameter and confidence interval in the two independent groups case. *Psychological Methods*, 10(3), 317–328.
+- Bakeman, R. (2005). Recommended effect size statistics for repeated measures designs. *Behavior Research Methods*, 37(3), 379–384.
+- Chinn, S. (2000). A simple method for converting an odds ratio to effect size for use in meta-analysis. *Statistics in Medicine*, 19(22), 3127–3131.
+- Cliff, N. (1993). Dominance statistics: Ordinal analyses to answer ordinal questions. *Psychological Bulletin*, 114(3), 494–509.
+- Cohen, J. (1988). *Statistical Power Analysis for the Behavioral Sciences* (2.ª ed.). Lawrence Erlbaum.
+- Cumming, G., y Finch, S. (2001). A primer on the understanding, use, and calculation of confidence intervals that are based on central and noncentral distributions. *Educational and Psychological Measurement*, 61(4), 532–574.
+- Funder, D. C., y Ozer, D. J. (2019). Evaluating effect size in psychological research: Sense and nonsense. *Advances in Methods and Practices in Psychological Science*, 2(2), 156–168.
+- Gignac, G. E., y Szodorai, E. T. (2016). Effect size guidelines for individual differences researchers. *Personality and Individual Differences*, 102, 74–78.
+- Glass, G. V. (1976). Primary, secondary, and meta-analysis of research. *Educational Researcher*, 5(10), 3–8.
+- Hasselblad, V., y Hedges, L. V. (1995). Meta-analysis of screening and diagnostic tests. *Psychological Bulletin*, 117(1), 167–178.
+- Hedges, L. V. (1981). Distribution theory for Glass's estimator of effect size and related estimators. *Journal of Educational Statistics*, 6(2), 107–128.
+- Kelley, K., y Preacher, K. J. (2012). On effect size. *Psychological Methods*, 17(2), 137–152.
+- Kerby, D. S. (2014). The simple difference formula: An approach to teaching nonparametric correlation. *Comprehensive Psychology*, 3, 11.IT.3.1.
+- Kirk, R. E. (1996). Practical significance: A concept whose time has come. *Educational and Psychological Measurement*, 56(5), 746–759.
+- Lakens, D. (2013). Calculating and reporting effect sizes to facilitate cumulative science: A practical primer for t-tests and ANOVAs. *Frontiers in Psychology*, 4, 863.
+- Laupacis, A., Sackett, D. L., y Roberts, R. S. (1988). An assessment of clinically useful measures of the consequences of treatment. *New England Journal of Medicine*, 318(26), 1728–1733.
+- McGraw, K. O., y Wong, S. P. (1992). A common language effect size statistic. *Psychological Bulletin*, 111(2), 361–365.
+- Olejnik, S., y Algina, J. (2003). Generalized eta and omega squared statistics: Measures of effect size for some common research designs. *Psychological Methods*, 8(4), 434–447.
+- Rosenthal, R. (1991). *Meta-Analytic Procedures for Social Research* (ed. rev.). Sage.
+- Steiger, J. H. (2004). Beyond the F test: Effect size confidence intervals and tests of close fit in the analysis of variance and contrast analysis. *Psychological Methods*, 9(2), 164–182.
+- Steiger, J. H., y Fouladi, R. T. (1997). Noncentrality interval estimation and the evaluation of statistical models. En L. L. Harlow, S. A. Mulaik y J. H. Steiger (Eds.), *What If There Were No Significance Tests?* Lawrence Erlbaum.
+- Vargha, A., y Delaney, H. D. (2000). A critique and improvement of the CL common language effect size statistics of McGraw and Wong. *Journal of Educational and Behavioral Statistics*, 25(2), 101–132.

@@ -1,0 +1,420 @@
+---
+titulo: "ANOVA de rangos alineados (ART)"
+corto: "ANOVA de rangos alineados (ART)"
+alias: ["aligned rank transform", "ART ANOVA", "ARTool", "transformación de rangos alineados", "ART-C"]
+familia: factoriales
+orden: 50
+tipo: no paramétrico
+anio: 1994
+autores: "James J. Higgins y Suleiman Tashtoush (1994); generalización y software de Jacob O. Wobbrock, Leah Findlater, Darren Gergle y Higgins (2011); contrastes ART-C de Lisa A. Elkin, Matthew Kay, Higgins y Wobbrock (2021)"
+pregunta: "¿Hay efectos principales e interacciones en un diseño factorial cuando la respuesta es ordinal, asimétrica o con atípicos?"
+resumen: "Para cada efecto de un diseño factorial, alinea los datos quitándoles todos los demás efectos, les asigna rangos y aplica un ANOVA factorial a esos rangos, del que solo se lee el efecto alineado. Contrasta interacciones de forma válida, cosa que no hace la transformación de rangos simple, siempre que las distribuciones de las celdas tengan forma y dispersión parecidas."
+respuesta: "Ordinal con muchas categorías, o cuantitativa con asimetría o atípicos"
+escala: [ordinal, continua]
+predictor: "Dos o más factores categóricos cruzados (entre sujetos, intrasujeto o mixtos)"
+diseno: "Diseños factoriales completos; con medidas repetidas mediante términos de error o efectos aleatorios"
+uso: 3
+usoNota: "Muy extendido en interacción persona-ordenador, donde el artículo de Wobbrock et al. (2011) es una referencia metodológica de cabecera; también en ecología, ciencias del deporte y psicología cuando la respuesta es una escala o un tiempo."
+requisitos:
+  - texto: "Observaciones independientes, o dependencia modelada con términos de error o efectos aleatorios"
+    critico: true
+    comprobar: "Por diseño: identificar unidades con varias medidas y declararlas (Error() o (1|sujeto))."
+    siFalla: "Incluir el término de sujeto en el modelo ART (ARTool lo admite); si no se puede, el análisis no es válido."
+  - texto: "Diseño factorial completo con todas las celdas observadas"
+    critico: true
+    comprobar: "Tabla de frecuencias por celda."
+    siFalla: "El alineamiento necesita las medias de todas las celdas; sin ellas, no hay ART. Reformula el diseño o usa un modelo ordinal."
+  - texto: "Respuesta al menos ordinal con suficientes valores distintos"
+    critico: true
+    comprobar: "Número de valores distintos y proporción de empates."
+    siFalla: "Con respuestas muy discretas (escalas Likert de un ítem, pocas categorías) el ART puede inflar el error tipo I de los efectos principales; usa regresión ordinal."
+  - texto: "Distribuciones de las celdas con forma y dispersión parecidas (modelo de desplazamiento)"
+    critico: true
+    comprobar: "Cajas o violines por celda; residuos alineados por celda; DE o rango intercuartílico por celda."
+    siFalla: "Con heterocedasticidad marcada el ART pierde el control del error tipo I; usa métodos de efectos relativos (Brunner, rankFD), modelos robustos o transformaciones."
+  - texto: "Que el ANOVA sobre los datos alineados elimine los efectos ajenos (comprobación del alineamiento)"
+    critico: true
+    comprobar: "Las sumas de cada columna de respuestas alineadas deben ser cero, y los F de los efectos ajenos sobre los datos alineados, nulos (summary() de ARTool)."
+    siFalla: "Si no son cero, el modelo está mal especificado (faltan términos, factores numéricos en lugar de categóricos)."
+  - texto: "Contrastes post hoc que impliquen varios factores con el procedimiento ART-C"
+    critico: true
+    comprobar: "Que las comparaciones entre celdas se hagan con art.con() y no con los rangos alineados de un efecto."
+    siFalla: "Comparaciones sobre los rangos alineados de una interacción producen errores tipo I inflados; usa ART-C."
+efecto: "Diferencias de rangos medios entre celdas; η² parcial calculado sobre los rangos alineados (orientativo); probabilidad de superioridad entre pares de celdas"
+alternativas: ["anova-factorial", "scheirer-ray-hare", "kruskal-wallis", "friedman", "regresion-ordinal", "modelos-mixtos", "permutacion"]
+graficas: ["Interaccion", "Cajas", "QQ", "Dispersion", "Forest", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Interaccion from "../../components/graficas/Interaccion.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import QQ from "../../components/graficas/QQ.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const tiempo = [12, 15, 14, 31, 8, 9, 11, 10, 18, 22, 25, 48, 9, 12, 10, 14];
+export const ajustados = [18, 18, 18, 18, 9.5, 9.5, 9.5, 9.5, 28.25, 28.25, 28.25, 28.25, 11.25, 11.25, 11.25, 11.25];
+export const residuos = tiempo.map((y, i) => y - ajustados[i]);
+
+## Qué pregunta responde
+
+El ANOVA de rangos alineados (ART, *aligned rank transform*) contrasta efectos principales e interacciones en diseños factoriales cuando el [ANOVA factorial](/tests/anova-factorial/) paramétrico no es adecuado: respuestas ordinales con bastantes categorías (escalas de valoración compuestas), tiempos de reacción o de tarea con fuerte asimetría, recuentos con atípicos.
+
+El problema que resuelve es concreto. Los tests no paramétricos clásicos ([Kruskal-Wallis](/tests/kruskal-wallis/), [Friedman](/tests/friedman/)) solo admiten un factor. La solución aparentemente obvia, asignar rangos a todos los datos y aplicar un ANOVA factorial a los rangos (la «transformación de rangos» de Conover e Iman, 1981), funciona para los efectos principales pero no para las interacciones: los rangos de los datos brutos mezclan los efectos principales con la interacción de forma no lineal, de modo que la interacción sobre rangos puede aparecer donde no la hay o desaparecer donde sí la hay. Sawilowsky (1990) revisó la abundante evidencia de simulación sobre este fallo.
+
+La ART corrige el problema **alineando** antes de asignar rangos: para contrastar un efecto, primero se eliminan de los datos todos los demás efectos, de modo que lo que queda es ese efecto más el error. Luego se asignan rangos, se ajusta el ANOVA factorial completo a esos rangos y se lee solo el efecto que se alineó.
+
+Ejemplos: tiempos de tarea con distintas interfaces y niveles de experiencia (el caso de uso que popularizó el método en interacción persona-ordenador), valoraciones de usabilidad en una escala de 1 a 7 sumada sobre varios ítems, número de errores por condición, biomasa con atípicos en un experimento factorial de campo.
+
+## Gráficas habituales
+
+Todas las gráficas usan el mismo caso, con datos ilustrativos (los mismos que en la página de [Scheirer-Ray-Hare](/tests/scheirer-ray-hare/)): las horas de ventilación mecánica tras el trasplante hepático en 16 receptores, clasificados según el tipo de donante (muerte encefálica, ME, o asistolia controlada) y según dónde esperaban el trasplante (hospitalizados o en su domicilio), cuatro por combinación.
+
+<Galeria>
+
+<Interaccion titulo="Horas medias de ventilación por situación del receptor y tipo de donante" nivelesA={["Hospitalizado", "Domicilio"]} lineas={[{ nombre: "Donante ME", medias: [18, 9.5], ee: [4.38, 0.65] }, { nombre: "Asistolia", medias: [28.25, 11.25], ee: [6.74, 1.11] }]} etiquetaX="Situación antes del trasplante" etiquetaY="Ventilación (h)" pie="Medias de cada combinación con ±1.96 errores típicos de su propia celda. Se dibujan en la escala original, la que entiende el lector, aunque el contraste se haga sobre rangos: si el gráfico y el ART cuentan historias distintas, hay que averiguar por qué. Los hospitalizados necesitan más horas con los dos tipos de donante. Que sus errores típicos sean mucho mayores es ya una señal de alarma para el supuesto de dispersión común." />
+
+<Cajas titulo="Horas de ventilación por celda" grupos={[{ nombre: "ME, hospitalizado", valores: [12, 15, 14, 31] }, { nombre: "ME, domicilio", valores: [8, 9, 11, 10] }, { nombre: "Asistolia, hospitalizado", valores: [18, 22, 25, 48] }, { nombre: "Asistolia, domicilio", valores: [9, 12, 10, 14] }]} etiquetaY="Ventilación (h)" pie="Datos de cada combinación: asimetría a la derecha y dos atípicos (31 y 48 h) entre los hospitalizados, el escenario típico en el que se recurre al ART. El ART supone formas y dispersiones parecidas en todas las celdas, y aquí no lo son: la dispersión desigual es su punto débil." />
+
+<Dispersion titulo="Residuos del ANOVA paramétrico frente a ajustados" x={ajustados} y={tiempo} modo="residuos" pie="Cada punto es un paciente: sus horas menos la media de su celda, frente a esa media. Forma de embudo: la dispersión crece con la media de la celda. Es lo que desaconseja el ANOVA paramétrico y lo que también amenaza al ART." />
+
+<QQ titulo="Gráfico QQ de los residuos del ANOVA paramétrico" valores={residuos} etiquetaY="Residuos (h)" pie="Si los residuos fueran normales, seguirían la diagonal. Los dos atípicos de los hospitalizados se separan de ella en la cola superior." />
+
+<Forest titulo="Comparaciones entre celdas con ART-C (diferencia de rangos medios)" filas={[{ etiqueta: "ME: hospitalizado − domicilio", est: 7.25, li: 1.75, ls: 12.75 }, { etiqueta: "Asistolia: hospitalizado − domicilio", est: 7.75, li: 2.25, ls: 13.25 }, { etiqueta: "Hospitalizado: asistolia − ME", est: 3.0, li: -2.5, ls: 8.5 }, { etiqueta: "Domicilio: asistolia − ME", est: 2.5, li: -3.0, ls: 8.0 }]} etiquetaX="Diferencia de rangos medios con IC 95 % (Tukey, 6 comparaciones)" pie="Cada fila compara dos combinaciones de donante y situación del receptor. Las diferencias están en la escala de los rangos (1 a 16), no en horas: sirven para ver qué comparaciones son claras, no la magnitud clínica. Un intervalo que no cruza el cero indica una diferencia clara tras la corrección de Tukey." />
+
+<DistribucionNula titulo="F(1, 12) para la interacción sobre rangos alineados" dist="f" gl={1} gl2={12} observado={2.37} pie="Valores que tomaría el F de la interacción si la diferencia entre hospitalizados y no hospitalizados fuera la misma con los dos tipos de donante. El valor crítico al 5 % es 4.75; F = 2.37 deja a su derecha un área de 0.149, que es el valor p." />
+
+</Galeria>
+
+## Origen e historia
+
+La idea de alinear antes de asignar rangos se remonta a Hodges y Lehmann (1962), que la propusieron para diseños en bloques. Para interacciones en diseños factoriales, Higgins, Blair y Tashtoush (1990) y Higgins y Tashtoush (1994) formularon el procedimiento ART tal como se conoce hoy, y Salter y Fawcett (1993) y Mansouri y Chang (1995) estudiaron su potencia y robustez frente a la transformación de rangos simple y al F paramétrico.
+
+El método se mantuvo en la literatura estadística especializada hasta que Wobbrock, Findlater, Gergle y Higgins (2011) lo generalizaron a cualquier número de factores, lo presentaron en la conferencia CHI de interacción persona-ordenador y publicaron software (ARTool para Windows y, después, el paquete de R `ARTool` de Kay y Wobbrock). Desde entonces es el análisis no paramétrico factorial más usado en esa comunidad.
+
+Un problema práctico quedó pendiente: las comparaciones post hoc que implican varios factores (por ejemplo, comparar las cuatro celdas de un 2 × 2) no se podían hacer correctamente con los rangos alineados de la interacción. Elkin, Kay, Higgins y Wobbrock (2021) propusieron el procedimiento **ART-C**, que realinea los datos para cada contraste, y lo incorporaron a `ARTool` con la función `art.con()`.
+
+## Intuición
+
+Piensa en un diseño 2 × 2 con efectos grandes de A y de B. Si asignas rangos a los datos brutos, los rangos de cada celda quedan determinados sobre todo por esos efectos principales. Como los rangos están acotados (no puede haber nada por encima del rango $N$), la celda con A alto y B alto no puede alejarse tanto como haría falta para expresar un efecto aditivo, y aparece una falsa interacción. O al revés: una interacción real en los datos queda comprimida y se pierde.
+
+El alineamiento elimina ese problema. Para la interacción, primero se calcula, con las medias, cuánto de cada dato se debe a A, a B y a la media global, y se resta. Lo que queda es el residuo más la interacción estimada. Si no hay interacción, los datos alineados son puro ruido intercambiable y sus rangos no tienen estructura de celda. Si hay interacción, los rangos la reflejan. Los efectos ajenos ya no pueden contaminar el resultado porque se han quitado antes.
+
+La asignación de rangos posterior hace robusto el procedimiento: un atípico de 48 horas pesa lo mismo que si fuera de 26, porque solo cuenta su posición.
+
+## Hipótesis
+
+Con dos factores, el modelo subyacente es el modelo lineal factorial habitual,
+
+$$
+y_{ijk} = \mu + \alpha_i + \beta_j + (\alpha\beta)_{ij} + \varepsilon_{ijk},
+$$
+
+pero sin suponer que los errores $\varepsilon_{ijk}$ sean normales: se supone que son independientes e **idénticamente distribuidos** con una distribución continua cualquiera. Bajo ese modelo de desplazamiento (los efectos solo trasladan la distribución, sin cambiar su forma), las hipótesis son las del ANOVA factorial:
+
+$$
+H_0^{A}: \alpha_1 = \dots = \alpha_a = 0, \qquad H_0^{B}: \beta_1 = \dots = \beta_b = 0, \qquad H_0^{AB}: (\alpha\beta)_{ij} = 0 \ \text{para todo } i, j,
+$$
+
+con alternativas ómnibus. Los efectos son de localización: si la forma de las distribuciones es común, una diferencia en $\alpha_i$ es una diferencia en medias, medianas y en cualquier otro cuantil.
+
+<Nota tipo="cuidado">
+Si las distribuciones de las celdas difieren en forma o en dispersión, las hipótesis del ART dejan de estar bien definidas: no contrasta medias, ni medianas, ni probabilidades de superioridad, sino una mezcla. Es la misma limitación del [Kruskal-Wallis](/tests/kruskal-wallis/) cuando se interpreta como test de medianas, agravada por el paso de alineamiento, que usa medias.
+</Nota>
+
+## Estadístico de contraste
+
+Para un diseño $a \times b$ con $N$ observaciones, el procedimiento para cada efecto es:
+
+**1. Residuos.** $e_{ijk} = y_{ijk} - \bar y_{ij\cdot}$, la desviación de cada dato respecto a la media de su celda.
+
+**2. Efecto estimado del término.** Con las medias marginales:
+
+$$
+\hat\alpha_i = \bar y_{i\cdot\cdot} - \bar y_{\cdot\cdot\cdot}, \qquad \hat\beta_j = \bar y_{\cdot j\cdot} - \bar y_{\cdot\cdot\cdot}, \qquad \widehat{(\alpha\beta)}_{ij} = \bar y_{ij\cdot} - \bar y_{i\cdot\cdot} - \bar y_{\cdot j\cdot} + \bar y_{\cdot\cdot\cdot}.
+$$
+
+**3. Alineamiento.** Los datos alineados para el efecto de interés son el residuo más su efecto estimado:
+
+$$
+y^{(A)}_{ijk} = e_{ijk} + \hat\alpha_i, \qquad y^{(B)}_{ijk} = e_{ijk} + \hat\beta_j, \qquad y^{(AB)}_{ijk} = e_{ijk} + \widehat{(\alpha\beta)}_{ij}.
+$$
+
+Equivale a restar de cada dato todos los efectos estimados salvo el de interés. Con más factores, el efecto estimado de cualquier término es la combinación alternada de medias marginales que lo define (Wobbrock et al., 2011).
+
+**4. Rangos.** Se asignan rangos $R_{ijk}$ de 1 a $N$ a los datos alineados, con rangos medios en caso de empate.
+
+**5. ANOVA factorial completo sobre los rangos.** Se ajusta el modelo con todos los efectos (A, B y A × B) a $R_{ijk}$ y se lee **solo** el F del efecto alineado:
+
+$$
+F_{\text{ART}} = \frac{SS_{\text{efecto}}(R)/\text{gl}_{\text{efecto}}}{SS_E(R)/\text{gl}_E}.
+$$
+
+**Distribución bajo $H_0$.** La referencia es la F con los gl habituales del ANOVA factorial, $(\text{gl}_{\text{efecto}}, N - ab)$. La justificación es asintótica: los rangos alineados se comportan aproximadamente como una muestra de puntuaciones uniformes, y el F sobre ellos converge a la distribución F (o, multiplicado por los gl, a una ji cuadrado). Las simulaciones muestran que la aproximación F es razonable en diseños pequeños cuando se cumple el modelo de desplazamiento. No hay versión exacta de uso general; una versión de permutación es posible pero rara vez se implementa.
+
+**Comprobación del alineamiento.** Por construcción, las respuestas alineadas para un efecto suman cero en cada columna y, si se les aplica el ANOVA factorial **antes** de los rangos, todos los efectos salvo el de interés tienen F = 0. `ARTool` lo muestra en `summary()`. Si no se cumple, el modelo está mal especificado. Tras asignar rangos, los efectos ajenos ya no son exactamente cero; eso es normal.
+
+**Medidas repetidas.** Con factores intrasujeto, el paso 5 usa un ANOVA con términos de error (`Error(sujeto/...)`) o un modelo mixto con efecto aleatorio del sujeto sobre los rangos alineados. `ARTool` admite ambas formas.
+
+**ART-C para contrastes.** Para comparar niveles de una combinación de factores (por ejemplo, las cuatro celdas de un 2 × 2), Elkin et al. (2021) crean un factor combinado con esos factores, alinean los datos para el efecto principal de ese factor combinado, asignan rangos y hacen las comparaciones por pares sobre el modelo ajustado a esos rangos, con la corrección por [comparaciones múltiples](/conceptos/comparaciones-multiples/) que se elija. Cuando el contraste implica **todos** los factores del diseño, el alineamiento para el factor combinado deja los datos como estaban (menos la media global), y ART-C se reduce a comparar celdas con los rangos de los datos brutos.
+
+## Requisitos y supuestos en detalle
+
+**Modelo de desplazamiento.** El ART supone que los errores de todas las celdas vienen de la misma distribución. La asimetría está permitida, siempre que sea la misma en todas las celdas. Lo que no está permitido es que una celda tenga mucha más dispersión que otra. En el ejemplo resuelto, como es típico con duraciones, las celdas con ventilación más larga son también las más variables, y eso pone en entredicho el supuesto.
+
+**Heterocedasticidad.** Cuando las varianzas difieren entre celdas, las simulaciones muestran que el ART puede perder el control del error tipo I, sobre todo para los efectos principales en presencia de otros efectos grandes y para las interacciones en diseños desequilibrados. Es un límite compartido con todos los métodos de rangos que suponen distribuciones idénticas bajo $H_0$.
+
+**Respuestas discretas.** Con escalas de pocas categorías, los empates son masivos y el alineamiento con medias convierte una variable ordinal en una pseudocontinua sin que eso tenga una justificación clara. Lüpsen (2017) mostró por simulación que, con respuestas muy discretas, el ART puede inflar mucho la tasa de error tipo I de un efecto cuando los demás efectos son grandes. Para una escala Likert de un solo ítem, la [regresión ordinal](/tests/regresion-ordinal/) es más adecuada.
+
+**Alineamiento con medias.** El paso de alineamiento usa medias de celda y marginales, que no son robustas. Un atípico muy extremo puede distorsionar la media de su celda y, con ella, el alineamiento de todos los datos de esa celda. Los rangos amortiguan el efecto, pero no lo eliminan.
+
+**Celdas completas e independencia.** Las mismas exigencias que en el ANOVA factorial: el alineamiento necesita todas las medias de celda, y la dependencia entre observaciones tiene que estar en el modelo.
+
+## Cómo comprobar los supuestos
+
+1. **Cajas, violines o puntos por celda** de los datos brutos: ¿tienen las celdas una forma y una dispersión parecidas?
+2. **Residuos frente a ajustados del modelo paramétrico**: un embudo indica que la dispersión crece con la media, lo que en tiempos y recuentos es lo habitual. A veces una transformación logarítmica resuelve el problema y permite volver al ANOVA paramétrico, con una interpretación multiplicativa.
+3. **Comprobación del alineamiento** (`summary()` de un modelo `art`): sumas de columnas y F de efectos ajenos iguales a cero.
+4. **Número de valores distintos y empates**: si la respuesta tiene cinco o siete categorías, plantéate un modelo ordinal.
+
+## Robustez y qué hacer si fallan
+
+Las simulaciones de Higgins y Tashtoush (1994), Salter y Fawcett (1993) y Mansouri y Chang (1995) muestran que, bajo el modelo de desplazamiento, el ART para interacciones mantiene el nivel nominal y es claramente más potente que el F paramétrico con distribuciones de colas pesadas (Cauchy, exponencial, lognormal), con poca pérdida de potencia cuando los errores son normales. La transformación de rangos simple, en cambio, no controla el error tipo I de la interacción cuando hay efectos principales grandes.
+
+Si los supuestos del ART fallan, las alternativas son:
+
+- **Heterocedasticidad:** métodos de **efectos relativos** de Brunner y colaboradores (Akritas, Arnold y Brunner, 1997; Brunner y Puri, 2001), implementados en `rankFD` (entre sujetos) y `nparLD` (longitudinales), que no suponen distribuciones idénticas y definen los efectos como probabilidades de superioridad; medias recortadas con `WRS2::t2way`.
+- **Respuestas ordinales con pocas categorías:** [regresión ordinal](/tests/regresion-ordinal/) de odds proporcionales con los mismos factores e interacción, o su versión mixta (`ordinal::clmm`).
+- **Tiempos o recuentos:** modelos lineales generalizados (gamma o lognormal para tiempos; [Poisson o binomial negativa](/tests/regresion-poisson/) para recuentos) o un ANOVA sobre el logaritmo.
+- **Inferencia sin supuestos distribucionales:** tests de permutación para diseños factoriales (paquete `permuco`), que permutan residuos del modelo reducido.
+
+## Tamaño del efecto e intervalos
+
+El ART no tiene un tamaño del efecto canónico. Las opciones, de más a menos interpretable:
+
+- **Diferencias de medianas o de medias con IC bootstrap** en la escala original, para los efectos simples o las celdas que interesan.
+- **Probabilidad de superioridad** entre pares de celdas: la probabilidad de que una observación de una celda supere a una de otra, estimable a partir de los rangos.
+- **η² parcial sobre los rangos alineados,** $SS_{\text{efecto}}(R)/[SS_{\text{efecto}}(R) + SS_E(R)]$. Es fácil de calcular, pero mide la proporción de varianza de los rangos, no de la respuesta, y no es comparable con el $\eta^2_p$ de un ANOVA paramétrico. Úsalo como orientación.
+
+Los intervalos de confianza no se obtienen directamente del ART, que es un procedimiento de contraste. Para intervalos, usa el bootstrap de la estimación que te interese.
+
+## Potencia y tamaño muestral
+
+No hay fórmulas de potencia para el ART. Hay dos referencias útiles. Con errores normales, la eficiencia relativa de los procedimientos de rangos frente al F es alta: la [eficiencia relativa asintótica](/conceptos/parametrico-no-parametrico/) (el cociente límite de tamaños muestrales para la misma potencia) del Kruskal-Wallis frente al F es $3/\pi \approx 0.955$, y el ART se comporta de forma parecida. Con errores de colas pesadas, el ART puede necesitar muchas menos observaciones que el F. En la práctica, calcula el tamaño como para un ANOVA factorial y añade un margen de alrededor del 15 %, o simula el diseño con la distribución esperada (por ejemplo, tiempos lognormales) y aplica el ART a cada réplica.
+
+Recuerda que las interacciones necesitan muestras mucho mayores que los efectos principales; ver la sección de potencia del [ANOVA factorial](/tests/anova-factorial/).
+
+## Ejemplo resuelto
+
+Dieciséis receptores de trasplante hepático se clasifican según el tipo de donante (muerte encefálica, ME, o asistolia controlada) y según su situación antes del trasplante (hospitalizados o en su domicilio), cuatro por celda. La respuesta es la duración de la ventilación mecánica tras el trasplante, en horas (datos ilustrativos).
+
+<div className="tabla-desplazable">
+
+| | Hospitalizado | Domicilio |
+|---|---|---|
+| Donante ME | 12, 15, 14, 31 | 8, 9, 11, 10 |
+| Asistolia | 18, 22, 25, 48 | 9, 12, 10, 14 |
+
+</div>
+
+**Paso 1. Por qué no el ANOVA paramétrico.** Las medias de celda son 18.00, 9.50, 28.25 y 11.25 h. Los hospitalizados tienen atípicos (31 y 48 h) y sus celdas son mucho más variables (DE de 8.8 y 13.5 frente a 1.3 y 2.2). Los residuos del modelo paramétrico son claramente asimétricos (Shapiro-Wilk $W = 0.839$, $p = 0.009$).
+
+**Paso 2. Efectos estimados.** Media global: 16.75. Medias marginales: donante ME 13.75, asistolia 19.75; hospitalizado 23.125, domicilio 10.375. Efecto de la interacción en cada celda, $\bar y_{ij} - \bar y_{i\cdot} - \bar y_{\cdot j} + \bar y$:
+
+$$
+\text{ME-hospitalizado: } 18 - 13.75 - 23.125 + 16.75 = -2.125,
+$$
+
+y, por la restricción de suma cero, $+2.125$ en ME-domicilio y asistolia-hospitalizado, y $-2.125$ en asistolia-domicilio.
+
+**Paso 3. Alineamiento para la interacción.** Cada dato pasa a ser su residuo más el efecto de interacción de su celda. Por ejemplo, las 31 h de ME-hospitalizado: $(31 - 18) + (-2.125) = 10.875$. Los datos alineados y sus rangos:
+
+<div className="tabla-desplazable">
+
+| Celda | Alineados para A × B | Rangos |
+|---|---|---|
+| ME-hospitalizado | −8.125, −5.125, −6.125, 10.875 | 1.5, 4, 3, 15 |
+| ME-domicilio | 0.625, 1.625, 3.625, 2.625 | 10.5, 12, 14, 13 |
+| Asistolia-hospitalizado | −8.125, −4.125, −1.125, 21.875 | 1.5, 6, 9, 16 |
+| Asistolia-domicilio | −4.375, −1.375, −3.375, 0.625 | 5, 8, 7, 10.5 |
+
+</div>
+
+**Paso 4. ANOVA sobre los rangos alineados.** Las medias de rangos por celda son 5.875, 12.375, 8.125 y 7.625; media global 8.5. El efecto de interacción sobre los rangos es $\pm 1.75$ en cada celda, de modo que
+
+$$
+SS_{AB}(R) = 4 \times 4 \times 1.75^2 = 49, \qquad SS_E(R) = 247.75, \qquad F = \frac{49/1}{247.75/12} = 2.37,
+$$
+
+con $F(1, 12)$, $p = 0.149$.
+
+**Paso 5. Efectos principales.** Se repite el proceso alineando para A (residuo más $\hat\alpha_i$) y para B (residuo más $\hat\beta_j$). Para el tipo de donante, los rangos alineados dan $SS_A(R) = 72.25$, $SS_E(R) = 236.5$, $F(1, 12) = 3.67$, $p = 0.080$. Para la situación del receptor, $F(1, 12) = 29.88$, $p = 0.0001$.
+
+<div className="tabla-desplazable">
+
+| Efecto | ART: F(1, 12) | ART: p | Paramétrico: F(1, 12) | Paramétrico: p |
+|---|---|---|---|---|
+| Donante | 3.67 | 0.080 | 2.18 | 0.166 |
+| Situación del receptor | 29.88 | 0.0001 | 9.82 | 0.0086 |
+| Donante × situación | 2.37 | 0.149 | 1.09 | 0.317 |
+
+</div>
+
+Las conclusiones cualitativas coinciden, pero el ART da F mucho mayores para la situación del receptor y para el donante: los atípicos inflaban la varianza de error del ANOVA paramétrico.
+
+**Paso 6. Comparaciones entre celdas con ART-C.** Con los dos factores implicados, ART-C compara las cuatro celdas con los rangos de los datos brutos y corrección de Tukey. La diferencia de rangos medios entre hospitalizados y no hospitalizados es de 7.25 con donante ME ($p = 0.010$) y de 7.75 con donante en asistolia ($p = 0.006$); la diferencia entre tipos de donante no es significativa ni en hospitalizados (3.0, $p = 0.41$) ni en los que esperaban en domicilio (2.5, $p = 0.55$).
+
+**Interpretación.** Los receptores hospitalizados antes del trasplante necesitaron más horas de ventilación que los que esperaban en su domicilio, con los dos tipos de donante. No hay evidencia suficiente de diferencias entre tipos de donante ni de que la diferencia entre hospitalizados y no hospitalizados dependa del donante, aunque con cuatro pacientes por celda la potencia para una interacción es muy baja. Una advertencia sobre la validez: las celdas de hospitalizados son mucho más variables, lo que contradice el modelo de desplazamiento del ART. Un análisis de sensibilidad con el logaritmo de las horas (ANOVA paramétrico: situación del receptor $F(1, 12) = 19.81$, $p = 0.0008$; donante $p = 0.081$; interacción $p = 0.39$) llega a las mismas conclusiones, lo que da confianza en el resultado.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: ART y ART-C">
+<Fragment slot="python">
+
+```python
+# pip install numpy pandas scipy statsmodels
+# No hay una implementación de referencia del ART en Python: esta función lo programa.
+import numpy as np
+import pandas as pd
+from scipy import stats
+import statsmodels.formula.api as smf
+from statsmodels.stats.anova import anova_lm
+from statsmodels.stats.multicomp import pairwise_tukeyhsd
+
+# Horas de ventilación mecánica tras el trasplante por tipo de donante ×
+# situación del receptor antes del trasplante, 4 pacientes por celda (datos ilustrativos)
+d = pd.DataFrame({
+    "donante":   ["ME"] * 8 + ["Asistolia"] * 8,
+    "situacion": (["Hospitalizado"] * 4 + ["Domicilio"] * 4) * 2,
+    "horas": [12, 15, 14, 31, 8, 9, 11, 10, 18, 22, 25, 48, 9, 12, 10, 14],
+})
+
+def art_anova(d, y, a, b):
+    """ANOVA de rangos alineados (Wobbrock et al., 2011) para un diseño a × b entre sujetos."""
+    gm = d[y].mean()
+    m_ab = d.groupby([a, b])[y].transform("mean")
+    m_a = d.groupby(a)[y].transform("mean")
+    m_b = d.groupby(b)[y].transform("mean")
+    resid = d[y] - m_ab
+    efectos = {  # efecto estimado de cada término, con medias marginales
+        f"C({a}, Sum)": m_a - gm,
+        f"C({b}, Sum)": m_b - gm,
+        f"C({a}, Sum):C({b}, Sum)": m_ab - m_a - m_b + gm,
+    }
+    filas = []
+    for termino, ef in efectos.items():
+        alineado = resid + ef                       # 1) alinear
+        rangos = stats.rankdata(alineado)           # 2) asignar rangos (medios en empates)
+        dd = d.assign(R=rangos)
+        m = smf.ols(f"R ~ C({a}, Sum) * C({b}, Sum)", data=dd).fit()
+        tabla = anova_lm(m, typ=3)                  # 3) ANOVA factorial completo
+        filas.append(tabla.loc[termino, ["df", "F", "PR(>F)"]].rename(termino)
+                     .to_frame().T.assign(gl_error=m.df_resid))   # 4) solo el término alineado
+    return pd.concat(filas)
+
+print(art_anova(d, "horas", "donante", "situacion").round(4))
+# donante              F(1, 12) =  3.666  p = 0.0797
+# situacion            F(1, 12) = 29.876  p = 0.0001
+# donante:situacion    F(1, 12) =  2.373  p = 0.1494
+
+# Comparación: ANOVA paramétrico sobre las horas brutas
+m = smf.ols("horas ~ C(donante, Sum) * C(situacion, Sum)", data=d).fit()
+print(anova_lm(m, typ=3).round(4))   # donante F = 2.175; situacion F = 9.821; interacción F = 1.091
+print(stats.shapiro(m.resid))        # W = 0.839, p = 0.0094: residuos asimétricos
+
+# ART-C (Elkin et al., 2021): comparaciones entre celdas.
+# Con todos los factores del diseño implicados, el alineamiento para el factor
+# combinado deja los datos tal cual (y − media global), así que se usan rangos de y.
+d["celda"] = d["donante"] + "-" + d["situacion"]
+print(pairwise_tukeyhsd(stats.rankdata(d["horas"]), d["celda"]))
+# ME-Domicilio vs ME-Hospitalizado               7.25  p = 0.0097
+# Asistolia-Domicilio vs Asistolia-Hospitalizado 7.75  p = 0.0060
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("ARTool", "emmeans"))
+library(ARTool)
+
+# Horas de ventilación mecánica tras el trasplante (datos ilustrativos)
+d <- data.frame(
+  donante   = factor(rep(c("ME", "Asistolia"), each = 8)),
+  situacion = factor(rep(rep(c("Hospitalizado", "Domicilio"), each = 4), times = 2)),
+  horas     = c(12, 15, 14, 31, 8, 9, 11, 10, 18, 22, 25, 48, 9, 12, 10, 14)
+)
+
+# Los factores deben ser factor(); un factor numérico rompe el alineamiento
+m <- art(horas ~ donante * situacion, data = d)
+summary(m)   # comprobación: sumas de columnas alineadas y F de efectos ajenos ≈ 0
+anova(m)
+# donante            F(1, 12) =  3.666  p = 0.0797
+# situacion          F(1, 12) = 29.876  p = 0.0001
+# donante:situacion  F(1, 12) =  2.373  p = 0.1494
+
+# ART-C: comparaciones entre las cuatro celdas (corrección de Tukey por defecto)
+art.con(m, "donante:situacion")
+# Las mismas comparaciones con corrección de Holm
+art.con(m, "donante:situacion", adjust = "holm")
+
+# Medidas repetidas: término de error del paciente (o efecto aleatorio)
+# m_rm <- art(horas ~ donante * situacion + Error(paciente), data = d_largo)
+# m_rm <- art(horas ~ donante * situacion + (1 | paciente), data = d_largo)
+
+# Análisis de sensibilidad: ANOVA paramétrico sobre el logaritmo
+car::Anova(lm(log(horas) ~ donante * situacion, data = d,
+              contrasts = list(donante = contr.sum, situacion = contr.sum)), type = 3)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Dada la asimetría de las horas de ventilación y la presencia de atípicos, se analizó la duración de la ventilación mecánica tras el trasplante con un ANOVA de rangos alineados (ART; Wobbrock et al., 2011) 2 (tipo de donante) × 2 (situación del receptor antes del trasplante), con el paquete ARTool de R. Los receptores hospitalizados necesitaron más horas de ventilación que los que esperaban en su domicilio, $F(1, 12) = 29.88$, $p < .001$. No se encontraron efectos del tipo de donante, $F(1, 12) = 3.67$, $p = .080$, ni de la interacción, $F(1, 12) = 2.37$, $p = .149$. Las comparaciones post hoc con ART-C (Elkin et al., 2021) y corrección de Tukey confirmaron la diferencia entre hospitalizados y no hospitalizados con donante ME ($p = .010$) y con donante en asistolia ($p = .006$). Las medianas fueron de 14.5 h (ME, hospitalizado), 9.5 h (ME, domicilio), 23.5 h (asistolia, hospitalizado) y 11.0 h (asistolia, domicilio).
+
+No omitas: por qué no se usó el ANOVA paramétrico, el software y la versión, la comprobación del alineamiento, el procedimiento post hoc (ART-C, no comparaciones sobre los rangos alineados de un efecto), los descriptivos en la escala original y, si hubo dudas sobre la dispersión común, un análisis de sensibilidad.
+
+## Errores frecuentes
+
+1. **Aplicar un ANOVA a los rangos de los datos brutos** (transformación de rangos simple) y leer la interacción. Es justo el fallo que el ART corrige.
+2. **Hacer comparaciones post hoc con los rangos alineados de la interacción** o de un efecto principal. Para contrastes entre combinaciones de niveles, usa ART-C.
+3. **Leer todos los efectos de un único ANOVA.** Cada efecto se lee de su propio ANOVA sobre sus propios rangos alineados; el resto de la tabla de ese ANOVA no tiene interpretación.
+4. **Presentar el ART como test de medianas.** Solo lo es bajo el modelo de desplazamiento.
+5. **Usarlo con escalas Likert de un ítem** o con respuestas con muy pocos valores distintos.
+6. **Ignorar la heterocedasticidad** porque «es no paramétrico». El ART supone distribuciones idénticas salvo localización.
+7. **Codificar un factor como número** en `ARTool`: el alineamiento falla en silencio, y `summary()` lo revela.
+8. **No dar descriptivos en la escala original.** Los rangos alineados no los entiende nadie.
+
+## Variantes, extensiones y estado del arte
+
+- **ART con medidas repetidas y modelos mixtos.** `ARTool` ajusta el paso 5 con `aov` y términos de error o con `lmer`. Para diseños intrasujeto, las propiedades del ART se han estudiado menos, y la combinación de efectos aleatorios con rangos alineados es un área activa.
+- **ART-C** (Elkin et al., 2021) para contrastes que implican varios factores, incluidos contrastes de diferencia de diferencias.
+- **Transformación de rangos ajustada** (Leys y Schumann, 2010), una variante para interacciones en diseños 2 × 2.
+- **Efectos relativos y estadísticos de tipo ANOVA** (Brunner y Puri, 2001), con `rankFD` y `nparLD`: no requieren distribuciones idénticas y son la alternativa no paramétrica con más respaldo teórico.
+- **Tests de permutación factoriales** (`permuco`), exactos bajo intercambiabilidad.
+- **Modelos ordinales y generalizados,** que modelan la respuesta tal como es en lugar de transformarla. Para escalas, la regresión ordinal acumulada; para tiempos, modelos gamma o lognormales; para recuentos, binomial negativa.
+
+## Uso en la literatura
+
+En interacción persona-ordenador, el ART es el método no paramétrico factorial por defecto desde Wobbrock et al. (2011), y aparece con mucha frecuencia en las actas de CHI y UIST para analizar tiempos, tasas de error y valoraciones subjetivas. Fuera de ese campo se usa en ecología, ciencias del deporte, psicología y ciencias de los alimentos, a menudo citado como «ARTool». Las críticas metodológicas (Lüpsen, 2017, para respuestas discretas; los propios Elkin et al., 2021, para los contrastes) han tenido menos difusión que el método. La recomendación prudente es usar el ART para respuestas continuas o casi continuas con dispersión parecida entre celdas, y preferir modelos ordinales o generalizados cuando la naturaleza de la respuesta lo permite.
+
+## Referencias
+
+- Akritas, M. G., Arnold, S. F., y Brunner, E. (1997). Nonparametric hypotheses and rank statistics for unbalanced factorial designs. *Journal of the American Statistical Association, 92*(437), 258–265.
+- Brunner, E., y Puri, M. L. (2001). Nonparametric methods in factorial designs. *Statistical Papers, 42*(1), 1–52.
+- Conover, W. J., e Iman, R. L. (1981). Rank transformations as a bridge between parametric and nonparametric statistics. *The American Statistician, 35*(3), 124–129.
+- Elkin, L. A., Kay, M., Higgins, J. J., y Wobbrock, J. O. (2021). An aligned rank transform procedure for multifactor contrast tests. En *Proceedings of the 34th Annual ACM Symposium on User Interface Software and Technology (UIST '21)* (pp. 754–768). ACM.
+- Higgins, J. J., Blair, R. C., y Tashtoush, S. (1990). The aligned rank transform procedure. En *Proceedings of the Conference on Applied Statistics in Agriculture*. Kansas State University.
+- Higgins, J. J., y Tashtoush, S. (1994). An aligned rank transform test for interaction. *Nonlinear World, 1*(2), 201–211.
+- Hodges, J. L., y Lehmann, E. L. (1962). Rank methods for combination of independent experiments in analysis of variance. *The Annals of Mathematical Statistics, 33*(2), 482–497.
+- Kay, M., Elkin, L. A., Higgins, J. J., y Wobbrock, J. O. *ARTool: Aligned Rank Transform for Nonparametric Factorial ANOVAs* [paquete de R].
+- Leys, C., y Schumann, S. (2010). A nonparametric method to analyze interactions: The adjusted rank transform test. *Journal of Experimental Social Psychology, 46*(4), 684–688.
+- Lüpsen, H. (2017). The aligned rank transform and discrete variables: A warning. *Communications in Statistics — Simulation and Computation, 46*(9).
+- Mansouri, H., y Chang, G.-H. (1995). A comparative study of some rank tests for interaction. *Computational Statistics & Data Analysis, 19*.
+- Salter, K. C., y Fawcett, R. F. (1993). The ART test of interaction: A robust and powerful rank test of interaction in factorial models. *Communications in Statistics — Simulation and Computation, 22*.
+- Sawilowsky, S. S. (1990). Nonparametric tests of interaction in experimental design. *Review of Educational Research, 60*(1), 91–126.
+- Wobbrock, J. O., Findlater, L., Gergle, D., y Higgins, J. J. (2011). The aligned rank transform for nonparametric factorial analyses using only ANOVA procedures. En *Proceedings of the SIGCHI Conference on Human Factors in Computing Systems (CHI '11)* (pp. 143–146). ACM.

@@ -1,0 +1,254 @@
+---
+titulo: "Qué tests se usan realmente en la literatura"
+corto: "Qué se usa en la literatura"
+seccion: panorama
+orden: 20
+resumen: "Qué métodos dominan en medicina, psicología, ecología, economía y aprendizaje automático según las revisiones metodológicas publicadas, qué errores se han documentado de forma sistemática, qué exigen las guías de reporte y cómo los valores por defecto del software condicionan lo que se publica."
+---
+import Nota from "../../components/Nota.astro";
+
+Saber qué test es correcto en teoría no basta para leer y escribir artículos: hay que saber qué se usa de hecho, qué esperan los revisores de cada campo y qué errores se repiten. Esta página reúne lo que se sabe con fundamento sobre la práctica estadística publicada. Distingue dos tipos de afirmación:
+
+- **Documentado**: procede de una revisión sistemática de artículos o de un estudio metodológico publicado, que se cita.
+- **Tendencia general**: es la descripción habitual en los manuales y guías del campo, coherente con las revisiones, pero sin una cifra concreta detrás.
+
+No se dan porcentajes salvo los que proceden de un estudio citado. Las frecuencias de uso dependen mucho de la revista, del año y de cómo se clasifique un método (¿un ANOVA dentro de un modelo mixto cuenta como ANOVA?), así que cualquier "ranking" universal sería una invención.
+
+## Cómo se sabe qué se usa: las revisiones metodológicas
+
+La fuente principal son las **revisiones de uso estadístico**: se toma una muestra de artículos de una o varias revistas en un periodo y se clasifica qué métodos emplean. Tienen limitaciones conocidas: suelen centrarse en revistas de alto impacto, clasifican métodos con criterios distintos entre estudios y quedan desactualizadas en pocos años. Aun así, son la única evidencia directa.
+
+### Medicina: de Emerson y Colditz a Horton y Switzer
+
+<Nota tipo="literatura">
+**Emerson y Colditz (1983)** clasificaron los métodos estadísticos de los artículos originales del *New England Journal of Medicine* de 1978–1979. Los métodos inferenciales más frecuentes eran el test t y el análisis de tablas de contingencia (χ² y test exacto de Fisher), y mostraron que un lector que dominara solo la estadística descriptiva, el t y las tablas de contingencia podía seguir el análisis de una parte considerable de los artículos, pero no de todos. **Horton y Switzer (2005)** repitieron el ejercicio con los artículos de 2004–2005 y documentaron un fuerte aumento de los métodos de supervivencia (Kaplan-Meier, log-rank, regresión de Cox), de la regresión múltiple y de otros métodos multivariantes, de modo que ese mismo repertorio básico daba acceso a una fracción mucho menor de los artículos.
+</Nota>
+
+Altman (1982, 1991) publicó revisiones similares sobre las revistas médicas y sobre la evolución de los errores estadísticos en ellas, y es el autor de la frase "the scandal of poor medical research" (Altman, 1994), un editorial en el *BMJ* que atribuía buena parte de la mala investigación a métodos inadecuados.
+
+La tendencia que documentan estas revisiones es clara: en medicina clínica, el análisis central de un artículo ha pasado de un test bivariante a un **modelo ajustado** (logístico, de Cox, mixto), y los tests bivariantes se han desplazado a la tabla de características basales.
+
+### Varias disciplinas a la vez
+
+Fidler, Cumming, Burgman y Thomason (2004) compararon los intentos de reforma estadística en medicina, psicología y ecología y concluyeron que la medicina había adoptado los intervalos de confianza antes y de forma más extensa, en gran parte porque las revistas médicas los exigieron desde finales de los años ochenta, mientras que en psicología y ecología el cambio era más lento. Esa diferencia de ritmo entre campos sigue siendo visible.
+
+## Qué domina en cada campo
+
+La tabla resume las tendencias generales. Los métodos están agrupados por función, no ordenados por una frecuencia medida.
+
+<div className="tabla-desplazable">
+
+| Campo | Análisis principal más habitual | Tests bivariantes frecuentes | Rasgos distintivos |
+|---|---|---|---|
+| Medicina clínica y epidemiología | Regresión logística, Cox, modelos mixtos, Poisson y binomial negativa | χ², exacto de Fisher, t, Mann-Whitney, Kaplan-Meier y log-rank | IC y razones de riesgo como resultado principal; guías CONSORT y STROBE |
+| Psicología y ciencias del comportamiento | ANOVA (incluido medidas repetidas), regresión, modelos mixtos, SEM | t, correlación de Pearson, χ² | Tamaños del efecto estandarizados; creciente uso de Bayes y equivalencia |
+| Ecología y evolución | GLM, GLMM, selección de modelos por AIC, PERMANOVA y ordenación multivariante | χ², t, Mann-Whitney, Kruskal-Wallis | Pseudorreplicación y dependencia espacial como problemas centrales |
+| Economía | Regresión con EE robustos o por conglomerados, IV, diferencias en diferencias, regresión discontinua | Pocas veces bivariantes | Identificación causal; inferencia por conglomerados |
+| Aprendizaje automático | Comparación de algoritmos en validación cruzada o en varios conjuntos de datos | McNemar, Wilcoxon de rangos con signo, Friedman con Nemenyi, t corregido de Nadeau-Bengio | Muchos artículos no aplican ningún test |
+| Genómica y neuroimagen | Modelos lineales masivos (uno por gen o vóxel) | t, Wilcoxon | Corrección por multiplicidad (FDR, FWER) como parte estándar |
+
+</div>
+
+### Medicina y salud pública
+
+**Tendencia general.** La tabla 1 de un ensayo o de un estudio observacional describe las características basales y, con frecuencia, añade valores p de tests [χ²](/tests/chi-cuadrado-independencia/), [exacto de Fisher](/tests/fisher-exacto/), [t](/tests/t-student/) o [Mann-Whitney](/tests/mann-whitney/). En los ensayos aleatorizados esa práctica está desaconsejada por CONSORT: las diferencias basales en un ensayo bien aleatorizado son, por definición, fruto del azar, y un test sobre ellas no tiene una hipótesis que contrastar.
+
+El análisis principal suele ser:
+
+- **Resultados binarios:** [regresión logística](/tests/regresion-logistica/) (odds ratios), modelos log-binomiales o de Poisson con varianza robusta (riesgos relativos), diferencias de riesgo.
+- **Tiempo hasta el evento:** [Kaplan-Meier](/tests/log-rank/) con [log-rank](/tests/log-rank/) y [regresión de Cox](/tests/cox/) (hazard ratios). El [RMST](/tests/rmst/) gana terreno cuando no se cumplen los riesgos proporcionales.
+- **Resultados continuos con medidas repetidas:** [modelos mixtos](/tests/modelos-mixtos/) (MMRM en ensayos clínicos) o [ANCOVA](/tests/ancova/) con el valor basal como covariable, que la literatura metodológica prefiere al análisis del cambio.
+- **Pruebas diagnósticas:** sensibilidad, especificidad, curvas ROC y comparación de AUC con [DeLong](/tests/delong/).
+- **Metaanálisis:** modelos de efectos aleatorios, [heterogeneidad](/tests/heterogeneidad-q/) con Q e I², sesgo de publicación con [Egger](/tests/egger/).
+
+### Psicología y ciencias del comportamiento
+
+**Tendencia general.** Los diseños experimentales se analizan con [t](/tests/t-student/) y con [ANOVA](/tests/anova-una-via/) (factorial y de [medidas repetidas](/tests/anova-medidas-repetidas/)), los correlacionales con [correlación de Pearson](/tests/pearson/) y [regresión](/tests/regresion-lineal/), y los de medida con análisis factorial y modelos de ecuaciones estructurales (SEM). Desde la década de 2010 se han extendido los [modelos mixtos](/tests/modelos-mixtos/), en parte por artículos metodológicos muy citados que mostraron que tratar los estímulos como fijos infla el error de tipo I (Judd, Westfall y Kenny, 2012) y que recomendaron estructuras de efectos aleatorios completas en análisis confirmatorios (Barr, Levy, Scheepers y Tily, 2013). También crecen el [factor de Bayes](/tests/factor-bayes/) (con JASP), los [tests de equivalencia](/tests/tost/) y los análisis de potencia explícitos, impulsados por las reformas posteriores a la [crisis de replicación](/conceptos/crisis-replicacion/).
+
+<Nota tipo="literatura">
+**Cohen (1962)** y **Sedlmeier y Gigerenzer (1989)** documentaron que la potencia típica de los estudios de psicología para detectar efectos de tamaño medio estaba en torno a 0.5 y que no había mejorado en 25 años. **Nuijten et al. (2016)**, con el programa statcheck, recalcularon los valores p a partir de los estadísticos y gl publicados en ocho revistas de psicología entre 1985 y 2013: aproximadamente la mitad de los artículos contenía al menos un valor p incoherente con su estadístico, y en torno a uno de cada ocho contenía una incoherencia que cambiaba la conclusión sobre la significación.
+</Nota>
+
+### Ecología y evolución
+
+**Tendencia general.** La ecología pasó en pocas décadas del ANOVA y la regresión clásicos a los [modelos lineales generalizados](/tests/regresion-poisson/) (conteos, proporciones), a los GLMM para datos agrupados (parcelas, individuos, sitios), a la selección de modelos por AIC (muy influida por el libro de Burnham y Anderson, 2002) y a los métodos bayesianos. Las comunidades multivariantes se analizan con ordenación y con [PERMANOVA](/tests/permanova/) (Anderson, 2001).
+
+<Nota tipo="literatura">
+**Touchon y McCoy (2016)** revisaron artículos de revistas de ecología desde 1990 y documentaron el aumento sostenido de métodos complejos (GLMM, selección de modelos, métodos bayesianos), y un desajuste con la formación estadística que reciben los doctorandos. **Bolker et al. (2009)** revisaron análisis con GLMM publicados en ecología y evolución y encontraron que una gran parte usaba procedimientos inadecuados para la inferencia (por ejemplo, tests de razón de verosimilitudes para componentes de varianza o aproximaciones no válidas con pocos niveles). **Hurlbert (1984)** documentó que la **pseudorreplicación** (tratar como independientes observaciones que no lo son, como varias medidas en una misma parcela tratada) era frecuente en los experimentos de campo publicados; sigue siendo el error de diseño más citado del campo.
+</Nota>
+
+Dos avisos metodológicos con mucha influencia: Warton y Hui (2011) mostraron que la transformación arcoseno de proporciones ("the arcsine is asinine") rinde peor que la regresión logística, y Warton, Wright y Wang (2012) que los análisis basados en distancias como PERMANOVA confunden diferencias de localización con diferencias de dispersión.
+
+### Economía y ciencias sociales cuantitativas
+
+**Tendencia general.** La econometría aplicada apenas usa tests bivariantes. El análisis es casi siempre una **regresión** cuyo coeficiente de interés se interpreta causalmente gracias a un diseño: experimentos aleatorizados, variables instrumentales (IV), diferencias en diferencias (DiD), regresión discontinua (RD) y, más recientemente, controles sintéticos y doble aprendizaje automático. Angrist y Pischke (2010) llamaron a este giro la "revolución de la credibilidad". La inferencia se apoya en **errores típicos robustos** a heterocedasticidad (White, 1980) y, sobre todo, **por conglomerados** (Cameron y Miller, 2015), y los tests de diagnóstico ([Breusch-Pagan](/tests/breusch-pagan/), [Durbin-Watson y Breusch-Godfrey](/tests/durbin-watson/), [raíz unitaria](/tests/dickey-fuller/), Hausman) acompañan a los modelos.
+
+<Nota tipo="literatura">
+**Currie, Kleven y Zwiers (2020)** analizaron el texto de los documentos de trabajo del NBER y de revistas de economía y documentaron el fuerte aumento de las menciones a diseños cuasiexperimentales (DiD, RD, experimentos) y de datos administrativos en las últimas décadas. **Bertrand, Duflo y Mullainathan (2004)** mostraron, con simulaciones sobre datos reales, que los análisis de diferencias en diferencias que ignoraban la correlación serial dentro de los estados rechazaban la nula con una frecuencia muy superior a la nominal. **Brodeur et al. (2016)** y **Brodeur, Cook y Heyes (2020)** encontraron en la distribución de estadísticos z publicados en revistas de economía un exceso justo por encima de los umbrales de significación, compatible con *p-hacking* o sesgo de publicación, más marcado en estudios con IV y DiD que en experimentos y RD. **Young (2019)** reanalizó experimentos publicados en revistas de la American Economic Association con tests de aleatorización y encontró que una parte apreciable de los resultados declarados significativos dejaba de serlo.
+</Nota>
+
+### Aprendizaje automático
+
+**Tendencia general.** Muchos artículos comparan algoritmos con tablas de métricas sin ningún test estadístico. Cuando se usan tests, las recomendaciones más citadas son:
+
+- **Dos clasificadores en un conjunto de test:** [McNemar](/tests/mcnemar/) sobre los aciertos y errores discordantes (Dietterich, 1998).
+- **Dos algoritmos con validación cruzada:** el t de muestras pareadas sobre los pliegues es anticonservador porque los conjuntos de entrenamiento se solapan. Nadeau y Bengio (2003) propusieron el **t corregido por remuestreo**, que infla la varianza con el factor $(1/k + n_{\text{test}}/n_{\text{train}})$; Dietterich (1998) propuso el t 5×2cv.
+- **Dos algoritmos en varios conjuntos de datos:** [Wilcoxon de rangos con signo](/tests/wilcoxon-signo-rango/) (Demšar, 2006).
+- **Varios algoritmos en varios conjuntos de datos:** [Friedman](/tests/friedman/) seguido del post hoc de [Nemenyi](/tests/nemenyi/) y el diagrama de diferencias críticas (Demšar, 2006); García y Herrera (2008) recomendaron procedimientos más potentes (Holm, Shaffer, Bergmann-Hommel).
+- **Enfoque bayesiano:** Benavoli et al. (2016) criticaron los post hoc basados en rangos medios, porque la conclusión sobre dos algoritmos depende de los demás incluidos, y Benavoli et al. (2017) propusieron tests bayesianos con [ROPE](/tests/best-rope/).
+
+<Nota tipo="literatura">
+**Demšar (2006)** revisó los artículos de varias ediciones de la International Conference on Machine Learning y documentó que la comparación de clasificadores en varios conjuntos de datos se hacía a menudo con tests inadecuados (t pareados sobre conjuntos de datos heterogéneos, conteo de victorias). Su recomendación de Wilcoxon y Friedman-Nemenyi se convirtió en el estándar de facto. **Dror et al. (2018)** revisaron artículos de conferencias de procesamiento del lenguaje natural y documentaron que muchos no informaban de ningún test de significación al comparar sistemas.
+</Nota>
+
+### Genómica y neuroimagen
+
+**Tendencia general.** Son campos de **multiplicidad masiva**: decenas de miles de genes, millones de variantes genéticas o vóxeles. La corrección por [comparaciones múltiples](/conceptos/comparaciones-multiples/) es parte inseparable del análisis: [Benjamini-Hochberg](/tests/benjamini-hochberg/) por defecto en expresión génica (limma, DESeq2), umbral de significación genómica de $5 \times 10^{-8}$ en estudios de asociación de genoma completo (equivalente a una corrección de Bonferroni para aproximadamente un millón de tests independientes), y control del error por familia con campos aleatorios o permutaciones en neuroimagen.
+
+<Nota tipo="literatura">
+**Eklund, Nichols y Knutsson (2016)** analizaron datos de reposo con diseños de tarea ficticios y mostraron que la inferencia por conglomerados paramétrica de los paquetes de fMRI más usados producía tasas de falsos positivos muy superiores al 5 % nominal con ciertos umbrales, mientras que los tests de permutación mantenían el nivel.
+</Nota>
+
+## Errores documentados de forma sistemática
+
+Las revisiones de errores estadísticos convergen en una lista bastante estable. Se recogen aquí los que tienen respaldo en estudios publicados.
+
+**Comparar significaciones en lugar de contrastar la diferencia.** Si un efecto es significativo en un grupo y no en otro, eso no demuestra que los efectos difieran: hay que contrastar la interacción. Gelman y Stern (2006) lo formularon como "la diferencia entre significativo y no significativo no es estadísticamente significativa".
+
+<Nota tipo="literatura">
+**Nieuwenhuis, Forstmann y Wagenmakers (2011)** revisaron artículos de neurociencia de cinco revistas de primer nivel. Entre los artículos en los que se comparaban dos efectos y era posible cometer el error, aproximadamente la mitad lo cometió: concluyeron que los efectos diferían porque uno era significativo y el otro no.
+</Nota>
+
+**Gráficos que ocultan los datos.** Los gráficos de barras con barras de error para variables continuas ("dinamita") ocultan la distribución, los atípicos y el tamaño muestral: distribuciones muy distintas pueden producir la misma barra.
+
+<Nota tipo="literatura">
+**Weissgerber, Milic, Winham y Garovic (2015)** revisaron artículos de las revistas de fisiología de mayor impacto y documentaron que la mayoría presentaba datos continuos con gráficos de barras o de líneas, a menudo con muestras pequeñas en las que habría sido fácil mostrar cada observación. Recomendaron diagramas de puntos, de cajas o de violín, y propusieron plantillas gratuitas para hacerlos.
+</Nota>
+
+**Lista de errores frecuentes en investigación médica.** Strasak, Zaman, Pfeiffer, Göbel y Ulmer (2007) recopilaron, a partir de la literatura sobre errores estadísticos, los más comunes por fases:
+
+- **Diseño:** ausencia de cálculo del tamaño muestral, aleatorización inadecuada o no descrita, falta de grupo control apropiado.
+- **Análisis:** test inapropiado para el tipo de datos o el diseño (por ejemplo, tests para muestras independientes con datos pareados), tests paramétricos con supuestos claramente incumplidos, comparaciones múltiples sin corrección, análisis de subgrupos no planificados presentados como confirmatorios.
+- **Presentación:** confusión entre DE y ET, valores p sin tamaños del efecto ni IC, descripción insuficiente de los métodos.
+- **Interpretación:** tomar un resultado no significativo como prueba de ausencia de efecto, confundir significación estadística con relevancia clínica, causalidad a partir de asociaciones.
+
+**Errores de transcripción e incoherencias.** Además del estudio de Nuijten et al. (2016) citado arriba, Bakker y Wicherts (2011) documentaron una proporción apreciable de resultados con valores p mal calculados o mal informados en revistas de psicología, sesgados con más frecuencia hacia la significación.
+
+**Interpretación de IC y valores p.** Hoekstra, Morey, Rouder y Wagenmakers (2014) mostraron que investigadores y estudiantes de psicología suscribían en su mayoría interpretaciones incorrectas de los intervalos de confianza, en proporciones parecidas, lo que sugiere que la experiencia no corrige el problema. Véase [intervalos de confianza](/conceptos/intervalos-confianza/).
+
+**Pseudorreplicación y dependencia ignorada.** Documentada en ecología (Hurlbert, 1984), en economía con datos de panel (Bertrand et al., 2004) y en neurociencia, donde las medidas de varias neuronas o células del mismo animal se tratan como independientes. La solución es la misma en todos los campos: [modelos mixtos](/tests/modelos-mixtos/), [GEE](/tests/gee/) o errores típicos por conglomerados.
+
+Makin y Orban de Xivry (2019) publicaron en *eLife* una guía breve con diez errores habituales para autores y revisores (ausencia de grupo control adecuado, comparaciones de efectos sin interacción, unidades de análisis infladas, correlaciones espurias por atípicos o subgrupos, muestras pequeñas, circularidad en el análisis, flexibilidad analítica, corrección por multiplicidad omitida, sobreinterpretación de resultados no significativos y confusión entre correlación y causalidad), útil como lista de comprobación.
+
+## Guías de reporte
+
+Las guías de reporte especifican qué debe contener un artículo según su diseño. Las reúne la red EQUATOR (*Enhancing the QUAlity and Transparency Of health Research*). No dicen qué test usar, pero sí qué información estadística es obligatoria, y muchas revistas exigen la lista de comprobación correspondiente al enviar un manuscrito. Véase también [cómo reportar](/conceptos/como-reportar/).
+
+<div className="tabla-desplazable">
+
+| Guía | Ámbito | Requisitos estadísticos más relevantes |
+|---|---|---|
+| APA 7 y JARS (Appelbaum et al., 2018) | Psicología y ciencias sociales | Estadísticos con gl y valores p exactos, tamaños del efecto con IC, potencia o justificación del tamaño muestral, tratamiento de datos perdidos y atípicos; módulos específicos para diseños experimentales, bayesianos, de caso único y de replicación |
+| CONSORT 2010 (Schulz, Altman y Moher, 2010), actualizada como CONSORT 2025 | Ensayos clínicos aleatorizados | Cálculo del tamaño muestral, método de aleatorización, población de análisis (intención de tratar), efecto con IC para cada resultado, análisis de subgrupos declarados como tales, diagrama de flujo; desaconseja tests de significación sobre las características basales |
+| STROBE (von Elm et al., 2007) | Estudios observacionales (cohortes, casos y controles, transversales) | Control de factores de confusión, tratamiento de datos perdidos, estimaciones crudas y ajustadas con IC, análisis de sensibilidad |
+| SAMPL (Lang y Altman, 2013) | Cualquier artículo biomédico | Guía específicamente estadística: nombrar cada test y para qué datos se usó, comprobar supuestos, dar valores p exactos, efectos con IC, especificar si los tests son uni o bilaterales, ajustar por multiplicidad o justificar por qué no |
+| ARRIVE 2.0 (Percie du Sert et al., 2020) | Experimentos con animales | Unidad experimental, tamaño muestral y su justificación, aleatorización y enmascaramiento, métodos estadísticos y comprobación de supuestos, resultados con medida de variabilidad |
+| TRIPOD (Collins et al., 2015) y TRIPOD+AI (2024) | Modelos de predicción diagnóstica o pronóstica | Desarrollo y validación del modelo, tratamiento de predictores continuos, discriminación y calibración con IC, sobreajuste y validación interna |
+| PRISMA 2020 (Page et al., 2021) | Revisiones sistemáticas y metaanálisis | Métodos de síntesis, modelo de efectos, heterogeneidad, sesgo de publicación, certeza de la evidencia |
+
+</div>
+
+<Nota tipo="cuidado">
+Las guías se actualizan. Antes de enviar un manuscrito conviene consultar la versión vigente en la web de la red EQUATOR o de la propia guía.
+</Nota>
+
+## El software por defecto y cómo condiciona las elecciones
+
+Muchos investigadores aplican el test que su programa ofrece en primer lugar, con las opciones por defecto. Las diferencias entre programas explican diferencias reales entre campos y entre artículos que dicen haber hecho "el mismo" análisis.
+
+**Paquetes por campo (tendencia general).** SPSS ha sido históricamente dominante en psicología, ciencias de la salud y ciencias sociales; SAS en la industria farmacéutica y en epidemiología, en parte por los requisitos de validación regulatoria; Stata en economía, epidemiología y salud pública; R en estadística, ecología, genómica y, cada vez más, en todos los campos; Python (SciPy, statsmodels, scikit-learn) en aprendizaje automático, física e ingeniería. JASP y jamovi, interfaces gráficas sobre R, se han extendido en psicología desde finales de la década de 2010.
+
+Algunos valores por defecto que cambian resultados:
+
+<div className="tabla-desplazable">
+
+| Análisis | R | Python | SPSS | Stata / SAS |
+|---|---|---|---|---|
+| t de dos muestras | `t.test`: Welch por defecto | `scipy.stats.ttest_ind`: Student por defecto (`equal_var=True`); `pingouin.ttest`: Welch si los tamaños difieren | Muestra Student y Welch en dos filas, con el test de Levene | Stata `ttest`: Student salvo opción `unequal`; SAS `PROC TTEST`: ambos, con test F de varianzas |
+| χ² en tablas 2×2 | `chisq.test`: corrección de Yates por defecto | `scipy.stats.chi2_contingency`: corrección de Yates por defecto | Muestra Pearson, corrección por continuidad, razón de verosimilitudes y Fisher | Stata `tabulate, chi2`: sin corrección; Fisher con opción `exact` |
+| Wilcoxon y Mann-Whitney | Exacto si n menor que 50 y sin empates; si no, normal con corrección por continuidad | Elige exacto o asintótico según tamaño y empates | Asintótico en los cuadros de diálogo clásicos; exacto con el módulo Exact Tests | Stata `ranksum`: asintótico (exacto con opción en versiones recientes) |
+| Sumas de cuadrados en ANOVA con diseños desequilibrados | `anova()`: tipo I (secuencial); `car::Anova`: tipo II por defecto | `statsmodels anova_lm`: tipo I por defecto (`typ=1`) | Tipo III por defecto | SAS `PROC GLM`: muestra tipos I y III |
+| Valores p en modelos mixtos | `lme4::lmer` no da valores p para efectos fijos; `lmerTest` añade gl de Satterthwaite | `statsmodels MixedLM`: tests z (asintóticos) | gl de Satterthwaite o Kenward-Roger según opciones | SAS `PROC MIXED`: varias opciones de gl, incluida Kenward-Roger |
+
+</div>
+
+Consecuencias documentadas o evidentes:
+
+- **El t de Student frente al de Welch.** Un usuario de R obtiene Welch sin pedirlo; uno de SciPy, Student. Con tamaños de grupo distintos y varianzas distintas los valores p pueden diferir mucho (véase [t de Welch](/tests/t-welch/)). La salida de SPSS, que muestra ambos junto al test de Levene, promovió la práctica, desaconsejada por la literatura metodológica, de elegir el t según el resultado de [Levene](/tests/levene/).
+- **Tipos de sumas de cuadrados.** El mismo ANOVA factorial desequilibrado da efectos principales distintos en R base y en SPSS. Un artículo que no dice qué tipo usó no es reproducible.
+- **Valores p ausentes en modelos mixtos.** Que `lme4` no los diera llevó a muchos usuarios a calcularlos con aproximaciones normales (anticonservadoras con pocos grupos) o a usar `lmerTest` sin saber qué hacía.
+- **Tests "post hoc" de menú.** SPSS ofrece una lista larga de procedimientos de comparaciones múltiples sin orientación; el [LSD de Fisher](/tests/lsd-fisher/) y Duncan siguen apareciendo en agronomía y ciencias de los alimentos, en parte por esa disponibilidad.
+- **Tests de normalidad automáticos.** Los menús que ofrecen [Shapiro-Wilk](/tests/shapiro-wilk/) o [Kolmogorov-Smirnov](/tests/kolmogorov-smirnov/) junto a los descriptivos facilitan el uso de los tests de normalidad como filtro previo, una práctica que la literatura metodológica desaconseja (véase [supuestos y diagnóstico](/conceptos/supuestos/)).
+- **Factores de Bayes.** Su difusión en psicología coincide con su aparición en JASP con la prior por defecto. Los valores por defecto de la prior también son una elección del software.
+
+La recomendación práctica es doble: informar siempre del software, la versión y las opciones no triviales (corrección de Yates, tipo de sumas de cuadrados, método de gl), y no tomar el valor por defecto como una decisión metodológica.
+
+## Qué implica esto para elegir y reportar un test
+
+1. **Conoce las convenciones de tu campo, pero no las tomes como criterio de corrección.** Que un método sea frecuente no lo hace adecuado: la pseudorreplicación y la comparación de significaciones son frecuentes.
+2. **Anticipa al revisor.** En medicina se esperan IC y modelos ajustados; en psicología, tamaños del efecto estandarizados y, cada vez más, preregistro y potencia; en ecología, modelos con efectos aleatorios y justificación de la estructura de dependencia; en economía, una estrategia de identificación y errores típicos por conglomerados; en aprendizaje automático, varias semillas y un test adecuado a la validación cruzada.
+3. **Sigue la guía de reporte de tu diseño** aunque la revista no la exija.
+4. **Declara el software y las opciones**, sobre todo cuando cambian resultados.
+5. **Muestra los datos** cuando sea posible, en lugar de barras con barras de error.
+6. **Contrasta lo que afirmas.** Si afirmas que dos efectos difieren, contrasta la diferencia; si afirmas que no hay efecto, usa un [test de equivalencia](/tests/tost/) o un análisis bayesiano.
+
+## Referencias
+
+- Altman, D. G. (1982). Statistics in medical journals. *Statistics in Medicine*, 1(1), 59–71.
+- Altman, D. G. (1991). Statistics in medical journals: Developments in the 1980s. *Statistics in Medicine*, 10(12), 1897–1913.
+- Altman, D. G. (1994). The scandal of poor medical research. *BMJ*, 308, 283–284.
+- Anderson, M. J. (2001). A new method for non-parametric multivariate analysis of variance. *Austral Ecology*, 26(1), 32–46.
+- Angrist, J. D. y Pischke, J.-S. (2010). The credibility revolution in empirical economics: How better research design is taking the con out of econometrics. *Journal of Economic Perspectives*, 24(2), 3–30.
+- Appelbaum, M. et al. (2018). Journal article reporting standards for quantitative research in psychology: The APA Publications and Communications Board task force report. *American Psychologist*, 73(1), 3–25.
+- Bakker, M. y Wicherts, J. M. (2011). The (mis)reporting of statistical results in psychology journals. *Behavior Research Methods*, 43(3), 666–678.
+- Barr, D. J., Levy, R., Scheepers, C. y Tily, H. J. (2013). Random effects structure for confirmatory hypothesis testing: Keep it maximal. *Journal of Memory and Language*, 68(3), 255–278.
+- Benavoli, A., Corani, G. y Mangili, F. (2016). Should we really use post-hoc tests based on mean-ranks? *Journal of Machine Learning Research*, 17(5), 1–10.
+- Benavoli, A., Corani, G., Demšar, J. y Zaffalon, M. (2017). Time for a change: A tutorial for comparing multiple classifiers through Bayesian analysis. *Journal of Machine Learning Research*, 18(77), 1–36.
+- Bertrand, M., Duflo, E. y Mullainathan, S. (2004). How much should we trust differences-in-differences estimates? *The Quarterly Journal of Economics*, 119(1), 249–275.
+- Bolker, B. M. et al. (2009). Generalized linear mixed models: A practical guide for ecology and evolution. *Trends in Ecology & Evolution*, 24(3), 127–135.
+- Brodeur, A., Cook, N. y Heyes, A. (2020). Methods matter: p-hacking and publication bias in causal analysis in economics. *American Economic Review*, 110(11), 3634–3660.
+- Brodeur, A., Lé, M., Sangnier, M. y Zylberberg, Y. (2016). Star Wars: The empirics strike back. *American Economic Journal: Applied Economics*, 8(1), 1–32.
+- Burnham, K. P. y Anderson, D. R. (2002). *Model selection and multimodel inference: A practical information-theoretic approach* (2.ª ed.). Springer.
+- Cameron, A. C. y Miller, D. L. (2015). A practitioner's guide to cluster-robust inference. *Journal of Human Resources*, 50(2), 317–372.
+- Cohen, J. (1962). The statistical power of abnormal-social psychological research: A review. *Journal of Abnormal and Social Psychology*, 65(3), 145–153.
+- Collins, G. S., Reitsma, J. B., Altman, D. G. y Moons, K. G. M. (2015). Transparent reporting of a multivariable prediction model for individual prognosis or diagnosis (TRIPOD): The TRIPOD statement. *BMJ*, 350, g7594.
+- Currie, J., Kleven, H. y Zwiers, E. (2020). Technology and big data are changing economics: Mining text to track methods. *AEA Papers and Proceedings*, 110, 42–48.
+- Demšar, J. (2006). Statistical comparisons of classifiers over multiple data sets. *Journal of Machine Learning Research*, 7, 1–30.
+- Dietterich, T. G. (1998). Approximate statistical tests for comparing supervised classification learning algorithms. *Neural Computation*, 10(7), 1895–1923.
+- Dror, R., Baumer, G., Shlomov, S. y Reichart, R. (2018). The hitchhiker's guide to testing statistical significance in natural language processing. En *Proceedings of the 56th Annual Meeting of the Association for Computational Linguistics* (pp. 1383–1392).
+- Eklund, A., Nichols, T. E. y Knutsson, H. (2016). Cluster failure: Why fMRI inferences for spatial extent have inflated false-positive rates. *Proceedings of the National Academy of Sciences*, 113(28), 7900–7905.
+- Emerson, J. D. y Colditz, G. A. (1983). Use of statistical analysis in the New England Journal of Medicine. *New England Journal of Medicine*, 309(12), 709–713.
+- Fidler, F., Cumming, G., Burgman, M. y Thomason, N. (2004). Statistical reform in medicine, psychology and ecology. *The Journal of Socio-Economics*, 33(5), 615–630.
+- García, S. y Herrera, F. (2008). An extension on "Statistical comparisons of classifiers over multiple data sets" for all pairwise comparisons. *Journal of Machine Learning Research*, 9, 2677–2694.
+- Gelman, A. y Stern, H. (2006). The difference between "significant" and "not significant" is not itself statistically significant. *The American Statistician*, 60(4), 328–331.
+- Hoekstra, R., Morey, R. D., Rouder, J. N. y Wagenmakers, E.-J. (2014). Robust misinterpretation of confidence intervals. *Psychonomic Bulletin & Review*, 21(5), 1157–1164.
+- Horton, N. J. y Switzer, S. S. (2005). Statistical methods in the Journal. *New England Journal of Medicine*, 353(18), 1977–1979.
+- Hurlbert, S. H. (1984). Pseudoreplication and the design of ecological field experiments. *Ecological Monographs*, 54(2), 187–211.
+- Judd, C. M., Westfall, J. y Kenny, D. A. (2012). Treating stimuli as a random factor in social psychology: A new and comprehensive solution to a pervasive but largely ignored problem. *Journal of Personality and Social Psychology*, 103(1), 54–69.
+- Lang, T. A. y Altman, D. G. (2013). Basic statistical reporting for articles published in biomedical journals: The "Statistical Analyses and Methods in the Published Literature" or the SAMPL guidelines. En P. Smart, H. Maisonneuve y A. Polderman (Eds.), *Science editors' handbook*. European Association of Science Editors.
+- Makin, T. R. y Orban de Xivry, J.-J. (2019). Ten common statistical mistakes to watch out for when writing or reviewing a manuscript. *eLife*, 8, e48175.
+- Nadeau, C. y Bengio, Y. (2003). Inference for the generalization error. *Machine Learning*, 52(3), 239–281.
+- Nieuwenhuis, S., Forstmann, B. U. y Wagenmakers, E.-J. (2011). Erroneous analyses of interactions in neuroscience: A problem of significance. *Nature Neuroscience*, 14(9), 1105–1107.
+- Nuijten, M. B., Hartgerink, C. H. J., van Assen, M. A. L. M., Epskamp, S. y Wicherts, J. M. (2016). The prevalence of statistical reporting errors in psychology (1985–2013). *Behavior Research Methods*, 48(4), 1205–1226.
+- Page, M. J. et al. (2021). The PRISMA 2020 statement: An updated guideline for reporting systematic reviews. *BMJ*, 372, n71.
+- Percie du Sert, N. et al. (2020). The ARRIVE guidelines 2.0: Updated guidelines for reporting animal research. *PLoS Biology*, 18(7), e3000410.
+- Schulz, K. F., Altman, D. G. y Moher, D. (2010). CONSORT 2010 statement: Updated guidelines for reporting parallel group randomised trials. *BMJ*, 340, c332.
+- Sedlmeier, P. y Gigerenzer, G. (1989). Do studies of statistical power have an effect on the power of studies? *Psychological Bulletin*, 105(2), 309–316.
+- Strasak, A. M., Zaman, Q., Pfeiffer, K. P., Göbel, G. y Ulmer, H. (2007). Statistical errors in medical research: A review of common pitfalls. *Swiss Medical Weekly*, 137(3–4), 44–49.
+- Touchon, J. C. y McCoy, M. W. (2016). The mismatch between current statistical practice and doctoral training in ecology. *Ecosphere*, 7(8), e01394.
+- von Elm, E. et al. (2007). The Strengthening the Reporting of Observational Studies in Epidemiology (STROBE) statement: Guidelines for reporting observational studies. *The Lancet*, 370(9596), 1453–1457.
+- Warton, D. I. y Hui, F. K. C. (2011). The arcsine is asinine: The analysis of proportions in ecology. *Ecology*, 92(1), 3–10.
+- Warton, D. I., Wright, S. T. y Wang, Y. (2012). Distance-based multivariate analyses confound location and dispersion effects. *Methods in Ecology and Evolution*, 3(1), 89–101.
+- Weissgerber, T. L., Milic, N. M., Winham, S. J. y Garovic, V. D. (2015). Beyond bar and line graphs: Time for a new data presentation paradigm. *PLoS Biology*, 13(4), e1002128.
+- White, H. (1980). A heteroskedasticity-consistent covariance matrix estimator and a direct test for heteroskedasticity. *Econometrica*, 48(4), 817–838.
+- Young, A. (2019). Channeling Fisher: Randomization tests and the statistical insignificance of seemingly significant experimental results. *The Quarterly Journal of Economics*, 134(2), 557–598.

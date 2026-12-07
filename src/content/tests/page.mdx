@@ -1,0 +1,381 @@
+---
+titulo: "Test L de Page para tendencias ordenadas en medidas repetidas"
+corto: "L de Page"
+alias: ["Page's trend test", "Page's L test", "test de tendencia de Page", "test L de Page", "page_trend_test"]
+familia: k-relacionados
+orden: 30
+tipo: no paramétrico
+anio: 1963
+autores: "Ellis Batten Page (1963)"
+pregunta: "¿Siguen k condiciones medidas en los mismos sujetos el orden creciente (o decreciente) predicho de antemano?"
+resumen: "Ordena las k condiciones dentro de cada sujeto o bloque y comprueba si los rangos crecen en el orden predicho, ponderando cada suma de rangos por su posición en ese orden. Es la versión para alternativas ordenadas del test de Friedman y el análogo en medidas repetidas de Jonckheere-Terpstra; con una predicción monótona correcta es mucho más potente que Friedman."
+respuesta: "Ordinal o cuantitativa"
+escala: [ordinal, continua]
+predictor: "Un factor intrasujetos con k ≥ 3 condiciones con un orden predicho a priori (niveles de dificultad, dosis, momentos)"
+diseno: "Bloques completos: cada sujeto o bloque observado en las k condiciones"
+uso: 2
+usoNota: "Se usa en psicología experimental, análisis sensorial, ergonomía y ensayos de dosis intrasujetos; es poco conocido y muchos estudios con una predicción de orden usan Friedman o un ANOVA global, con menos potencia."
+requisitos:
+  - texto: "Bloques (sujetos) independientes entre sí"
+    critico: true
+    comprobar: "Por diseño: cada sujeto o bloque es una unidad independiente."
+    siFalla: "Modelos mixtos con un término de tendencia si hay agrupamiento por encima del sujeto."
+  - texto: "Orden de las condiciones y dirección de la tendencia fijados antes de ver los datos"
+    critico: true
+    comprobar: "Por el diseño y el protocolo (prerregistro)."
+    siFalla: "Si el orden se elige con los datos, el valor p no es válido; usar Friedman."
+  - texto: "Bloques completos: cada bloque observado en las k condiciones"
+    critico: true
+    comprobar: "Contar valores perdidos por bloque."
+    siFalla: "Eliminar bloques incompletos solo si la pérdida no se relaciona con la respuesta; si no, modelos mixtos."
+  - texto: "Respuesta al menos ordinal dentro de cada bloque"
+    critico: true
+    comprobar: "Por la naturaleza de la variable."
+    siFalla: "Para respuestas binarias, modelos logísticos mixtos con un término de tendencia."
+  - texto: "Bajo H₀, las k observaciones de cada bloque son intercambiables (sin efectos de orden de aplicación)"
+    critico: true
+    comprobar: "Si las condiciones se aplican en secuencia, contrabalancear el orden; si el orden predicho coincide con el temporal, la práctica o la fatiga pueden imitar una tendencia."
+    siFalla: "Contrabalancear; incluir la posición de aplicación en un modelo."
+  - texto: "Alternativa monótona"
+    critico: false
+    comprobar: "Por el conocimiento del fenómeno; perfiles por sujeto."
+    siFalla: "Friedman si no hay predicción de forma; contrastes específicos si se espera un pico."
+  - texto: "Tratamiento de empates dentro de los bloques"
+    critico: false
+    comprobar: "Contar empates por bloque."
+    siFalla: "Rangos medios con la varianza corregida por empates o valor p por permutación dentro de bloques."
+efecto: "Correlación de Spearman media entre los rangos observados en cada bloque y el orden predicho (ρ̄); W de Kendall como medida complementaria de concordancia"
+alternativas: ["friedman", "jonckheere-terpstra", "anova-medidas-repetidas", "modelos-mixtos", "kendall"]
+graficas: ["Interaccion", "Barras", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Interaccion from "../../components/graficas/Interaccion.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+## Qué pregunta responde
+
+El test L de Page responde a una pregunta más concreta que la de [Friedman](/tests/friedman/). Friedman pregunta si las $k$ condiciones medidas en los mismos sujetos difieren de alguna manera; Page pregunta si siguen **un orden predicho**: si la respuesta crece (o decrece) de la primera condición a la última. Es la versión para medidas repetidas del test de [Jonckheere-Terpstra](/tests/jonckheere-terpstra/).
+
+Ejemplos de uso:
+
+- **Psicología experimental y ergonomía:** ¿aumentan los errores con el nivel de dificultad de una tarea que cada participante realiza en todos los niveles?
+- **Análisis sensorial:** ¿perciben los catadores más dulzor a medida que aumenta la concentración de azúcar en cuatro muestras?
+- **Farmacología intrasujetos:** ¿aumenta la respuesta con la dosis cuando cada voluntario recibe todas las dosis en orden contrabalanceado?
+- **Aprendizaje y desarrollo:** ¿mejora el rendimiento de cada estudiante a lo largo de varias sesiones de práctica?
+- **Ecología:** ¿disminuye una medida de diversidad a lo largo de un gradiente muestreado en cada uno de varios sitios (bloques)?
+
+Si la predicción de orden se fijó antes de ver los datos y es correcta, Page detecta la tendencia con muchos menos sujetos que Friedman. Si la relación real no es monótona, Page puede no detectar nada.
+
+## Gráficas habituales
+
+El caso de esta página (datos ilustrativos): en 6 receptores de un trasplante hepático se mide la bilirrubina total (mg/dL) los días 1, 3, 7 y 14 tras la intervención. Antes de ver los datos se fija la hipótesis de que, con un injerto que funciona, la bilirrubina **desciende** a lo largo de esas dos semanas. Cada paciente es un bloque con cuatro medidas.
+
+<Galeria>
+
+<Interaccion titulo="Bilirrubina tras el trasplante en cuatro pacientes" nivelesA={["Día 1", "Día 3", "Día 7", "Día 14"]} lineas={[{ nombre: "P1", medias: [4.8, 2.6, 3.1, 1.4] }, { nombre: "P2", medias: [6.2, 4.5, 2.8, 1.6] }, { nombre: "P3", medias: [9.5, 5.3, 2.2, 2.7] }, { nombre: "P5", medias: [3.9, 5.6, 2.4, 1.2] }]} etiquetaX="Día tras el trasplante" etiquetaY="Bilirrubina total (mg/dL)" pie="Qué mirar: si los perfiles bajan en el orden predicho. Las pequeñas inversiones entre días vecinos (P1 entre los días 3 y 7, P3 entre el 7 y el 14, P5 con un pico el día 3) restan poco a la evidencia de tendencia; un pico intermedio común a muchos pacientes sí la anularía." />
+
+<Barras titulo="Suma de rangos por día frente a lo esperado bajo H₀" categorias={["Día 1", "Día 3", "Día 7", "Día 14"]} series={[{ nombre: "Suma de rangos observada", valores: [23, 17, 13, 7] }, { nombre: "Esperada bajo H₀", valores: [15, 15, 15, 15] }]} etiquetaY="Suma de rangos dentro de pacientes" pie="Dentro de cada paciente, el día con menos bilirrubina recibe el rango 1 y el de más, el 4. Si no hubiera tendencia, cada suma rondaría 15. El test de Page da más peso a las sumas que caen en el orden predicho (altas al principio, bajas al final); Friedman solo mediría cuánto se separan de 15, en cualquier orden." />
+
+<DistribucionNula titulo="Normal estándar bajo H₀ (aproximación de Page)" dist="normal" observado={3.677} colas="derecha" etiquetaX="z de Page" pie="Curva de referencia si no hubiera tendencia. El contraste es unilateral porque la dirección se fijó de antemano: región de rechazo a partir de 1.645. El valor observado, 3.68, da un valor p asintótico de 0.00012; el exacto es 0.0000155 (véase el ejemplo resuelto)." />
+
+</Galeria>
+
+## Origen e historia
+
+Ellis Batten Page, psicólogo de la educación (conocido también como pionero de la corrección automática de redacciones), publicó el test en 1963 en el *Journal of the American Statistical Association* con el título «Ordered hypotheses for multiple treatments: A significance test for linear ranks». Su motivación era la de muchos psicólogos de la época: las teorías predecían un orden de las condiciones, pero los tests disponibles (ANOVA, Friedman) contrastaban una hipótesis sin dirección y desperdiciaban esa predicción.
+
+Page partió del test de Friedman y lo modificó para que las sumas de rangos se ponderaran por su posición en el orden predicho. Tabuló los valores críticos exactos para casos pequeños y propuso una aproximación normal para el resto. Su artículo llegó en plena etapa de desarrollo de los tests para alternativas ordenadas, tras los de Jonckheere (1954) para grupos independientes y Bartholomew (1959) en el marco paramétrico.
+
+## Intuición
+
+Como en Friedman, se ordenan las $k$ condiciones dentro de cada sujeto (rango 1 a la menor respuesta, $k$ a la mayor) y se suman los rangos por condición. Si la respuesta crece en el orden predicho, la primera condición acumulará rangos bajos y la última, rangos altos.
+
+Page multiplica cada suma de rangos por su posición predicha (1 para la condición que debería ser menor, $k$ para la que debería ser mayor) y suma. Ese producto es grande si las sumas de rangos crecen en el mismo orden que los pesos, y pequeño si crecen al revés. Es una correlación entre el orden predicho y el orden observado, acumulada a lo largo de todos los sujetos.
+
+Friedman, en cambio, mide cuánto se dispersan las sumas de rangos sin importarle en qué orden. Una tendencia creciente perfecta y un patrón caprichoso con la misma dispersión le parecen igual de significativos. Page solo da importancia a la dispersión que va en la dirección predicha.
+
+## Hipótesis
+
+Sean las condiciones numeradas $1, \dots, k$ en el orden predicho de menor a mayor respuesta.
+
+- $H_0$: dentro de cada bloque, las $k$ observaciones son intercambiables (en un modelo aditivo, $\tau_1 = \tau_2 = \cdots = \tau_k$).
+- $H_1$: $\tau_1 \le \tau_2 \le \cdots \le \tau_k$, con al menos una desigualdad estricta.
+
+La alternativa es **unilateral**. Para una predicción decreciente basta con numerar las condiciones al revés. La dirección forma parte de la hipótesis y debe fijarse antes de ver los datos.
+
+## Estadístico de contraste
+
+### Definición
+
+Con $n$ bloques, $r_{ij}$ el rango de la condición $j$ dentro del bloque $i$ y $R_j = \sum_i r_{ij}$:
+
+$$
+L = \sum_{j=1}^{k} j\,R_j
+$$
+
+donde $j$ es la posición predicha de la condición. $L$ alcanza su máximo cuando todos los bloques ordenan las condiciones exactamente como se predijo.
+
+### Distribución bajo H₀
+
+Bajo H₀ cada bloque aporta, independientemente de los demás, una de las $k!$ permutaciones de sus rangos con igual probabilidad. Sin empates:
+
+$$
+E_0[L] = \frac{n\,k\,(k+1)^2}{4}, \qquad \mathrm{Var}_0(L) = \frac{n\,k^2\,(k+1)(k^2 - 1)}{144}
+$$
+
+Con empates dentro de los bloques (grupos de tamaño $t_{ig}$ en el bloque $i$), la media no cambia y la varianza de permutación pasa a ser
+
+$$
+\mathrm{Var}_0(L) = \frac{k(k+1)}{144}\sum_{i=1}^{n}\left[k(k^2 - 1) - \sum_g \left(t_{ig}^3 - t_{ig}\right)\right]
+$$
+
+que se reduce a la anterior sin empates. (Es la varianza de permutación de un estadístico lineal de rangos; la hemos comprobado por enumeración en un bloque con un empate.)
+
+**Aproximación normal.** Por el teorema central del límite aplicado a la suma de los $n$ bloques independientes,
+
+$$
+z_L = \frac{L - E_0[L]}{\sqrt{\mathrm{Var}_0(L)}} \xrightarrow{d} N(0, 1)
+$$
+
+y el [valor p](/conceptos/valor-p/) unilateral es $P(Z \ge z_L)$. Page propuso también la forma equivalente
+
+$$
+\chi^2_L = \frac{\left[12L - 3nk(k+1)^2\right]^2}{n\,k^2\,(k^2 - 1)(k + 1)} = z_L^2
+$$
+
+con 1 grado de libertad. Al elevar al cuadrado se pierde la dirección, así que para un contraste unilateral hay que comprobar que $L$ supera a su media y dividir el valor p de la χ² entre dos, o usar directamente $z_L$.
+
+**Exacta.** Para $n$ y $k$ pequeños, la distribución exacta se obtiene convolucionando las distribuciones de $L_i = \sum_j j\,r_{ij}$ de cada bloque. Page tabuló los valores críticos para casos pequeños, y `scipy.stats.page_trend_test` calcula el valor p exacto. Con empates, ese valor exacto no está condicionado a los empates observados; es preferible la aproximación normal con la varianza corregida o una permutación dentro de bloques.
+
+### Relación con Friedman y con la correlación de Spearman
+
+**Componente lineal de Friedman.** Si se descompone la suma de cuadrados de las $R_j$ en componentes polinómicos ortogonales (lineal, cuadrático, cúbico…), el componente lineal es exactamente $\chi^2_L$, y el de Friedman es la suma de todos: $\chi^2_F = \chi^2_L + \chi^2_{\text{resto}}$. Page concentra en 1 gl la parte de la evidencia que va en la dirección predicha, mientras Friedman la reparte entre $k - 1$ gl.
+
+**Correlación de Spearman media.** Para cada bloque, la correlación de Spearman entre los rangos observados y el orden predicho es $\rho_i = \frac{12 L_i}{k(k^2-1)} - \frac{3(k+1)}{k-1}$, donde $L_i$ es la contribución del bloque. Promediando,
+
+$$
+\bar\rho = \frac{12\,L}{n\,k\,(k^2 - 1)} - \frac{3(k + 1)}{k - 1}
+$$
+
+así que el test de Page es un test de que la correlación de Spearman media entre el orden observado y el predicho es mayor que cero (sin empates; con empates la identidad es aproximada).
+
+## Requisitos y supuestos en detalle
+
+**Orden y dirección a priori.** Es lo que justifica la ganancia de potencia. Si el orden se elige después de ver los perfiles, se está buscando la permutación que maximiza $L$ y el valor p pierde su significado.
+
+**Bloques independientes y completos.** Como en Friedman. Un bloque con datos perdidos se elimina entero.
+
+**Intercambiabilidad bajo H₀ y efectos de orden.** Es el punto delicado. Si el orden predicho coincide con el orden de aplicación (dificultad creciente aplicada siempre de fácil a difícil, sesiones de práctica consecutivas), la fatiga, el aprendizaje o la expectativa producen una tendencia que el test no puede distinguir del efecto de la condición. Cuando las condiciones pueden aplicarse en cualquier orden, el contrabalanceo es imprescindible. Cuando no pueden (momentos temporales), la tendencia debe interpretarse como un cambio en el tiempo, sin atribuirlo a una causa concreta.
+
+**Monotonía.** El test tiene potencia frente a tendencias monótonas, lineales o no. Frente a un perfil con un pico intermedio puede no rechazar aunque las condiciones difieran mucho.
+
+**Escala.** Basta con que la respuesta sea ordinal dentro de cada bloque. Las escalas de bloques distintos no necesitan ser comparables.
+
+## Cómo comprobar los supuestos
+
+1. **Perfiles por sujeto** en el orden predicho: si la mayoría sube (o baja), si hay picos intermedios y si algún sujeto se comporta de forma anómala.
+2. **Rangos medios por condición** frente a los esperados bajo H₀, $(k+1)/2$: muestran si el patrón es monótono.
+3. **Protocolo**: que el orden y la dirección consten antes del análisis y que el orden de aplicación esté contrabalanceado cuando sea posible.
+4. **Empates**: cuántos hay por bloque.
+
+## Robustez y qué hacer si fallan
+
+Una simulación propia (5000 réplicas; 10 sujetos, $k = 4$; efecto de sujeto con DE 2 y error con DE 1; α = 0.05) muestra el intercambio entre potencia y especificidad:
+
+<div className="tabla-desplazable">
+
+| Efectos de condición | Page (unilateral) | Friedman |
+|---|---|---|
+| 0, 0.2, 0.4, 0.6 (tendencia lineal) | 0.32 | 0.14 |
+| 0, 0.5, 0.5, 0 (paraguas) | 0.04 | 0.16 |
+
+</div>
+
+Con una tendencia lineal, Page duplica la potencia de Friedman; con un perfil de paraguas, se queda por debajo del nivel nominal. Qué hacer si la situación no encaja:
+
+- **Sin predicción de orden:** [Friedman](/tests/friedman/).
+- **Predicción de un pico:** contrastes específicos (por ejemplo, la condición central frente a las extremas) sobre los rangos o sobre los datos.
+- **Datos cuantitativos, $k$ pequeño, sin colas extremas:** un contraste polinómico lineal en el [ANOVA de medidas repetidas](/tests/anova-medidas-repetidas/), que tiene su propio término de error y no necesita esfericidad global, o un [modelo mixto](/tests/modelos-mixtos/) con la condición como predictor numérico, que estima además la pendiente.
+- **Bloques incompletos o momentos desiguales:** modelos mixtos.
+- **Grupos independientes en lugar de medidas repetidas:** [Jonckheere-Terpstra](/tests/jonckheere-terpstra/).
+
+Al usar solo el orden dentro de cada bloque, Page hereda de Friedman la robustez frente a atípicos y la invariancia frente a transformaciones monótonas, y también su pérdida de eficiencia con pocas condiciones frente a un test paramétrico de tendencia con datos normales.
+
+## Tamaño del efecto e intervalos
+
+El índice más natural es la **correlación de Spearman media** entre el orden observado en cada bloque y el predicho, $\bar\rho$, que va de −1 (todos los bloques en el orden exactamente inverso) a 1 (todos exactamente en el orden predicho); bajo H₀ vale 0. Se obtiene de $L$ con la fórmula anterior o promediando las correlaciones de cada bloque.
+
+Complementos útiles:
+
+- La **proporción de bloques** cuya correlación con el orden predicho es positiva, con su IC binomial.
+- La **W de Kendall**, que mide la concordancia entre bloques en cualquier orden (no solo el predicho).
+- Si la respuesta es cuantitativa, la **pendiente** media por sujeto (cambio por nivel) con su IC, que está en las unidades de la respuesta.
+
+El IC de $\bar\rho$ se obtiene por bootstrap remuestreando bloques.
+
+## Potencia y tamaño muestral
+
+No hay una fórmula práctica de uso general: la [potencia](/conceptos/potencia/) depende del perfil de efectos, de la variabilidad dentro de los sujetos y de los empates. Lo recomendable es simular con el perfil esperado, como en la tabla anterior. Dos orientaciones:
+
+- Frente a una tendencia monótona, Page necesita bastantes menos bloques que Friedman para la misma potencia; la ventaja crece con $k$, porque Friedman reparte su potencia entre $k - 1$ direcciones.
+- Si los datos son cuantitativos y aproximadamente normales, el tamaño necesario para un contraste lineal en el ANOVA de medidas repetidas, aumentado según la eficiencia de los tests de rangos dentro de bloques (ver Friedman), da un punto de partida.
+
+## Ejemplo resuelto
+
+En seis receptores de un trasplante hepático se mide la bilirrubina total (mg/dL) los días 1, 3, 7 y 14 tras la intervención. La hipótesis registrada es que la bilirrubina **desciende** a lo largo de esos días. Como se predice un descenso, el orden predicho de menor a mayor respuesta es el inverso del temporal: día 14, día 7, día 3, día 1. Datos ilustrativos (rango 1 para el valor más bajo de cada paciente):
+
+<div className="tabla-desplazable">
+
+| Paciente | Día 1 | Día 3 | Día 7 | Día 14 | Rangos (días 1, 3, 7, 14) |
+|---|---|---|---|---|---|
+| 1 | 4.8 | 2.6 | 3.1 | 1.4 | 4, 2, 3, 1 |
+| 2 | 6.2 | 4.5 | 2.8 | 1.6 | 4, 3, 2, 1 |
+| 3 | 9.5 | 5.3 | 2.2 | 2.7 | 4, 3, 1, 2 |
+| 4 | 3.4 | 2.1 | 1.3 | 0.8 | 4, 3, 2, 1 |
+| 5 | 3.9 | 5.6 | 2.4 | 1.2 | 3, 4, 2, 1 |
+| 6 | 7.1 | 3.8 | 4.2 | 2.0 | 4, 2, 3, 1 |
+| **Suma de rangos** $R_j$ | | | | | **23, 17, 13, 7** |
+
+</div>
+
+No hay empates. Comprobación: $23 + 17 + 13 + 7 = 60 = 6 \times 4 \times 5/2$.
+
+**Paso 1. Estadístico.** Cada suma se multiplica por su posición en el orden predicho (1 para el día 14, que debería tener la bilirrubina más baja, y 4 para el día 1): $L = 1 \times 7 + 2 \times 13 + 3 \times 17 + 4 \times 23 = 7 + 26 + 51 + 92 = 176$. El máximo posible, con todos los pacientes en el orden exacto, sería $6 \times (1 + 4 + 9 + 16) = 180$.
+
+**Paso 2. Momentos bajo H₀.**
+
+$$
+E_0[L] = \frac{6 \times 4 \times 25}{4} = 150, \qquad \mathrm{Var}_0(L) = \frac{6 \times 16 \times 5 \times 15}{144} = 50
+$$
+
+**Paso 3. Estadístico z.** $z_L = (176 - 150)/\sqrt{50} = 26/7.071 = 3.677$. El valor p unilateral asintótico es $P(Z \ge 3.677) = 0.00012$, y $\chi^2_L = 3.677^2 = 13.52$.
+
+**Paso 4. Valor p exacto.** Convolucionando las 24 ordenaciones equiprobables de cada uno de los seis pacientes, $P(L \ge 176) = 0.0000155$.
+
+**Paso 5. Comparación con Friedman.** Los mismos datos dan $\chi^2_F = 13.6$ con 3 gl, $p = 0.0035$. El componente lineal ($\chi^2_L = 13.52$) explica el 99 % del estadístico de Friedman; al concentrarlo en 1 gl con la dirección predicha, el valor p baja de 0.0035 a 0.00012 (asintóticos).
+
+**Paso 6. Tamaño del efecto.**
+
+$$
+\bar\rho = \frac{12 \times 176}{6 \times 4 \times 15} - \frac{3 \times 5}{3} = 5.867 - 5 = 0.867
+$$
+
+Las correlaciones de Spearman de cada paciente con el orden predicho son 0.8, 1.0, 0.8, 1.0, 0.8 y 0.8: todos siguen el orden predicho de forma casi perfecta.
+
+**Interpretación.** La bilirrubina desciende entre el día 1 y el 14 en todos los pacientes: la correlación de Spearman media entre el orden observado y el predicho es 0.87. Como los momentos no pueden aplicarse en otro orden, el resultado describe un cambio en el tiempo; el test no dice a qué se debe.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy
+import numpy as np
+from scipy import stats
+
+# Bilirrubina total (mg/dL); filas: pacientes; columnas: días 1, 3, 7 y 14 (datos ilustrativos)
+X = np.array([[4.8, 2.6, 3.1, 1.4], [6.2, 4.5, 2.8, 1.6], [9.5, 5.3, 2.2, 2.7],
+              [3.4, 2.1, 1.3, 0.8], [3.9, 5.6, 2.4, 1.2], [7.1, 3.8, 4.2, 2.0]])
+n, k = X.shape
+pesos = np.array([4, 3, 2, 1])   # posición predicha: se espera un descenso, el día 1 es el mayor
+
+# 1) Test de Page con SciPy (predicted_ranks indica el orden esperado de las columnas)
+print(stats.page_trend_test(X, predicted_ranks=pesos))                       # L = 176, p exacto = 1.55e-05
+print(stats.page_trend_test(X, predicted_ranks=pesos, method="asymptotic"))  # p = 0.000118
+
+# 2) Paso a paso con la varianza corregida por empates
+rangos = np.apply_along_axis(stats.rankdata, 1, X)
+R = rangos.sum(0)                                     # [23. 17. 13.  7.]
+L = (pesos * R).sum()                                 # 176
+media = n * k * (k + 1) ** 2 / 4                      # 150
+T = np.array([((t := np.unique(f, return_counts=True)[1]) ** 3 - t).sum() for f in X])
+var = k * (k + 1) / 144 * (k * (k**2 - 1) - T).sum()  # 50 (sin empates)
+z = (L - media) / np.sqrt(var)
+print(L, z, stats.norm.sf(z))                         # 176 3.677 0.000118
+
+# 3) Correlación de Spearman media con el orden predicho
+rho_media = 12 * L / (n * k * (k**2 - 1)) - 3 * (k + 1) / (k - 1)
+print(rho_media)                                      # 0.867
+
+# 4) Comparación con Friedman
+print(stats.friedmanchisquare(*X.T))                  # 13.6, p = 0.0035
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages("PMCMRplus")
+# Bilirrubina total (mg/dL); columnas: días 1, 3, 7 y 14
+X <- matrix(c(4.8, 2.6, 3.1, 1.4,  6.2, 4.5, 2.8, 1.6,  9.5, 5.3, 2.2, 2.7,
+              3.4, 2.1, 1.3, 0.8,  3.9, 5.6, 2.4, 1.2,  7.1, 3.8, 4.2, 2.0),
+            ncol = 4, byrow = TRUE)
+pesos <- c(4, 3, 2, 1)   # posición predicha: se espera un descenso
+
+# 1) Paso a paso (R base)
+n <- nrow(X); k <- ncol(X)
+rangos <- t(apply(X, 1, rank))
+R <- colSums(rangos)                          # 23 17 13 7
+L <- sum(pesos * R)                           # 176
+media <- n * k * (k + 1)^2 / 4                # 150
+varL  <- n * k^2 * (k + 1) * (k^2 - 1) / 144  # 50 (sin empates)
+z <- (L - media) / sqrt(varL)
+c(L = L, z = z, p = pnorm(z, lower.tail = FALSE))   # 176, 3.677, 0.000118
+
+# 2) Con PMCMRplus
+library(PMCMRplus)
+pageTest(X[, 4:1], alternative = "greater")   # columnas reordenadas de menor a mayor respuesta esperada
+
+# 3) Comparación con Friedman
+friedman.test(X)                              # 13.6, df = 3, p = 0.0035
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+Frase modelo en estilo APA 7:
+
+> Tal como se había registrado, se contrastó con el test L de Page la hipótesis de que la bilirrubina total desciende tras el trasplante hepático (días 1, 3, 7 y 14; *n* = 6). La bilirrubina siguió el orden predicho (sumas de rangos 23, 17, 13 y 7, de mayor a menor), *L* = 176, *z* = 3.68, *p* exacto unilateral < .001, con una correlación de Spearman media entre el orden observado y el predicho de ρ̄ = .87.
+
+Qué no omitir:
+
+- Que el orden y la dirección estaban fijados de antemano, y el orden usado.
+- $L$, el $z$ o la $\chi^2_L$, y si el valor p es exacto o asintótico y unilateral.
+- Sumas o medias de rangos por condición y un tamaño del efecto.
+- Si el orden de aplicación estaba contrabalanceado.
+
+## Errores frecuentes
+
+1. **Elegir el orden después de ver los datos.** Invalida el valor p.
+2. **Confundir la tendencia con un efecto de orden de aplicación.** Si las condiciones se aplicaron siempre en el orden predicho, la práctica o la fatiga producen la misma tendencia.
+3. **Introducir las columnas en un orden distinto del predicho** en el software. `page_trend_test` y `pageTest` suponen que las columnas están ordenadas de menor a mayor respuesta esperada (SciPy admite además el argumento `predicted_ranks`).
+4. **Usarlo con grupos independientes.** Para grupos distintos, Jonckheere-Terpstra.
+5. **Concluir linealidad.** El test detecta monotonía, no una relación lineal.
+6. **Usar la $\chi^2_L$ sin comprobar la dirección.** Al elevar al cuadrado, una tendencia inversa también da una $\chi^2_L$ grande.
+
+## Variantes, extensiones y estado del arte
+
+**Tendencias en grupos independientes:** [Jonckheere-Terpstra](/tests/jonckheere-terpstra/). **Sin predicción de orden:** [Friedman](/tests/friedman/), y su descomposición en componentes polinómicos, de los que Page es el lineal. **Puntuaciones distintas del orden:** si se conoce la forma esperada del perfil (por ejemplo, los valores de las dosis), se pueden usar como pesos en lugar de $1, \dots, k$; el estadístico sigue siendo un estadístico lineal de rangos con media y varianza análogas.
+
+**Modelos.** Con respuestas cuantitativas, un [modelo mixto](/tests/modelos-mixtos/) con la condición como predictor numérico y pendientes aleatorias por sujeto estima la tendencia media, su heterogeneidad entre sujetos y admite datos incompletos. Con respuestas ordinales, los modelos mixtos de odds proporcionales (`ordinal::clmm`) con un término de tendencia.
+
+**Bayesianos.** Los métodos de inferencia con restricciones de orden permiten calcular factores de Bayes para hipótesis ordenadas (por ejemplo, $\mu_1 < \mu_2 < \mu_3 < \mu_4$) frente a la nula o frente a la hipótesis no restringida.
+
+## Uso en la literatura
+
+El test de Page aparece sobre todo en psicología experimental, análisis sensorial y ergonomía, y en algunos estudios de dosis-respuesta intrasujetos. Es mucho menos usado que Friedman, a pesar de que muchos estudios que aplican Friedman tienen una predicción de orden clara. Está disponible en SciPy (`page_trend_test`, desde la versión 1.7), en el paquete PMCMRplus de R y en algunos programas comerciales.
+
+## Referencias
+
+- Bartholomew, D. J. (1959). A test of homogeneity for ordered alternatives. *Biometrika, 46*(1/2), 36–48.
+- Conover, W. J. (1999). *Practical nonparametric statistics* (3.ª ed.). Wiley.
+- Friedman, M. (1937). The use of ranks to avoid the assumption of normality implicit in the analysis of variance. *Journal of the American Statistical Association, 32*(200), 675–701.
+- Hollander, M., Wolfe, D. A. y Chicken, E. (2014). *Nonparametric statistical methods* (3.ª ed.). Wiley.
+- Jonckheere, A. R. (1954). A distribution-free k-sample test against ordered alternatives. *Biometrika, 41*(1/2), 133–145.
+- Page, E. B. (1963). Ordered hypotheses for multiple treatments: A significance test for linear ranks. *Journal of the American Statistical Association, 58*(301), 216–230.

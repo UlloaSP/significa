@@ -1,0 +1,493 @@
+---
+titulo: "Benjamini-Hochberg y la tasa de falsos descubrimientos (FDR)"
+corto: "Benjamini-Hochberg (FDR)"
+alias: ["false discovery rate", "FDR", "BH", "procedimiento lineal step-up", "Benjamini-Yekutieli", "valores q de Storey", "FDR local"]
+familia: post-hoc
+orden: 70
+tipo: ajuste de multiplicidad
+anio: 1995
+autores: "Yoav Benjamini y Yosef Hochberg (1995); extensiones de Benjamini y Yekutieli (2001), John D. Storey (2002, 2003) y Bradley Efron y colaboradores (2001)"
+pregunta: "Entre muchas hipótesis contrastadas a la vez, ¿cuáles pueden declararse descubrimientos manteniendo en q la proporción esperada de falsos descubrimientos entre ellos?"
+resumen: "Procedimiento step-up que controla la tasa de falsos descubrimientos (FDR), la proporción esperada de hipótesis nulas verdaderas entre las rechazadas. Es mucho más potente que el control del FWER cuando hay muchas hipótesis y bastantes efectos reales. Vale bajo independencia o dependencia positiva; Benjamini-Yekutieli lo extiende a cualquier dependencia, y los valores q de Storey y la FDR local de Efron lo refinan cuando hay cientos o miles de tests."
+respuesta: "Un conjunto de m valores p procedentes de tests válidos (cualquier tipo de variable o test)"
+escala: [valores-p]
+predictor: "No aplica: el procedimiento actúa sobre los valores p de una familia de contrastes"
+diseno: "Estudios con muchas hipótesis paralelas: genes, proteínas, metabolitos, vóxeles, variantes, desenlaces secundarios"
+uso: 4
+usoNota: "Es el estándar en genómica, proteómica, metabolómica y gran parte de la neuroimagen; en ensayos clínicos confirmatorios se prefiere el control del FWER."
+requisitos:
+  - texto: "Cada valor p es válido: bajo su H₀, P(p ≤ u) ≤ u para todo u"
+    critico: true
+    comprobar: "Supuestos de cada test de base (normalidad, homocedasticidad, independencia de observaciones, modelo de conteos adecuado…) y forma del histograma de valores p: plano a la derecha."
+    siFalla: "Corrige el test de base (Welch, modelos de conteos como limma-voom o DESeq2, permutación) o estima una nula empírica (Efron) si los z están descalibrados."
+  - texto: "BH: tests independientes o con dependencia positiva (PRDS) entre los estadísticos de las hipótesis nulas"
+    critico: true
+    comprobar: "Por diseño: genes en redes con correlaciones positivas, contrastes unilaterales de estadísticos normales positivamente correlacionados. No se puede comprobar con los datos."
+    siFalla: "Benjamini-Yekutieli controla la FDR bajo cualquier dependencia (con menos potencia); el remuestreo conserva la dependencia real."
+  - texto: "La familia de hipótesis se fija antes de ver los resultados"
+    critico: true
+    comprobar: "Plan de análisis: m incluye todas las hipótesis contrastadas, no solo las que pasaron un filtro mirando los resultados."
+    siFalla: "Un filtrado previo solo es válido si es independiente del estadístico bajo H₀ (por ejemplo, por expresión media en RNA-seq)."
+  - texto: "Valores q de Storey y FDR local: muchas hipótesis (cientos o más)"
+    critico: false
+    comprobar: "Con pocas decenas de valores p, la estimación de π₀ y de la densidad de los z es muy imprecisa."
+    siFalla: "Con m pequeño usa BH a secas, que no estima nada y controla la FDR con cualquier m."
+  - texto: "Valores p continuos"
+    critico: false
+    comprobar: "Tests exactos discretos (Fisher, binomial) o conteos muy bajos producen valores p con átomos y un pico cerca de 1."
+    siFalla: "BH sigue siendo válido pero conservador; hay variantes para valores p discretos, o se excluyen los tests que no pueden alcanzar significación."
+efecto: "El de cada hipótesis (diferencia, log fold change, OR…); para los seleccionados, intervalos ajustados por la tasa de falsa cobertura (FCR) al nivel 1 − Rq/m"
+alternativas: ["bonferroni-holm", "permutacion"]
+graficas: ["Histograma", "Barras"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Histograma from "../../components/graficas/Histograma.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import { uniforme, exponencial } from "../../lib/estadistica";
+import Galeria from "../../components/Galeria.astro";
+
+export const pSano = uniforme(800, 0, 1, 3).concat(exponencial(200, 40, 4).map((v) => Math.min(v, 1)));
+export const pConservador = uniforme(1000, 0, 1, 5).map((v) => Math.sqrt(v));
+export const pAnticonservador = uniforme(1000, 0, 1, 6).map((v) => v ** 1.6);
+
+## Qué pregunta responde
+
+Un estudio de expresión génica contrasta 20 000 genes; un estudio de neuroimagen, 100 000 vóxeles; un panel metabolómico, 500 metabolitos. Si se exige que la probabilidad de **un solo** falso positivo no supere el 5 % (el FWER de [Bonferroni, Holm y afines](/tests/bonferroni-holm/)), el umbral por test baja a $0.05/20\,000 = 2.5 \times 10^{-6}$ y la [potencia](/conceptos/potencia/) se desploma. Pero en estos estudios nadie necesita que la lista de hallazgos esté libre de errores: se necesita que la lista sea **mayoritariamente** correcta, porque cada hallazgo se validará después con otro método.
+
+La **tasa de falsos descubrimientos** (FDR, *false discovery rate*) formaliza esa exigencia. El procedimiento de Benjamini y Hochberg (BH) responde a esta pregunta: **¿qué hipótesis pueden declararse descubrimientos de modo que, en promedio, la proporción de nulas verdaderas entre ellas no supere q?** Con $q = 0.05$, si BH declara 200 genes diferencialmente expresados, se espera que como mucho unos 10 sean falsos.
+
+Usos típicos:
+
+- **Genómica y transcriptómica**: expresión diferencial (limma, edgeR y DESeq2 reportan por defecto valores p ajustados por BH).
+- **Proteómica y metabolómica**: cientos o miles de analitos; en proteómica por espectrometría de masas, además, la identificación de péptidos se controla con FDR por estrategias *target-decoy*.
+- **Neuroimagen**: mapas estadísticos con un test por vóxel (Genovese, Lazar y Nichols, 2002).
+- **Microbioma, epidemiología molecular, cribados de alto rendimiento**, y también estudios modestos con decenas de desenlaces secundarios o exploratorios.
+
+El panorama general está en [comparaciones múltiples](/conceptos/comparaciones-multiples/).
+
+<Nota tipo="definicion">
+La página clasifica BH como **no paramétrico** porque no hace ninguna suposición sobre la distribución de los datos: solo trabaja con valores p. Pero hereda todos los supuestos de los tests que los producen, y su garantía depende de la estructura de dependencia entre ellos.
+</Nota>
+
+## Gráficas habituales
+
+Las gráficas parten de un caso con datos ilustrativos: la expresión de genes en biopsias de injerto hepático de receptores con rechazo agudo celular confirmado (Banff) y sin rechazo, con una prueba de Welch por gen sobre la expresión en escala log2. Cada gen aporta un valor p. Las dos primeras gráficas simulan un perfil de 1000 genes; las dos últimas usan los 20 genes candidatos del ejemplo resuelto.
+
+<Galeria>
+
+<Histograma titulo="Valores p de 1000 genes: 800 sin efecto y 200 asociados a rechazo" grupos={[{ nombre: "Valores p", valores: pSano }]} clases={20} densidad={false} lineas={[{ valor: 0.5, etiqueta: "λ = 0.5" }]} etiquetaX="Valor p" pie="El primer gráfico que debe mirarse antes de aplicar BH. Patrón sano: una meseta plana, formada por los genes sin efecto, a una altura cercana a su proporción (π₀ = 0.8), y un pico junto a 0, formado por los genes asociados a rechazo. A la derecha de λ casi todo son genes sin efecto, y su altura media estima π₀. Si no hay pico, no hay mucho que descubrir; si no hay meseta, los tests están mal calibrados." />
+
+<Histograma titulo="Dos histogramas de valores p problemáticos" grupos={[{ nombre: "Conservador (masa hacia 1)", valores: pConservador }, { nombre: "Anticonservador (pendiente sin meseta)", valores: pAnticonservador }]} clases={20} densidad={false} etiquetaX="Valor p" pie="Dos perfiles de 1000 genes sin ningún efecto real. El conservador (típico de valores p discretos o varianzas sobreestimadas) hace que BH pierda potencia y que π₀ estimado supere 1. El anticonservador (por ejemplo, biopsias procesadas en tandas distintas según el grupo, o dependencia no modelada) produce descubrimientos falsos que BH no puede detectar." />
+
+<Barras titulo="Valores p ordenados frente a la recta de BH (primeros 10 de 20 genes)" categorias={["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]} series={[{ nombre: "Valor p ordenado", valores: [0.0002, 0.0009, 0.0021, 0.004, 0.008, 0.0118, 0.0195, 0.027, 0.041, 0.064] }, { nombre: "Umbral i·q/m", valores: [0.0025, 0.005, 0.0075, 0.01, 0.0125, 0.015, 0.0175, 0.02, 0.0225, 0.025] }]} etiquetaX="Rango i" etiquetaY="Valor" pie="Cada valor p, ordenado de menor a mayor, junto a su umbral. BH rechaza hasta el último rango en el que la barra del valor p queda bajo la del umbral (aquí, el 6). Con muchos genes se dibuja p(i) frente a i con la recta iq/m; el último cruce por debajo marca el corte." />
+
+<Barras titulo="Genes declarados asociados a rechazo según el método" categorias={["BY", "Bonferroni", "Holm", "BH", "BKY", "Storey (λ = 0.5)"]} series={[{ nombre: "Hipótesis rechazadas (nivel 0.05)", valores: [2, 3, 3, 6, 8, 9] }]} etiquetaY="Número de descubrimientos" pie="Los 20 genes del ejemplo, de izquierda a derecha de más a menos exigente. Bonferroni y Holm controlan el FWER; BY, BH, BKY y Storey controlan (o estiman) la FDR con supuestos cada vez más fuertes. Cuántos resultados hay depende tanto del criterio como de los datos, y por eso el método se fija antes del análisis." />
+
+</Galeria>
+
+## Origen e historia
+
+La idea de mirar la proporción de errores entre los hallazgos, y no la probabilidad de cometer alguno, aparece antes de 1995. Sorić (1989) discutió en el *JASA* la proporción de "descubrimientos" estadísticos que serían falsos. Pero fueron **Yoav Benjamini y Yosef Hochberg** quienes, en 1995, definieron la FDR como una tasa de error controlable y dieron un procedimiento sencillo que la controla. Los umbrales $i\alpha/m$ ya estaban en el test global de Simes (1986); lo nuevo fue usarlos en un procedimiento *step-up* sobre las hipótesis individuales y demostrar qué controla. Benjamini (2010) ha relatado las dificultades que tuvo el artículo para publicarse. Hoy es uno de los artículos de estadística más citados.
+
+La explosión de los microarrays a finales de los noventa le dio su campo natural. **Benjamini y Yekutieli** (2001) demostraron que BH sigue controlando la FDR bajo una forma de dependencia positiva (PRDS) y propusieron una versión válida bajo cualquier dependencia. **John Storey** (2002, 2003) introdujo la estimación de la proporción de nulas verdaderas $\pi_0$, la FDR positiva y el **valor q**; con Tibshirani (2003) lo llevó a la genómica con el paquete `qvalue`. **Bradley Efron** y colaboradores (2001) desarrollaron la **FDR local**, una visión bayesiana empírica que responde a la pregunta por cada hipótesis y que Efron (2004, 2010) amplió con la "nula empírica". Desde 2015 la investigación se ha centrado en usar covariables informativas, en el control en línea y en las variables *knockoff* para selección de variables.
+
+## Intuición
+
+Supón que contrastas $m = 1000$ hipótesis, de las que $m_0 = 800$ son nulas verdaderas. Sus valores p son uniformes, así que si usas un umbral fijo $t$, esperas $800\,t$ falsos positivos. Si a ese umbral obtienes $R(t)$ rechazos, la proporción de falsos entre ellos es aproximadamente
+
+$$
+\widehat{\text{FDP}}(t) \approx \frac{m_0\,t}{R(t)} \le \frac{m\,t}{R(t)} .
+$$
+
+BH elige el umbral más permisivo que mantiene esa estimación por debajo de q. Si el umbral es el valor p ordenado $p_{(i)}$, entonces $R = i$ y la condición $m\,p_{(i)}/i \le q$ es exactamente $p_{(i)} \le iq/m$. De ahí los umbrales lineales.
+
+Lo importante de esta lógica es que **el umbral se adapta a los datos**. Si hay muchos efectos reales, $R$ es grande, el cociente es pequeño y el umbral sube: cada falso positivo "se diluye" entre muchos verdaderos. Si no hay ninguno, BH exige $p_{(1)} \le q/m$, igual que Bonferroni. Por eso BH es casi tan estricto como Bonferroni cuando no hay nada que encontrar y mucho más generoso cuando hay mucho.
+
+## Hipótesis
+
+Se contrastan $H_1, \dots, H_m$ con valores p $p_1, \dots, p_m$; cada $H_i$ es bilateral o unilateral según su test. El resultado de cualquier procedimiento se resume en esta tabla, en la que solo $m$ y $R$ son observables:
+
+<div className="tabla-desplazable">
+
+| | No rechazadas | Rechazadas | Total |
+|---|---|---|---|
+| H₀ verdaderas | $U$ | $V$ (falsos descubrimientos) | $m_0$ |
+| H₀ falsas | $T$ | $S$ (verdaderos descubrimientos) | $m_1$ |
+| Total | $m - R$ | $R$ | $m$ |
+
+</div>
+
+La **proporción de falsos descubrimientos** es la variable aleatoria $\text{FDP} = V/\max(R, 1)$, que vale 0 si no se rechaza nada. La **FDR** es su esperanza:
+
+$$
+\text{FDR} = E\left[\frac{V}{\max(R,1)}\right] = E\left[\frac{V}{R} \,\middle|\, R > 0\right] P(R > 0).
+$$
+
+Dos consecuencias inmediatas:
+
+- Si **todas** las H₀ son ciertas, $V = R$ y $\text{FDP} = \mathbf{1}(R > 0)$, de modo que FDR = FWER. Controlar la FDR implica **control débil** del FWER.
+- En general $V/\max(R,1) \le \mathbf{1}(V \ge 1)$, así que $\text{FDR} \le \text{FWER}$: cualquier procedimiento que controla el FWER controla la FDR, y no al revés.
+
+La FDR es una **media sobre replicaciones**. En un estudio concreto, el FDP puede ser bastante mayor que q, sobre todo con pocos descubrimientos.
+
+## Estadístico de contraste
+
+### El procedimiento BH
+
+Ordena los valores p, $p_{(1)} \le \dots \le p_{(m)}$, con hipótesis $H_{(1)}, \dots, H_{(m)}$. Sea
+
+$$
+k = \max\left\{ i : p_{(i)} \le \frac{i}{m}\,q \right\}.
+$$
+
+Rechaza $H_{(1)}, \dots, H_{(k)}$; si no existe tal $i$, no rechaces nada. Es un procedimiento *step-up*: se busca desde arriba el último valor p que queda bajo su recta, y se rechazan ese y todos los menores, **aunque alguno intermedio haya quedado por encima** de su propio umbral.
+
+**Valores p ajustados de BH** (a veces llamados "valores q de BH", aunque no son los de Storey):
+
+$$
+\tilde p_{(i)} = \min_{j \ge i} \min\left(1, \frac{m\,p_{(j)}}{j}\right).
+$$
+
+Se rechaza $H_{(i)}$ si $\tilde p_{(i)} \le q$. El mínimo acumulado desde arriba garantiza la monotonía.
+
+**Teorema (Benjamini y Hochberg, 1995).** Si los valores p de las hipótesis nulas verdaderas son independientes entre sí y de los de las falsas, BH cumple
+
+$$
+\text{FDR} = \frac{m_0}{m}\,q \le q .
+$$
+
+La igualdad se da con valores p nulos exactamente uniformes.
+
+### Por qué funciona: una demostración intuitiva
+
+Fija una hipótesis nula verdadera $i$. Su contribución a la FDR es $E[\mathbf{1}(i \text{ rechazada})/R]$. Llama $R_i$ al número de rechazos que haría BH si se sustituyera $p_i$ por 0. $R_i$ depende solo de los demás valores p y, bajo independencia, es independiente de $p_i$. Además, si $i$ se rechaza en el procedimiento real, el número de rechazos es exactamente $R_i$, y la hipótesis $i$ se rechaza si y solo si $p_i \le R_i\,q/m$. Entonces
+
+$$
+E\left[\frac{\mathbf{1}(p_i \le R_i q/m)}{R_i}\right] = \sum_{r=1}^{m} \frac{1}{r}\,P\Big(p_i \le \frac{rq}{m}\Big)\,P(R_i = r) = \sum_{r=1}^{m} \frac{1}{r} \cdot \frac{rq}{m}\,P(R_i = r) = \frac{q}{m}.
+$$
+
+El factor $r$ del umbral cancela el $1/r$ del denominador: cuantos más rechazos, más generoso es el umbral, pero cada falso positivo pesa menos en la proporción. Sumando sobre las $m_0$ nulas verdaderas, $\text{FDR} = m_0 q/m$. La ecuación muestra también por qué hace falta independencia (o algo parecido): se ha usado que $p_i$ y $R_i$ no están relacionados.
+
+### Dependencia: PRDS y Benjamini-Yekutieli
+
+Benjamini y Yekutieli (2001) demostraron que $\text{FDR} \le m_0 q/m$ sigue valiendo si los estadísticos tienen **dependencia de regresión positiva sobre el subconjunto de nulas** (PRDS). Informalmente, si un valor p nulo es pequeño, los demás tienden a ser pequeños también. Se cumple, por ejemplo, con estadísticos normales multivariantes con correlaciones no negativas y contrastes unilaterales. Para contrastes bilaterales de estadísticos correlacionados no hay una demostración general, aunque la experiencia de simulación indica que, si BH supera q, lo hace por poco.
+
+Para **cualquier** dependencia, el procedimiento de **Benjamini-Yekutieli (BY)** sustituye q por $q/c(m)$, con
+
+$$
+c(m) = \sum_{i=1}^{m} \frac{1}{i} \approx \ln m + 0.577 .
+$$
+
+Con $m = 20$, $c(m) = 3.60$; con $m = 20\,000$, $c(m) \approx 10.5$. El precio en potencia es considerable, y en la práctica BY se reserva para situaciones con dependencia negativa plausible o cuando se necesita una garantía formal sin supuestos.
+
+### Valores q de Storey y estimación de π₀
+
+Como BH controla la FDR a $\pi_0 q$, con $\pi_0 = m_0/m$, es conservador cuando hay muchos efectos reales. Storey (2002) propuso estimar $\pi_0$ con los valores p grandes, que proceden casi todos de nulas verdaderas:
+
+$$
+\hat\pi_0(\lambda) = \frac{\#\{p_i > \lambda\}}{m\,(1 - \lambda)},
+$$
+
+con $\lambda$ típicamente 0.5. La idea: a la derecha de $\lambda$, el histograma de los valores p es plano y su altura es la densidad de las nulas, $\pi_0$. El paquete `qvalue` elige $\lambda$ por suavizado o *bootstrap*. Storey (2003) definió la **FDR positiva**, $\text{pFDR} = E[V/R \mid R > 0]$, y demostró que, bajo un modelo de mezcla con hipótesis independientes, $\text{pFDR}(t) = P(H \text{ nula} \mid p \le t)$: la probabilidad posterior de ser nula dado que se rechazó. El **valor q** de una hipótesis es la menor pFDR a la que se la declararía significativa. En la práctica,
+
+$$
+q_{(i)} = \hat\pi_0 \cdot \min_{j \ge i} \min\left(1, \frac{m\,p_{(j)}}{j}\right),
+$$
+
+es decir, el valor p ajustado de BH multiplicado por $\hat\pi_0$. Declarar significativas las hipótesis con $q \le 0.05$ equivale a aplicar BH al nivel $0.05/\hat\pi_0$.
+
+El método de Storey estima, no garantiza: con $m$ pequeño, $\hat\pi_0$ es muy variable. Storey, Taylor y Siegmund (2004) demostraron control de la FDR en muestras finitas bajo independencia con una corrección menor, $(1 + \#\{p_i > \lambda\})/(m(1-\lambda))$. **Benjamini, Krieger y Yekutieli** (2006) propusieron una versión adaptativa en dos etapas (BKY): aplicar BH a $q' = q/(1+q)$, estimar $\hat m_0 = m - R_1$ con los $R_1$ rechazos y repetir BH al nivel $q'\,m/\hat m_0$.
+
+### FDR local de Efron
+
+BH y Storey son medidas de **cola**: hablan de la proporción de nulas entre todas las hipótesis con $p \le t$. Pero una hipótesis con $p = 0.049$ justo en el borde de la región tiene mucha más probabilidad de ser nula que la media de la región. Efron, Tibshirani, Storey y Tusher (2001) plantean el **modelo de dos grupos** para los estadísticos z:
+
+$$
+f(z) = \pi_0 f_0(z) + (1 - \pi_0) f_1(z), \qquad \text{fdr}(z) = \frac{\pi_0 f_0(z)}{f(z)} .
+$$
+
+La **FDR local**, $\text{fdr}(z)$, es la probabilidad posterior de que una hipótesis con estadístico $z$ sea nula. $f(z)$ se estima con el histograma de los $m$ estadísticos, $f_0$ es la N(0, 1) teórica o una **nula empírica** $N(\delta_0, \sigma_0^2)$ ajustada al centro del histograma (Efron, 2004), y $\pi_0$ se estima a la vez. La FDR de cola es la media de la FDR local sobre la región de rechazo. Efron sugiere informar de los casos con $\text{fdr} \le 0.2$. Requiere miles de hipótesis para estimar bien $f$.
+
+## Requisitos y supuestos en detalle
+
+**Valores p válidos.** BH redistribuye errores, no los corrige. Si cada test de base es anticonservador (valores p demasiado pequeños bajo H₀), la FDR real supera q sin que nada lo indique, salvo el histograma de valores p. Las causas típicas son:
+
+- Varianza subestimada por **dependencia entre observaciones** no modelada (lotes, medidas repetidas, parentesco).
+- **Heterocedasticidad** ignorada en pruebas t con varianza combinada.
+- **Normalidad** falsa con muestras pequeñas por grupo, frecuente en ómicas con 3 réplicas por condición; por eso existen métodos como limma, que modera las varianzas entre genes.
+- **Modelos de conteos** mal especificados (Poisson para datos sobredispersos).
+
+**Independencia o PRDS entre tests.** Es el supuesto específico de BH. Genes de una misma ruta, vóxeles vecinos o desenlaces relacionados tienen estadísticos correlacionados, en general positivamente. BH suele comportarse bien en esas situaciones; con dependencia negativa (por ejemplo, proporciones composicionales que suman 1, como en el microbioma) es más prudente BY o un método por permutación.
+
+**Equilibrio y test global.** No hace falta un diseño equilibrado ni un test global significativo previo. En comparaciones por pares tras un ANOVA, BH puede usarse sobre los valores p de los pares, pero rara vez es la elección adecuada: con pocas comparaciones y una pregunta confirmatoria, el FWER (Tukey, Dunnett, Holm) es más apropiado.
+
+**Definición de la familia.** $m$ es el número de hipótesis contrastadas. El **filtrado independiente** es legítimo: eliminar antes del análisis genes con expresión media muy baja, con un criterio que no depende de la etiqueta de grupo, mejora la potencia sin romper el control (Bourgon, Gentleman y Huber, 2010). Filtrar por varianza entre grupos, o por cualquier cosa relacionada con el estadístico de contraste bajo H₀, sí lo rompe.
+
+**Número de hipótesis.** BH controla la FDR con cualquier $m$, incluso 5. La estimación de $\pi_0$ (Storey) o de $f(z)$ (FDR local) necesita cientos o miles de tests para ser fiable.
+
+## Cómo comprobar los supuestos
+
+El diagnóstico más útil es el **histograma de los valores p**, con clases de anchura 0.05 en [0, 1]. Bajo H₀ y con tests bien calibrados, los valores p nulos son uniformes, así que el histograma de un buen análisis es una **meseta plana** (las nulas, a altura $\pi_0$) con un **pico en 0** (las alternativas). Patrones problemáticos:
+
+- **Pico cerca de 1** o densidad creciente hacia la derecha: tests conservadores (valores p discretos, contrastes unilaterales en la dirección equivocada, varianza sobreestimada). BH sigue siendo válido pero pierde potencia, y la estimación de $\pi_0$ de Storey se dispara por encima de 1.
+- **Pendiente descendente en todo el rango**, sin meseta: tests anticonservadores o una estructura no modelada (efecto de lote, correlación entre muestras). Es una señal de alarma: BH no garantiza nada y conviene revisar el modelo o estimar una nula empírica.
+- **Joroba en mitad del rango** o picos aislados: conteos muy bajos, tests aplicados a variables casi constantes o mezcla de tests de naturaleza distinta.
+
+Para la dependencia entre tests no hay comprobación posible con los datos: es una cuestión de diseño y conocimiento del sistema. Los supuestos de los tests de base se comprueban como en sus páginas: residuos, [QQ](/conceptos/supuestos/), varianzas por grupo. Usar tests de normalidad como filtro para miles de variables es poco informativo; los diagnósticos agregados (histograma de valores p, QQ de los estadísticos z frente a la normal) ayudan más.
+
+## Robustez y qué hacer si fallan
+
+- **Dependencia positiva**: BH sigue controlando la FDR. Lo que cambia es la **variabilidad del FDP**, que crece mucho con correlaciones fuertes: la FDR media está controlada, pero en un estudio concreto la proporción de falsos puede ser bastante mayor que q.
+- **Dependencia arbitraria o negativa**: BY, o métodos de remuestreo que conservan la dependencia real.
+- **Valores p discretos**: BH es válido pero conservador; hay variantes que aprovechan la discreción y la opción sencilla de excluir los tests que no pueden alcanzar significación.
+- **Tests descalibrados**: nula empírica de Efron, o volver al modelo de base (modelos de conteos con sobredispersión, efectos de lote, modelos mixtos).
+- **Potencia frente a FWER**: en una simulación con 1000 tests independientes, 200 hipótesis falsas con efecto 3 en escala z y $q = \alpha = 0.05$, BH detectó por término medio un 61 % de los efectos reales, BY un 29 % y Bonferroni un 14 %, con un FDP medio de 0.041, 0.006 y 0.001, respectivamente. El 0.041 de BH coincide con el teórico $\pi_0 q = 0.8 \times 0.05 = 0.04$.
+
+## Tamaño del efecto e intervalos
+
+BH selecciona hipótesis; no estima efectos. Dos cuestiones importan aquí.
+
+**La maldición del ganador.** Las estimaciones de los efectos seleccionados por ser significativos están sesgadas hacia arriba, tanto más cuanto menor es la potencia. Un *log fold change* de 2 entre los descubrimientos de un estudio con poca potencia suele encogerse al replicarlo. Los métodos bayesianos empíricos de contracción, como `ashr` (Stephens, 2017), estiman los efectos corrigiendo ese sesgo.
+
+**Intervalos para los seleccionados.** Un [IC](/conceptos/intervalos-confianza/) del 95 % construido solo para las hipótesis elegidas no cubre al 95 %. Benjamini y Yekutieli (2005) definieron la **tasa de falsa cobertura** (FCR) y demostraron que, si se seleccionan $R$ de $m$ parámetros con BH al nivel q, basta construir los intervalos marginales al nivel $1 - Rq/m$ para controlar la FCR en q. En el ejemplo, $R = 6$, $m = 20$, $q = 0.05$: intervalos al $1 - 6 \times 0.05/20 = 98.5\,\%$.
+
+Para resumir un análisis se informa de: $\hat\pi_0$, el número de descubrimientos a la FDR elegida, y los efectos con sus intervalos ajustados.
+
+## Potencia y tamaño muestral
+
+En los estudios con FDR, la potencia relevante es la **potencia media**: la fracción esperada de hipótesis falsas que se rechazan, $E[S]/m_1$. Una aproximación útil iguala la FDR esperada con un umbral fijo $\alpha^*$ por test y una potencia $1-\beta$ por hipótesis falsa:
+
+$$
+\text{FDR} \approx \frac{\pi_0\,\alpha^*}{\pi_0\,\alpha^* + (1 - \pi_0)(1 - \beta)} = q
+\quad\Longrightarrow\quad
+\alpha^* = \frac{q\,(1 - \pi_0)(1 - \beta)}{\pi_0\,(1 - q)} .
+$$
+
+Con $\pi_0 = 0.9$, $q = 0.05$ y potencia media 0.80, $\alpha^* = 0.00468$. Para detectar $d = 0.5$ con una t de dos muestras a ese nivel hacen falta unos 110 sujetos por grupo (64 sin ajuste). La clave es que $\alpha^*$ **no depende de m**: con Bonferroni, el tamaño crece con el número de tests (114 por grupo con $m = 1000$, 127 con $m = 20\,000$), y con FDR no. Lo que sí importa es $\pi_0$: si casi todo es nulo, $\alpha^*$ cae y se necesita más muestra.
+
+Para diseños reales (RNA-seq, proteómica) se usa simulación con los parámetros del sistema, o herramientas específicas, como el paquete de R `ssize.fdr` (Orr y Liu, 2009) para microarrays.
+
+## Ejemplo resuelto
+
+Un estudio exploratorio (datos ilustrativos) mide por RT-qPCR 20 genes candidatos, elegidos por su relación descrita con la respuesta inmunitaria, en biopsias de injerto hepático de receptores con rechazo agudo celular confirmado (Banff) y sin rechazo. Cada gen se compara entre los dos grupos con una prueba de Welch sobre la expresión en escala log2. Se quiere una lista de genes candidatos a biomarcador de rechazo para validarlos en otra cohorte, con una FDR del 5 %. Los valores p, ya ordenados:
+
+<div className="tabla-desplazable">
+
+| $i$ | $p_{(i)}$ | Umbral BH $0.0025\,i$ | ¿$p_{(i)}$ bajo el umbral? | $p$ ajustado BH | Valor q de Storey ($\hat\pi_0 = 0.4$) |
+|---|---|---|---|---|---|
+| 1 | 0.0002 | 0.0025 | sí | 0.0040 | 0.0016 |
+| 2 | 0.0009 | 0.0050 | sí | 0.0090 | 0.0036 |
+| 3 | 0.0021 | 0.0075 | sí | 0.0140 | 0.0056 |
+| 4 | 0.0040 | 0.0100 | sí | 0.0200 | 0.0080 |
+| 5 | 0.0080 | 0.0125 | sí | 0.0320 | 0.0128 |
+| 6 | 0.0118 | 0.0150 | sí | 0.0393 | 0.0157 |
+| 7 | 0.0195 | 0.0175 | no | 0.0557 | 0.0223 |
+| 8 | 0.0270 | 0.0200 | no | 0.0675 | 0.0270 |
+| 9 | 0.0410 | 0.0225 | no | 0.0911 | 0.0364 |
+| 10 | 0.0640 | 0.0250 | no | 0.1280 | 0.0512 |
+| 11 | 0.0880 | 0.0275 | no | 0.1600 | 0.0640 |
+| 12 | 0.1450 | 0.0300 | no | 0.2417 | 0.0967 |
+| 13 | 0.2210 | 0.0325 | no | 0.3400 | 0.1360 |
+| 14 | 0.2840 | 0.0350 | no | 0.4057 | 0.1623 |
+| 15 | 0.3900 | 0.0375 | no | 0.5200 | 0.2080 |
+| 16 | 0.4600 | 0.0400 | no | 0.5750 | 0.2300 |
+| 17 | 0.5500 | 0.0425 | no | 0.6471 | 0.2588 |
+| 18 | 0.6700 | 0.0450 | no | 0.7444 | 0.2978 |
+| 19 | 0.7800 | 0.0475 | no | 0.8211 | 0.3284 |
+| 20 | 0.9100 | 0.0500 | no | 0.9100 | 0.3640 |
+
+</div>
+
+**Paso 1: BH.** Con $m = 20$ y $q = 0.05$, el umbral de la fila $i$ es $0.05\,i/20 = 0.0025\,i$. Recorriendo desde abajo, el último valor p bajo su umbral es $p_{(6)} = 0.0118 \le 0.015$. Se rechazan las seis primeras hipótesis. El ajustado de la fila 6 es $20 \times 0.0118/6 = 0.0393$; el de la fila 7, $20 \times 0.0195/7 = 0.0557$.
+
+**Paso 2: Bonferroni y Holm.** Bonferroni exige $p \le 0.05/20 = 0.0025$ y rechaza 3. Holm compara 0.0002 con 0.00250, 0.0009 con 0.00263, 0.0021 con 0.00278 y 0.0040 con 0.00294; se detiene en el cuarto y rechaza también 3.
+
+**Paso 3: Benjamini-Yekutieli.** $c(20) = 3.598$, así que los umbrales son $0.05\,i/(20 \times 3.598) = 0.000695\,i$. El tercero vale 0.00208, por debajo de 0.0021; el cuarto, 0.00278, por debajo de 0.0040. Ninguno más baja de su umbral, de modo que BY rechaza 2.
+
+**Paso 4: Storey.** Cuatro valores p son mayores o iguales que $\lambda = 0.5$ (0.55, 0.67, 0.78, 0.91), así que $\hat\pi_0 = 4/(20 \times 0.5) = 0.4$. Los valores q son los ajustados de BH multiplicados por 0.4. Hay 9 con $q \le 0.05$; el décimo queda en 0.0512. Equivale a aplicar BH a $0.05/0.4 = 0.125$.
+
+**Paso 5: BKY en dos etapas.** BH a $q' = 0.05/1.05 = 0.0476$ rechaza 6, así que $\hat m_0 = 14$. La segunda etapa aplica BH a $0.0476 \times 20/14 = 0.0680$, con umbrales $0.0034\,i$: $p_{(8)} = 0.0270 \le 0.0272$. Se rechazan 8.
+
+**Interpretación.** BH declara seis genes candidatos. Eso no significa que haya $6 \times 0.05 = 0.3$ falsos entre ellos, sino que el procedimiento, aplicado una y otra vez, mantiene la proporción media de falsos por debajo del 5 %. Storey (9) y BKY (8) son más generosos porque estiman que la mayoría de las hipótesis son falsas ($\hat\pi_0 = 0.4$), algo verosímil en un panel de genes preseleccionados. Pero con solo 20 valores p esa estimación es muy imprecisa: cuatro valores p por encima de 0.5 son pocos para estimar una densidad. Aquí lo prudente es BH. Si los mismos 20 genes fueran la familia de un estudio confirmatorio, el criterio sería el FWER (3 con Holm).
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: BH, BY, BKY, Storey y FDR local">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pandas statsmodels
+import numpy as np
+from scipy import stats
+from statsmodels.stats.multitest import multipletests, local_fdr
+
+# Valores p de 20 genes (biopsias con rechazo frente a sin rechazo), ya ordenados
+p = np.array([0.0002, 0.0009, 0.0021, 0.0040, 0.0080, 0.0118, 0.0195,
+              0.0270, 0.0410, 0.0640, 0.0880, 0.1450, 0.2210, 0.2840,
+              0.3900, 0.4600, 0.5500, 0.6700, 0.7800, 0.9100])
+m, q = len(p), 0.05
+
+# 1. Benjamini-Hochberg a mano: mayor i con p(i) <= i q / m
+i = np.arange(1, m + 1)
+umbral = i * q / m
+k = np.max(np.where(p <= umbral)[0]) + 1
+print("BH rechaza las", k, "primeras")              # 6
+
+# 2. Valores p ajustados de BH (statsmodels o scipy >= 1.11)
+bh = multipletests(p, alpha=q, method="fdr_bh")[1]
+print(np.round(bh[:8], 4))   # [0.004 0.009 0.014 0.02 0.032 0.0393 0.0557 0.0675]
+print(np.round(stats.false_discovery_control(p, method="bh")[:8], 4))  # idéntico
+
+# 3. Comparación de métodos
+metodos = {"Bonferroni": "bonferroni", "Holm": "holm",
+           "BH": "fdr_bh", "BY": "fdr_by", "BKY (dos etapas)": "fdr_tsbh"}
+for nombre, met in metodos.items():
+    print(nombre, multipletests(p, alpha=q, method=met)[0].sum())
+# Bonferroni 3, Holm 3, BH 6, BY 2, BKY (dos etapas) 8
+
+# 4. Valores q de Storey con lambda = 0.5 (no hay función estándar en Python;
+#    equivale a qvalue(p, lambda = 0.5) en R)
+lam = 0.5
+pi0 = np.mean(p >= lam) / (1 - lam)
+orden = np.argsort(p)
+aj = np.minimum.accumulate((p[orden] * m / i)[::-1])[::-1]
+qval = np.empty(m)
+qval[orden] = pi0 * np.minimum(1, aj)
+print("pi0 =", pi0)                                   # 0.4
+print(np.round(qval[:10], 4))
+# [0.0016 0.0036 0.0056 0.008 0.0128 0.0157 0.0223 0.027 0.0364 0.0512]
+print("Storey: descubrimientos con q <= 0.05:", np.sum(qval <= q))   # 9
+
+# 5. Simulación: FDR real de BH con 1000 genes independientes, 80 % sin efecto
+rng = np.random.default_rng(1)
+fdp = []
+for _ in range(2000):
+    z = rng.normal(size=1000)
+    z[800:] += 3                       # 200 hipótesis falsas, efecto 3 en escala z
+    pv = 2 * stats.norm.sf(np.abs(z))
+    rech = multipletests(pv, alpha=q, method="fdr_bh")[0]
+    V, R = rech[:800].sum(), rech.sum()
+    fdp.append(V / max(R, 1))
+print(round(np.mean(fdp), 3))   # 0.04, igual a pi0 * q = 0.8 * 0.05
+
+# 6. FDR local de Efron sobre estadísticos z (nula teórica N(0, 1))
+rng = np.random.default_rng(1)
+z = rng.normal(size=1000)
+z[800:] += 3
+fdr = local_fdr(z)              # por defecto supone pi0 = 1 (conservador)
+print((fdr <= 0.2).sum(), (fdr[800:] <= 0.2).sum())   # 142 casos, 139 verdaderos
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+p <- c(0.0002, 0.0009, 0.0021, 0.0040, 0.0080, 0.0118, 0.0195,
+       0.0270, 0.0410, 0.0640, 0.0880, 0.1450, 0.2210, 0.2840,
+       0.3900, 0.4600, 0.5500, 0.6700, 0.7800, 0.9100)
+
+# Base R: BH y BY
+p_bh <- p.adjust(p, method = "BH")      # "fdr" es un alias de "BH"
+p_by <- p.adjust(p, method = "BY")
+sum(p_bh <= 0.05)                       # 6
+sum(p_by <= 0.05)                       # 2
+sum(p.adjust(p, "holm") <= 0.05)        # 3
+round(p_bh[1:8], 4)   # 0.0040 0.0090 0.0140 0.0200 0.0320 0.0393 0.0557 0.0675
+
+# Valores q de Storey (Bioconductor)
+# install.packages("BiocManager"); BiocManager::install("qvalue")
+library(qvalue)
+qobj <- qvalue(p, lambda = 0.5)          # lambda fijo: con 20 valores p el
+qobj$pi0                                 # suavizado por defecto no es fiable; 0.4
+sum(qobj$qvalues <= 0.05)                # 9
+hist(qobj)                               # histograma de valores p con pi0
+
+# Histograma de valores p como diagnóstico (con datos reales, m grande)
+hist(p, breaks = seq(0, 1, 0.05), main = "Valores p", xlab = "p")
+
+# FDR local de Efron sobre estadísticos z
+# install.packages("locfdr")
+# library(locfdr)
+# res <- locfdr(z)        # z: vector de estadísticos z de miles de tests
+# sum(res$fdr <= 0.2)
+
+# En ómicas, los propios paquetes aplican BH:
+# limma::topTable(fit, adjust.method = "BH"); DESeq2::results(dds)$padj
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Se comparó la expresión de 20 genes candidatos (escala log2) entre biopsias de injerto hepático con y sin rechazo agudo celular mediante pruebas *t* de Welch. Para controlar la tasa de falsos descubrimientos (FDR) se aplicó el procedimiento de Benjamini-Hochberg con *q* = .05 sobre los 20 valores *p*. Seis genes superaron el criterio (valores *p* ajustados entre .004 y .039). Como análisis de sensibilidad, el procedimiento de Benjamini-Yekutieli, válido bajo cualquier dependencia, retuvo 2 y el control de la tasa de error por familia de Holm, 3. El histograma de valores *p* no mostró signos de descalibración.
+
+Qué no omitir:
+
+- El **número total de hipótesis** contrastadas (m) y cualquier **filtrado** previo, con su criterio.
+- El **método** exacto (BH, BY, Storey con qué λ o método para $\pi_0$) y el **nivel** q.
+- Que la FDR es una **tasa esperada**: no prometas que "el 95 % de los hallazgos son reales".
+- Los **tamaños del efecto** de los descubrimientos, idealmente con intervalos ajustados por FCR o estimaciones contraídas.
+- En ómicas, la lista completa de resultados (todas las hipótesis, con valores p brutos y ajustados) como material suplementario.
+
+## Errores frecuentes
+
+- **Llamar "valor q" al valor p ajustado de BH** sin aclarar que no incluye $\hat\pi_0$. No es grave, pero confunde al comparar con `qvalue`.
+- **Interpretar q = 0.05 como "cada hallazgo tiene un 5 % de probabilidad de ser falso".** Es una proporción media sobre la lista. Los hallazgos del borde tienen una probabilidad de ser nulos (FDR local) mucho mayor que los del principio.
+- **Usar FDR para afirmaciones confirmatorias** con pocas hipótesis, donde la pregunta es si este tratamiento funciona en este desenlace. Ahí corresponde el FWER.
+- **Elegir entre FWER y FDR según cuántos resultados salgan.** El criterio se fija en el plan de análisis.
+- **Aplicar BH por separado** a subconjuntos elegidos después (por ejemplo, por cromosoma o por ruta) y reunir después todas las listas.
+- **Filtrar las hipótesis con un criterio relacionado con el resultado** (por ejemplo, quedarse con los genes con mayor diferencia entre grupos) y aplicar BH solo a los supervivientes.
+- **Estimar π₀ con pocas decenas de valores p** y presentar los valores q de Storey como si fueran precisos.
+- **Ignorar un histograma de valores p anómalo.** Si no tiene meseta, la FDR declarada no significa nada.
+- **Tomar el número de descubrimientos como medida de éxito** sin informar de los tamaños del efecto, que en los seleccionados están inflados.
+
+## Variantes, extensiones y estado del arte
+
+- **BH ponderado y con covariables.** Si se dispone de una covariable informativa e independiente de los valores p bajo H₀ (por ejemplo, la expresión media), el procedimiento IHW (Ignatiadis, Klaus, Zaugg y Huber, 2016) aprende pesos que aumentan la potencia. AdaPT (Lei y Fithian, 2018) y el enfoque de Boca y Leek (2018) son alternativas. Korthauer y colaboradores (2019) compararon estos métodos y encontraron que los que usan covariables informativas son algo más potentes que BH sin perder el control de la FDR cuando la covariable es válida.
+- **Control de la FDP con probabilidad alta.** Lehmann y Romano (2005) estudiaron procedimientos que garantizan $P(\text{FDP} > \gamma) \le \alpha$, útil cuando la variabilidad del FDP preocupa más que su media.
+- **FDR en línea.** Para hipótesis que llegan una a una (experimentos A/B sucesivos, cribados continuos), Javanmard y Montanari (2018) y trabajos posteriores proponen reglas que controlan la FDR sin conocer las hipótesis futuras.
+- **Knockoffs.** Barber y Candès (2015) controlan la FDR en la selección de variables de una regresión construyendo copias "falsas" de cada predictor; es la extensión más influyente de la FDR fuera de los contrastes paralelos.
+- **e-valores.** Wang y Ramdas (2022) propusieron e-BH, una versión de BH con e-valores que controla la FDR bajo cualquier dependencia sin el factor $c(m)$ de BY.
+- **Bayes empírico.** FDR local con nula empírica (Efron, 2010) y la contracción adaptativa de `ashr` (Stephens, 2017), que estima a la vez la probabilidad de cada efecto de ser nulo, su signo y su tamaño.
+- **Proteómica.** El método *target-decoy* (Elias y Gygi, 2007) estima la FDR de las identificaciones de péptidos usando una base de datos de secuencias señuelo.
+
+## Uso en la literatura
+
+- **Genómica y transcriptómica**: BH es la norma. limma y edgeR lo usan por defecto, y DESeq2 lo combina con filtrado independiente. Los valores q de Storey son habituales en estudios con muchos miles de tests.
+- **Genética de asociación (GWAS)**: domina el umbral $5 \times 10^{-8}$, de tipo FWER; la FDR aparece en análisis secundarios o de expresión.
+- **Neuroimagen**: la FDR por vóxel se introdujo con Genovese, Lazar y Nichols (2002) y está disponible en los programas habituales. Para señales espacialmente extensas, la inferencia por clústeres con control del FWER (teoría de campos aleatorios o permutación) es al menos igual de frecuente.
+- **Proteómica y metabolómica**: BH para la abundancia diferencial; *target-decoy* para la identificación.
+- **Ciencias sociales y medicina clínica**: crece su uso para desenlaces secundarios y análisis exploratorios con decenas de hipótesis. En ensayos confirmatorios, las agencias reguladoras exigen control del FWER; véase [Bonferroni, Holm y afines](/tests/bonferroni-holm/).
+- **Guías**: SAMPL pide declarar el método de ajuste por multiplicidad; en ómicas, las guías de reporte (como MIAME para microarrays) piden poner a disposición los datos completos para que el análisis sea reproducible. Véase también [cómo reportar](/conceptos/como-reportar/) y [crisis de replicación](/conceptos/crisis-replicacion/).
+
+## Referencias
+
+- Barber, R. F. y Candès, E. J. (2015). Controlling the false discovery rate via knockoffs. *The Annals of Statistics*, 43(5), 2055–2085.
+- Benjamini, Y. (2010). Discovering the false discovery rate. *Journal of the Royal Statistical Society: Series B*, 72(4), 405–416.
+- Benjamini, Y. y Hochberg, Y. (1995). Controlling the false discovery rate: a practical and powerful approach to multiple testing. *Journal of the Royal Statistical Society: Series B*, 57(1), 289–300.
+- Benjamini, Y., Krieger, A. M. y Yekutieli, D. (2006). Adaptive linear step-up procedures that control the false discovery rate. *Biometrika*, 93(3), 491–507.
+- Benjamini, Y. y Yekutieli, D. (2001). The control of the false discovery rate in multiple testing under dependency. *The Annals of Statistics*, 29(4), 1165–1188.
+- Benjamini, Y. y Yekutieli, D. (2005). False discovery rate–adjusted multiple confidence intervals for selected parameters. *Journal of the American Statistical Association*, 100(469), 71–81.
+- Boca, S. M. y Leek, J. T. (2018). A direct approach to estimating false discovery rates conditional on covariates. *PeerJ*, 6, e6035.
+- Bourgon, R., Gentleman, R. y Huber, W. (2010). Independent filtering increases detection power for high-throughput experiments. *PNAS*, 107(21), 9546–9551.
+- Efron, B. (2004). Large-scale simultaneous hypothesis testing: the choice of a null hypothesis. *Journal of the American Statistical Association*, 99(465), 96–104.
+- Efron, B. (2010). *Large-Scale Inference: Empirical Bayes Methods for Estimation, Testing, and Prediction*. Cambridge University Press.
+- Efron, B., Tibshirani, R., Storey, J. D. y Tusher, V. (2001). Empirical Bayes analysis of a microarray experiment. *Journal of the American Statistical Association*, 96(456), 1151–1160.
+- Elias, J. E. y Gygi, S. P. (2007). Target-decoy search strategy for increased confidence in large-scale protein identifications by mass spectrometry. *Nature Methods*, 4(3), 207–214.
+- Genovese, C. R., Lazar, N. A. y Nichols, T. (2002). Thresholding of statistical maps in functional neuroimaging using the false discovery rate. *NeuroImage*, 15(4), 870–878.
+- Ignatiadis, N., Klaus, B., Zaugg, J. B. y Huber, W. (2016). Data-driven hypothesis weighting increases detection power in genome-scale multiple testing. *Nature Methods*, 13(7), 577–580.
+- Javanmard, A. y Montanari, A. (2018). Online rules for control of false discovery rate and false discovery exceedance. *The Annals of Statistics*, 46(2).
+- Korthauer, K., Kimes, P. K., Duvallet, C. et al. (2019). A practical guide to methods controlling false discoveries in computational biology. *Genome Biology*, 20, 118.
+- Lehmann, E. L. y Romano, J. P. (2005). Generalizations of the familywise error rate. *The Annals of Statistics*, 33(3), 1138–1154.
+- Lei, L. y Fithian, W. (2018). AdaPT: an interactive procedure for multiple testing with side information. *Journal of the Royal Statistical Society: Series B*, 80(4).
+- Orr, M. y Liu, P. (2009). Sample size estimation while controlling false discovery rate for microarray experiments using the ssize.fdr package. *The R Journal*, 1(1).
+- Simes, R. J. (1986). An improved Bonferroni procedure for multiple tests of significance. *Biometrika*, 73(3), 751–754.
+- Sorić, B. (1989). Statistical "discoveries" and effect-size estimation. *Journal of the American Statistical Association*, 84(406), 608–610.
+- Stephens, M. (2017). False discovery rates: a new deal. *Biostatistics*, 18(2), 275–294.
+- Storey, J. D. (2002). A direct approach to false discovery rates. *Journal of the Royal Statistical Society: Series B*, 64(3), 479–498.
+- Storey, J. D. (2003). The positive false discovery rate: a Bayesian interpretation and the q-value. *The Annals of Statistics*, 31(6), 2013–2035.
+- Storey, J. D., Taylor, J. E. y Siegmund, D. (2004). Strong control, conservative point estimation and simultaneous conservative consistency of false discovery rates: a unified approach. *Journal of the Royal Statistical Society: Series B*, 66(1), 187–205.
+- Storey, J. D. y Tibshirani, R. (2003). Statistical significance for genomewide studies. *PNAS*, 100(16), 9440–9445.
+- Wang, R. y Ramdas, A. (2022). False discovery rate control with e-values. *Journal of the Royal Statistical Society: Series B*, 84(3).

@@ -1,0 +1,358 @@
+---
+titulo: "Población, muestra y escalas de medida"
+corto: "Población, muestra y escalas"
+seccion: fundamentos
+orden: 10
+resumen: "Qué se quiere conocer (la población y sus parámetros), con qué se cuenta (una muestra y sus estadísticos), qué garantiza que lo segundo informe sobre lo primero y por qué el tipo de variable y su escala condicionan qué test tiene sentido."
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Histograma from "../../components/graficas/Histograma.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import { normal, media } from "../../lib/estadistica";
+
+export const poblacion = normal(3000, 50, 10, 7);
+export const sesgada = poblacion.filter((v, i) => v > 55 || i % 4 === 0);
+export const mPob = media(poblacion);
+export const mSes = media(sesgada);
+
+Todo contraste estadístico responde a una pregunta sobre algo que no se ha observado entero. Se mide a 40 pacientes para decir algo sobre todos los pacientes con esa enfermedad; se encuesta a 1000 personas para hablar de un país. Este paso de lo observado a lo no observado es la **inferencia**, y solo funciona si se cumplen dos condiciones previas que ningún test puede comprobar por sí solo: que la muestra represente a la población de interés y que las variables estén medidas de forma que las operaciones del test tengan sentido. Esta página trata ambas.
+
+## La población: qué se quiere conocer
+
+<Nota tipo="definicion">
+La **población** es el conjunto completo de unidades (personas, parcelas, piezas, días, células) sobre las que se quiere concluir. La **muestra** es el subconjunto de unidades que realmente se observa.
+</Nota>
+
+Conviene distinguir tres poblaciones que en la práctica rara vez coinciden:
+
+1. **Población objetivo**: aquella sobre la que se quiere hablar ("adultos con hipertensión en España").
+2. **Población de estudio o marco muestral**: la lista o el mecanismo desde el que se extraen las unidades ("pacientes atendidos en cuatro hospitales en 2025").
+3. **Muestra**: los que efectivamente entran y aportan datos ("los 212 que aceptaron participar y completaron el seguimiento").
+
+Cada salto puede introducir diferencias sistemáticas. La inferencia estadística, en sentido estricto, solo cubre el salto de la muestra a la población de la que fue extraída al azar. El salto de esa población a la población objetivo es un argumento científico (de plausibilidad, de mecanismo, de replicación en otros contextos), no estadístico.
+
+### Poblaciones finitas, infinitas e hipotéticas
+
+En encuestas, la población es **finita** y está enumerada: $N$ hogares, $N$ facturas. En ciencias experimentales casi nunca existe esa lista. Cuando se compara la eficacia de un fertilizante en 30 parcelas, la "población" es el conjunto hipotético de todas las parcelas que podrían haberse tratado en condiciones similares, o el **proceso** que genera los datos. Fisher habló de una "población hipotética infinita" de la que los datos serían una muestra aleatoria; la formulación moderna equivalente es el **modelo generador de datos**: se supone que las observaciones $X_1, \dots, X_n$ son realizaciones de variables aleatorias con una distribución $F$ desconocida, y la inferencia trata sobre $F$ o sobre características suyas.
+
+Esta segunda visión, la **inferencia basada en el modelo**, es la que subyace a casi todos los tests de esta web. La primera, la **inferencia basada en el diseño**, es la de la teoría de muestreo de encuestas: allí lo aleatorio no son los valores de las unidades (fijos) sino qué unidades entran en la muestra. Las dos conducen a fórmulas parecidas, pero responden a preguntas distintas.
+
+<Nota tipo="avanzado">
+En un experimento aleatorizado existe una tercera fuente de azar: la asignación al tratamiento. La inferencia basada en la aleatorización (Fisher, 1935) trata los resultados potenciales de las unidades como fijos y usa solo el azar de la asignación para obtener la distribución nula. Es la lógica del [test de permutación](/tests/permutacion/), y permite inferencia causal válida sobre las unidades estudiadas aunque estas no sean una muestra aleatoria de ninguna población.
+</Nota>
+
+## Parámetros y estadísticos
+
+Un **parámetro** es una característica numérica de la población: su media $\mu$, su desviación típica $\sigma$, la proporción $\pi$ de personas con cierta condición, la correlación $\rho$ entre dos variables. Es fijo y desconocido. Un **estadístico** es cualquier función de los datos de la muestra: la media muestral $\bar{x}$, la desviación típica $s$, la proporción observada $\hat{p}$, el coeficiente $r$. Es conocido una vez se observan los datos, pero cambia de una muestra a otra.
+
+La convención tipográfica más extendida reserva las letras griegas para parámetros y las latinas, o las griegas con acento circunflejo, para estadísticos:
+
+<div className="tabla-desplazable">
+
+| Característica | Parámetro (población) | Estadístico (muestra) |
+|---|---|---|
+| Media | $\mu$ | $\bar{x} = \frac{1}{n}\sum_i x_i$ |
+| Varianza | $\sigma^2$ | $s^2 = \frac{1}{n-1}\sum_i (x_i - \bar{x})^2$ |
+| Proporción | $\pi$ (o $p$) | $\hat{p} = x/n$ |
+| Correlación | $\rho$ | $r$ |
+| Coeficiente de regresión | $\beta$ | $\hat{\beta}$ o $b$ |
+| Mediana | $\tilde{\mu}$ o $\theta_{0.5}$ | $\tilde{x}$ |
+
+</div>
+
+Cuando un estadístico se usa para aproximar un parámetro se llama **estimador**, y el número concreto que produce con unos datos, **estimación**. La calidad de un estimador $\hat{\theta}$ de $\theta$ se juzga con tres propiedades:
+
+- **Sesgo**: $\operatorname{Sesgo}(\hat{\theta}) = E[\hat{\theta}] - \theta$. Un estimador es insesgado si, promediado sobre todas las muestras posibles, acierta. $\bar{x}$ es insesgado para $\mu$; $s^2$ con divisor $n-1$ es insesgado para $\sigma^2$ (la razón se explica en [grados de libertad](/conceptos/grados-libertad/)); $s$, en cambio, subestima ligeramente $\sigma$.
+- **Varianza**: cuánto fluctúa $\hat{\theta}$ entre muestras. Su raíz cuadrada es el **error típico (ET)**, la pieza central de las [distribuciones muestrales](/conceptos/distribuciones-muestrales/).
+- **Error cuadrático medio**: combina ambos,
+
+$$
+\operatorname{ECM}(\hat{\theta}) = E\big[(\hat{\theta} - \theta)^2\big] = \operatorname{Var}(\hat{\theta}) + \operatorname{Sesgo}(\hat{\theta})^2 .
+$$
+
+Un estimador es **consistente** si converge al parámetro cuando $n \to \infty$. La consistencia exige que tanto el sesgo como la varianza tiendan a cero. Esta descomposición tiene una consecuencia práctica que reaparece en el resto de la página: aumentar $n$ reduce la varianza, pero no toca el sesgo. Si la muestra está sesgada, más datos solo dan una respuesta equivocada con más precisión.
+
+<Nota tipo="cuidado">
+Los tests de hipótesis tratan sobre **parámetros**, nunca sobre estadísticos. "$H_0: \bar{x}_1 = \bar{x}_2$" no tiene sentido: las medias muestrales se observan y casi nunca son idénticas. La hipótesis correcta es $H_0: \mu_1 = \mu_2$. Ver [hipótesis](/conceptos/hipotesis/).
+</Nota>
+
+## Muestreo aleatorio y sus variantes
+
+Que una muestra "parezca representativa" no basta, porque nadie puede comprobar la representatividad en las variables que no se han medido. Lo que da garantías es el **mecanismo** de selección. En un **muestreo aleatorio simple** (MAS) de tamaño $n$ de una población de $N$ unidades, todos los subconjuntos de tamaño $n$ tienen la misma probabilidad de ser elegidos. Con ello:
+
+- se conoce la probabilidad de inclusión de cada unidad ($n/N$);
+- la distribución de cualquier estadístico a lo largo de las muestras posibles queda determinada por el diseño, y de ahí salen el ET, los intervalos y los valores p;
+- ningún factor, medido o no, puede estar relacionado sistemáticamente con la inclusión.
+
+Los tests clásicos suponen algo todavía más simple: observaciones **independientes e idénticamente distribuidas** (i.i.d.). Es la idealización de un MAS con reemplazo, o de un MAS sin reemplazo de una población muy grande.
+
+### Corrección por población finita
+
+Si se muestrea sin reemplazo y $n$ no es pequeño frente a $N$, las observaciones dejan de ser independientes (cada unidad extraída ya no puede volver a salir) y el ET de la media se reduce:
+
+$$
+\operatorname{ET}(\bar{x}) = \frac{\sigma}{\sqrt{n}}\sqrt{\frac{N-n}{N-1}} .
+$$
+
+El factor $\sqrt{(N-n)/(N-1)}$ es la **corrección por población finita**. Con $N = 500$ y $n = 100$ vale 0.895: el ET real es un 10.5 % menor que el que da la fórmula i.i.d. Por debajo de una fracción muestral $n/N$ del 5 % la corrección es despreciable, y por eso los tests habituales la ignoran.
+
+### Otros diseños probabilísticos
+
+- **Estratificado**: se divide la población en estratos homogéneos (región, sexo, grupo de edad) y se muestrea al azar dentro de cada uno. Reduce la varianza si los estratos difieren en la variable de interés.
+- **Por conglomerados**: se eligen al azar grupos enteros (colegios, hospitales, aldeas) y se mide a todos o a parte de sus miembros. Es barato, pero las unidades de un mismo conglomerado se parecen entre sí y la información efectiva es menor que $n$. El **efecto de diseño** de Kish lo cuantifica: con conglomerados de tamaño $m$ y correlación intraclase $\rho$,
+
+$$
+\text{deff} \approx 1 + (m-1)\rho, \qquad n_{\text{efectivo}} = \frac{n}{\text{deff}} .
+$$
+
+Con $m = 25$ receptores por centro de trasplante y $\rho = 0.10$, $\text{deff} = 3.4$: 1000 receptores informan como unos 294 independientes.
+- **Sistemático**: una unidad de cada $k$ a partir de un arranque aleatorio. Equivale al MAS salvo que la lista tenga periodicidad.
+- **Con probabilidades desiguales**: cada unidad tiene una probabilidad de inclusión $\pi_i$ conocida y se pondera por $1/\pi_i$ (estimador de Horvitz-Thompson).
+
+<Nota tipo="cuidado">
+Analizar datos de conglomerados como si fueran i.i.d. es uno de los errores más frecuentes en la literatura aplicada: los ET salen demasiado pequeños y los valores p, demasiado bajos. Si los datos tienen estructura jerárquica (pacientes en hospitales, medidas repetidas en cada paciente) hacen falta [modelos mixtos](/tests/modelos-mixtos/) o [GEE](/tests/gee/).
+</Nota>
+
+### Muestreo aleatorio frente a asignación aleatoria
+
+Son dos aleatorizaciones distintas que garantizan cosas distintas:
+
+<div className="tabla-desplazable">
+
+| | Asignación aleatoria a grupos | Sin asignación aleatoria |
+|---|---|---|
+| **Muestreo aleatorio** | Conclusiones causales generalizables a la población | Asociaciones generalizables a la población |
+| **Sin muestreo aleatorio** | Conclusiones causales para las unidades estudiadas | Asociaciones solo para las unidades estudiadas |
+
+</div>
+
+La mayoría de los ensayos clínicos y experimentos de laboratorio están en la casilla inferior izquierda: asignación aleatoria, pero participantes voluntarios. La validez interna es alta; la generalización exige argumentos adicionales.
+
+## Sesgo de selección
+
+Hay **sesgo de selección** cuando la probabilidad de que una unidad entre en la muestra está relacionada con la variable que se estudia, o con variables relacionadas con ella. Sus formas habituales:
+
+- **Error de cobertura**: el marco muestral excluye a parte de la población (encuestas telefónicas a fijos que dejan fuera a quien solo tiene móvil).
+- **No respuesta**: quienes responden difieren de quienes no lo hacen.
+- **Autoselección**: los participantes deciden si entran (encuestas en línea abiertas, voluntarios de un ensayo).
+- **Supervivencia**: solo se observa a quienes "sobrevivieron" a un filtro (empresas que siguen abiertas, pacientes que llegan vivos al hospital).
+- **Pérdidas durante el seguimiento**: abandonos relacionados con el resultado.
+- **Sesgo de Berkson** o de colisionador: seleccionar según una variable que es consecuencia de las dos que se estudian induce una asociación entre ellas que no existe en la población. Berkson (1946) lo describió con muestras hospitalarias, en las que dos enfermedades independientes aparecen asociadas porque cada una aumenta la probabilidad de hospitalización.
+
+<Nota tipo="historia">
+En 1936 la revista *Literary Digest* envió unos 10 millones de papeletas a suscriptores, propietarios de automóviles y abonados al teléfono, recibió unos 2.4 millones y pronosticó una victoria clara de Alf Landon. Franklin D. Roosevelt ganó con cerca del 61 % del voto popular. El análisis de Squire (1988), basado en una encuesta de la época, concluyó que el marco muestral (más acomodado que el electorado) contribuyó, pero que el factor principal fue la no respuesta: los votantes de Landon devolvieron la papeleta con más frecuencia. Una muestra enorme no compensó un mecanismo de selección sesgado.
+</Nota>
+
+La figura muestra el mismo fenómeno con datos simulados. La población son 3000 receptores de trasplante hepático con un filtrado glomerular estimado (FGe) medio cercano a 50 mL/min/1.73 m². Un estudio que recluta en la consulta de trasplante incluye a todos los receptores con FGe superior a 55 y, del resto, solo a uno de cada cuatro, porque muchos de los que tienen peor función renal se siguen en nefrología. Es una muestra grande (1427 receptores, casi la mitad de la población), pero su FGe medio ronda 55.4 frente al 49.6 de la población.
+
+<Histograma titulo="Una muestra grande con selección dependiente del FGe" grupos={[{ nombre: "Receptores (N = 3000)", valores: poblacion }, { nombre: "Muestra sesgada", valores: sesgada }]} lineas={[{ valor: mPob, etiqueta: "media poblacional" }, { valor: mSes, etiqueta: "media muestral" }]} etiquetaX="FGe (mL/min/1.73 m²)" pie="Datos simulados de 3000 receptores; la muestra incluye a todos los que tienen FGe superior a 55 y a uno de cada cuatro del resto. La probabilidad de inclusión aumenta con el propio FGe. La muestra sobrerrepresenta la cola derecha y su media se desplaza unas 0.6 DE. Ningún aumento de n corrige este error." />
+
+### La identidad de Meng
+
+Meng (2018) formalizó por qué el tamaño no salva a una muestra no aleatoria. Sea $R_j$ el indicador de que la unidad $j$ de una población finita de tamaño $N$ entra en la muestra, $G_j$ el valor de la variable y $f = n/N$ la fracción observada. El error de la media muestral se descompone exactamente como
+
+$$
+\bar{G}_n - \bar{G}_N = \underbrace{\rho_{R,G}}_{\text{calidad del dato}} \times \underbrace{\sqrt{\frac{1-f}{f}}}_{\text{cantidad de datos}} \times \underbrace{\sigma_G}_{\text{dificultad del problema}},
+$$
+
+donde $\rho_{R,G}$ es la correlación, en la población, entre estar en la muestra y el valor de la variable. En un MAS, $\rho_{R,G}$ es del orden de $1/\sqrt{N}$ y el error se desvanece. Pero si hay autoselección, $\rho_{R,G}$ no depende de $N$ y el error no desaparece aunque $n$ crezca.
+
+Un ejemplo numérico: una población de $N = 10^7$ pacientes de la que un registro voluntario recoge un 10 % ($n = 10^6$). Con una correlación de selección minúscula, $\rho_{R,G} = 0.005$, el error es $0.005 \times \sqrt{0.9/0.1}\,\sigma = 0.015\,\sigma$. Un MAS con ese mismo error cuadrático medio necesitaría solo
+
+$$
+n_{\text{ef}} \approx \frac{f}{1-f}\cdot\frac{1}{\rho_{R,G}^2} = \frac{0.1}{0.9}\cdot\frac{1}{0.005^2} \approx 4444
+$$
+
+pacientes. Un millón de registros autoseleccionados valen lo que unos 4400 pacientes elegidos al azar. Con $\rho_{R,G} = 0.05$, el equivalente cae a unas 44.
+
+<Nota tipo="idea">
+Los tests de esta web cuantifican el **error aleatorio** (la variabilidad entre muestras). No detectan ni corrigen el **error sistemático**. Un valor p minúsculo calculado sobre una muestra sesgada mide con precisión la distancia a una pregunta que no era la que interesaba.
+</Nota>
+
+Los remedios no son estadísticos sino de diseño: muestreo probabilístico, seguimiento de no respondientes, tasas de respuesta altas. Cuando no hay más remedio que trabajar con datos no probabilísticos, existen técnicas de ajuste (ponderación por postestratificación o *raking*, ponderación por probabilidad inversa, modelos de selección), pero todas descansan en supuestos no verificables, típicamente que la selección depende solo de variables observadas.
+
+## Variables: qué se mide
+
+Una **variable** es una característica que toma valores distintos entre unidades. La primera clasificación, y la que más condiciona el análisis, separa:
+
+- **Variables categóricas o cualitativas**: sus valores son categorías. Pueden ser **dicotómicas** (sí/no, vivo/muerto) o **politómicas** (grupo sanguíneo, especie).
+- **Variables cuantitativas o numéricas**: sus valores son cantidades. Se subdividen en **discretas** (recuentos: número de hijos, de crisis, de colonias) y **continuas** (peso, tiempo, concentración).
+
+Por su papel en el análisis, una variable es **respuesta** (dependiente, resultado) o **predictora** (independiente, explicativa, factor si es categórica, covariable si es cuantitativa). La combinación del tipo de respuesta y del tipo y número de predictores es el primer filtro para elegir test.
+
+## Las escalas de Stevens
+
+En 1946 el psicólogo S. S. Stevens propuso clasificar las escalas de medida según qué **transformaciones** dejan intacta la información que contienen. La idea central es que una escala se define por su grupo de transformaciones admisibles, y que un estadístico es apropiado para una escala si su significado no cambia al aplicar esas transformaciones.
+
+<div className="tabla-desplazable">
+
+| Escala | Qué informa | Transformaciones admisibles | Ejemplos | Estadísticos "permitidos" |
+|---|---|---|---|---|
+| **Nominal** | Igualdad o diferencia | Cualquier biyección (recodificar) | Sexo, grupo sanguíneo, especie | Frecuencias, moda, χ², V de Cramér |
+| **Ordinal** | Orden | Cualquier función estrictamente creciente | Escala Likert, estadio tumoral, nivel educativo | Además: mediana, percentiles, rangos, ρ de Spearman, τ de Kendall |
+| **De intervalo** | Orden y tamaño de las diferencias | Lineales $y = a + bx$, con $b \gt 0$ | Temperatura en °C, fechas, puntuaciones tipificadas | Además: media, DE, r de Pearson, t, ANOVA |
+| **De razón** | Además, cero absoluto y cocientes | Proporcionales $y = bx$, con $b \gt 0$ | Peso, longitud, tiempo de reacción, temperatura en K, recuentos | Además: coeficiente de variación, media geométrica, razones |
+
+</div>
+
+Las escalas son acumulativas: lo que vale para una escala vale para las superiores. La consecuencia práctica que Stevens defendía es que con datos ordinales no deberían calcularse medias ni aplicarse tests basados en ellas.
+
+### Un ejemplo de por qué la escala importa
+
+Dos grupos de 20 receptores de trasplante hepático valoran de 1 ("muy en desacuerdo") a 5 ("muy de acuerdo") la frase "mi pauta de tacrolimus es fácil de seguir": el grupo A toma tacrolimus en dos dosis diarias y el B en una. El grupo A se concentra en el 4; el grupo B está polarizado.
+
+<Barras titulo="Facilidad percibida de la pauta de tacrolimus (ítem Likert)" categorias={["1", "2", "3", "4", "5"]} series={[{ nombre: "Grupo A (dos dosis)", valores: [0, 2, 4, 12, 2] }, { nombre: "Grupo B (una dosis)", valores: [4, 2, 2, 2, 10] }]} etiquetaY="Número de receptores" etiquetaX="Respuesta (1 muy en desacuerdo, 5 muy de acuerdo)" simulado={false} pie="Datos inventados para ilustrar el razonamiento: 20 receptores por grupo. El grupo B tiene más respuestas en los dos extremos." />
+
+Con la codificación 1–5, las medias son 3.7 (A) y 3.6 (B): A puntúa algo más. Ahora se recodifica con la función creciente 1, 2, 3, 4, 8, que conserva el orden de las categorías y por tanto es una transformación admisible para una escala ordinal. Las medias pasan a 4.0 (A) y 5.1 (B): ahora B puntúa más. La **dirección** de la diferencia de medias depende de una elección arbitraria de números. En cambio, la U de Mann-Whitney (176, $p = 0.51$ con aproximación normal) y las medianas (4 y 4.5) no cambian, porque solo usan el orden.
+
+Este es el argumento de Stevens en su forma más fuerte: si una conclusión cambia bajo una transformación admisible, no es una afirmación sobre lo que la escala mide sino sobre los números que se le asignaron.
+
+<Nota tipo="definicion">
+Una afirmación estadística es **significativa en el sentido de la teoría de la medida** (*meaningful*) si su valor de verdad no cambia al aplicar cualquier transformación admisible de la escala. "La media de A es mayor que la de B" no es significativa con datos ordinales; "la mediana de A es mayor que la de B" sí lo es.
+</Nota>
+
+## La crítica a las escalas de Stevens
+
+La tipología de Stevens se enseña en casi todos los cursos introductorios, pero los estadísticos la han criticado desde el principio. Conviene conocer las objeciones porque explican por qué la práctica real se aparta de la regla.
+
+**1. Los números no saben de dónde vienen (Lord, 1953).** En una sátira célebre, Frederic Lord imaginó a un profesor que asigna números de camiseta a jugadores de fútbol. Los estudiantes de primer curso se quejan de que sus números son más bajos; el profesor, fiel a Stevens, protesta que los números son nominales y no se pueden promediar. Un estadístico calcula la media igualmente, realiza un test y concluye que es improbable que los números se hubieran repartido al azar. La moraleja de Lord: el test responde a una pregunta sobre los números, y esa pregunta puede tener sentido aunque la escala sea "nominal". La legitimidad de un análisis depende de la pregunta, no solo de la escala.
+
+**2. La escala no es una propiedad fija de la variable (Velleman y Wilkinson, 1993).** El mismo dato puede tratarse como nominal, ordinal o de razón según la pregunta. Un código postal es nominal para casi todo, pero los primeros dígitos ordenan geográficamente. El año de nacimiento es de intervalo, pero si se pregunta por el número de personas nacidas cada año se convierte en una variable de recuento. Velleman y Wilkinson también señalan que la tipología deja fuera escalas frecuentes: proporciones y porcentajes acotados, recuentos, datos circulares (horas del día, direcciones), escalas logarítmicas.
+
+**3. Mosteller y Tukey propusieron otra tipología** más útil para el análisis: nombres, grados (etiquetas ordenadas), rangos, fracciones contadas (acotadas entre 0 y 1), recuentos, cantidades (reales positivos) y balances (reales con signo). Cada tipo sugiere transformaciones naturales: logaritmo para cantidades, logit o arcoseno para fracciones, raíz cuadrada para recuentos.
+
+**4. Las prescripciones sobre estadísticos son demasiado rígidas (Hand, 1996).** Hand distingue entre la **teoría representacional** de la medida (los números representan relaciones empíricas entre objetos) y la **operacional** (la variable se define por el procedimiento que la mide). En la segunda, una puntuación de un cuestionario es lo que el cuestionario mide, y promediarla es tan legítimo como promediar cualquier otra cantidad definida operativamente.
+
+**5. Lo que preocupa en la práctica no es la escala sino el modelo.** Que tratar un ítem Likert como métrico sea aceptable depende de cosas concretas: cuántas categorías tiene, si las respuestas se acumulan en un extremo, si las varianzas difieren entre grupos. Liddell y Kruschke (2018) mostraron con simulaciones y con datos reales que analizar ítems ordinales individuales con modelos métricos (t, ANOVA) puede producir falsos positivos, falsos negativos e incluso inversiones del signo del efecto, precisamente cuando las distribuciones latentes difieren en varianza, como en el ejemplo anterior.
+
+<Nota tipo="literatura">
+El consenso práctico actual es matizado. Las **sumas o promedios de muchos ítems** (escalas psicométricas con 10 o 20 ítems) suelen tratarse como cuantitativas sin grandes problemas: tienen muchos valores posibles y su distribución se aproxima a la continuidad. Los **ítems individuales** con 4–7 categorías son ordinales y se analizan mejor con [regresión ordinal](/tests/regresion-ordinal/) (modelos de probabilidades acumuladas) o con tests de rangos. Bürkner y Vuorre (2019) ofrecen una introducción aplicada a los modelos ordinales.
+</Nota>
+
+## Continuas y discretas en la práctica
+
+La distinción entre continua y discreta parece obvia, pero tiene matices con consecuencias para los tests.
+
+**Toda medida real es discreta.** El peso se registra con una precisión finita (al gramo, al décimo de kilo). Esto importa poco mientras la resolución sea fina respecto a la variabilidad. Importa mucho cuando no lo es: una variable "continua" redondeada a enteros con pocos valores distintos produce **empates**, y los tests de rangos ([Mann-Whitney](/tests/mann-whitney/), [Wilcoxon](/tests/wilcoxon-signo-rango/)) necesitan entonces correcciones; los tests de normalidad como [Shapiro-Wilk](/tests/shapiro-wilk/) rechazan con facilidad por la discretización, no por la forma.
+
+**Los recuentos son discretos de razón.** Número de visitas, de mutaciones, de accidentes. Su varianza suele crecer con la media, lo que viola la [homocedasticidad](/conceptos/supuestos/) de los modelos lineales. El modelo natural es la [regresión de Poisson o binomial negativa](/tests/regresion-poisson/). Con recuentos grandes y lejos de cero, la aproximación normal funciona.
+
+**Las proporciones están acotadas.** Una proporción de aciertos sobre $m$ intentos es un cociente de recuentos; su varianza $\pi(1-\pi)/m$ depende de la media y se reduce cerca de 0 y 1. Los modelos naturales son binomiales ([regresión logística](/tests/regresion-logistica/)).
+
+**Las variables censuradas no son simplemente continuas.** En un tiempo hasta un evento, algunos sujetos terminan el estudio sin haberlo experimentado: solo se sabe que su tiempo supera cierto valor. Tratarlos como si el evento hubiera ocurrido al final, o eliminarlos, sesga los resultados. Para eso existen los métodos de supervivencia ([log-rank](/tests/log-rank/), [Cox](/tests/cox/)).
+
+**Discretizar una variable continua pierde información.** Dividir una variable continua por la mediana (dicotomizarla) reduce la potencia de forma equivalente a perder una parte sustancial de la muestra y puede crear o esconder efectos. MacCallum y colaboradores (2002) lo documentaron en detalle. Salvo que exista un umbral con significado sustantivo, conviene analizar la variable continua tal cual.
+
+## Por qué la escala condiciona el test
+
+Cada test hace operaciones con los datos, y esas operaciones solo tienen sentido para ciertos tipos de variable:
+
+- Sumar valores y dividir (media) exige que las diferencias entre valores sean comparables: escala de intervalo o razón.
+- Ordenar (rangos, mediana) exige solo orden: escala ordinal o superior.
+- Contar frecuencias por categoría funciona en cualquier escala.
+- Calcular cocientes o logaritmos exige un cero absoluto: escala de razón.
+
+<div className="tabla-desplazable">
+
+| Respuesta | Dos grupos independientes | Dos medidas pareadas | Tres o más grupos | Asociación |
+|---|---|---|---|---|
+| Nominal (dicotómica) | [χ²](/tests/chi-cuadrado-independencia/), [Fisher](/tests/fisher-exacto/), [z de proporciones](/tests/z-proporciones/) | [McNemar](/tests/mcnemar/) | [χ²](/tests/chi-cuadrado-independencia/), [Q de Cochran](/tests/cochran-q/) si son medidas repetidas | [Regresión logística](/tests/regresion-logistica/), φ |
+| Nominal (politómica) | [χ² de independencia](/tests/chi-cuadrado-independencia/) | McNemar-Bowker | χ² | V de Cramér |
+| Ordinal | [Mann-Whitney](/tests/mann-whitney/), [Brunner-Munzel](/tests/brunner-munzel/) | [Wilcoxon](/tests/wilcoxon-signo-rango/), [signo](/tests/prueba-signo/) | [Kruskal-Wallis](/tests/kruskal-wallis/), [Friedman](/tests/friedman/) | [Spearman](/tests/spearman/), [Kendall](/tests/kendall/), [regresión ordinal](/tests/regresion-ordinal/) |
+| Intervalo o razón | [t de Welch](/tests/t-welch/), [t de Student](/tests/t-student/) | [t pareada](/tests/t-pareada/) | [ANOVA](/tests/anova-una-via/), [ANOVA de Welch](/tests/anova-welch/) | [Pearson](/tests/pearson/), [regresión lineal](/tests/regresion-lineal/) |
+| Recuento | [Poisson o binomial negativa](/tests/regresion-poisson/) | Poisson con efecto de sujeto | Poisson o binomial negativa | Poisson |
+| Tiempo con censura | [Log-rank](/tests/log-rank/) | Modelos de fragilidad | Log-rank | [Cox](/tests/cox/) |
+
+</div>
+
+La tabla es un punto de partida, no un algoritmo. Tres matices:
+
+1. **Subir de escala no está permitido; bajar, sí.** Siempre se puede aplicar un test ordinal a datos de intervalo (los rangos se pueden calcular sobre cualquier cantidad). Lo contrario exige supuestos adicionales. La elección entre ambos tiene que ver con la potencia y con la pregunta, no con la legalidad: ver [paramétrico y no paramétrico](/conceptos/parametrico-no-parametrico/).
+2. **El test responde a una pregunta sobre un parámetro.** La t compara medias; Mann-Whitney compara la probabilidad de que una observación de un grupo supere a una del otro. Si la escala no permite interpretar la media, la t responde a una pregunta sin sentido aunque el cálculo sea correcto.
+3. **La distribución importa además de la escala.** Una variable de razón muy asimétrica (ingresos, concentraciones) admite la media, pero la media puede no ser el resumen adecuado y la t puede ser poco potente. A menudo la mejor respuesta es transformar (logaritmo) o usar un modelo con la distribución adecuada.
+
+<Nota tipo="cuidado">
+Las variables "numéricas" que en realidad son códigos nominales (códigos de región, identificadores) son una fuente clásica de errores en software: si se dejan como números, un modelo de regresión las tratará como cantidades. Conviértelas en factores antes de analizar.
+</Nota>
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo Likert: la media cambia de signo, los rangos no">
+<Fragment slot="python">
+
+```python
+# Requiere: pip install numpy scipy
+import numpy as np
+from scipy import stats
+
+# Frecuencias de las respuestas 1..5 en cada grupo
+A = np.repeat([1, 2, 3, 4, 5], [0, 2, 4, 12, 2])
+B = np.repeat([1, 2, 3, 4, 5], [4, 2, 2, 2, 10])
+
+print(A.mean(), B.mean())                 # 3.7 3.6
+print(np.median(A), np.median(B))         # 4.0 4.5
+
+# Recodificación creciente (admisible para una escala ordinal)
+recod = {1: 1, 2: 2, 3: 3, 4: 4, 5: 8}
+A2 = np.array([recod[v] for v in A])
+B2 = np.array([recod[v] for v in B])
+print(A2.mean(), B2.mean())               # 4.0 5.1  -> cambia el signo
+
+# Mann-Whitney solo usa el orden: idéntico en ambas codificaciones
+print(stats.mannwhitneyu(A, B))           # U = 176, p = 0.509
+print(stats.mannwhitneyu(A2, B2))         # U = 176, p = 0.509
+
+# Corrección por población finita y efecto de diseño
+N, n = 500, 100
+print(np.sqrt((N - n) / (N - 1)))         # 0.895
+m, rho = 25, 0.10
+print(1 + (m - 1) * rho)                  # 3.4
+
+# Identidad de Meng: tamaño efectivo de una muestra autoseleccionada
+f, r = 0.1, 0.005
+print(f / (1 - f) / r**2)                 # 4444.4
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+A <- rep(1:5, times = c(0, 2, 4, 12, 2))
+B <- rep(1:5, times = c(4, 2, 2, 2, 10))
+c(mean(A), mean(B))            # 3.7 3.6
+c(median(A), median(B))        # 4.0 4.5
+
+recod <- c(1, 2, 3, 4, 8)
+A2 <- recod[A]; B2 <- recod[B]
+c(mean(A2), mean(B2))          # 4.0 5.1
+
+# W de R equivale a la U de Mann-Whitney del primer grupo
+wilcox.test(A, B, exact = FALSE)   # W = 176, p = 0.509
+wilcox.test(A2, B2, exact = FALSE) # idéntico
+
+sqrt((500 - 100) / (500 - 1))  # 0.895
+1 + (25 - 1) * 0.10            # 3.4
+0.1 / 0.9 / 0.005^2            # 4444.4
+```
+
+</Fragment>
+</Codigo>
+
+## Referencias
+
+- Berkson, J. (1946). Limitations of the application of fourfold table analysis to hospital data. *Biometrics Bulletin*, 2(3), 47–53.
+- Bürkner, P.-C., y Vuorre, M. (2019). Ordinal regression models in psychology: A tutorial. *Advances in Methods and Practices in Psychological Science*, 2(1), 77–101.
+- Fisher, R. A. (1935). *The Design of Experiments*. Oliver and Boyd.
+- Hand, D. J. (1996). Statistics and the theory of measurement. *Journal of the Royal Statistical Society: Series A*, 159(3), 445–492.
+- Hernán, M. A., Hernández-Díaz, S., y Robins, J. M. (2004). A structural approach to selection bias. *Epidemiology*, 15(5), 615–625.
+- Kish, L. (1965). *Survey Sampling*. Wiley.
+- Liddell, T. M., y Kruschke, J. K. (2018). Analyzing ordinal data with metric models: What could possibly go wrong? *Journal of Experimental Social Psychology*, 79, 328–348.
+- Lohr, S. L. (2022). *Sampling: Design and Analysis* (3.ª ed.). CRC Press.
+- Lord, F. M. (1953). On the statistical treatment of football numbers. *American Psychologist*, 8(12), 750–751.
+- MacCallum, R. C., Zhang, S., Preacher, K. J., y Rucker, D. D. (2002). On the practice of dichotomization of quantitative variables. *Psychological Methods*, 7(1), 19–40.
+- Meng, X.-L. (2018). Statistical paradises and paradoxes in big data (I): Law of large populations, big data paradox, and the 2016 US presidential election. *The Annals of Applied Statistics*, 12(2), 685–726.
+- Mosteller, F., y Tukey, J. W. (1977). *Data Analysis and Regression: A Second Course in Statistics*. Addison-Wesley.
+- Squire, P. (1988). Why the 1936 Literary Digest poll failed. *Public Opinion Quarterly*, 52(1), 125–133.
+- Stevens, S. S. (1946). On the theory of scales of measurement. *Science*, 103(2684), 677–680.
+- Velleman, P. F., y Wilkinson, L. (1993). Nominal, ordinal, interval, and ratio typologies are misleading. *The American Statistician*, 47(1), 65–72.

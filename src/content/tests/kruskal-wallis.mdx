@@ -1,0 +1,444 @@
+---
+titulo: "Test H de Kruskal-Wallis"
+corto: "Kruskal-Wallis"
+alias: ["Kruskal-Wallis H test", "ANOVA de rangos de un factor", "one-way ANOVA on ranks", "H de Kruskal-Wallis", "kruskal.test"]
+familia: k-independientes
+orden: 30
+tipo: no paramétrico
+anio: 1952
+autores: "William H. Kruskal y W. Allen Wallis (1952)"
+pregunta: "¿Proceden k muestras independientes de la misma distribución, o alguna tiende a dar valores mayores que otras?"
+resumen: "Sustituye los datos por sus rangos en la muestra conjunta y compara los rangos medios de los grupos; es la extensión de la U de Mann-Whitney a k grupos. Contrasta la igualdad de distribuciones y detecta sobre todo diferencias de dominancia estocástica; solo es un test de medianas si las distribuciones tienen la misma forma y difieren por un desplazamiento."
+respuesta: "Ordinal o cuantitativa (continua o discreta con empates)"
+escala: [ordinal, continua]
+predictor: "Un factor categórico con k ≥ 3 niveles independientes (con k = 2 equivale a Mann-Whitney)"
+diseno: "k grupos independientes, entre sujetos"
+uso: 4
+usoNota: "Es la alternativa no paramétrica al ANOVA más usada en biomedicina, ecología, psicología y ciencias de la salud; con frecuencia se presenta erróneamente como un test de medianas."
+requisitos:
+  - texto: "Observaciones independientes dentro de cada grupo y entre grupos"
+    critico: true
+    comprobar: "Por diseño: sin medidas repetidas ni agrupamiento."
+    siFalla: "Friedman si los datos están emparejados en bloques; modelos mixtos ordinales o GEE si hay agrupamiento."
+  - texto: "Respuesta al menos ordinal: los valores deben poder ordenarse con sentido"
+    critico: true
+    comprobar: "Por la naturaleza de la variable. Una variable nominal (categorías sin orden) no admite rangos."
+    siFalla: "χ² de independencia o test exacto de Fisher para respuestas nominales."
+  - texto: "Bajo H₀, las k distribuciones son idénticas (intercambiabilidad de las observaciones entre grupos)"
+    critico: true
+    comprobar: "Es la hipótesis contrastada, no un supuesto que se pueda verificar por separado; pero hay que preguntarse si interesa esa H₀ o la de igualdad de medianas o de probabilidades de superioridad."
+    siFalla: "Si las formas o dispersiones difieren y la pregunta es sobre dominancia estocástica, procedimientos de rangos heterocedásticos (Brunner, Dette y Munk; pseudo-rangos); si la pregunta es sobre medianas, test de la mediana de Mood o regresión cuantílica."
+  - texto: "Para interpretar el resultado como diferencia de medianas o de posición: misma forma y dispersión en todos los grupos (modelo de desplazamiento)"
+    critico: false
+    comprobar: "Cajas, violines o ECDF por grupo: deben parecer copias desplazadas unas de otras."
+    siFalla: "Informar el resultado como dominancia estocástica (probabilidades de superioridad por pares), no como diferencia de medianas."
+  - texto: "Tratamiento de empates"
+    critico: false
+    comprobar: "Contar valores repetidos; con escalas cortas (Likert, puntuaciones enteras) habrá muchos."
+    siFalla: "Rangos medios con la corrección por empates (todo el software la aplica); con muchos empates y n pequeños, valor p exacto o por permutación condicionado a los empates."
+  - texto: "Tamaño muestral suficiente para la aproximación χ²"
+    critico: false
+    comprobar: "La aproximación es aceptable con unos cinco o más casos por grupo; con grupos menores, o con k = 3 y n pequeños, mejor el valor p exacto."
+    siFalla: "Distribución exacta por enumeración o permutación (coin::kruskal_test con distribution = approximate o exact)."
+efecto: "ε² por rangos (H/(N−1)) y η²_H; probabilidades de superioridad por pares (A de Vargha-Delaney) o desplazamientos de Hodges-Lehmann con IC"
+alternativas: ["anova-una-via", "anova-welch", "mediana-mood", "jonckheere-terpstra", "permutacion", "regresion-ordinal"]
+graficas: ["Cajas", "DistribucionNula", "Forest"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import { normal, lognormal } from "../../lib/estadistica";
+import Galeria from "../../components/Galeria.astro";
+
+export const externo = [10.2, 9.0, 14.0, 7.5, 11.5];
+export const local = [6.0, 5.0, 8.1, 6.8, 5.6, 7.5];
+export const asistolia = [4.0, 6.2, 3.4, 5.0, 4.5];
+export const simNormal = normal(60, 9.5, 0.5, 31);
+export const simDerecha = lognormal(60, 0, 0.6, 32, 2.5).map((v) => Math.round((7 + v) * 100) / 100);
+export const simIzquierda = lognormal(60, 0, 0.6, 33, 2.5).map((v) => Math.round((12 - v) * 100) / 100);
+
+## Qué pregunta responde
+
+El test de Kruskal-Wallis compara $k$ grupos independientes sin suponer una distribución concreta para los datos. Ordena todas las observaciones juntas, les asigna rangos y comprueba si los rangos de algún grupo son sistemáticamente más altos o más bajos de lo que cabría esperar si todos los grupos procedieran de la misma población. Es la extensión de la [U de Mann-Whitney](/tests/mann-whitney/) a más de dos grupos y el análogo de rangos del [ANOVA de una vía](/tests/anova-una-via/).
+
+Usos típicos:
+
+- **Ensayos clínicos con escalas de síntomas:** dolor en una escala visual analógica, puntuaciones de gravedad o escalas ordinales de recuperación con tres o más brazos de tratamiento.
+- **Ecología:** abundancias o biomasas en varios hábitats, con distribuciones muy asimétricas y muchos ceros.
+- **Psicología y educación:** puntuaciones de cuestionarios cortos o respuestas Likert comparadas entre grupos.
+- **Microbiología y biología molecular:** recuentos o niveles de expresión con valores extremos frecuentes.
+- **Ciencias ambientales:** concentraciones de contaminantes con unos pocos valores muy altos.
+
+La pregunta que responde **no es** si las medianas son iguales, salvo en un caso particular. Responde a si las distribuciones son iguales y es sensible, sobre todo, a que unos grupos tiendan a dar valores mayores que otros (**dominancia estocástica**). La sección de hipótesis lo precisa.
+
+## Gráficas habituales
+
+El caso que recorre la página: el tiempo de isquemia fría (horas desde el clampaje en el donante hasta la reperfusión en el receptor) de 16 injertos hepáticos según el tipo de donante: **muerte encefálica en otro hospital** (5 injertos, con traslado), **muerte encefálica en el mismo hospital** (6) y **asistolia controlada** (5). Datos ilustrativos.
+
+<Galeria>
+
+<Cajas titulo="Isquemia fría por tipo de donante" grupos={[{ nombre: "ME externo", valores: externo }, { nombre: "ME local", valores: local }, { nombre: "Asistolia", valores: asistolia }]} modo="caja" etiquetaY="Isquemia fría (h)" simulado={false} pie="Qué mirar: si las distribuciones parecen copias desplazadas (entonces el test compara posiciones) o difieren en dispersión y forma (entonces compara dominancia estocástica). Los injertos de otro hospital quedan arriba y son los más dispersos; los de asistolia, abajo. Cajas y puntos muestran medianas y cuartiles, lo más cercano a lo que mide un test de rangos; un gráfico de medias con barras de error sería incoherente con él." />
+
+<DistribucionNula titulo="Distribución χ² con 2 gl bajo H₀" dist="chi2" gl={2} observado={11.109} etiquetaX="H (corregido por empates)" pie="Región de rechazo al 5 % a partir de 5.99. El valor p asintótico es el área a la derecha de 11.11: 0.0039. La distribución exacta de H con estos tamaños da 0.00022: con muestras pequeñas, la χ² sobrestima la cola (véase el ejemplo resuelto)." />
+
+<Forest titulo="Comparaciones de Dunn: diferencias de rango medio" filas={[{ etiqueta: "ME externo − ME local", est: 5.53, li: -1.36, ls: 12.42 }, { etiqueta: "ME externo − Asistolia", est: 10, li: 2.8, ls: 17.2 }, { etiqueta: "ME local − Asistolia", est: 4.47, li: -2.42, ls: 11.36 }]} referencia={0} etiquetaX="Diferencia de rangos medios con IC 95 % (Bonferroni)" pie="Cada fila compara dos tipos de donante; un intervalo que no cruza el 0 indica un par que se distingue. Intervalos de Dunn con corrección de Bonferroni (z crítico 2.39). La escala es de rangos, no de horas: el efecto en horas se expresa mejor con los desplazamientos de Hodges-Lehmann." />
+
+</Galeria>
+
+## Origen e historia
+
+William H. Kruskal y W. Allen Wallis, ambos en la Universidad de Chicago, publicaron el test en 1952 en el *Journal of the American Statistical Association* con el título «Use of ranks in one-criterion variance analysis». Su idea era aplicar el análisis de la varianza de un factor a los rangos en lugar de a los datos originales, aprovechando que la distribución de los rangos bajo H₀ no depende de la distribución de partida. El artículo incluía la aproximación χ², la corrección por empates y tablas de probabilidades exactas para tres grupos pequeños.
+
+El test se inscribe en la expansión de los métodos de rangos de mediados del siglo XX: Wilcoxon (1945) y Mann y Whitney (1947) para dos grupos, Friedman (1937) para bloques.
+
+Las décadas siguientes añadieron las comparaciones múltiples de rangos (Nemenyi, 1963; Dunn, 1964; Conover e Iman, 1979) y, más recientemente, una revisión crítica de lo que contrasta exactamente el test cuando las distribuciones difieren en forma o dispersión (Vargha y Delaney, 1998; Brunner, Konietschke, Pauly y Puri, 2017).
+
+## Intuición
+
+Junta las $N$ observaciones y ordénalas de menor a mayor. Si los $k$ grupos proceden de la misma distribución, cualquier reparto de los rangos $1, 2, \dots, N$ entre los grupos es igual de probable, y el rango medio de cada grupo debería rondar el rango medio global, $(N + 1)/2$. Si un grupo tiende a dar valores mayores, sus rangos se concentrarán arriba.
+
+El estadístico $H$ mide cuánto se alejan los rangos medios de los grupos de $(N + 1)/2$, ponderando por el tamaño de cada grupo y escalando por la varianza que tendrían esos rangos medios si H₀ fuera cierta. Es, literalmente, un ANOVA de los rangos: la suma de cuadrados entre grupos de los rangos dividida por la varianza total de los rangos.
+
+Al usar rangos, un valor extremo cuenta lo mismo que el valor inmediatamente inferior: un paciente con un nivel de 1000 pesa lo mismo que uno con 101 si ambos son los mayores. Eso da robustez frente a atípicos y colas pesadas, a cambio de ignorar las magnitudes.
+
+## Hipótesis
+
+Sean $F_1, \dots, F_k$ las funciones de distribución de las $k$ poblaciones.
+
+- $H_0: F_1 = F_2 = \cdots = F_k$. Las $k$ poblaciones tienen exactamente la misma distribución.
+- $H_1$: no todas son iguales. El test tiene potencia, sobre todo, frente a alternativas en las que algún grupo tiende a dar valores mayores que otros.
+
+Para precisar esa alternativa se usa el **efecto relativo**. Si $H = \frac{1}{N}\sum_i n_i F_i$ es la distribución mezcla de todos los grupos, el efecto relativo del grupo $i$ es $p_i = P(Z \le X_i)$, con $Z \sim H$ y $X_i \sim F_i$ (con la mitad de la probabilidad de empate). Kruskal-Wallis es consistente frente a alternativas en las que no todos los $p_i$ valen $1/2$.
+
+**Modelo de desplazamiento.** Si se supone además que las distribuciones tienen la misma forma y solo difieren en su posición, $F_i(x) = F(x - \theta_i)$, las hipótesis se convierten en
+
+- $H_0: \theta_1 = \theta_2 = \cdots = \theta_k$
+- $H_1$: algún $\theta_i$ difiere
+
+y entonces, solo entonces, el test compara medianas (y medias, si existen). Ese supuesto de forma común es exigente: implica, por ejemplo, varianzas iguales.
+
+<Nota tipo="cuidado">
+Leer un Kruskal-Wallis significativo como «las medianas difieren» es el error de interpretación más extendido de este test. Con formas distintas, el test puede rechazar con medianas idénticas y no rechazar con medianas distintas. Si la pregunta es sobre medianas, existen tests de medianas (la [mediana de Mood](/tests/mediana-mood/), la [regresión cuantílica](/tests/regresion-cuantilica/)); si es sobre dominancia, conviene informar las probabilidades de superioridad.
+</Nota>
+
+## Estadístico de contraste
+
+### Sin empates
+
+Se ordenan las $N = \sum_i n_i$ observaciones juntas y se asigna a cada una su rango $r_{ij}$. Sean $R_i = \sum_j r_{ij}$ la suma de rangos del grupo $i$ y $\bar{R}_i = R_i/n_i$ su rango medio. El rango medio global es $\bar{R} = (N + 1)/2$ y la varianza de los rangos $1, \dots, N$ es $(N^2 - 1)/12$.
+
+$$
+H = \frac{12}{N(N + 1)}\sum_{i=1}^{k} n_i\left(\bar{R}_i - \frac{N + 1}{2}\right)^2 = \frac{12}{N(N + 1)}\sum_{i=1}^{k}\frac{R_i^2}{n_i} - 3(N + 1)
+$$
+
+La segunda forma, la de cálculo, sale de desarrollar el cuadrado y usar $\sum_i R_i = N(N+1)/2$.
+
+### Con empates
+
+Las observaciones empatadas reciben el **rango medio** de las posiciones que ocupan. Los empates reducen la varianza de los rangos, y $H$ se corrige dividiendo por
+
+$$
+C = 1 - \frac{\sum_{g} (t_g^3 - t_g)}{N^3 - N}, \qquad H_c = \frac{H}{C}
+$$
+
+donde $t_g$ es el número de observaciones del grupo de empate $g$. Como $C \le 1$, la corrección siempre aumenta $H$. La forma general, válida con o sin empates, es la de un ANOVA de los rangos:
+
+$$
+H = (N - 1)\,\frac{\sum_i n_i(\bar{R}_i - \bar{R})^2}{\sum_i\sum_j (r_{ij} - \bar{R})^2}
+$$
+
+Es decir, $H = (N-1)\,\eta^2_{\text{rangos}}$. La relación con la F del ANOVA aplicado a los rangos es monótona: $F_{\text{rangos}} = \dfrac{H/(k-1)}{(N - 1 - H)/(N - k)}$.
+
+### Distribución bajo H₀
+
+**Exacta.** Bajo H₀ las $N!/(n_1!\cdots n_k!)$ formas de repartir los rangos observados (con los empates tal como están) entre los grupos son equiprobables. La distribución exacta de $H$ se obtiene enumerándolas todas, o aproximándola por permutaciones aleatorias cuando son demasiadas. No depende de $F$: por eso el test es de distribución libre. Kruskal y Wallis (1952) tabularon el caso de tres grupos con hasta cinco casos cada uno.
+
+**Asintótica.** Cuando todos los $n_i$ crecen, $H \xrightarrow{d} \chi^2_{k-1}$ bajo H₀. La razón es la misma que en el ANOVA: los rangos medios estandarizados son aproximadamente normales, y la suma ponderada de sus cuadrados alrededor de la media global pierde un [grado de libertad](/conceptos/grados-libertad/) por la restricción $\sum_i n_i \bar{R}_i = N(N+1)/2$. El [valor p](/conceptos/valor-p/) es $P(\chi^2_{k-1} \ge H_c)$.
+
+La aproximación χ² es conservadora en la cola lejana con muestras pequeñas: tiende a dar valores p mayores que los exactos. En el ejemplo resuelto, con 16 observaciones, el valor p asintótico es 0.0039 y el exacto, 0.00022. Para muestras pequeñas, la aproximación F aplicada al ANOVA de rangos (Conover e Iman, 1981) suele ser más precisa que la χ²; el valor exacto o de permutación es preferible a ambas cuando es calculable. Véase [exactos y asintóticos](/conceptos/exactos-asintoticos/).
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** Como en el ANOVA, es lo único que no admite compromiso. Los rangos no corrigen la dependencia: si las observaciones de un grupo comparten aula o paciente, la distribución de permutación deja de ser la de referencia.
+
+**Escala ordinal.** El test solo usa el orden. Es invariante ante cualquier transformación monótona creciente de la respuesta: el logaritmo de los datos da el mismo $H$ que los datos originales. Esto lo hace apropiado para escalas ordinales y para variables cuya métrica es arbitraria.
+
+**Igualdad de distribuciones bajo H₀.** El valor p se calcula suponiendo que todas las observaciones son intercambiables entre grupos. Si las distribuciones difieren en dispersión o forma pero no en dominancia (todos los efectos relativos valen 1/2), H₀ es falsa en sentido estricto y el test puede rechazar, aunque nadie tienda a dar valores mayores. Con tamaños desiguales, la heterocedasticidad descalibra el test igual que a la F clásica: en la simulación de la página del [ANOVA de una vía](/tests/anova-una-via/) (10, 20 y 30 casos; DE 4, 2 y 1; distribuciones normales simétricas con la misma media), Kruskal-Wallis rechaza el 11.8 % de las veces al 5 %. Vargha y Delaney (1998) analizaron este problema en detalle.
+
+**Empates.** Los rangos medios y la corrección $C$ resuelven el cálculo. Con muchos empates (escalas de tres a cinco categorías), la aproximación χ² empeora y la distribución exacta condicionada a los empates es más fiable.
+
+**Tamaño de los grupos.** Con menos de cinco casos por grupo, la aproximación χ² puede alejarse mucho de la exacta.
+
+## Cómo comprobar los supuestos
+
+1. **Cajas, violines o nubes de lluvia por grupo.** La pregunta clave es si las distribuciones parecen copias desplazadas unas de otras. Si lo parecen, el resultado puede leerse como diferencia de posición (y de medianas). Si difieren en dispersión o asimetría, el resultado debe leerse como dominancia estocástica, y conviene pensar si interesa esa hipótesis.
+2. **Funciones de distribución empíricas (ECDF) superpuestas.** Si las curvas no se cruzan, un grupo domina estocásticamente al otro y la interpretación es limpia. Si se cruzan, la dominancia es parcial.
+3. **Recuento de empates.** Si más de un tercio de las observaciones comparte valor con otras, usa el valor p exacto o de permutación.
+4. **Tabla de $n_i$ y medidas de dispersión** (rango intercuartílico) por grupo.
+
+Un test de igualdad de varianzas como [Fligner-Killeen](/tests/fligner-killeen/) puede describir diferencias de dispersión, pero no conviene usarlo como filtro: la decisión sobre qué hipótesis interesa es sustantiva, no estadística.
+
+## Robustez y qué hacer si fallan
+
+**Eficiencia.** La eficiencia relativa asintótica (ERA) de Kruskal-Wallis frente a la F del ANOVA, para alternativas de desplazamiento, es la misma que la de Mann-Whitney frente a la t:
+
+- $3/\pi \approx 0.955$ con datos normales: se pierde menos del 5 % de eficiencia en el caso más favorable a la F.
+- 1.0 con datos uniformes y 1.5 con la distribución doble exponencial (Laplace).
+- Nunca menos de $108/125 = 0.864$ para distribuciones continuas (Hodges y Lehmann, 1956), y sin cota superior: con colas suficientemente pesadas puede ser arbitrariamente más eficiente.
+
+Frente a la no normalidad, por tanto, el test es una apuesta segura para comparar posiciones.
+
+**Frente a la heterocedasticidad, no.** Como muestra la simulación citada, Kruskal-Wallis no corrige el problema de las varianzas desiguales con tamaños desiguales; solo lo atenúa respecto a la F clásica. Qué hacer:
+
+- **Si interesa la dominancia estocástica con dispersiones distintas:** el estadístico de tipo ANOVA de Brunner, Dette y Munk (1997), implementado en el paquete `rankFD` de R, y los métodos de pseudo-rangos de Brunner et al. (2017), que además resuelven la dependencia del resultado respecto a los tamaños muestrales.
+- **Si interesan las medias:** [ANOVA de Welch](/tests/anova-welch/) o medias recortadas.
+- **Si interesan las medianas:** [mediana de Mood](/tests/mediana-mood/) o [regresión cuantílica](/tests/regresion-cuantilica/) con la mediana.
+- **Si la respuesta es ordinal con pocas categorías:** [regresión ordinal](/tests/regresion-ordinal/) de odds proporcionales, que modela directamente la probabilidad de cada categoría.
+
+<Cajas titulo="Tres distribuciones con la misma mediana y distinta forma (simulación, n = 60 por grupo)" grupos={[{ nombre: "Simétrica", valores: simNormal }, { nombre: "Asimétrica derecha", valores: simDerecha }, { nombre: "Asimétrica izquierda", valores: simIzquierda }]} modo="violin" etiquetaY="Isquemia fría (h)" pie="Las tres poblaciones tienen mediana 9.5 h. Aun así, la asimétrica a la derecha tiende a superar a la asimétrica a la izquierda (probabilidad de superioridad 0.57), y Kruskal-Wallis rechaza H₀ en el 15.5 % de las muestras de este tamaño (simulación propia, 4000 réplicas), no en el 5 %: el test no compara medianas." />
+
+## Tamaño del efecto e intervalos
+
+Hay dos índices globales habituales, ambos derivados de $H$:
+
+$$
+\varepsilon^2_R = \frac{H}{(N^2 - 1)/(N + 1)} = \frac{H}{N - 1}, \qquad \eta^2_H = \frac{H - k + 1}{N - k}
+$$
+
+$\varepsilon^2_R$ (Tomczak y Tomczak, 2014) es exactamente el η² del ANOVA aplicado a los rangos, la proporción de la varianza de los rangos que explican los grupos. $\eta^2_H$, que calcula por ejemplo `rstatix::kruskal_effsize`, resta el valor esperado de $H$ bajo H₀ ($k - 1$) y corrige así el sesgo positivo, del mismo modo que ε² corrige a η² en el ANOVA. Ambos van de 0 a 1 y no tienen umbrales de referencia bien fundados; los que circulan son traducciones de los de Cohen para η².
+
+El IC de estos índices se obtiene por bootstrap (por ejemplo, `effectsize::rank_epsilon_squared` lo calcula así).
+
+Más interpretables son los **efectos por pares**:
+
+- **Probabilidad de superioridad** o A de Vargha-Delaney: $A_{ij} = P(X_i > X_j) + \tfrac{1}{2}P(X_i = X_j)$, estimada como $U_{ij}/(n_i n_j)$. Un 0.5 indica que ninguno tiende a superar al otro. Es la cantidad que Kruskal-Wallis y sus comparaciones por pares detectan.
+- **Desplazamiento de Hodges-Lehmann**: la mediana de todas las diferencias $x_i - x_j$ entre pares de observaciones de dos grupos, con su IC. Estima el desplazamiento en las unidades de la respuesta bajo el modelo de desplazamiento.
+
+## Potencia y tamaño muestral
+
+No hay una fórmula cerrada de uso general. Dos caminos:
+
+1. **A partir del ANOVA y la ERA.** Si los datos serán aproximadamente normales y el efecto es un desplazamiento, calcula el $n$ del ANOVA y divídelo por 0.955 (o, con más margen, por 0.864, la cota inferior). Con $k = 3$ y $f = 0.25$, el ANOVA necesita 53 por grupo; Kruskal-Wallis, unos 56 (o 62 con la cota inferior).
+2. **Por simulación**, que es lo recomendable si la distribución esperada es asimétrica, con colas pesadas o con muchos empates: generar datos con la forma prevista, aplicar el test muchas veces y contar los rechazos. Es la única forma de tener en cuenta los empates de una escala ordinal corta.
+
+La [potencia](/conceptos/potencia/) de Kruskal-Wallis frente a alternativas **ordenadas** (dosis crecientes) es menor que la del test de [Jonckheere-Terpstra](/tests/jonckheere-terpstra/), que concentra toda la potencia en la dirección predicha.
+
+## Ejemplo resuelto
+
+Un programa de trasplante hepático revisa el tiempo de isquemia fría (horas, redondeadas a la décima) de 16 injertos según el tipo de donante: **muerte encefálica en otro hospital** (5), **muerte encefálica en el mismo hospital** (6) y **asistolia controlada** (5). Los tiempos son asimétricos, con una cola larga en los injertos que viajan, y el interés está en si algún tipo de donante tiende a acumular más isquemia. Datos ilustrativos:
+
+- **ME externo** ($n_1 = 5$): 10.2, 9.0, 14.0, 7.5, 11.5
+- **ME local** ($n_2 = 6$): 6.0, 5.0, 8.1, 6.8, 5.6, 7.5
+- **Asistolia** ($n_3 = 5$): 4.0, 6.2, 3.4, 5.0, 4.5
+
+**Paso 1. Rangos conjuntos.** Ordenando los 16 valores: 3.4 (1), 4.0 (2), 4.5 (3), 5.0 y 5.0 (empatados en las posiciones 4 y 5: rango 4.5 cada uno), 5.6 (6), 6.0 (7), 6.2 (8), 6.8 (9), 7.5 y 7.5 (posiciones 10 y 11: rango 10.5), 8.1 (12), 9.0 (13), 10.2 (14), 11.5 (15), 14.0 (16).
+
+<div className="tabla-desplazable">
+
+| Grupo | Rangos | $R_i$ | $n_i$ | $\bar{R}_i$ |
+|---|---|---|---|---|
+| ME externo | 14, 13, 16, 10.5, 15 | 68.5 | 5 | 13.70 |
+| ME local | 7, 4.5, 12, 9, 6, 10.5 | 49.0 | 6 | 8.17 |
+| Asistolia | 2, 8, 1, 4.5, 3 | 18.5 | 5 | 3.70 |
+
+</div>
+
+Comprobación: $68.5 + 49 + 18.5 = 136 = 16 \times 17/2$. El rango medio global es 8.5.
+
+**Paso 2. Estadístico sin corregir.**
+
+$$
+\sum_i \frac{R_i^2}{n_i} = \frac{68.5^2}{5} + \frac{49^2}{6} + \frac{18.5^2}{5} = 938.45 + 400.167 + 68.45 = 1407.067
+$$
+
+$$
+H = \frac{12}{16 \times 17} \times 1407.067 - 3 \times 17 = 62.077 - 51 = 11.076
+$$
+
+**Paso 3. Corrección por empates.** Hay dos grupos de empate de tamaño 2 (5.0 y 7.5 h): $\sum (t^3 - t) = 6 + 6 = 12$.
+
+$$
+C = 1 - \frac{12}{16^3 - 16} = 1 - \frac{12}{4080} = 0.99706, \qquad H_c = \frac{11.076}{0.99706} = 11.109
+$$
+
+**Paso 4. Valor p.** Con $k - 1 = 2$ gl, el valor crítico χ² al 5 % es 5.991; $11.109 > 5.991$, así que se rechaza H₀. El valor p asintótico es $P(\chi^2_2 \ge 11.109) = 0.0039$. Enumerando las 2 018 016 asignaciones posibles de los rangos a los grupos, el valor p exacto es 0.00022: la aproximación χ² es muy conservadora con este tamaño.
+
+**Paso 5. Tamaño del efecto.** $\varepsilon^2_R = 11.109/15 = 0.741$ y $\eta^2_H = (11.109 - 2)/13 = 0.701$. Probabilidades de superioridad por pares: $P(\text{ME externo} > \text{ME local}) = 0.95$, $P(\text{ME externo} > \text{asistolia}) = 1.00$ y $P(\text{ME local} > \text{asistolia}) = 0.88$. Desplazamientos de Hodges-Lehmann: 3.7, 5.6 y 1.85 h.
+
+**Paso 6. Comparaciones de Dunn.** La varianza de un rango, corregida por empates, es $\frac{N(N+1)}{12} - \frac{\sum(t^3 - t)}{12(N-1)} = 22.667 - 0.067 = 22.6$. Para cada par, $z = (\bar{R}_i - \bar{R}_j)\big/\sqrt{22.6\,(1/n_i + 1/n_j)}$:
+
+<div className="tabla-desplazable">
+
+| Comparación | $\bar{R}_i - \bar{R}_j$ | ET | z | p | p (Holm) |
+|---|---|---|---|---|---|
+| ME externo − ME local | 5.53 | 2.879 | 1.92 | 0.055 | 0.109 |
+| ME externo − Asistolia | 10.00 | 3.007 | 3.33 | 0.00088 | 0.0026 |
+| ME local − Asistolia | 4.47 | 2.879 | 1.55 | 0.121 | 0.121 |
+
+</div>
+
+**Interpretación.** La isquemia fría difiere según el tipo de donante. Con la corrección de Holm, solo la diferencia entre los donantes en muerte encefálica de otro hospital y los de asistolia controlada es concluyente: todos los injertos externos acumularon más isquemia que todos los de asistolia (desplazamiento de Hodges-Lehmann de 5.6 h). Los donantes locales en muerte encefálica quedan en una posición intermedia que, con 5–6 injertos por grupo, no se distingue con claridad de ninguno de los extremos. El tamaño del efecto global es muy grande, pero 16 injertos no bastan para estimarlo con precisión.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pandas scikit-posthocs pingouin
+import numpy as np
+import pandas as pd
+from scipy import stats
+import scikit_posthocs as sp
+import pingouin as pg
+
+# Isquemia fría (h) por tipo de donante
+externo   = [10.2, 9.0, 14.0, 7.5, 11.5]      # muerte encefálica, otro hospital
+local     = [6.0, 5.0, 8.1, 6.8, 5.6, 7.5]    # muerte encefálica, mismo hospital
+asistolia = [4.0, 6.2, 3.4, 5.0, 4.5]         # asistolia controlada
+datos = pd.DataFrame({
+    "isquemia": externo + local + asistolia,
+    "donante": ["Externo"] * 5 + ["Local"] * 6 + ["Asistolia"] * 5,
+})
+
+# 1) Kruskal-Wallis (scipy aplica la corrección por empates)
+H, p = stats.kruskal(externo, local, asistolia)
+print(H, p)                                  # 11.109 0.00387
+
+# Con pingouin
+print(pg.kruskal(data=datos, dv="isquemia", between="donante"))
+
+# 2) Paso a paso
+y = np.array(datos["isquemia"], float)
+r = stats.rankdata(y)
+grupos = datos["donante"].to_numpy()
+N, k = len(y), 3
+R = {g: r[grupos == g].sum() for g in ["Externo", "Local", "Asistolia"]}
+n = {g: (grupos == g).sum() for g in R}
+print(R)                                     # 68.5, 49.0, 18.5
+H0 = 12 / (N * (N + 1)) * sum(R[g]**2 / n[g] for g in R) - 3 * (N + 1)
+_, t = np.unique(y, return_counts=True)
+C = 1 - (t**3 - t).sum() / (N**3 - N)
+print(H0, C, H0 / C)                         # 11.076 0.99706 11.109
+
+# 3) Valor p por permutación (aproxima el exacto, 0.00022)
+res = stats.permutation_test(
+    (externo, local, asistolia),
+    lambda *g: stats.kruskal(*g).statistic,
+    permutation_type="independent", alternative="greater",
+    n_resamples=99_999, random_state=1)
+print(res.pvalue)                            # alrededor de 0.0002
+
+# 4) Tamaños del efecto
+print(H / (N - 1), (H - k + 1) / (N - k))    # 0.741 0.701
+
+# 5) Comparaciones por pares
+print(sp.posthoc_dunn(datos, val_col="isquemia", group_col="donante", p_adjust="holm"))
+# Externo-Asistolia p = 0.0026; Externo-Local p = 0.109
+print(sp.posthoc_conover(datos, val_col="isquemia", group_col="donante", p_adjust="holm"))
+print(sp.posthoc_nemenyi(datos, val_col="isquemia", group_col="donante"))
+
+# 6) Desplazamientos de Hodges-Lehmann (mediana de las diferencias por pares)
+hl = lambda a, b: np.median(np.subtract.outer(a, b))
+print(hl(externo, local), hl(externo, asistolia), hl(local, asistolia))  # 3.7 5.6 1.85
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("rstatix", "PMCMRplus", "coin", "effectsize", "FSA"))
+datos <- data.frame(
+  isquemia = c(10.2, 9.0, 14.0, 7.5, 11.5,  6.0, 5.0, 8.1, 6.8, 5.6, 7.5,  4.0, 6.2, 3.4, 5.0, 4.5),
+  donante  = factor(rep(c("Externo", "Local", "Asistolia"), times = c(5, 6, 5)),
+                    levels = c("Externo", "Local", "Asistolia"))
+)
+
+# 1) Kruskal-Wallis (con corrección por empates)
+kruskal.test(isquemia ~ donante, data = datos)
+# Kruskal-Wallis chi-squared = 11.109, df = 2, p-value = 0.003870
+
+# 2) Valor p por permutación con coin
+library(coin)
+kruskal_test(isquemia ~ donante, data = datos,
+             distribution = approximate(nresample = 1e5))   # p alrededor de 0.0002
+
+# 3) Tamaños del efecto
+library(rstatix)
+kruskal_effsize(datos, isquemia ~ donante)             # eta2[H] = 0.701
+effectsize::rank_epsilon_squared(isquemia ~ donante, data = datos)  # 0.741, IC bootstrap
+
+# 4) Post hoc
+dunn_test(datos, isquemia ~ donante, p.adjust.method = "holm")   # rstatix
+library(PMCMRplus)
+kwAllPairsConoverTest(isquemia ~ donante, data = datos, p.adjust.method = "holm")
+kwAllPairsNemenyiTest(isquemia ~ donante, data = datos)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+Frase modelo en estilo APA 7:
+
+> El tiempo de isquemia fría difirió según el tipo de donante, test de Kruskal-Wallis *H*(2) = 11.11, *p* = .004 (valor p exacto = .0002), ε² = .74. Las comparaciones de Dunn con corrección de Holm mostraron más isquemia en los injertos de donantes en muerte encefálica de otro hospital (*Mdn* = 10.2 h, *n* = 5) que en los de asistolia controlada (*Mdn* = 4.5 h, *n* = 5), *z* = 3.33, *p* = .003; todos los injertos externos superaron a todos los de asistolia (desplazamiento de Hodges-Lehmann = 5.6 h). Los injertos de donantes locales en muerte encefálica (*Mdn* = 6.4 h, *n* = 6) no difirieron de forma concluyente de los externos (*p* = .109) ni de los de asistolia (*p* = .121).
+
+Qué no omitir:
+
+- $H$ con sus gl, el valor p y si es asintótico, exacto o por permutación; mencionar la corrección por empates si los hay.
+- Medianas y rangos intercuartílicos (o los datos, si son pocos) por grupo, con $n$.
+- Un tamaño del efecto, global o por pares, diciendo cuál.
+- El procedimiento post hoc y la corrección por multiplicidad.
+- No describir el resultado como «diferencia de medianas» salvo que se haya justificado el modelo de desplazamiento.
+
+## Errores frecuentes
+
+1. **Presentarlo como un test de medianas.** Solo lo es si las distribuciones tienen la misma forma. En general contrasta igualdad de distribuciones y detecta dominancia estocástica.
+2. **Elegirlo para «corregir» varianzas desiguales.** No lo hace: con tamaños desiguales, la heterocedasticidad también lo descalibra.
+3. **Usarlo por un Shapiro-Wilk significativo con $n$ grandes.** Con 200 casos por grupo, una leve no normalidad no justifica cambiar la pregunta de medias a dominancia; la elección debe depender de qué parámetro interesa.
+4. **Hacer Mann-Whitney por pares sin corrección.** Igual que con las t múltiples, el error tipo I global se dispara.
+5. **Mezclar los post hoc de rangos conjuntos con interpretaciones por pares.** En Dunn, Conover y Nemenyi, el rango de cada observación depende de **todos** los grupos. La comparación entre A y B puede cambiar si se añade o quita un grupo C, algo que no ocurre con Mann-Whitney por pares. Además, los efectos de rango pueden ser no transitivos (A tiende a superar a B, B a C y C a A).
+6. **Ignorar que la χ² es conservadora con $n$ pequeños** y no informar el valor exacto cuando está disponible.
+7. **Aplicarlo a datos con medidas repetidas.** Si los mismos sujetos aparecen en todos los grupos, el test correcto es el de [Friedman](/tests/friedman/).
+
+## Variantes, extensiones y estado del arte
+
+**Exactos y de permutación.** El paquete `coin` de R (Hothorn, Hornik, van de Wiel y Zeileis, 2006) calcula valores p exactos o de Monte Carlo para Kruskal-Wallis y sus generalizaciones con puntuaciones arbitrarias (normales, de Savage para datos de supervivencia, etc.).
+
+**Puntuaciones distintas de los rangos.** El test de van der Waerden (puntuaciones normales) es más eficiente que Kruskal-Wallis con colas ligeras; los tests de puntuaciones de Savage o log-rank son adecuados para tiempos de supervivencia. Todos se enmarcan en la teoría de los tests lineales de rangos.
+
+**Alternativas ordenadas y de paraguas.** Cuando hay una predicción de orden, [Jonckheere-Terpstra](/tests/jonckheere-terpstra/); para alternativas en forma de paraguas (subida y bajada con pico conocido o desconocido), el test de Mack y Wolfe (1981).
+
+**Heterocedásticos y pseudo-rangos.** El estadístico de tipo ANOVA de Brunner, Dette y Munk (1997) contrasta igualdad de efectos relativos sin suponer igualdad de varianzas, con una aproximación F de tipo Box. Brunner et al. (2017) mostraron que, con tamaños desiguales, los efectos relativos basados en rangos ordinarios dependen de los $n_i$ y pueden dar resultados paradójicos; propusieron sustituirlos por **pseudo-rangos**, que no tienen ese problema. Todo ello está en el paquete `rankFD` y en el libro de Brunner, Bathke y Konietschke (2018).
+
+**Diseños factoriales.** Kruskal-Wallis es de un factor. Para varios factores no basta con aplicar un ANOVA a los rangos de los datos brutos (los contrastes de interacción pierden sentido); las opciones son el [ANOVA de rangos alineados](/tests/art-anova/), el test de [Scheirer-Ray-Hare](/tests/scheirer-ray-hare/) o los métodos de efectos relativos de Brunner.
+
+**Modelos.** Para respuestas ordinales con pocas categorías, la [regresión ordinal](/tests/regresion-ordinal/) de odds proporcionales tiene como test de score, para un factor de grupo, uno equivalente a Kruskal-Wallis, y además admite covariables y efectos aleatorios.
+
+## Uso en la literatura
+
+Kruskal-Wallis es el test no paramétrico de $k$ muestras más citado y la alternativa por defecto al ANOVA en biomedicina, ciencias de la salud, ecología y microbiología. En muchos artículos se elige tras un test de normalidad y se informa como comparación de medianas, dos prácticas que la literatura metodológica desaconseja por los motivos expuestos. Son frecuentes también las comparaciones por pares de Dunn tras el test global, que es la combinación que ofrecen por defecto muchos programas.
+
+Las guías SAMPL para biomedicina (Lang y Altman, 2015) piden identificar el test exacto y el procedimiento de ajuste por multiplicidad, y describir los datos no normales con medianas y rangos intercuartílicos, que es la forma natural de acompañar a Kruskal-Wallis.
+
+## Referencias
+
+- Brunner, E., Bathke, A. C. y Konietschke, F. (2018). *Rank and pseudo-rank procedures for independent observations in factorial designs*. Springer.
+- Brunner, E., Dette, H. y Munk, A. (1997). Box-type approximations in nonparametric factorial designs. *Journal of the American Statistical Association, 92*(440), 1494–1502.
+- Brunner, E., Konietschke, F., Pauly, M. y Puri, M. L. (2017). Rank-based procedures in factorial designs: Hypotheses about non-parametric treatment effects. *Journal of the Royal Statistical Society: Series B, 79*(5), 1463–1485.
+- Conover, W. J. (1999). *Practical nonparametric statistics* (3.ª ed.). Wiley.
+- Conover, W. J. e Iman, R. L. (1979). *On multiple-comparisons procedures* (Informe técnico LA-7677-MS). Los Alamos Scientific Laboratory.
+- Conover, W. J. e Iman, R. L. (1981). Rank transformations as a bridge between parametric and nonparametric statistics. *The American Statistician, 35*(3), 124–129.
+- Dunn, O. J. (1964). Multiple comparisons using rank sums. *Technometrics, 6*(3), 241–252.
+- Hodges, J. L. y Lehmann, E. L. (1956). The efficiency of some nonparametric competitors of the t-test. *Annals of Mathematical Statistics, 27*(2), 324–335.
+- Hollander, M., Wolfe, D. A. y Chicken, E. (2014). *Nonparametric statistical methods* (3.ª ed.). Wiley.
+- Hothorn, T., Hornik, K., van de Wiel, M. A. y Zeileis, A. (2006). A Lego system for conditional inference. *The American Statistician, 60*(3), 257–263.
+- Kruskal, W. H. y Wallis, W. A. (1952). Use of ranks in one-criterion variance analysis. *Journal of the American Statistical Association, 47*(260), 583–621.
+- Lang, T. A. y Altman, D. G. (2015). Basic statistical reporting for articles published in biomedical journals: The "Statistical Analyses and Methods in the Published Literature" or the SAMPL Guidelines. *International Journal of Nursing Studies, 52*(1), 5–9.
+- Mack, G. A. y Wolfe, D. A. (1981). K-sample rank tests for umbrella alternatives. *Journal of the American Statistical Association, 76*(373), 175–181.
+- Nemenyi, P. (1963). *Distribution-free multiple comparisons* (tesis doctoral). Princeton University.
+- Tomczak, M. y Tomczak, E. (2014). The need to report effect size estimates revisited. An overview of some recommended measures of effect size. *Trends in Sport Sciences, 21*(1), 19–25.
+- Vargha, A. y Delaney, H. D. (1998). The Kruskal-Wallis test and stochastic homogeneity. *Journal of Educational and Behavioral Statistics, 23*(2), 170–192.

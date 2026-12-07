@@ -1,0 +1,390 @@
+---
+titulo: "Tests de atípicos: Grubbs, Dixon, Rosner (ESD generalizado) y regla de Tukey"
+corto: "Grubbs y otros tests de atípicos"
+alias: ["Grubbs' test", "ESD test", "Dixon's Q test", "generalized ESD", "test de Rosner", "vallas de Tukey", "z modificada de Iglewicz-Hoaglin", "detección de outliers"]
+familia: supuestos
+orden: 130
+tipo: diagnóstico
+anio: 1950
+autores: "Frank E. Grubbs (1950, 1969); Wilfrid J. Dixon (1950); Bernard Rosner (1983); John W. Tukey (1977); Boris Iglewicz y David C. Hoaglin (1993)"
+pregunta: "¿Es un valor (o varios) demasiado extremo para proceder de la misma distribución normal que el resto de la muestra?"
+resumen: "Grubbs contrasta si el valor más alejado de la media es compatible con una muestra normal; Dixon hace lo mismo con huecos entre valores ordenados; el ESD de Rosner detecta hasta r atípicos evitando el enmascaramiento; las reglas de Tukey y de la MAD son criterios descriptivos robustos. Detectar no equivale a eliminar: la decisión exige una razón sustantiva y una regla fijada de antemano."
+respuesta: "Cuantitativa continua"
+escala: [continua]
+predictor: "Ninguno: una muestra (o cada grupo por separado)"
+diseno: "Una muestra de observaciones independientes; réplicas de una medida"
+uso: 3
+usoNota: "Grubbs y Dixon son estándar en química analítica y en estudios interlaboratorio (ISO 5725); en ciencias sociales y biomédicas predominan reglas descriptivas (±2.5 o 3 DE, vallas de Tukey), a menudo aplicadas sin criterio previo."
+requisitos:
+  - texto: "Normalidad de la muestra sin los atípicos (Grubbs, Dixon, ESD)"
+    critico: true
+    comprobar: "Conocimiento del proceso de medida; gráfico QQ sin el valor sospechoso."
+    siFalla: "Con una distribución asimétrica o de colas pesadas, los valores extremos son esperables y el test los señala por error: usa reglas robustas (MAD) o modela la distribución."
+  - texto: "Observaciones independientes e idénticamente distribuidas"
+    critico: true
+    comprobar: "Por diseño: réplicas independientes, sin deriva ni agrupamiento."
+    siFalla: "En series temporales o datos agrupados, usa métodos específicos (residuos de un modelo)."
+  - texto: "Número de atípicos sospechados fijado de antemano: uno (Grubbs, Dixon) o un máximo r (ESD)"
+    critico: true
+    comprobar: "Decide r antes de mirar los datos."
+    siFalla: "Aplicar Grubbs repetidamente es inválido por enmascaramiento y multiplicidad: usa el ESD generalizado."
+  - texto: "Tamaño muestral adecuado: Grubbs n ≥ 3 (útil desde unos 7); Dixon 3 ≤ n ≤ 30; ESD n ≥ 15 aprox. para r pequeño"
+    critico: false
+    comprobar: "Cuenta las observaciones."
+    siFalla: "Con n muy pequeño ningún test tiene potencia; documenta el valor y analiza con y sin él."
+  - texto: "Una regla de decisión y una justificación sustantiva para eliminar (o no) el valor"
+    critico: true
+    comprobar: "Regla preregistrada; verificación del registro original (error de transcripción, fallo del instrumento)."
+    siFalla: "Sin justificación, no elimines: reporta análisis con y sin el valor, o usa métodos robustos."
+efecto: "Distancia del valor al centro en unidades de DE (G) o, mejor, en unidades de MAD (z modificada); cambio en las estimaciones al excluirlo (análisis de sensibilidad)."
+alternativas: ["shapiro-wilk", "t-yuen", "bootstrap", "mann-whitney"]
+graficas: ["Cajas", "QQ", "Histograma", "Dispersion"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import QQ from "../../components/graficas/QQ.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import { correlacionados } from "../../lib/estadistica";
+import Galeria from "../../components/Galeria.astro";
+
+export const conc = [9.8, 10.1, 10.2, 10.0, 9.9, 10.3, 10.1, 10.0, 9.7, 11.4];
+export const enmasc = [9.8, 10.1, 10.2, 10.0, 9.9, 10.3, 10.1, 10.0, 11.3, 11.4];
+export const base = correlacionados(30, 0.7, 13, 8, 2, 200, 40);
+export const xr = [...base.x, 16];
+export const yr = [...base.y, 120];
+
+## Qué pregunta responde
+
+Un **atípico** (*outlier*) es una observación que parece no encajar con el resto. Los tests de esta página formalizan esa impresión bajo un modelo: si la muestra procede de una normal, ¿es el valor más extremo más alejado de lo que cabría esperar por azar con ese tamaño muestral?
+
+Se usan sobre todo en:
+
+- **Química analítica y metrología**: decidir si una réplica discrepante se debe a un error de medida. Grubbs y Dixon son los tests estándar, y Grubbs y Cochran forman parte de la norma ISO 5725 para estudios interlaboratorio.
+- **Control de calidad**: identificar lotes o mediciones anómalas.
+- **Ciencias biomédicas y sociales**: depurar datos antes de un análisis (tiempos de reacción, mediciones fisiológicas), donde predominan reglas descriptivas como "más de 2.5 o 3 DE" o las vallas de Tukey.
+
+La pregunta de fondo nunca es solo estadística. Un valor extremo puede ser un **error** (de registro, de unidades, de instrumento), un caso **legítimo pero raro** de la misma población, o un caso **de otra población** (un paciente que no cumplía los criterios). Ningún test distingue entre las tres situaciones; solo señala candidatos.
+
+## Gráficas habituales
+
+Las tres primeras gráficas usan el caso del ejemplo resuelto: diez réplicas de un control de calidad de nivel medio de tacrolimus en sangre total, medidas por cromatografía líquida con espectrometría de masas en tándem (LC-MS/MS), en ng/mL (datos ilustrativos). Como todas miden el mismo material, deberían diferir solo por el error analítico. La cuarta muestra datos simulados de 31 receptores para ilustrar los atípicos en una regresión.
+
+<Galeria>
+
+<Cajas titulo="Réplicas del control de tacrolimus" grupos={[{ nombre: "Réplicas", valores: conc }]} modo="caja" puntos etiquetaY="ng/mL" simulado={false} pie="El punto de 11.4 ng/mL queda fuera de los bigotes (vallas de Tukey a 1.5 RIC). El gráfico de cajas es el detector de atípicos más usado; recuerda que con n grande y datos normales siempre aparecerá alguno." />
+
+<QQ titulo="Gráfico QQ de las réplicas" valores={conc} banda etiquetaY="ng/mL" simulado={false} pie="Cada punto es una réplica frente al cuantil que le correspondería en una normal. Nueve puntos sobre la recta y uno muy por encima, fuera de la banda: el patrón de un atípico aislado, distinto de la curva continua de una distribución asimétrica." />
+
+<Cajas titulo="Enmascaramiento: dos valores altos" grupos={[{ nombre: "Un atípico", valores: conc }, { nombre: "Dos atípicos", valores: enmasc }]} modo="nube" etiquetaY="ng/mL" simulado={false} pie="Segundo grupo: las mismas réplicas, pero con 11.3 en lugar de 9.7. Los valores 11.3 y 11.4 se protegen mutuamente frente a Grubbs (G = 1.92, no significativo); el ESD generalizado detecta ambos (véase el ejemplo resuelto)." />
+
+<Dispersion titulo="Un punto influyente: AUC de tacrolimus frente al nivel valle" x={xr} y={yr} etiquetaX="Nivel valle (ng/mL)" etiquetaY="AUC₀₋₂₄ (ng·h/mL)" pie="El punto de la esquina inferior derecha (valle de 16 ng/mL con un AUC de 120 ng·h/mL) no es extremo en el AUC y solo moderadamente en el valle, pero tira de la recta. Los tests univariantes de esta página no lo detectan; hacen falta residuos estudentizados y la distancia de Cook." />
+
+</Galeria>
+
+## Origen e historia
+
+El problema de los atípicos es tan antiguo como la estadística: Peirce (1852) y Chauvenet (1863) propusieron criterios para rechazar observaciones astronómicas discrepantes, hoy abandonados.
+
+En 1950, Wilfrid Dixon y Frank Grubbs publicaron en la misma revista (*The Annals of Mathematical Statistics*) los dos tests que se convirtieron en estándar. Dixon propuso cocientes de huecos y rangos entre valores ordenados, fáciles de calcular a mano; Dean y Dixon (1951) los difundieron en química analítica con tablas para muestras pequeñas, que Rorabacher (1991) recalculó con más precisión. Grubbs estudió el estadístico del valor más alejado de la media en unidades de DE y extensiones para dos atípicos; su revisión de 1969 en *Technometrics* es una referencia clásica.
+
+El problema del **enmascaramiento** (dos atípicos que se ocultan mutuamente) llevó a procedimientos para varios atípicos: Tietjen y Moore (1972) para un número fijo, y Rosner (1983) con el ESD generalizado, que solo requiere un número máximo. En paralelo, John Tukey (1977) popularizó el gráfico de cajas con sus "vallas" basadas en cuartiles, y la estadística robusta impulsó criterios basados en la mediana y la MAD (Iglewicz y Hoaglin, 1993). El libro de Barnett y Lewis (1994) es la referencia general sobre el tema.
+
+## Intuición
+
+En una muestra normal de tamaño $n$, el valor más alejado de la media estará típicamente a unas pocas DE, y esa distancia crece con $n$: con 10 datos, estar a 2.3 DE es raro; con 1000, estar a 3.5 DE es normal. Grubbs compara la distancia del valor más extremo con la distribución de **la máxima** distancia en muestras normales de ese tamaño, no con la de una observación cualquiera. Por eso la regla fija "más de 3 DE" no tiene un nivel de significación constante: es demasiado permisiva con $n$ pequeño y demasiado estricta con $n$ grande.
+
+Hay una trampa: la media y la DE se calculan **con** el atípico, que las desplaza y las infla. Un atípico grande se "protege" a sí mismo, y dos atípicos se protegen mutuamente (enmascaramiento). Las reglas basadas en la mediana y la MAD no tienen ese problema, porque un valor extremo apenas las mueve.
+
+## Hipótesis
+
+**Grubbs bilateral (un atípico):**
+
+$$
+H_0:\ x_1, \dots, x_n \overset{\text{iid}}{\sim} \mathcal{N}(\mu, \sigma^2)
+\qquad
+H_1:\ \text{el valor más alejado de } \bar x \text{ procede de otra distribución.}
+$$
+
+Unilateral: el **máximo** (o el mínimo) es un atípico.
+
+**ESD generalizado:** $H_0$: no hay atípicos; $H_1$: hay hasta $r$ atípicos, con $r$ fijado de antemano. El procedimiento estima cuántos.
+
+## Estadístico de contraste
+
+### Grubbs
+
+$$
+G = \frac{\max_i \lvert x_i - \bar{x} \rvert}{s}
+\qquad \left(\text{unilateral: } G_{\max} = \frac{x_{(n)} - \bar x}{s}\right),
+$$
+
+con $s$ la DE muestral. Está acotado: $G \le (n - 1)/\sqrt{n}$. Valor crítico bilateral al nivel α:
+
+$$
+G_{\text{crít}} = \frac{n - 1}{\sqrt{n}}\sqrt{\frac{t^2_{\alpha/(2n),\ n-2}}{n - 2 + t^2_{\alpha/(2n),\ n-2}}}
+$$
+
+con $t_{\alpha/(2n),\, n-2}$ el cuantil superior de una t de Student con $n - 2$ gl (para el test unilateral, $\alpha/n$). La fórmula viene de una relación exacta entre $G$ y una t, combinada con una cota de Bonferroni sobre las $n$ observaciones; es muy precisa para los niveles habituales. El valor p se obtiene invirtiendo la relación:
+
+$$
+t = \sqrt{\frac{n(n-2)G^2}{(n-1)^2 - nG^2}}, \qquad p \approx \min\left\{1,\ 2n\,P\left(T_{n-2} > t\right)\right\}.
+$$
+
+### Dixon (Q)
+
+Con los datos ordenados, para un valor sospechoso en el extremo superior:
+
+$$
+Q = r_{10} = \frac{x_{(n)} - x_{(n-1)}}{x_{(n)} - x_{(1)}} \quad (\text{hueco} / \text{rango}).
+$$
+
+Dixon propuso otros cocientes ($r_{11}$, $r_{21}$, $r_{22}$) que excluyen del cálculo el valor del otro extremo, y recomendó usar $r_{10}$ con 3 a 7 datos, $r_{11}$ con 8 a 10, $r_{21}$ con 11 a 13 y $r_{22}$ con 14 o más. En química analítica se usa mucho $r_{10}$ (el "test Q") para cualquier $n$ pequeño, con las tablas de Rorabacher. Valores críticos de $r_{10}$ para el test de cualquiera de los dos extremos con $\alpha = 0.05$ (Rorabacher, 1991):
+
+<div className="tabla-desplazable">
+
+| n | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|
+| $Q_{\text{crít}}$ | 0.970 | 0.829 | 0.710 | 0.625 | 0.568 | 0.526 | 0.493 | 0.466 |
+
+</div>
+
+### ESD generalizado de Rosner
+
+Para $i = 1, \dots, r$: calcula $R_i = \max \lvert x_j - \bar x \rvert / s$ en la muestra actual, elimina ese valor y repite. Compara cada $R_i$ con
+
+$$
+\lambda_i = \frac{(n - i)\, t_{p,\ n-i-1}}{\sqrt{\left(n - i - 1 + t^2_{p,\ n-i-1}\right)(n - i + 1)}}, \qquad p = 1 - \frac{\alpha}{2(n - i + 1)} .
+$$
+
+El número de atípicos es el **mayor** $i$ tal que $R_i > \lambda_i$ (aunque algún $R_j$ anterior no supere su $\lambda_j$). Esa regla es la que resuelve el enmascaramiento: un primer paso no significativo no detiene la búsqueda.
+
+### Reglas descriptivas
+
+- **Vallas de Tukey**: atípico si queda fuera de $[Q_1 - 1.5\,RIC,\ Q_3 + 1.5\,RIC]$; "muy alejado" fuera de $[Q_1 - 3\,RIC,\ Q_3 + 3\,RIC]$. Con datos normales, alrededor del 0.7 % de los valores cae fuera de las vallas interiores, así que con $n$ grande siempre habrá "atípicos".
+- **z modificada** (Iglewicz y Hoaglin, 1993): $M_i = 0.6745\,(x_i - \tilde x)/MAD$, con $MAD$ la mediana de $\lvert x_i - \tilde x \rvert$; atípico si $\lvert M_i \rvert > 3.5$. Leys et al. (2013) proponen como criterio por defecto la mediana ± 2.5 MAD normalizadas ($1.4826 \cdot MAD$), algo más estricto.
+
+## Requisitos y supuestos en detalle
+
+**Normalidad del resto de los datos.** Grubbs, Dixon y ESD comparan con lo esperable en una normal. Si la variable es asimétrica (concentraciones, tiempos, ingresos), los valores grandes son frecuentes y los tests los señalan aunque sean perfectamente legítimos. Lo correcto es transformar (por ejemplo, logaritmos) o usar el modelo adecuado antes de buscar atípicos.
+
+**Número de atípicos.** Grubbs y Dixon están diseñados para **uno**. Aplicarlos de forma iterativa (eliminar, recalcular, repetir) es incorrecto por dos razones: el **enmascaramiento** (un segundo atípico infla la DE y oculta al primero) y la **multiplicidad** (cada paso es un nuevo test). El ESD generalizado resuelve ambos con un máximo $r$ prefijado.
+
+**Inundación** (*swamping*). Lo contrario del enmascaramiento: los tests para un número fijo de atípicos (como Tietjen-Moore con $k = 2$) pueden declarar atípico un valor normal si va acompañado de otro muy extremo.
+
+**Independencia.** En series temporales o datos agrupados, "extremo" debe definirse respecto a un modelo (residuos de una serie, de una regresión, de un modelo mixto), no respecto a la media global.
+
+**Atípicos en regresión.** Un valor puede ser atípico en $y$, en $x$ (alto apalancamiento) o influyente (cambia mucho la recta). Los tests univariantes no sirven; se usan residuos estudentizados, apalancamiento y distancia de Cook (ver [regresión lineal](/tests/regresion-lineal/)).
+
+## Cómo comprobar los supuestos
+
+La normalidad del resto de los datos se valora con un gráfico QQ **sin** el valor sospechoso y con conocimiento del proceso. Un test de normalidad sobre la muestra completa no sirve: el propio atípico lo hará rechazar (en el ejemplo, Shapiro-Wilk da $p = 0.002$ con el valor y $p = 0.96$ sin él).
+
+Lo que hay que valorar además, y no es estadístico, es la **causa**: revisar el cuaderno de laboratorio, el registro original, las unidades, el estado del instrumento, si el participante cumplía los criterios de inclusión.
+
+## Robustez y qué hacer si fallan
+
+### La discusión metodológica: detectar no es eliminar
+
+Eliminar atípicos es una de las decisiones analíticas con más consecuencias y menos control. Los puntos clave de la literatura metodológica:
+
+1. **Eliminar con un criterio decidido después de ver los datos infla el error tipo I.** Es uno de los "grados de libertad del investigador" de Simmons, Nelson y Simonsohn (2011): probar el análisis con y sin atípicos y reportar el que sale significativo. Bakker y Wicherts (2014) mostraron que la eliminación de atípicos, incluso con reglas habituales, eleva el error tipo I de la t en datos normales.
+2. **Ni siquiera una regla fija aplicada siempre es inocua.** En una simulación propia de Significa (20 000 réplicas, dos grupos normales de 20, $H_0$ cierta), eliminar en cada grupo los valores con $\lvert z \rvert$ mayor que 2 antes de la t elevó el error tipo I al 9.7 %, porque la DE de los datos recortados subestima la verdadera; probar la t con y sin esa eliminación y quedarse con la significativa, al 10.6 %.
+3. **Distinguir tipos de atípicos** (Aguinis, Gottfredson y Joo, 2013): los **errores** se corrigen o eliminan (con documentación); los **interesantes** se estudian; los **influyentes** se manejan con análisis de sensibilidad o métodos robustos, no se suprimen sin más.
+4. **Fijar la regla de antemano** (preregistro) y reportar cuántos valores se excluyeron y por qué (Leys et al., 2019).
+5. **Preferir métodos robustos a la eliminación**: medias recortadas ([Yuen](/tests/t-yuen/)), estimadores M, tests de rangos, [bootstrap](/tests/bootstrap/). Reducen la influencia de los extremos sin decidir caso por caso.
+6. **Usar la mediana y la MAD, no la media y la DE**, si se necesita una regla automática: la regla "±3 DE" es poco robusta, porque el propio atípico infla la DE (Leys et al., 2013).
+7. **Reportar siempre un análisis de sensibilidad**: los resultados con y sin los valores excluidos.
+
+<Nota tipo="cuidado">
+Un valor que el test señala como atípico **no** debe eliminarse solo por eso. Y un valor que el test no señala puede ser un error evidente (una presión arterial de 1200 mmHg por un cero de más se corrige aunque ningún test lo señale con $n = 5$).
+</Nota>
+
+## Tamaño del efecto e intervalos
+
+Más que el valor p, interesa **cuánto** se aleja el valor y **cuánto** cambia el resultado:
+
+- distancia en unidades robustas: la z modificada ($M_i$) es más informativa que G, que está acotada y deprimida por el propio atípico;
+- **influencia**: cambio en la media, la DE, el tamaño del efecto o el valor p del análisis principal al excluir el valor.
+
+En el ejemplo, la media pasa de 10.15 a 10.01 y la DE de 0.474 a 0.190: el valor de 11.4 multiplica la DE por 2.5.
+
+## Potencia y tamaño muestral
+
+La potencia de Grubbs depende de cuánto se aleja el atípico (en DE de la población) y de $n$. Con $n$ pequeño, un atípico tiene que estar muy lejos para detectarse, porque infla la propia DE con la que se mide. Con varios atípicos, Grubbs puede perder toda la potencia por enmascaramiento; el ESD la conserva si $r$ es suficientemente grande. Dixon es algo menos potente que Grubbs en general, pero menos afectado por un segundo valor extremo en el **otro** extremo de la muestra.
+
+## Ejemplo resuelto
+
+Diez réplicas de un control de calidad de nivel medio de tacrolimus en sangre total, medidas por LC-MS/MS (ng/mL, datos ilustrativos):
+
+$$
+9.8,\ 10.1,\ 10.2,\ 10.0,\ 9.9,\ 10.3,\ 10.1,\ 10.0,\ 9.7,\ 11.4
+$$
+
+**Grubbs (bilateral, α = 0.05).** $\bar x = 10.15$, $s = 0.4743$. El valor más alejado es 11.4:
+
+$$
+G = \frac{11.4 - 10.15}{0.4743} = 2.635 .
+$$
+
+Valor crítico: $t_{0.0025,\,8} = 3.8325$,
+
+$$
+G_{\text{crít}} = \frac{9}{\sqrt{10}}\sqrt{\frac{3.8325^2}{8 + 3.8325^2}} = 2.846 \times 0.8046 = 2.290 .
+$$
+
+Como $2.635 > 2.290$, el valor es atípico según Grubbs. Valor p: $t = 6.934$ y $p \approx 2 \cdot 10 \cdot P(T_8 > 6.934) = 0.0012$.
+
+**Dixon.** Ordenados, los dos valores superiores son 10.3 y 11.4, y el rango va de 9.7 a 11.4:
+
+$$
+Q = \frac{11.4 - 10.3}{11.4 - 9.7} = \frac{1.1}{1.7} = 0.647 > 0.466 .
+$$
+
+También atípico.
+
+**ESD generalizado ($r = 3$, α = 0.05).**
+
+<div className="tabla-desplazable">
+
+| Paso i | Valor eliminado | Media | DE | $R_i$ | $\lambda_i$ | $R_i > \lambda_i$ |
+|---|---|---|---|---|---|---|
+| 1 | 11.4 | 10.150 | 0.474 | 2.635 | 2.290 | sí |
+| 2 | 9.7 | 10.011 | 0.190 | 1.637 | 2.215 | no |
+| 3 | 9.8 | 10.050 | 0.160 | 1.559 | 2.127 | no |
+
+</div>
+
+El mayor $i$ con $R_i > \lambda_i$ es 1: un atípico.
+
+**Reglas descriptivas.** Cuartiles (definición tipo 7 de R): $Q_1 = 9.925$, $Q_3 = 10.175$, $RIC = 0.25$; vallas interiores 9.55 y 10.55, exteriores 9.175 y 10.925. El 11.4 está incluso fuera de la valla exterior. Mediana 10.05, $MAD = 0.15$: $M = 0.6745 \times 1.35/0.15 = 6.07$, muy por encima de 3.5.
+
+**Decisión.** Todos los criterios coinciden. Pero la decisión de excluir depende del registro: si el registro muestra, por ejemplo, un error de pipeteo del patrón interno en esa réplica, se excluye y se documenta; si no hay causa identificable, lo prudente es informar de ambos resultados (media 10.15 con el valor, 10.01 sin él) o usar un estimador robusto (la mediana, 10.05).
+
+### Enmascaramiento: dos atípicos
+
+Si la novena réplica hubiera sido 11.3 en lugar de 9.7 (datos: 9.8, 10.1, 10.2, 10.0, 9.9, 10.3, 10.1, 10.0, 11.3, 11.4):
+
+- **Grubbs**: $\bar x = 10.31$, $s = 0.567$, $G = 1.924$, menor que 2.290. **No detecta nada**: los dos valores altos inflan la DE y se ocultan mutuamente.
+- **ESD ($r = 3$)**: $R_1 = 1.924$ (no supera 2.290), pero tras eliminar 11.4, $R_2 = 2.509 > 2.215$. El mayor $i$ significativo es 2: **dos atípicos** (11.4 y 11.3).
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy
+import numpy as np
+from scipy import stats
+
+# Réplicas de un control de tacrolimus por LC-MS/MS (ng/mL)
+x = np.array([9.8, 10.1, 10.2, 10.0, 9.9, 10.3, 10.1, 10.0, 9.7, 11.4])
+n = len(x)
+
+# Grubbs bilateral
+G = np.max(np.abs(x - x.mean())) / x.std(ddof=1)
+t = stats.t.ppf(1 - 0.05/(2*n), n - 2)
+Gcrit = (n - 1)/np.sqrt(n) * np.sqrt(t**2/(n - 2 + t**2))
+tG = np.sqrt(n*(n - 2)*G**2/((n - 1)**2 - n*G**2))
+p = min(1, 2*n*stats.t.sf(tG, n - 2))
+print(round(G, 3), round(Gcrit, 3), round(p, 4))   # 2.635 2.29 0.0012
+
+# Dixon Q (r10)
+xs = np.sort(x)
+print((xs[-1] - xs[-2])/(xs[-1] - xs[0]))           # 0.647 (crítico 0.466)
+
+# ESD generalizado de Rosner
+def esd(v, r, alfa=0.05):
+    v = list(v); N = len(v); filas = []
+    for i in range(1, r + 1):
+        a = np.array(v); m, s = a.mean(), a.std(ddof=1)
+        j = np.argmax(np.abs(a - m)); R = abs(a[j] - m)/s
+        nn = N - i + 1; tt = stats.t.ppf(1 - alfa/(2*nn), nn - 2)
+        lam = (nn - 1)*tt/np.sqrt((nn - 2 + tt**2)*nn)
+        filas.append((a[j], round(R, 3), round(lam, 3))); v.pop(j)
+    k = max([i + 1 for i, f in enumerate(filas) if f[1] > f[2]], default=0)
+    return filas, k
+print(esd(x, 3))        # 1 atípico (11.4)
+print(esd([9.8, 10.1, 10.2, 10.0, 9.9, 10.3, 10.1, 10.0, 11.3, 11.4], 3))  # 2 atípicos
+
+# Vallas de Tukey y z modificada
+q1, q3 = np.percentile(x, [25, 75]); ric = q3 - q1
+print(q1 - 1.5*ric, q3 + 1.5*ric)                   # 9.55 10.55
+mad = np.median(np.abs(x - np.median(x)))
+print(0.6745*(x - np.median(x))/mad)                # 11.4 -> 6.07
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# Réplicas de un control de tacrolimus por LC-MS/MS (ng/mL)
+x <- c(9.8, 10.1, 10.2, 10.0, 9.9, 10.3, 10.1, 10.0, 9.7, 11.4)
+
+# install.packages(c("outliers", "EnvStats"))
+library(outliers)
+grubbs.test(x, two.sided = TRUE)   # G = 2.6352; el máximo (11.4) es atípico
+dixon.test(x)                      # Dixon: el cociente usado depende de n
+
+library(EnvStats)
+rosnerTest(x, k = 3, alpha = 0.05) # ESD generalizado: 1 atípico
+
+x2 <- c(9.8, 10.1, 10.2, 10.0, 9.9, 10.3, 10.1, 10.0, 11.3, 11.4)
+grubbs.test(x2, two.sided = TRUE)  # no significativo (enmascaramiento)
+rosnerTest(x2, k = 3)              # 2 atípicos
+
+# Reglas descriptivas
+boxplot.stats(x)$out               # vallas de Tukey (usa las bisagras de Tukey)
+abs(x - median(x)) / mad(x)        # mad() ya incluye el factor 1.4826
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Una de las diez réplicas del control de tacrolimus (11.4 ng/mL) se identificó como atípica (Grubbs bilateral, G = 2.64, valor crítico 2.29 para α = .05, n = 10; ESD generalizado con un máximo de 3 atípicos: 1 detectado). La revisión del registro mostró un error de pipeteo del patrón interno en esa réplica, por lo que se excluyó. La media fue 10.01 ng/mL (DE 0.19) sin ella y 10.15 ng/mL (DE 0.47) con ella.
+
+Qué no omitir: la **regla** de detección y si se fijó de antemano; **cuántos** valores se excluyeron y **por qué**; los resultados **con y sin** ellos.
+
+## Errores frecuentes
+
+- **Eliminar atípicos sin una regla previa** o porque "estropean" el resultado.
+- **Aplicar Grubbs de forma iterativa** hasta que no quede ningún valor significativo.
+- **Usar ±2 o ±3 DE con la media y la DE de la muestra completa**, que el propio atípico distorsiona.
+- **Buscar atípicos en datos asimétricos** como si fueran normales (los valores altos de una lognormal no son atípicos).
+- **Buscar atípicos en los datos brutos en lugar de en los residuos** del modelo (en regresión, ANOVA o series).
+- **No reportar** cuántos casos se excluyeron.
+- **Confundir "atípico" con "erróneo"**: muchos atípicos son datos válidos e informativos.
+
+## Variantes, extensiones y estado del arte
+
+- **Grubbs para dos atípicos** (Grubbs, 1950): en el mismo extremo o en extremos opuestos, con estadísticos basados en sumas de cuadrados.
+- **Tietjen-Moore (1972)**: para un número exacto $k$ de atípicos; sufre inundación si $k$ se elige mal.
+- **Atípicos multivariantes**: distancia de Mahalanobis con estimadores robustos de localización y dispersión (determinante de covarianza mínimo, MCD); la distancia clásica sufre enmascaramiento.
+- **Regresión**: residuos estudentizados externamente (con corrección de Bonferroni), apalancamiento, distancia de Cook, DFBETAS.
+- **Métodos robustos** que hacen innecesaria la eliminación: estimadores M y MM, medias recortadas y winsorizadas, regresión robusta.
+- **Detección en datos masivos**: métodos basados en densidad o aislamiento (*isolation forest*) en aprendizaje automático, con otra lógica (no son tests).
+
+## Uso en la literatura
+
+En química analítica y metrología, Grubbs y Dixon (y Cochran para varianzas) son procedimientos normalizados, con tablas y reglas en normas como ISO 5725. En psicología y ciencias biomédicas predominan reglas ad hoc: eliminación de tiempos de reacción fuera de ±2.5 o 3 DE, o fuera de umbrales fijos, a menudo sin justificación ni preregistro. Las revisiones (Aguinis et al., 2013; Leys et al., 2019) documentan la gran variedad de criterios y la escasa transparencia con que se reportan, y recomiendan reglas robustas preregistradas, análisis de sensibilidad y métodos robustos.
+
+## Referencias
+
+- Aguinis, H., Gottfredson, R. K., y Joo, H. (2013). Best-practice recommendations for defining, identifying, and handling outliers. *Organizational Research Methods, 16*(2), 270–301.
+- Bakker, M., y Wicherts, J. M. (2014). Outlier removal, sum scores, and the inflation of the type I error rate in independent samples t tests: The power of alternatives and recommendations. *Psychological Methods, 19*(3), 409–427.
+- Barnett, V., y Lewis, T. (1994). *Outliers in Statistical Data* (3.ª ed.). Wiley.
+- Dean, R. B., y Dixon, W. J. (1951). Simplified statistics for small numbers of observations. *Analytical Chemistry, 23*(4), 636–638.
+- Dixon, W. J. (1950). Analysis of extreme values. *The Annals of Mathematical Statistics, 21*(4), 488–506.
+- Grubbs, F. E. (1950). Sample criteria for testing outlying observations. *The Annals of Mathematical Statistics, 21*(1), 27–58.
+- Grubbs, F. E. (1969). Procedures for detecting outlying observations in samples. *Technometrics, 11*(1), 1–21.
+- Iglewicz, B., y Hoaglin, D. C. (1993). *How to Detect and Handle Outliers*. ASQC Quality Press.
+- Leys, C., Delacre, M., Mora, Y. L., Lakens, D., y Ley, C. (2019). How to classify, detect, and manage univariate and multivariate outliers, with emphasis on pre-registration. *International Review of Social Psychology, 32*(1), 5.
+- Leys, C., Ley, C., Klein, O., Bernard, P., y Licata, L. (2013). Detecting outliers: Do not use standard deviation around the mean, use absolute deviation around the median. *Journal of Experimental Social Psychology, 49*(4), 764–766.
+- Rorabacher, D. B. (1991). Statistical treatment for rejection of deviant values: Critical values of Dixon's "Q" parameter and related subrange ratios at the 95% confidence level. *Analytical Chemistry, 63*(2), 139–146.
+- Rosner, B. (1983). Percentage points for a generalized ESD many-outlier procedure. *Technometrics, 25*(2), 165–172.
+- Simmons, J. P., Nelson, L. D., y Simonsohn, U. (2011). False-positive psychology: Undisclosed flexibility in data collection and analysis allows presenting anything as significant. *Psychological Science, 22*(11), 1359–1366.
+- Tietjen, G. L., y Moore, R. H. (1972). Some Grubbs-type statistics for the detection of several outliers. *Technometrics, 14*(3), 583–597.
+- Tukey, J. W. (1977). *Exploratory Data Analysis*. Addison-Wesley.

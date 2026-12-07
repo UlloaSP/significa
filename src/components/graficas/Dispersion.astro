@@ -1,0 +1,43 @@
+---
+// Diagrama de dispersión con recta de mínimos cuadrados y banda de confianza de la media,
+// o gráfico de residuos frente a ajustados (modo "residuos").
+import Figura from "./Figura.astro";
+import Lienzo from "./Lienzo.astro";
+import { crearMarco, dominio, ruta, rango, fmt, serie } from "../../lib/svg";
+import { regresion } from "../../lib/estadistica";
+
+interface Props {
+  titulo: string;
+  x: number[];
+  y: number[];
+  grupos?: number[];
+  nombresGrupos?: string[];
+  modo?: "dispersion" | "residuos";
+  ajuste?: boolean;
+  etiquetaX?: string;
+  etiquetaY?: string;
+  pie?: string;
+  simulado?: boolean;
+}
+const { titulo, x, y, grupos, nombresGrupos = [], modo = "dispersion", ajuste = true, etiquetaX, etiquetaY, pie, simulado } = Astro.props;
+const r = regresion(x, y);
+const px = modo === "residuos" ? r.ajustados : x;
+const py = modo === "residuos" ? r.residuos : y;
+const xs = rango(Math.min(...x), Math.max(...x), 60);
+const bandaY = modo === "dispersion" ? xs.flatMap((v) => [r.b0 + r.b1 * v - r.banda(v), r.b0 + r.b1 * v + r.banda(v)]) : [];
+const k = crearMarco({
+  x: { dominio: dominio(px, { pad: 0.05 }), etiqueta: modo === "residuos" ? "Valores ajustados" : etiquetaX },
+  y: { dominio: dominio([...py, ...bandaY, ...(modo === "residuos" ? [0] : [])], { pad: 0.05 }), etiqueta: modo === "residuos" ? "Residuos" : etiquetaY },
+});
+const sup = xs.map((v) => [k.sx(v), k.sy(r.b0 + r.b1 * v + r.banda(v))] as [number, number]);
+const inf = xs.map((v) => [k.sx(v), k.sy(r.b0 + r.b1 * v - r.banda(v))] as [number, number]).reverse();
+const desc = modo === "residuos" ? `${titulo}. Residuos frente a ajustados, n = ${x.length}.` : `${titulo}. n = ${x.length}, r = ${fmt(r.r, 2)}, pendiente ${fmt(r.b1)}.`;
+---
+<Figura titulo={titulo} pie={pie ?? (modo === "residuos" ? "Sin patrón ni embudo: linealidad y varianza constante plausibles." : `Recta de mínimos cuadrados (y = ${fmt(r.b0, 2)} + ${fmt(r.b1, 3)}x, r = ${fmt(r.r, 2)}) con banda de confianza al 95 % para la media.`)} simulado={simulado} leyenda={nombresGrupos}>
+  <Lienzo marco={k} descripcion={desc} rejillaX>
+    {modo === "residuos" && <line x1={k.x0} x2={k.x1} y1={k.sy(0)} y2={k.sy(0)} stroke="var(--rojo)" stroke-width="1.5" />}
+    {modo === "dispersion" && ajuste && <path d={ruta([...sup, ...inf]) + "Z"} fill="var(--s1)" fill-opacity="0.12" />}
+    {px.map((v, i) => <circle cx={k.sx(v)} cy={k.sy(py[i])} r="4.5" fill={serie(grupos?.[i] ?? 0)} fill-opacity="0.8" stroke="var(--papel)" stroke-width="2"><title>{`(${fmt(v)}, ${fmt(py[i])})`}</title></circle>)}
+    {modo === "dispersion" && ajuste && <path d={ruta(xs.map((v) => [k.sx(v), k.sy(r.b0 + r.b1 * v)]))} stroke="var(--tinta)" stroke-width="2" fill="none" />}
+  </Lienzo>
+</Figura>

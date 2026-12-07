@@ -1,0 +1,25 @@
+---
+import { render } from "astro:content";
+import Doc from "../../layouts/Doc.astro";
+import { conceptos } from "../../lib/catalogo";
+
+export async function getStaticPaths() {
+  const c = await conceptos();
+  return c.map((concepto) => ({ params: { slug: concepto.id }, props: { concepto } }));
+}
+const { concepto } = Astro.props;
+const { Content } = await render(concepto);
+const d = concepto.data;
+---
+<Doc titulo={d.titulo} descripcion={d.resumen} seccion="conceptos" actual={concepto.id}>
+  <h1>{d.titulo}</h1>
+  <p class="entrada">{d.resumen}</p>
+  <Content />
+</Doc>
+
+<style>
+  .entrada {
+    font-size: var(--t-l);
+    line-height: 1.45;
+  }
+</style>

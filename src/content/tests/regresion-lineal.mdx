@@ -1,0 +1,553 @@
+---
+titulo: "Regresión lineal múltiple: t de coeficientes, F global y F parcial"
+corto: "Regresión lineal"
+alias: ["OLS", "mínimos cuadrados ordinarios", "MCO", "linear regression", "multiple regression", "modelo lineal general"]
+familia: regresion
+orden: 10
+tipo: modelo
+anio: 1805
+autores: "Adrien-Marie Legendre (1805) y Carl Friedrich Gauss (1809, 1821); regresión: Francis Galton (1886); distribución exacta de los coeficientes: Ronald A. Fisher (1922)"
+pregunta: "¿Cómo cambia la media de una respuesta continua cuando cambia un predictor, manteniendo constantes los demás, y es ese cambio distinto de cero?"
+resumen: "Modela la media condicional de una respuesta cuantitativa como combinación lineal de predictores y contrasta coeficientes individuales (t), el modelo completo (F global) o bloques de términos (F parcial entre modelos anidados). Es el marco del que la t de Student, el ANOVA y la correlación de Pearson son casos particulares."
+respuesta: "Cuantitativa continua (intervalo o razón)"
+escala: [continua]
+predictor: "Uno o varios predictores cuantitativos y/o categóricos (codificados con variables indicadoras), con o sin interacciones"
+diseno: "Observaciones independientes; transversal o experimental; sin agrupamiento ni medidas repetidas"
+uso: 5
+usoNota: "Es el modelo estadístico más usado en ciencias sociales, biomédicas y económicas; buena parte de los tests clásicos son regresiones lineales con otro nombre."
+requisitos:
+  - texto: "Respuesta cuantitativa continua (o discreta con muchos valores) cuyo valor medio tenga sentido"
+    critico: true
+    comprobar: "Por la naturaleza de la variable. Si es binaria, un recuento pequeño o una escala ordinal corta, el modelo lineal es el instrumento equivocado."
+    siFalla: "Regresión logística (binaria), de Poisson o binomial negativa (recuentos), ordinal (Likert)."
+  - texto: "Forma funcional correcta: la media de Y es lineal en los parámetros con los predictores tal como entran (incluidas transformaciones, polinomios o splines)"
+    critico: true
+    comprobar: "Residuos frente a ajustados y frente a cada predictor; gráficos de componente más residuo; comparar con un modelo con splines."
+    siFalla: "Transformar predictores, añadir términos cuadráticos o splines restringidos, o usar modelos aditivos (GAM)."
+  - texto: "Exogeneidad: el error tiene media cero dado X (no hay variables omitidas correlacionadas con los predictores ni causalidad inversa)"
+    critico: true
+    comprobar: "No se comprueba con los datos: es un argumento de diseño (aleatorización, ajuste por confusores, DAG)."
+    siFalla: "Incluir los confusores, diseños experimentales, variables instrumentales o efectos fijos en datos de panel."
+  - texto: "Independencia de los errores entre observaciones"
+    critico: true
+    comprobar: "Por diseño (agrupamiento, medidas repetidas, orden temporal). En series, Durbin-Watson o Breusch-Godfrey."
+    siFalla: "Modelos mixtos, GEE, errores típicos agrupados o modelos de series temporales."
+  - texto: "Homocedasticidad: varianza del error constante para todos los valores de los predictores"
+    critico: false
+    comprobar: "Gráfico de residuos frente a ajustados y de escala-localización; test de Breusch-Pagan o de White como apoyo."
+    siFalla: "Errores típicos robustos HC3, mínimos cuadrados ponderados, transformación de la respuesta o modelos GLM con la varianza adecuada."
+  - texto: "Normalidad de los errores (relevante para la inferencia exacta con n pequeño)"
+    critico: false
+    comprobar: "Gráfico QQ de los residuos studentizados; nunca de la variable respuesta en bruto."
+    siFalla: "Con n moderado el teorema central del límite protege las pruebas sobre coeficientes; con n pequeño, bootstrap, permutación o regresión robusta o cuantílica."
+  - texto: "Ausencia de colinealidad perfecta y de multicolinealidad grave"
+    critico: true
+    comprobar: "El software avisa de la colinealidad perfecta; VIF por predictor (preocupante por encima de 5–10) y número de condición."
+    siFalla: "Eliminar o combinar predictores redundantes, centrar antes de crear interacciones o polinomios, regresión ridge."
+  - texto: "Ninguna observación domina el ajuste (sin puntos influyentes no explicados)"
+    critico: false
+    comprobar: "Apalancamiento, residuos studentizados, distancia de Cook y DFBETAS."
+    siFalla: "Comprobar errores de registro, informar del análisis con y sin el punto, regresión robusta (M o MM)."
+  - texto: "Predictores medidos sin error apreciable"
+    critico: false
+    comprobar: "Fiabilidad conocida de los instrumentos de medida."
+    siFalla: "Corrección por atenuación, modelos de errores en las variables o modelos de ecuaciones estructurales."
+  - texto: "Tamaño muestral suficiente respecto al número de parámetros"
+    critico: false
+    comprobar: "n frente a p; como orientación, al menos 10–20 observaciones por parámetro si se busca un modelo estable y no solo estimar un efecto."
+    siFalla: "Reducir predictores con criterios previos al análisis, penalización (ridge o lasso) o recoger más datos."
+efecto: "Coeficientes no estandarizados con IC 95 % (efecto en unidades de Y), coeficientes estandarizados β, R² y R² ajustado, f² de Cohen global y parcial, R² parcial"
+alternativas: ["regresion-cuantilica", "breusch-pagan", "durbin-watson", "modelos-mixtos", "gee", "bootstrap", "pearson", "anova-una-via", "ancova"]
+graficas: ["Dispersion", "QQ", "Histograma", "Forest", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import QQ from "../../components/graficas/QQ.astro";
+import Histograma from "../../components/graficas/Histograma.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import { correlacionados } from "../../lib/estadistica";
+import Galeria from "../../components/Galeria.astro";
+
+export const dosis = [3, 5, 12, 9, 3, 7, 8, 4, 11, 3, 7, 8];
+export const nivel = [6.4, 8.8, 14.0, 10.8, 6.0, 10.2, 9.2, 6.6, 10.6, 8.6, 8.4, 9.8];
+export const ajustados = [6.459, 8.325, 13.023, 11.751, 6.154, 9.58, 10.513, 6.782, 10.565, 7.985, 8.665, 9.598];
+export const rstud = [-0.088, 0.677, 1.979, -1.786, -0.235, 0.886, -2.431, -0.267, 0.065, 1.139, -0.377, 0.282];
+export const ilustr = correlacionados(120, 0.55, 21, 6, 2, 9, 2.5);
+
+## Qué pregunta responde
+
+La regresión lineal responde a una pregunta de **media condicional**: cuánto cambia, en promedio, una respuesta $Y$ cuando un predictor aumenta una unidad y los demás predictores del modelo se mantienen fijos. Sobre ese modelo se construyen tres familias de contrastes:
+
+- **t de un coeficiente**: ¿es $\beta_j = 0$, es decir, aporta el predictor $j$ algo una vez ajustado por los demás?
+- **F global**: ¿aporta el conjunto de predictores algo frente a un modelo que solo tiene la media?
+- **F parcial** (o F de modelos anidados): ¿aporta un bloque de términos —por ejemplo, las $k-1$ variables indicadoras de un factor, una interacción o un conjunto de confusores— algo por encima de un modelo reducido?
+
+Ejemplos: en epidemiología, la asociación entre presión arterial y consumo de sal ajustada por edad e índice de masa corporal; en economía, la ecuación de Mincer, que relaciona el logaritmo del salario con los años de educación y la experiencia; en psicología, si la ansiedad predice el rendimiento por encima de la inteligencia (validez incremental, una F parcial); en ecología, la relación entre biomasa y temperatura controlando la altitud; en ingeniería, la calibración de un instrumento.
+
+La regresión lineal es también un **marco de contraste**: la [t de Student](/tests/t-student/), el [ANOVA de una vía](/tests/anova-una-via/), el [ANCOVA](/tests/ancova/) y la [r de Pearson](/tests/pearson/) son el mismo modelo con predictores particulares (véase la sección de variantes).
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto (datos ilustrativos): doce receptores de trasplante hepático en la segunda semana tras el trasplante, con su dosis diaria de tacrolimus (mg/día), su hematocrito (%) y su nivel valle de tacrolimus en sangre total (ng/mL). El modelo explica el nivel valle con la dosis y el hematocrito a la vez; el panel de residuos simulados sirve de referencia de una nube sin problemas.
+
+<Galeria>
+
+<Dispersion titulo="Nivel valle frente a dosis de tacrolimus" x={dosis} y={nivel} etiquetaX="Dosis de tacrolimus (mg/día)" etiquetaY="Nivel valle (ng/mL)" simulado={false} pie="Relación marginal, sin ajustar por el hematocrito: pendiente de 0.638 ng/mL por mg/día. En el modelo con ambos predictores la pendiente ajustada es 0.628; apenas cambia porque dosis y hematocrito casi no están correlacionados (r = 0.04). Preocuparía una curvatura sistemática o un punto aislado que tirase de la recta." />
+
+<Dispersion titulo="Residuos frente a valores ajustados" x={ajustados} y={nivel} modo="residuos" simulado={false} pie="El gráfico diagnóstico central. Lo esperable es una nube horizontal sin forma; una curva indicaría falta de linealidad y un embudo, varianza no constante. Aquí los residuos mayores caen en ajustados intermedios y altos (pacientes 3, 4 y 7); con 12 puntos cualquier forma es tentativa, y el test de Breusch-Pagan (p = 0.028) aconseja errores típicos robustos." />
+
+<Dispersion titulo="Residuos sin patrón (simulación, n = 120)" x={ilustr.x} y={ilustr.y} modo="residuos" pie="Referencia simulada de 120 pacientes: banda horizontal de anchura constante centrada en cero, que es como se ven una forma funcional correcta y una varianza constante." />
+
+<QQ titulo="QQ de residuos studentizados" valores={rstud} etiquetaY="Residuo studentizado" simulado={false} pie="Los puntos deben seguir la diagonal; colas que se separan en forma de S indicarían colas pesadas y un arco, asimetría. Todos quedan dentro de la banda; el paciente 7 (−2.43) está en la cola inferior sin alejarse de forma alarmante." />
+
+<Histograma titulo="Histograma de residuos studentizados" grupos={[{ nombre: "Residuos", valores: rstud }]} normal clases={6} etiquetaX="Residuo studentizado" simulado={false} pie="Complementa al QQ cuando n es grande. Con 12 residuos solo serviría para detectar algo muy grosero, como un atípico extremo o una asimetría marcada." />
+
+<Forest titulo="Coeficientes con IC 95 %: clásico frente a HC3" filas={[{ etiqueta: "Dosis, por mg/día (clásico)", est: 0.628, li: 0.469, ls: 0.787 }, { etiqueta: "Dosis, por mg/día (HC3)", est: 0.628, li: 0.413, ls: 0.842 }, { etiqueta: "Hematocrito, por punto (clásico)", est: 0.153, li: 0.055, ls: 0.250 }, { etiqueta: "Hematocrito, por punto (HC3)", est: 0.153, li: 0.027, ls: 0.278 }]} etiquetaX="Cambio del nivel valle (ng/mL) por unidad del predictor" pie="Cada coeficiente es el cambio medio del nivel valle por unidad del predictor, con el otro fijo, y su IC con errores típicos clásicos o robustos (HC3). HC3 ensancha ambos intervalos; ninguno cruza el cero." />
+
+<DistribucionNula titulo="F(2, 9) bajo H₀ y F global observada" dist="f" gl={2} gl2={9} observado={47.53} pie="Distribución de la F global si ni la dosis ni el hematocrito influyeran en el nivel. La F observada (47.53) queda muy lejos del valor crítico al 5 %, 4.26." />
+
+<DistribucionNula titulo="t con 9 gl bajo H₀ y t del coeficiente del hematocrito" dist="t" gl={9} observado={3.555} pie="La t del hematocrito (3.56) supera el valor crítico bilateral al 5 %, 2.26: la asociación con el nivel, a igual dosis, es difícil de atribuir al azar." />
+
+</Galeria>
+
+Otros gráficos habituales que no se muestran aquí: escala-localización, residuos frente a cada predictor, componente más residuo, variable añadida (regresión parcial) e índice de influencia (Cook o DFBETAS frente al número de caso). `performance::check_model()` en R los reúne en una sola figura.
+
+## Origen e historia
+
+El método de **mínimos cuadrados** lo publicó Adrien-Marie Legendre en 1805, como apéndice de un trabajo sobre órbitas de cometas. Carl Friedrich Gauss lo justificó en 1809 como estimador de máxima verosimilitud bajo errores normales, afirmó haberlo usado desde 1795, y en 1821–1823 demostró que, sin necesidad de normalidad, es el estimador lineal insesgado de varianza mínima: el teorema hoy llamado de **Gauss-Markov**.
+
+La palabra *regresión* viene de Francis Galton (1886), que observó que los hijos de padres muy altos eran, en promedio, menos extremos que sus padres: una "regresión hacia la mediocridad" que hoy llamamos regresión a la media. Karl Pearson formalizó la correlación y George Udny Yule extendió la regresión a varios predictores a finales del siglo XIX. Ronald A. Fisher (1922) obtuvo la distribución exacta de los coeficientes bajo normalidad —la t con $n-p$ grados de libertad— y con el análisis de la varianza unificó la F para modelos lineales.
+
+La segunda mitad del siglo XX añadió los **diagnósticos**: la matriz sombrero y el apalancamiento (Hoaglin y Welsch, 1978), la distancia de Cook (1977), DFBETAS y DFFITS (Belsley, Kuh y Welsch, 1980). En paralelo, Eicker (1967), Huber (1967) y White (1980) mostraron cómo obtener errores típicos válidos aunque la varianza no sea constante; MacKinnon y White (1985) propusieron las versiones HC1–HC3 y Long y Ervin (2000) mostraron por simulación que HC3 es la opción más segura con muestras pequeñas.
+
+## Intuición
+
+Imagina una nube de puntos en el espacio de los predictores. La regresión busca el plano (o hiperplano) que deja la menor suma de distancias verticales al cuadrado a los puntos. Geométricamente, el vector de valores ajustados $\hat{\mathbf{y}}$ es la **proyección ortogonal** de $\mathbf{y}$ sobre el espacio generado por las columnas de $\mathbf{X}$; el residuo $\mathbf{e} = \mathbf{y} - \hat{\mathbf{y}}$ es perpendicular a ese espacio.
+
+Todos los contrastes del modelo lineal comparan dos sumas de cuadrados: **cuánto mejora el ajuste** al añadir términos frente a **cuánto ruido queda**. Si un predictor no aporta nada, quitarlo empeora el ajuste solo por azar, y esa pérdida, dividida por la varianza residual, se comporta como una F. La t de un coeficiente es el caso de un solo término: $t^2 = F$ parcial con 1 grado de libertad en el numerador.
+
+La frase "manteniendo constantes los demás" es la clave interpretativa. El coeficiente de un predictor en regresión múltiple es la pendiente de $Y$ sobre la parte de ese predictor que **no** explican los demás predictores (teorema de Frisch-Waugh-Lovell). Por eso un coeficiente puede cambiar de tamaño, e incluso de signo, al añadir otro predictor correlacionado con él.
+
+## Hipótesis
+
+El modelo, en forma matricial, es
+
+$$
+\mathbf{y} = \mathbf{X}\boldsymbol{\beta} + \boldsymbol{\varepsilon}, \qquad \mathrm{E}(\boldsymbol{\varepsilon} \mid \mathbf{X}) = \mathbf{0}, \qquad \mathrm{Var}(\boldsymbol{\varepsilon} \mid \mathbf{X}) = \sigma^2 \mathbf{I}_n,
+$$
+
+donde $\mathbf{y}$ es el vector $n \times 1$ de respuestas, $\mathbf{X}$ la matriz de diseño $n \times p$ (con una columna de unos para la constante y $p-1$ predictores), $\boldsymbol{\beta}$ el vector de $p$ coeficientes y $\boldsymbol{\varepsilon}$ los errores. Para la inferencia exacta se añade $\boldsymbol{\varepsilon} \sim \mathcal{N}(\mathbf{0}, \sigma^2\mathbf{I}_n)$.
+
+**t de un coeficiente.** $H_0\colon \beta_j = 0$ frente a $H_1\colon \beta_j \neq 0$ (bilateral), o $H_1\colon \beta_j > 0$ o $H_1\colon \beta_j < 0$ (unilaterales, solo si la dirección se fijó antes de ver los datos). Más en general, $H_0\colon \beta_j = b_0$ para un valor de referencia.
+
+**F global.** $H_0\colon \beta_1 = \beta_2 = \dots = \beta_{p-1} = 0$ (todas las pendientes nulas; la constante queda libre) frente a $H_1$: al menos una pendiente es distinta de cero.
+
+**F parcial (modelos anidados).** Con un modelo completo de $p$ parámetros y un modelo reducido que impone $q$ restricciones lineales, $H_0\colon \mathbf{C}\boldsymbol{\beta} = \mathbf{0}$, donde $\mathbf{C}$ es una matriz $q \times p$ de rango $q$. El caso típico es anular un bloque de $q$ coeficientes.
+
+## Estadístico de contraste
+
+### Estimación por mínimos cuadrados
+
+Minimizar $S(\boldsymbol{\beta}) = (\mathbf{y} - \mathbf{X}\boldsymbol{\beta})^\top(\mathbf{y} - \mathbf{X}\boldsymbol{\beta})$ e igualar a cero el gradiente da las **ecuaciones normales** $\mathbf{X}^\top\mathbf{X}\,\boldsymbol{\beta} = \mathbf{X}^\top\mathbf{y}$, con solución única si $\mathbf{X}$ tiene rango completo:
+
+$$
+\hat{\boldsymbol{\beta}} = (\mathbf{X}^\top\mathbf{X})^{-1}\mathbf{X}^\top\mathbf{y}, \qquad \hat{\mathbf{y}} = \mathbf{H}\mathbf{y}, \qquad \mathbf{H} = \mathbf{X}(\mathbf{X}^\top\mathbf{X})^{-1}\mathbf{X}^\top .
+$$
+
+$\mathbf{H}$ es la **matriz sombrero** (pone el "sombrero" a $\mathbf{y}$); su diagonal $h_{ii}$ es el apalancamiento de cada observación. La varianza del error se estima con la suma de cuadrados residual:
+
+$$
+\mathrm{SCR} = \sum_{i=1}^n e_i^2, \qquad \hat\sigma^2 = s^2 = \frac{\mathrm{SCR}}{n-p}, \qquad \widehat{\mathrm{Var}}(\hat{\boldsymbol{\beta}}) = s^2 (\mathbf{X}^\top\mathbf{X})^{-1}.
+$$
+
+Se divide por $n-p$ y no por $n$ porque se han estimado $p$ parámetros: los residuos viven en un subespacio de dimensión $n-p$ ([grados de libertad](/conceptos/grados-libertad/)), y así $s^2$ es insesgado.
+
+### t de un coeficiente
+
+$$
+t_j = \frac{\hat\beta_j - b_0}{\mathrm{ET}(\hat\beta_j)}, \qquad \mathrm{ET}(\hat\beta_j) = s\sqrt{c_{jj}}, \qquad t_j \overset{H_0}{\sim} t_{n-p},
+$$
+
+donde $c_{jj}$ es el elemento diagonal $j$ de $(\mathbf{X}^\top\mathbf{X})^{-1}$. La distribución es exactamente t porque, bajo normalidad, $\hat\beta_j$ es normal, $(n-p)s^2/\sigma^2 \sim \chi^2_{n-p}$, y ambos son independientes (Cochran). El IC al $1-\alpha$ es $\hat\beta_j \pm t_{1-\alpha/2,\,n-p}\,\mathrm{ET}(\hat\beta_j)$.
+
+### F global y F parcial
+
+Con $\mathrm{SCT} = \sum (y_i - \bar y)^2$ y $\mathrm{SCM} = \mathrm{SCT} - \mathrm{SCR}$ (suma de cuadrados del modelo):
+
+$$
+F = \frac{\mathrm{SCM}/(p-1)}{\mathrm{SCR}/(n-p)} = \frac{R^2/(p-1)}{(1-R^2)/(n-p)} \overset{H_0}{\sim} F_{p-1,\,n-p}.
+$$
+
+Para modelos anidados, con $\mathrm{SCR}_r$ del modelo reducido y $\mathrm{SCR}_c$ del completo:
+
+$$
+F = \frac{(\mathrm{SCR}_r - \mathrm{SCR}_c)/q}{\mathrm{SCR}_c/(n-p)} \overset{H_0}{\sim} F_{q,\,n-p}.
+$$
+
+La forma general, que no exige ajustar el modelo reducido, es la de Wald: $F = (\mathbf{C}\hat{\boldsymbol{\beta}})^\top[\mathbf{C}(\mathbf{X}^\top\mathbf{X})^{-1}\mathbf{C}^\top]^{-1}(\mathbf{C}\hat{\boldsymbol{\beta}})/(q s^2)$. En el modelo lineal normal Wald, razón de verosimilitudes y score dan la misma F tras la corrección por grados de libertad (véase [Wald, RV y score](/tests/wald-rv-score/)). El [valor p](/conceptos/valor-p/) es siempre la cola derecha: la F solo crece cuando el modelo reducido ajusta peor.
+
+### Errores típicos robustos a la heterocedasticidad
+
+Si $\mathrm{Var}(\varepsilon_i) = \sigma_i^2$ varía, $s^2(\mathbf{X}^\top\mathbf{X})^{-1}$ es incorrecta, pero $\hat{\boldsymbol\beta}$ sigue siendo insesgado. La matriz "sándwich" de White estima la varianza sin suponer homocedasticidad:
+
+$$
+\widehat{\mathrm{Var}}_{\mathrm{HC}}(\hat{\boldsymbol\beta}) = (\mathbf{X}^\top\mathbf{X})^{-1}\Big(\sum_{i=1}^n \omega_i\, \mathbf{x}_i\mathbf{x}_i^\top\Big)(\mathbf{X}^\top\mathbf{X})^{-1},
+$$
+
+con $\omega_i = e_i^2$ (HC0, White 1980), $\omega_i = \frac{n}{n-p}e_i^2$ (HC1, la de Stata con `robust`), $\omega_i = e_i^2/(1-h_{ii})$ (HC2) y $\omega_i = e_i^2/(1-h_{ii})^2$ (HC3, una aproximación al jackknife). HC0 subestima la varianza con n pequeño porque los residuos de los puntos con alto apalancamiento son artificialmente pequeños; HC2 y HC3 lo corrigen inflando esos residuos. Long y Ervin (2000) recomiendan HC3 por defecto, sobre todo con $n \le 250$.
+
+### Bondad de ajuste
+
+$$
+R^2 = 1 - \frac{\mathrm{SCR}}{\mathrm{SCT}}, \qquad R^2_{\text{aj}} = 1 - (1-R^2)\frac{n-1}{n-p}.
+$$
+
+$R^2$ nunca baja al añadir predictores; $R^2_{\text{aj}}$ penaliza los parámetros y es un estimador menos sesgado de la proporción poblacional de varianza explicada.
+
+## Requisitos y supuestos en detalle
+
+Los supuestos tienen jerarquías distintas. Ordenados por la gravedad de su incumplimiento (Gelman, Hill y Vehtari, 2020, proponen un orden parecido):
+
+1. **Validez y forma funcional.** Si la media de $Y$ no es lineal en los términos incluidos, los coeficientes estiman una aproximación lineal sin interpretación clara y los residuos contienen estructura. Ningún error típico robusto lo arregla.
+2. **Exogeneidad.** Si falta un confusor correlacionado con un predictor, el coeficiente de este absorbe parte del efecto omitido: sesgo de variable omitida, que no disminuye al aumentar n.
+3. **Independencia.** Con observaciones agrupadas (alumnos en aulas, medidas repetidas), la información efectiva es menor que n y los errores típicos clásicos son demasiado pequeños. El factor de inflación aproximado es el efecto de diseño $1 + (m-1)\rho$, con $m$ el tamaño de grupo y $\rho$ la correlación intraclase.
+4. **Homocedasticidad.** Si falla, los coeficientes siguen siendo insesgados, pero los errores típicos clásicos son erróneos (en cualquier dirección) y MCO deja de ser el estimador más eficiente.
+5. **Normalidad de los errores.** Es lo que menos importa para los coeficientes con n moderado: por el teorema central del límite $\hat{\boldsymbol\beta}$ es aproximadamente normal. Sí importa para los intervalos de predicción de observaciones individuales, que dependen de la forma de la distribución del error.
+
+Además, la **multicolinealidad** grave no sesga nada pero infla los errores típicos: el factor de inflación de la varianza de $\hat\beta_j$ es
+
+$$
+\mathrm{VIF}_j = \frac{1}{1 - R_j^2},
+$$
+
+donde $R_j^2$ es el $R^2$ de regresar el predictor $j$ sobre los demás. Un VIF de 4 duplica el ET ($\sqrt{4} = 2$). Los **puntos influyentes** son observaciones cuya eliminación cambia apreciablemente los coeficientes: combinan apalancamiento alto (valores raros de los predictores) con un residuo grande.
+
+## Cómo comprobar los supuestos
+
+Los diagnósticos se hacen sobre los **residuos**, no sobre las variables originales. La distribución de $Y$ puede ser bimodal o asimétrica simplemente porque lo son los predictores, sin que el modelo incumpla nada.
+
+- **Residuos frente a ajustados.** Una curva indica forma funcional incorrecta; un embudo, heterocedasticidad.
+- **Escala-localización** ($\sqrt{\lvert r_i \rvert}$ frente a ajustados): tendencia creciente indica que la varianza aumenta con la media. El test de [Breusch-Pagan](/tests/breusch-pagan/) formaliza esta comprobación.
+- **QQ de residuos studentizados** para la normalidad. Los tests formales de normalidad (Shapiro-Wilk) rechazan desviaciones irrelevantes con n grande y no detectan las relevantes con n pequeño; no los uses como filtro para decidir el análisis (véase [supuestos](/conceptos/supuestos/)).
+- **Residuos frente a cada predictor y gráficos de componente más residuo** para detectar curvatura en un predictor concreto.
+- **Residuos frente al orden de recogida**, si existe; en series temporales, [Durbin-Watson](/tests/durbin-watson/).
+- **Influencia.** Para cada observación:
+  - apalancamiento $h_{ii}$: su media es $p/n$; valores por encima de $2p/n$ (o $3p/n$) merecen atención;
+  - residuo studentizado externamente $r_i^* = e_i / (s_{(i)}\sqrt{1-h_{ii}})$, que bajo el modelo sigue una $t_{n-p-1}$; $\lvert r_i^* \rvert > 2$ es frecuente por azar en muestras grandes (un 5 %), así que se mira en conjunto;
+  - distancia de Cook $D_i = \dfrac{r_i^2}{p}\cdot\dfrac{h_{ii}}{1-h_{ii}}$ (con $r_i$ studentizado internamente): resume cuánto se mueven todos los ajustados al quitar $i$; umbrales habituales, $D_i > 1$ o $D_i > 4/n$;
+  - DFBETAS: cambio en cada coeficiente, en unidades de su ET, al quitar la observación; umbral $2/\sqrt{n}$ (Belsley et al., 1980).
+- **VIF** por predictor; con factores de varios niveles, el VIF generalizado (GVIF) de Fox y Monette.
+
+<Nota tipo="cuidado">
+Los umbrales de influencia son señales para mirar, no reglas para borrar datos. Una observación influyente que es correcta es información; quitarla porque "molesta" infla la tasa de error tipo I. Si la decisión cambia con o sin un punto, informa de ambos análisis.
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+**No normalidad.** La t y la F de los coeficientes son robustas a la no normalidad cuando n es moderado y no hay puntos de apalancamiento extremo: Lumley et al. (2002) muestran que, en muestras grandes de salud pública, la normalidad es prácticamente irrelevante para la validez de los contrastes sobre medias y pendientes. Con colas pesadas, MCO pierde **eficiencia** (potencia) frente a estimadores robustos M o MM; con asimetría fuerte y n pequeño, mejor un [bootstrap](/tests/bootstrap/) de pares o de residuos, o la [regresión cuantílica](/tests/regresion-cuantilica/) si interesa la mediana.
+
+**Heterocedasticidad.** La solución por defecto es HC3. Las simulaciones de Long y Ervin (2000) muestran que los ET clásicos pueden dar tasas de error tipo I muy alejadas del 5 % con heterocedasticidad moderada, HC0 es liberal con muestras pequeñas y HC3 mantiene el nivel razonablemente incluso con n = 25–50. Si se conoce la forma de la varianza, mínimos cuadrados ponderados (MCP) recupera eficiencia; con varianza proporcional a la media al cuadrado, el logaritmo de $Y$ estabiliza.
+
+**Dependencia.** Ni HC3 ni el bootstrap simple la corrigen. Se necesitan [modelos mixtos](/tests/modelos-mixtos/), [GEE](/tests/gee/) o errores típicos agrupados por clúster (CR2 de Bell y McCaffrey, 2002, con pocos clústeres); en series, Newey-West o modelos con errores autorregresivos.
+
+**No linealidad.** Splines cúbicos restringidos (Harrell, 2015) o modelos aditivos. Transformar la respuesta cambia también la escala de interpretación: el modelo para $\log Y$ describe medias geométricas, no aritméticas.
+
+**Multicolinealidad.** Si afecta solo a variables de control, puede ignorarse: el coeficiente de interés no se ve afectado. Si afecta al predictor de interés, el problema real es que los datos no contienen información para separar los efectos; la regresión ridge reduce la varianza a costa de sesgo.
+
+**Atípicos e influencia.** Regresión robusta MM (Yohai, 1987) con alta eficiencia bajo normalidad y punto de ruptura del 50 %; o regresión cuantílica en la mediana.
+
+## Tamaño del efecto e intervalos
+
+- **Coeficiente no estandarizado con IC 95 %.** Es el tamaño del efecto más útil cuando las unidades tienen sentido: "cada mg/día adicional de tacrolimus se asocia con 0.63 ng/mL más de nivel valle".
+- **Coeficiente estandarizado** $\beta^*_j = \hat\beta_j\, s_{x_j}/s_y$: cambio en DE de $Y$ por DE de $X_j$. Permite comparar predictores en escalas distintas, pero depende de la variabilidad de la muestra y no tiene sentido para predictores binarios. Gelman (2008) propone dividir los continuos por dos DE para hacerlos comparables con los binarios.
+- **R² parcial** de un bloque: $R^2_{\text{parc}} = (\mathrm{SCR}_r - \mathrm{SCR}_c)/\mathrm{SCR}_r$, la fracción de varianza residual del modelo reducido que explica el bloque.
+- **f² de Cohen** (1988):
+
+$$
+f^2 = \frac{R^2}{1-R^2} \;\text{(global)}, \qquad f^2_{\text{parc}} = \frac{R^2_c - R^2_r}{1 - R^2_c}.
+$$
+
+Cohen propuso 0.02, 0.15 y 0.35 como pequeño, mediano y grande para las ciencias del comportamiento. Son convenciones para cálculos de potencia cuando no hay información previa, no escalas universales de importancia (véase [tamaños del efecto](/conceptos/tamano-efecto/)).
+
+- **R² y R² ajustado.** $R^2$ es una medida de ajuste dentro de la muestra y está sesgado al alza; su relación con la utilidad práctica depende del campo. El IC de $R^2$ se obtiene invirtiendo la F no central o por bootstrap.
+
+## Potencia y tamaño muestral
+
+La F del modelo lineal sigue, bajo $H_1$, una F no central con parámetro de no centralidad $\lambda = f^2 \cdot n$ (convención de G\*Power y de `pwr::pwr.f2.test`, que usan $\lambda = f^2(u+v+1)$ con $u$ gl del numerador y $v$ del denominador). La [potencia](/conceptos/potencia/) es
+
+$$
+1 - \beta = \Pr\!\left(F_{u,\,v,\,\lambda} > F_{1-\alpha;\,u,\,v}\right).
+$$
+
+Ejemplo: para detectar $f^2 = 0.15$ con dos predictores ($u = 2$), $\alpha = 0.05$ y potencia 0.80, hace falta $v \approx 64.3$, es decir $n = v + u + 1 = 68$. Para contrastar un único coeficiente ($u = 1$) con el mismo $f^2$ parcial en un modelo de dos predictores, $v \approx 52.3$ y $n = 55$. Si el efecto es pequeño ($f^2 = 0.02$, $u = 1$), $v \approx 392$: unas 395 observaciones.
+
+Las reglas de "10 observaciones por predictor" o la de Green (1991), $n \ge 50 + 8m$ para el $R^2$ global y $n \ge 104 + m$ para coeficientes individuales (con $m$ predictores), son aproximaciones para efectos medianos. Austin y Steyerberg (2015) muestran que con 2 observaciones por variable los coeficientes ya se estiman sin sesgo apreciable; el número necesario depende del objetivo (estimar un efecto o construir un modelo de predicción, para el que Riley et al., 2019, dan criterios específicos).
+
+## Ejemplo resuelto
+
+Doce receptores de trasplante hepático en la segunda semana tras el trasplante (datos ilustrativos). Para cada uno se registran la dosis diaria de tacrolimus ($x_1$, mg/día), el hematocrito ($x_2$, %) y el nivel valle de tacrolimus en sangre total ($y$, ng/mL). El hematocrito entra en el modelo porque el tacrolimus se concentra en los eritrocitos: con la misma dosis, un hematocrito más alto da un nivel en sangre total más alto.
+
+<div className="tabla-desplazable">
+
+| Paciente | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Dosis (mg/día) | 3 | 5 | 12 | 9 | 3 | 7 | 8 | 4 | 11 | 3 | 7 | 8 |
+| Hematocrito (%) | 32 | 36 | 38 | 42 | 30 | 36 | 38 | 30 | 26 | 42 | 30 | 32 |
+| Nivel valle (ng/mL) | 6.4 | 8.8 | 14.0 | 10.8 | 6.0 | 10.2 | 9.2 | 6.6 | 10.6 | 8.6 | 8.4 | 9.8 |
+
+</div>
+
+**Paso 1. Ecuaciones normales.** Con $\sum x_1 = 80$, $\sum x_2 = 412$, $\sum y = 109.4$, $\sum x_1^2 = 640$, $\sum x_2^2 = 14\,432$, $\sum x_1x_2 = 2754$, $\sum x_1 y = 797.4$ y $\sum x_2 y = 3804.4$:
+
+$$
+\mathbf{X}^\top\mathbf{X} = \begin{pmatrix} 12 & 80 & 412 \\ 80 & 640 & 2754 \\ 412 & 2754 & 14432 \end{pmatrix}, \qquad
+\mathbf{X}^\top\mathbf{y} = \begin{pmatrix} 109.4 \\ 797.4 \\ 3804.4 \end{pmatrix}.
+$$
+
+**Paso 2. Inversa y coeficientes.**
+
+$$
+(\mathbf{X}^\top\mathbf{X})^{-1} = \begin{pmatrix} 4.5100 & -0.05436 & -0.11838 \\ -0.05436 & 0.009392 & -0.000240 \\ -0.11838 & -0.000240 & 0.003495 \end{pmatrix}, \qquad
+\hat{\boldsymbol\beta} = \begin{pmatrix} -0.3051 \\ 0.6276 \\ 0.1525 \end{pmatrix}.
+$$
+
+Modelo ajustado: $\widehat{\text{nivel}} = -0.31 + 0.628\cdot\text{dosis} + 0.153\cdot\text{hematocrito}$. La constante (el nivel con dosis 0 y hematocrito 0) no tiene sentido clínico: solo sitúa el plano.
+
+**Paso 3. Residuos y varianza.** Los ajustados van de 6.15 a 13.02 ng/mL. $\mathrm{SCR} = 4.7423$, $\mathrm{SCT} = 54.8367$, $\mathrm{SCM} = 50.0944$. Con $n - p = 12 - 3 = 9$ gl: $s^2 = 4.7423/9 = 0.5269$ y $s = 0.7259$.
+
+**Paso 4. t de cada coeficiente.**
+
+- Dosis: $\mathrm{ET} = 0.7259\sqrt{0.009392} = 0.0703$; $t = 0.6276/0.0703 = 8.92$; $p = 9 \times 10^{-6}$.
+- Hematocrito: $\mathrm{ET} = 0.7259\sqrt{0.003495} = 0.0429$; $t = 0.1525/0.0429 = 3.56$; $p = 0.0062$.
+
+Con $t_{0.975;\,9} = 2.262$: IC 95 % de la dosis $[0.469,\ 0.787]$; del hematocrito $[0.055,\ 0.250]$.
+
+**Paso 5. F global.** $F = (50.0944/2)/(4.7423/9) = 25.047/0.5269 = 47.53$ con (2, 9) gl, $p = 1.6 \times 10^{-5}$. $R^2 = 50.0944/54.8367 = 0.914$; $R^2_{\text{aj}} = 1 - 0.0865 \cdot 11/9 = 0.894$.
+
+**Paso 6. F parcial para el hematocrito.** Modelo reducido (solo la dosis): $\mathrm{SCR}_r = 11.4016$, $R^2_r = 0.792$.
+
+$$
+F = \frac{(11.4016 - 4.7423)/1}{4.7423/9} = \frac{6.6593}{0.5269} = 12.64, \quad p = 0.0062,
+$$
+
+idéntico a $t^2 = 3.555^2$. $R^2$ parcial $= 6.6593/11.4016 = 0.584$; $f^2_{\text{parc}} = (0.914 - 0.792)/(1 - 0.914) = 1.40$.
+
+**Paso 7. Diagnósticos.**
+
+- VIF = 1.002 para ambos ($r_{x_1x_2} = 0.042$): sin colinealidad.
+- Apalancamiento medio $p/n = 0.25$; el paciente 9 (11 mg/día con un hematocrito de solo 26 %) tiene $h = 0.520$, por encima de $2p/n = 0.5$.
+- Residuos studentizados: el mayor en valor absoluto es el del paciente 7 ($r^* = -2.43$).
+- Distancia de Cook: paciente 3 ($D = 0.625$) y paciente 4 ($D = 0.424$) superan $4/n = 0.33$, aunque ninguno se acerca a 1. El paciente 3 tiene DFBETAS de 1.28 sobre la pendiente de la dosis (umbral $2/\sqrt{12} = 0.58$): quitarlo movería esa pendiente algo más de un ET.
+- Shapiro-Wilk de residuos: $W = 0.950$, $p = 0.63$. Breusch-Pagan studentizado: $\chi^2(2) = 7.14$, $p = 0.028$.
+
+**Paso 8. Errores típicos robustos.** Con n = 12 y un indicio de heterocedasticidad, recalculamos con HC3: ET de la dosis = 0.0949 ($t = 6.61$, $p = 0.0001$); ET del hematocrito = 0.0553 ($t = 2.76$, $p = 0.022$; IC 95 % $[0.027,\ 0.278]$). HC0 da ET = 0.0369 para el hematocrito, menor incluso que el clásico (0.0429): ilustra por qué HC0 no se recomienda con muestras pequeñas.
+
+**Decisión e interpretación.** Ambos predictores se asocian con el nivel valle. Con el hematocrito constante, cada mg/día adicional de tacrolimus se asocia en promedio con 0.63 ng/mL más (IC 95 % 0.47 a 0.79). Con la dosis constante, cada punto de hematocrito se asocia con 0.15 ng/mL más (unos 1.5 ng/mL por cada 10 puntos), con mucha más incertidumbre (IC 95 % 0.06 a 0.25; con HC3, 0.03 a 0.28). El paciente 3 tiene una influencia apreciable; con 12 casos, la conclusión sobre el hematocrito es frágil, y el modelo describe asociaciones en esta muestra, no cómo responderá un paciente concreto a un cambio de dosis.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: MCO, F parcial, diagnósticos y HC3">
+<Fragment slot="python">
+
+```python
+# pip install numpy pandas statsmodels scipy
+import numpy as np
+import pandas as pd
+import statsmodels.formula.api as smf
+import statsmodels.api as sm
+from statsmodels.stats.outliers_influence import variance_inflation_factor, OLSInfluence
+from statsmodels.stats.diagnostic import het_breuschpagan
+from scipy import stats
+
+d = pd.DataFrame({
+    "dosis": [3, 5, 12, 9, 3, 7, 8, 4, 11, 3, 7, 8],                    # mg/día
+    "hto":   [32, 36, 38, 42, 30, 36, 38, 30, 26, 42, 30, 32],          # %
+    "nivel": [6.4, 8.8, 14.0, 10.8, 6.0, 10.2, 9.2, 6.6, 10.6, 8.6, 8.4, 9.8],  # ng/mL
+})
+
+# Forma matricial explícita
+X = np.column_stack([np.ones(len(d)), d.dosis, d.hto])
+y = d.nivel.to_numpy(float)
+XtX_inv = np.linalg.inv(X.T @ X)
+b = XtX_inv @ X.T @ y
+print(b.round(4))                       # [-0.3051  0.6276  0.1525]
+
+m = smf.ols("nivel ~ dosis + hto", data=d).fit()
+print(m.summary())                      # t: -0.198, 8.922, 3.555; F(2, 9) = 47.53; R2 = 0.914
+print(m.conf_int())                     # dosis [0.469, 0.787]; hto [0.055, 0.250]
+
+# F parcial: ¿aporta el hematocrito por encima de la dosis?
+m1 = smf.ols("nivel ~ dosis", data=d).fit()
+print(sm.stats.anova_lm(m1, m))         # F = 12.638, p = 0.006167
+f2_parcial = (m.rsquared - m1.rsquared) / (1 - m.rsquared)
+print(round(f2_parcial, 3))             # 1.404
+
+# Multicolinealidad e influencia
+print([round(variance_inflation_factor(X, j), 3) for j in (1, 2)])   # [1.002, 1.002]
+inf = OLSInfluence(m)
+print(inf.hat_matrix_diag.round(3))     # paciente 9: 0.520
+print(inf.cooks_distance[0].round(3))   # paciente 3: 0.625; paciente 4: 0.424
+print(inf.dfbetas.round(2))             # paciente 3, pendiente de la dosis: 1.28
+print(inf.resid_studentized_external.round(3))
+
+# Supuestos sobre residuos
+print(stats.shapiro(m.resid))           # W = 0.950, p = 0.633
+print(het_breuschpagan(m.resid, m.model.exog))   # LM = 7.139, p = 0.0282 (Koenker)
+
+# Errores típicos robustos
+for tipo in ["HC0", "HC1", "HC2", "HC3"]:
+    r = smf.ols("nivel ~ dosis + hto", data=d).fit(cov_type=tipo, use_t=True)  # t con n - p gl, como en R
+    print(tipo, r.bse.round(4).to_list(), r.pvalues.round(4).to_list())
+# HC3: ET = [1.9636, 0.0949, 0.0553]; p(hto) = 0.0222
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("car", "sandwich", "lmtest", "performance", "pwr"))
+d <- data.frame(
+  dosis = c(3, 5, 12, 9, 3, 7, 8, 4, 11, 3, 7, 8),                     # mg/día
+  hto   = c(32, 36, 38, 42, 30, 36, 38, 30, 26, 42, 30, 32),           # %
+  nivel = c(6.4, 8.8, 14.0, 10.8, 6.0, 10.2, 9.2, 6.6, 10.6, 8.6, 8.4, 9.8)  # ng/mL
+)
+
+m <- lm(nivel ~ dosis + hto, data = d)
+summary(m)      # -0.3051, 0.6276, 0.1525; F(2, 9) = 47.53; R2 = 0.9135; R2 aj. = 0.8943
+confint(m)
+
+# F parcial (modelos anidados)
+m1 <- lm(nivel ~ dosis, data = d)
+anova(m1, m)    # F = 12.638, p = 0.006167
+
+# f2 parcial a mano
+(summary(m)$r.squared - summary(m1)$r.squared) / (1 - summary(m)$r.squared)  # 1.404
+
+# Diagnósticos
+car::vif(m)             # 1.0018 1.0018
+hatvalues(m)
+cooks.distance(m)
+dfbetas(m)
+rstudent(m)
+shapiro.test(residuals(m))
+lmtest::bptest(m)       # BP studentizado = 7.1386, df = 2, p = 0.02818
+performance::check_model(m)   # panel de gráficos diagnósticos
+
+# Errores típicos robustos HC3
+library(sandwich); library(lmtest)
+coeftest(m, vcov = vcovHC(m, type = "HC3"))   # ET hto = 0.0553, p = 0.0222
+coefci(m, vcov. = vcovHC(m, type = "HC3"))
+
+# Interacción con predictores centrados
+d$dosis_c <- d$dosis - mean(d$dosis)
+d$hto_c   <- d$hto - mean(d$hto)
+summary(lm(nivel ~ dosis_c * hto_c, data = d))
+
+# Tamaño muestral: f2 = 0.15, 2 predictores, potencia 0.80
+pwr::pwr.f2.test(u = 2, f2 = 0.15, sig.level = 0.05, power = 0.80)  # v = 64.3 -> n = 68
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Se ajustó una regresión lineal múltiple del nivel valle de tacrolimus sobre la dosis diaria y el hematocrito en 12 receptores de trasplante hepático. El modelo explicó una proporción elevada de la varianza, $F(2, 9) = 47.53$, $p < .001$, $R^2 = .91$ ($R^2_{\text{aj}} = .89$). Con el hematocrito constante, cada mg/día de tacrolimus se asoció con 0.63 ng/mL más de nivel valle (IC 95 % [0.47, 0.79], $t(9) = 8.92$, $p < .001$). Con la dosis constante, cada punto de hematocrito se asoció con 0.15 ng/mL más (IC 95 % [0.06, 0.25], $t(9) = 3.56$, $p = .006$; $f^2$ parcial = 1.40). Dado un indicio de heterocedasticidad (Breusch-Pagan studentizado $\chi^2(2) = 7.14$, $p = .028$), se recalcularon los errores típicos con HC3; la asociación con el hematocrito se mantuvo ($p = .022$; IC 95 % [0.03, 0.28]). Ninguna distancia de Cook superó 0.63 y los VIF fueron 1.00.
+
+No omitas: n y gl; coeficientes **no estandarizados** con IC; cómo se codificaron los predictores categóricos y si se centraron; qué variables se incluyeron y por qué (antes de ver los datos); el tipo de ET; los diagnósticos realizados y qué se hizo con los puntos influyentes; $R^2$ y su versión ajustada. La guía APA (JARS, Appelbaum et al., 2018) pide además informar de los datos perdidos y de cualquier transformación (véase [cómo reportar](/conceptos/como-reportar/)).
+
+## Errores frecuentes
+
+1. **Comprobar la normalidad de las variables en lugar de la de los residuos.** Es el error más común en la práctica publicada según la revisión de Ernst y Albers (2017) sobre psicología clínica. La normalidad marginal de $Y$ no es un supuesto del modelo.
+2. **Seleccionar predictores por su valor p** (paso a paso, *stepwise*) y luego interpretar los valores p del modelo final como si el modelo se hubiera fijado de antemano. Los ET quedan subestimados y los coeficientes, sesgados hacia afuera de cero.
+3. **Interpretar causalmente un coeficiente observacional.** Ajustar por variables no convierte una asociación en un efecto causal; ajustar por un mediador o por un colisionador introduce sesgo.
+4. **Comparar la magnitud de coeficientes estandarizados entre muestras** con distinta variabilidad de los predictores.
+5. **Interpretar los términos principales en presencia de una interacción como "efectos principales".** Con $Y = \beta_0 + \beta_1 X + \beta_2 Z + \beta_3 XZ$, $\beta_1$ es la pendiente de $X$ **cuando $Z = 0$**. Si $Z = 0$ no tiene sentido (edad 0, hematocrito 0), $\beta_1$ tampoco. Centrar $Z$ hace que $\beta_1$ sea la pendiente en la media de $Z$.
+6. **Creer que centrar "arregla" la multicolinealidad.** Centrar reduce el VIF de los términos principales cuando hay interacción o polinomios, porque cambia lo que significan; la prueba de la interacción, su ET y el ajuste global son idénticos (Echambadi y Hess, 2007). En el ejemplo, con la interacción dosis × hematocrito sin centrar los VIF son 40.1, 5.8 y 46.1; centrados, 1.00–1.04; la interacción es $-0.0092$ (ET 0.0133, $p = 0.51$) en ambos casos.
+7. **Dicotomizar un predictor continuo** (mediana alta/baja). Pierde potencia —equivale a descartar cerca de un tercio de la muestra cuando la relación es lineal y la variable es normal— y puede crear efectos espurios con varios predictores.
+8. **Extrapolar** fuera del rango de los predictores observados.
+9. **Ignorar el agrupamiento** (pacientes en hospitales, medidas repetidas) y tratar las observaciones como independientes.
+10. **Usar $R^2$ para comparar modelos con distinta respuesta** ($Y$ frente a $\log Y$) o como prueba de que el modelo es correcto.
+11. **Borrar atípicos sin regla previa** hasta que el resultado "sale".
+
+## Variantes, extensiones y estado del arte
+
+### Todos los tests comunes son modelos lineales
+
+Lindeløv (2019) popularizó una idea clásica en la enseñanza: muchos contrastes con nombre propio son el mismo modelo lineal con un diseño particular. Esto permite enseñar (y comprobar supuestos) con un solo marco.
+
+<div className="tabla-desplazable">
+
+| Test | Modelo lineal equivalente | Qué se contrasta |
+|---|---|---|
+| t de una muestra | `lm(y ~ 1)` | constante $= \mu_0$ |
+| t pareada | `lm(y2 - y1 ~ 1)` | constante $= 0$ |
+| t de Student | `lm(y ~ grupo)` | coeficiente de la indicadora |
+| ANOVA de una vía | `lm(y ~ factor)` | F global |
+| ANCOVA | `lm(y ~ factor + x)` | F parcial del factor |
+| ANOVA factorial | `lm(y ~ A * B)` | F parciales de A, B y A:B |
+| r de Pearson | `lm(y ~ x)` | pendiente; $t = r\sqrt{n-2}/\sqrt{1-r^2}$ |
+| Mann-Whitney (aprox.) | `lm(rank(y) ~ grupo)` | coeficiente de la indicadora |
+| Kruskal-Wallis (aprox.) | `lm(rank(y) ~ factor)` | F global |
+
+</div>
+
+Las equivalencias para t, ANOVA, ANCOVA y Pearson son **exactas**: mismos estadísticos y valores p. Las de los tests de rangos son aproximaciones que funcionan bien con n moderado. Lo que no captura esta tabla es que los supuestos también se heredan: la t de Student asume homocedasticidad porque `lm` la asume; la [t de Welch](/tests/t-welch/) es la versión con varianzas distintas por grupo.
+
+### Extensiones del modelo
+
+- **Mínimos cuadrados ponderados y generalizados (MCG)**: varianza o correlación conocidas o modeladas (`nlme::gls`).
+- **Regresión robusta** M, S y MM (`MASS::rlm`, `robustbase::lmrob`).
+- **Regresión cuantílica** para otros cuantiles condicionales.
+- **Modelos lineales generalizados** para respuestas binarias, recuentos u ordinales.
+- **Modelos mixtos y GEE** para datos agrupados.
+- **Regularización**: ridge (Hoerl y Kennard, 1970), lasso (Tibshirani, 1996), elastic net. Los valores p tras la selección por lasso no son válidos con la teoría clásica; la inferencia post-selección (Berk et al., 2013) y el aprendizaje automático doble o *debiased* (Chernozhukov et al., 2018) son las respuestas actuales.
+- **Errores típicos**: HC4 y HC5 de Cribari-Neto para puntos de apalancamiento extremo; *wild bootstrap* (Wu, 1986; Mammen, 1993), que respeta la heterocedasticidad.
+- **Bayesiana**: `brms` o `rstanarm`, con priors débilmente informativos (Gelman et al., 2020); el [factor de Bayes](/tests/factor-bayes/) para modelos anidados.
+
+### Interacciones
+
+Una interacción $X \times Z$ permite que la pendiente de $X$ dependa de $Z$. Las buenas prácticas (Aiken y West, 1991) son: centrar los continuos en un valor interpretable, presentar pendientes simples en valores relevantes de $Z$ (con `emmeans::emtrends` o `interactions::sim_slopes`) y graficar las rectas predichas. La potencia para detectar interacciones es mucho menor que para efectos principales del mismo tamaño.
+
+## Uso en la literatura
+
+La regresión lineal es, junto con la t y el ANOVA (que son casos suyos), el método más frecuente en la literatura empírica de ciencias sociales, de la salud y económicas. En economía la práctica dominante es MCO con errores típicos robustos o agrupados por defecto; en biomedicina y psicología siguen siendo mayoría los ET clásicos.
+
+Revisiones metodológicas encuentran de forma recurrente las mismas carencias: comprobación de supuestos poco informada o sobre la variable equivocada (Ernst y Albers, 2017), selección de variables por pasos y modelos sobreajustados en estudios de predicción. Las guías SAMPL (Lang y Altman, 2015) piden informar de la ecuación completa con coeficientes e IC, de cómo se eligieron las variables y de los diagnósticos; TRIPOD (Collins et al., 2015) lo exige para modelos de predicción; JARS de la APA (Appelbaum et al., 2018) pide tamaños del efecto con IC.
+
+## Referencias
+
+- Aiken, L. S., & West, S. G. (1991). *Multiple regression: Testing and interpreting interactions*. Sage.
+- Appelbaum, M., Cooper, H., Kline, R. B., Mayo-Wilson, E., Nezu, A. M., & Rao, S. M. (2018). Journal article reporting standards for quantitative research in psychology: The APA Publications and Communications Board task force report. *American Psychologist, 73*(1), 3–25.
+- Austin, P. C., & Steyerberg, E. W. (2015). The number of subjects per variable required in linear regression analyses. *Journal of Clinical Epidemiology, 68*(6), 627–636.
+- Bell, R. M., & McCaffrey, D. F. (2002). Bias reduction in standard errors for linear regression with multi-stage samples. *Survey Methodology, 28*(2), 169–181.
+- Belsley, D. A., Kuh, E., & Welsch, R. E. (1980). *Regression diagnostics: Identifying influential data and sources of collinearity*. Wiley.
+- Berk, R., Brown, L., Buja, A., Zhang, K., & Zhao, L. (2013). Valid post-selection inference. *Annals of Statistics, 41*(2), 802–837.
+- Chernozhukov, V., Chetverikov, D., Demirer, M., Duflo, E., Hansen, C., Newey, W., & Robins, J. (2018). Double/debiased machine learning for treatment and structural parameters. *The Econometrics Journal, 21*(1), C1–C68.
+- Cohen, J. (1988). *Statistical power analysis for the behavioral sciences* (2.ª ed.). Erlbaum.
+- Collins, G. S., Reitsma, J. B., Altman, D. G., & Moons, K. G. M. (2015). Transparent reporting of a multivariable prediction model for individual prognosis or diagnosis (TRIPOD): The TRIPOD statement. *BMJ, 350*, g7594.
+- Cook, R. D. (1977). Detection of influential observation in linear regression. *Technometrics, 19*(1), 15–18.
+- Cribari-Neto, F. (2004). Asymptotic inference under heteroskedasticity of unknown form. *Computational Statistics & Data Analysis, 45*(2), 215–233.
+- Echambadi, R., & Hess, J. D. (2007). Mean-centering does not alleviate collinearity problems in moderated multiple regression models. *Marketing Science, 26*(3), 438–445.
+- Ernst, A. F., & Albers, C. J. (2017). Regression assumptions in clinical psychology research practice—a systematic review of common misconceptions. *PeerJ, 5*, e3323.
+- Fisher, R. A. (1922). The goodness of fit of regression formulae, and the distribution of regression coefficients. *Journal of the Royal Statistical Society, 85*(4), 597–612.
+- Fox, J. (2016). *Applied regression analysis and generalized linear models* (3.ª ed.). Sage.
+- Galton, F. (1886). Regression towards mediocrity in hereditary stature. *Journal of the Anthropological Institute of Great Britain and Ireland, 15*, 246–263.
+- Gelman, A. (2008). Scaling regression inputs by dividing by two standard deviations. *Statistics in Medicine, 27*(15), 2865–2873.
+- Gelman, A., Hill, J., & Vehtari, A. (2020). *Regression and other stories*. Cambridge University Press.
+- Green, S. B. (1991). How many subjects does it take to do a regression analysis? *Multivariate Behavioral Research, 26*(3), 499–510.
+- Harrell, F. E. (2015). *Regression modeling strategies* (2.ª ed.). Springer.
+- Hoaglin, D. C., & Welsch, R. E. (1978). The hat matrix in regression and ANOVA. *The American Statistician, 32*(1), 17–22.
+- Hoerl, A. E., & Kennard, R. W. (1970). Ridge regression: Biased estimation for nonorthogonal problems. *Technometrics, 12*(1), 55–67.
+- Lang, T. A., & Altman, D. G. (2015). Basic statistical reporting for articles published in biomedical journals: The "Statistical Analyses and Methods in the Published Literature" or the SAMPL guidelines. *International Journal of Nursing Studies, 52*(1), 5–9.
+- Legendre, A.-M. (1805). *Nouvelles méthodes pour la détermination des orbites des comètes*. Firmin Didot.
+- Lindeløv, J. K. (2019). *Common statistical tests are linear models (or: how to teach stats)*. https://lindeloev.github.io/tests-as-linear/
+- Long, J. S., & Ervin, L. H. (2000). Using heteroscedasticity consistent standard errors in the linear regression model. *The American Statistician, 54*(3), 217–224.
+- Lumley, T., Diehr, P., Emerson, S., & Chen, L. (2002). The importance of the normality assumption in large public health data sets. *Annual Review of Public Health, 23*, 151–169.
+- MacKinnon, J. G., & White, H. (1985). Some heteroskedasticity-consistent covariance matrix estimators with improved finite sample properties. *Journal of Econometrics, 29*(3), 305–325.
+- Riley, R. D., Snell, K. I. E., Ensor, J., Burke, D. L., Harrell, F. E., Moons, K. G. M., & Collins, G. S. (2019). Minimum sample size for developing a multivariable prediction model: Part I – Continuous outcomes. *Statistics in Medicine, 38*(7), 1262–1275.
+- Tibshirani, R. (1996). Regression shrinkage and selection via the lasso. *Journal of the Royal Statistical Society: Series B, 58*(1), 267–288.
+- White, H. (1980). A heteroskedasticity-consistent covariance matrix estimator and a direct test for heteroskedasticity. *Econometrica, 48*(4), 817–838.
+- Yohai, V. J. (1987). High breakdown-point and high efficiency robust estimates for regression. *Annals of Statistics, 15*(2), 642–656.

@@ -1,0 +1,388 @@
+---
+titulo: "Prueba del signo"
+corto: "Prueba del signo"
+alias: ["sign test", "test del signo", "prueba de los signos", "test binomial de la mediana"]
+familia: dos-pareados
+orden: 30
+tipo: no paramétrico
+anio: 1710
+autores: "John Arbuthnot (1710); formalización moderna de Wilfrid J. Dixon y Alexander M. Mood (1946)"
+pregunta: "¿Es igual de probable que la diferencia pareada sea positiva que negativa, es decir, es cero la mediana de las diferencias?"
+resumen: "Cuenta cuántas diferencias pareadas son positivas y cuántas negativas y compara ese recuento con una binomial con probabilidad 1/2. Solo supone independencia entre pares, así que vale para datos ordinales y distribuciones asimétricas, y sirve también para contrastar la mediana de una muestra. Paga esa generalidad con poca eficiencia: 2/π ≈ 0.64 frente a la t bajo normalidad."
+respuesta: "Ordinal o cuantitativa; basta con saber si cada diferencia es positiva, negativa o nula"
+escala: [ordinal, continua]
+predictor: "Dos condiciones medidas en las mismas unidades (o una muestra frente a un valor de referencia)"
+diseno: "Pareado (medidas repetidas, pares emparejados) o una sola muestra"
+uso: 3
+usoNota: "Menos usado que el Wilcoxon de rangos con signo, pero es la opción coherente con escalas ordinales, preferencias y diferencias asimétricas; McNemar es su caso particular para pares binarios."
+requisitos:
+  - texto: "Pares (o observaciones) independientes entre sí"
+    critico: true
+    comprobar: "Por diseño: unidades distintas, sin agrupamiento ni dependencia temporal."
+    siFalla: "Modelos mixtos o GEE con respuesta binaria (signo) si hay agrupamiento."
+  - texto: "Cada diferencia puede clasificarse como positiva, negativa o nula"
+    critico: true
+    comprobar: "Basta con una escala ordinal en la que tenga sentido decir que una condición es mayor que la otra dentro de cada par."
+    siFalla: "Sin orden no hay prueba del signo; para categorías nominales pareadas, McNemar o Stuart-Maxwell."
+  - texto: "Bajo H₀, P(D > 0) = P(D < 0) para cada par (no hace falta distribución común ni simetría)"
+    critico: true
+    comprobar: "Es la hipótesis contrastada; los pares pueden tener distribuciones distintas mientras compartan la mediana."
+    siFalla: "No aplica."
+  - texto: "Tratamiento explícito de los ceros (diferencias nulas)"
+    critico: false
+    comprobar: "Contar las diferencias iguales a cero; con escalas de pocos puntos pueden ser muchas."
+    siFalla: "Lo habitual es descartarlos y reducir n; si son muchos, declara cuántos y considera métodos que los modelen, como la regresión ordinal."
+  - texto: "Número suficiente de diferencias no nulas para tener potencia"
+    critico: false
+    comprobar: "Con 5 o menos diferencias no nulas no se puede rechazar al 5 % bilateral: el valor p mínimo es 2·(1/2)⁵ = 0.0625."
+    siFalla: "Recoger más datos; con escala de intervalo y simetría plausible, Wilcoxon de rangos con signo."
+efecto: "Proporción de diferencias positivas π̂ = n₊/(n₊ + n₋) con IC de Clopper-Pearson; diferencia de proporciones de signos (n₊ − n₋)/n; mediana de las diferencias con IC por estadísticos de orden"
+alternativas: ["wilcoxon-signo-rango", "t-pareada", "binomial-exacto", "mcnemar", "bootstrap"]
+graficas: ["Pareados", "Histograma", "Barras", "DistribucionNula", "Forest"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Pareados from "../../components/graficas/Pareados.astro";
+import Histograma from "../../components/graficas/Histograma.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const dosTomas = [7, 5, 8, 4, 6, 3, 6, 9, 4, 5, 7, 3, 5, 8, 4];
+export const unaToma = [5, 4, 5, 4, 5, 4, 4, 5, 3, 5, 5, 5, 4, 5, 3];
+export const diferencias = [2, 1, 3, 0, 1, -1, 2, 4, 1, 0, 2, -2, 1, 3, 1];
+export const nulaBinomial = (() => {
+  const n = 13;
+  const v = [];
+  let c = 1;
+  for (let k = 0; k <= n; k++) {
+    for (let i = 0; i < c; i++) v.push(k);
+    c = (c * (n - k)) / (k + 1);
+  }
+  return v;
+})();
+
+## Qué pregunta responde
+
+La prueba del signo responde a la pregunta más elemental que se puede hacer con datos pareados: ¿mejora la mayoría? Para cada unidad solo registra si la diferencia entre las dos condiciones es positiva, negativa o nula, y comprueba si hay más positivas (o negativas) de las que cabría esperar por azar si los dos signos fueran igual de probables.
+
+Al descartar las magnitudes, sirve donde otros tests no pueden:
+
+- **Escalas ordinales**: dolor de 0 a 10, satisfacción, gravedad clínica en categorías. Pasar de 2 a 3 no es necesariamente lo mismo que pasar de 7 a 8, y la prueba del signo no lo presupone.
+- **Preferencias**: catadores que eligen entre dos productos, pacientes que prefieren un tratamiento u otro, jueces que comparan dos versiones.
+- **Diferencias muy asimétricas** o con atípicos extremos, donde el [Wilcoxon de rangos con signo](/tests/wilcoxon-signo-rango/) no puede interpretarse como test de la mediana.
+- **Mediana de una muestra**: ¿es la mediana del tiempo de espera distinta de 30 minutos? Se cuenta cuántas observaciones quedan por encima y por debajo de 30.
+- **Pares binarios**: el [test de McNemar](/tests/mcnemar/) es una prueba del signo aplicada a los pares discordantes.
+
+## Gráficas habituales
+
+El caso de esta página (datos ilustrativos): 15 receptores de trasplante hepático con temblor atribuido al tacrolimus toman, en orden aleatorio y durante cuatro semanas cada una, la formulación de liberación inmediata en dos tomas diarias y la de liberación prolongada en una toma diaria. Al final de cada periodo puntúan su temblor de 0 (nada) a 10 (máximo). Para cada paciente se anota la diferencia dos tomas − una toma: positiva si tiembla menos con una toma.
+
+<Galeria>
+
+<Pareados titulo="Temblor con cada formulación de tacrolimus" antes={dosTomas} despues={unaToma} nombres={["Dos tomas", "Una toma"]} etiquetaY="Temblor (0–10)" pie="Cada línea une las dos puntuaciones de un paciente. Mira el balance de direcciones, no las pendientes: 11 líneas bajan, 2 suben y 2 quedan planas (con una escala de enteros, muchas se superponen). Las medianas de las dos formulaciones coinciden (5), pero dentro de cada paciente predomina la mejora." />
+
+<Barras titulo="Dirección del cambio por paciente" categorias={["Menos temblor con una toma", "Sin cambio", "Más temblor con una toma"]} series={[{ nombre: "Pacientes", valores: [11, 2, 2] }]} etiquetaY="Número de pacientes" pie="Es todo lo que usa la prueba del signo. Si las dos formulaciones fueran equivalentes, mejoras y empeoramientos se repartirían más o menos por igual entre los 13 pacientes con cambio; los dos sin cambio se dejan aparte." />
+
+<Histograma titulo="Diferencias dos tomas − una toma" grupos={[{ nombre: "Diferencias", valores: diferencias }]} clases={7} densidad={false} lineas={[{ valor: 0, etiqueta: "Sin cambio" }]} etiquetaX="Diferencia en la escala de temblor (puntos)" pie="El test no exige ninguna forma, pero el histograma muestra si el efecto es consistente: casi toda la masa está a la derecha del cero, con mejoras de 1 o 2 puntos. Una cola larga hacia un solo lado impediría leer un Wilcoxon como test de la mediana." />
+
+<DistribucionNula titulo="Binomial(13, 1/2): número de mejoras bajo H₀" dist="empirica" valores={nulaBinomial} observado={11} colas="dos" etiquetaX="Pacientes con menos temblor con una toma" simulado={false} pie="Distribución exacta (no simulada) del número de mejoras entre 13 pacientes con cambio si las formulaciones fueran equivalentes, como contar caras en 13 lanzamientos de una moneda. Las colas con 11, 12 o 13 y con 0, 1 o 2 suman 184/8192 = 0.0225." />
+
+<Forest titulo="Proporción de pacientes que mejoran (entre los que cambian)" referencia={0.5} filas={[{ etiqueta: "11/13 (IC exacto de Clopper-Pearson)", est: 0.846, li: 0.546, ls: 0.981 }]} etiquetaX="Proporción con menos temblor con una toma" pie="Centra la atención en la estimación y su incertidumbre, no en el valor p. La línea en 0.5 es lo esperado si ninguna formulación fuera mejor; el intervalo no la toca, pero su anchura recuerda que 13 pacientes dan una estimación imprecisa." />
+
+</Galeria>
+
+## Origen e historia
+
+Es el contraste de significación más antiguo que se conoce. En 1710, John Arbuthnot, médico de la reina Ana y amigo de Swift, publicó en las *Philosophical Transactions* "An argument for Divine Providence, taken from the constant regularity observ'd in the births of both sexes". Revisó los bautismos de Londres de 1629 a 1710 y observó que en los 82 años habían nacido más niños que niñas. Si el sexo fuera cuestión de azar con probabilidad 1/2, la probabilidad de que ocurriera eso 82 años seguidos sería $(1/2)^{82} \approx 2 \times 10^{-25}$. Concluyó que no era azar, sino providencia.
+
+El razonamiento contiene todos los elementos de un test moderno: una hipótesis nula (azar con probabilidad 1/2), un estadístico (número de años con exceso de varones), su distribución bajo $H_0$ (binomial) y un valor p unilateral. La conclusión teológica era otra cuestión: rechazar $H_0$ no prueba ninguna alternativa concreta, y una probabilidad de nacimiento masculino algo mayor que 1/2 explica los datos sin recurrir a la providencia.
+
+La formalización moderna como test de la mediana de diferencias pareadas se debe a Dixon y Mood (1946), que dieron tablas, discutieron la potencia y lo propusieron como prueba rápida para la industria y la investigación aplicada.
+
+## Intuición
+
+Si un tratamiento no hace nada, en cada par es igual de probable que la diferencia salga positiva que negativa, como al lanzar una moneda. Con 13 pares con cambio, el número de positivos debería rondar 6 o 7. Si salen 11, la pregunta es si eso es raro para una moneda equilibrada: ¿con qué frecuencia salen 11 caras o más (o 2 o menos) en 13 lanzamientos?
+
+Como solo importa la dirección, da igual que una diferencia sea 0.1 o 100. Eso tiene dos caras. Por un lado, el test es inmune a atípicos y válido con cualquier escala ordinal. Por otro, desperdicia información cuando las magnitudes sí son fiables, y por eso necesita más datos que la t o el Wilcoxon para detectar el mismo efecto.
+
+## Hipótesis
+
+Sean $D_i = X_i - Y_i$, $i = 1,\dots,N$, diferencias independientes. Llama $\pi = P(D > 0 \mid D \neq 0)$.
+
+$$
+H_0: P(D_i > 0) = P(D_i < 0) \;\;\text{para todo } i \quad \Longleftrightarrow \quad \pi = \tfrac12 .
+$$
+
+- Bilateral: $H_1: \pi \neq 1/2$.
+- Unilaterales: $H_1: \pi > 1/2$ (predominan las diferencias positivas) o $H_1: \pi < 1/2$.
+
+**Relación con la mediana.** Si $D$ es continua, $H_0$ equivale a que la mediana de $D$ sea 0. Para una muestra, $D_i = X_i - m_0$ y $H_0$ es que la mediana de $X$ vale $m_0$.
+
+Las $D_i$ no tienen por qué tener la misma distribución: basta con que todas tengan mediana cero bajo $H_0$. Es un supuesto más débil que el del Wilcoxon (simetría) o el de la t (normalidad).
+
+## Estadístico de contraste
+
+Descarta las diferencias nulas. Sean $n_+$ y $n_-$ el número de diferencias positivas y negativas, y $n = n_+ + n_-$.
+
+$$
+S = n_+ \;\sim\; \operatorname{Binomial}(n, \tfrac12) \quad \text{bajo } H_0, \text{ condicionando a } n .
+$$
+
+**Valor p exacto.**
+
+- Unilateral ($H_1: \pi > 1/2$): $p = P(S \ge n_+) = \sum_{k=n_+}^{n} \binom{n}{k} 2^{-n}$.
+- Bilateral: $p = 2 \min\lbrace P(S \le n_+), P(S \ge n_+) \rbrace$, con tope en 1. Como la binomial con $1/2$ es simétrica, es lo mismo que $2 P(S \le \min(n_+, n_-))$.
+
+**Aproximación normal.** Para $n$ grande (por encima de 25 o 30 aproximadamente),
+
+$$
+z = \frac{\lvert n_+ - n/2 \rvert - 0.5}{\sqrt{n/4}} = \frac{\lvert n_+ - n_- \rvert - 1}{\sqrt{n}} ,
+$$
+
+con la corrección por continuidad de 0.5. Sin corrección se obtiene $z^2 = (n_+ - n_-)^2 / n$, que es el estadístico de McNemar.
+
+**Valor p medio (mid-p).** La binomial es discreta y el test exacto es conservador: su tamaño real suele quedar por debajo de α. El **mid-p** resta la mitad de la probabilidad del valor observado: $p_{\text{mid}} = 2[P(S \le n_-) - \tfrac12 P(S = n_-)]$ en la cola menor. No garantiza $\le \alpha$, pero en promedio se acerca más al nivel nominal. Es una opción defendible si se declara.
+
+**Ceros.** Lo estándar es descartarlos (se condiciona en el número de diferencias no nulas). Otras opciones son repartirlos entre positivos y negativos, que es conservador, o tratar el cero como evidencia a favor de $H_0$. Con muchos ceros la elección importa. Coakley y Heise (1996) compararon varias estrategias.
+
+**IC para la mediana.** Invirtiendo el test se obtiene un intervalo por estadísticos de orden de las $N$ diferencias. Si $k$ es el mayor entero con $P(\operatorname{Bin}(N, 1/2) \le k - 1) \le \alpha/2$,
+
+$$
+\left[ D_{(k)},\; D_{(N - k + 1)} \right]
+$$
+
+tiene confianza al menos $1 - 2P(\operatorname{Bin}(N,1/2) \le k-1)$, para cualquier distribución continua. Es el mismo intervalo de la mediana de una muestra que usan muchos programas.
+
+## Requisitos y supuestos en detalle
+
+**Independencia entre pares.** Es el único supuesto crítico de verdad. La binomial cuenta ensayos independientes; si los pares están agrupados (pacientes de un mismo médico, mediciones de un mismo laboratorio), la varianza real del recuento es mayor y el valor p queda sesgado a la baja.
+
+**Escala ordinal dentro del par.** Basta con poder decir cuál de los dos valores es mayor. No hace falta que las diferencias sean comparables entre pares.
+
+**Sin supuesto de distribución común ni simetría.** Cada par puede tener su propia distribución; solo se exige que bajo $H_0$ todos tengan mediana nula de la diferencia. Esto hace el test válido con diferencias muy asimétricas, con datos censurados en un extremo (si se conoce el signo) y con mezclas de poblaciones.
+
+**Diferencias nulas.** No invalidan nada si se descartan, pero reducen $n$ y la potencia. Con escalas de pocos puntos puede perderse una fracción grande de la muestra.
+
+**Tamaño mínimo.** Con $n \le 5$ diferencias no nulas, ni siquiera el resultado más extremo da $p \le 0.05$ bilateral: el mínimo es $2 \cdot 2^{-5} = 0.0625$. Unilateral, hacen falta al menos 5.
+
+## Cómo comprobar los supuestos
+
+- **Independencia**: por diseño.
+- **Ceros**: cuenta y reporta cuántos hay. Si son más del 10 % o 20 % de los pares, discute cómo afectan a la interpretación.
+- **Gráfico de pares y de las diferencias**: aunque el test no necesita normalidad ni simetría, los gráficos muestran si el efecto es consistente (muchas diferencias pequeñas del mismo signo) o dominado por unas pocas.
+- **Elección entre signo y Wilcoxon**: no la decidas con un test de simetría. Decide por la escala. Si las magnitudes de las diferencias son interpretables y la simetría bajo $H_0$ es plausible (por aleatorización del orden), el Wilcoxon gana potencia. Si no, usa la prueba del signo.
+
+## Robustez y qué hacer si fallan
+
+**Eficiencia relativa asintótica.** La eficiencia relativa asintótica (ERA) es el cociente límite de tamaños muestrales necesarios para igualar la potencia frente a alternativas próximas. Para la prueba del signo frente a la t, con diferencias de densidad $f$ y varianza $\sigma^2$, vale $4\sigma^2 f(0)^2$:
+
+<div className="tabla-desplazable">
+
+| Distribución de las diferencias | Signo frente a t | Signo frente a Wilcoxon |
+|---|---|---|
+| Normal | $2/\pi \approx 0.637$ | $2/3$ |
+| Uniforme | $1/3$ | $1/3$ |
+| Logística | $\pi^2/12 \approx 0.822$ | $3/4$ |
+| Laplace (doble exponencial) | $2$ | $4/3$ |
+| Cauchy | $\infty$ | $4/3$ |
+
+</div>
+
+Bajo normalidad, la prueba del signo necesita unas $1/0.637 \approx 1.57$ veces más pares que la t. Con colas pesadas (Laplace) es la más eficiente de las tres. Para distribuciones simétricas y unimodales, la ERA frente a la t nunca baja de $1/3$.
+
+**Atípicos.** Inmune: un atípico solo cuenta como un signo.
+
+**Dependencia.** No hay robustez frente a la dependencia. Si los pares se agrupan, usa modelos para respuesta binaria con efectos aleatorios.
+
+**Si interesa otra cosa.** Para la media de las diferencias, [t pareada](/tests/t-pareada/) o [bootstrap](/tests/bootstrap/). Para la pseudomediana con escala de intervalo y simetría, [Wilcoxon de rangos con signo](/tests/wilcoxon-signo-rango/).
+
+## Tamaño del efecto e intervalos
+
+- **Proporción de diferencias positivas** $\hat\pi = n_+ / n$ con IC exacto de Clopper-Pearson (o de Wilson). Es la medida natural del test: "el 85 % de los pacientes con cambio mejoró". Su versión centrada, $(n_+ - n_-)/n = 2\hat\pi - 1$, va de −1 a 1 y es el análogo pareado del delta de Cliff (dominancia dentro del par).
+- **Mediana de las diferencias** con IC por estadísticos de orden. Con datos continuos es la estimación natural. Con escalas discretas el intervalo es grueso, y hay que reportarlo con cautela.
+- **Odds de mejora** $n_+/n_-$, útil en ensayos cruzados de preferencias.
+
+Como en todos los tests, el valor p no es un tamaño del efecto. Con $n$ grande, una $\hat\pi$ de 0.53 puede ser significativa y clínicamente irrelevante.
+
+## Potencia y tamaño muestral
+
+Bajo una alternativa con $\pi = P(D > 0 \mid D \neq 0)$, $S \sim \operatorname{Bin}(n, \pi)$ y la potencia exacta es la probabilidad de caer en la región de rechazo. La aproximación normal habitual para el número de diferencias **no nulas** es
+
+$$
+n \approx \frac{\left( z_{1-\alpha/2} \cdot 0.5 + z_{1-\beta}\sqrt{\pi(1-\pi)} \right)^2}{(\pi - 0.5)^2} .
+$$
+
+**Ejemplo.** Para detectar $\pi = 0.70$ con α = 0.05 bilateral y potencia 0.80:
+
+$$
+n \approx \frac{(1.960 \cdot 0.5 + 0.842 \sqrt{0.21})^2}{0.2^2} = \frac{(0.980 + 0.386)^2}{0.04} = 46.6 \;\Rightarrow\; 47 .
+$$
+
+El cálculo exacto con la binomial da que el primer $n$ que alcanza 0.80 es 49 (con 32 o más signos en una dirección; potencia 0.810). La potencia exacta oscila en dientes de sierra al crecer $n$, por la discreción de la binomial. Si se esperan ceros, hay que inflar el tamaño: con un 15 % de ceros previstos, $49 / 0.85 \approx 58$ pares. Programas: `pwr::pwr.p.test` con la $h$ de Cohen, G*Power (binomial exacta, una proporción frente a 0.5) o simulación directa.
+
+## Ejemplo resuelto
+
+Quince receptores de trasplante hepático estables, con temblor atribuido al tacrolimus, toman en orden aleatorio y durante cuatro semanas cada una la formulación de liberación inmediata en dos tomas diarias y la de liberación prolongada en una toma diaria. Al final de cada periodo puntúan su temblor en una escala de 0 a 10 (datos ilustrativos). Con una escala así, la diferencia entre 2 y 3 no tiene por qué equivaler a la diferencia entre 7 y 8, así que solo se usa la dirección del cambio: $D = \text{dos tomas} - \text{una toma}$, y $D > 0$ significa menos temblor con una toma.
+
+<div className="tabla-desplazable">
+
+| Paciente | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Dos tomas | 7 | 5 | 8 | 4 | 6 | 3 | 6 | 9 | 4 | 5 | 7 | 3 | 5 | 8 | 4 |
+| Una toma | 5 | 4 | 5 | 4 | 5 | 4 | 4 | 5 | 3 | 5 | 5 | 5 | 4 | 5 | 3 |
+| $D$ | 2 | 1 | 3 | 0 | 1 | −1 | 2 | 4 | 1 | 0 | 2 | −2 | 1 | 3 | 1 |
+| Signo | + | + | + | 0 | + | − | + | + | + | 0 | + | − | + | + | + |
+
+</div>
+
+**Paso 1. Contar signos.** $n_+ = 11$, $n_- = 2$ y 2 ceros. Se descartan los ceros: $n = 13$.
+
+**Paso 2. Distribución bajo $H_0$.** $S \sim \operatorname{Bin}(13, 1/2)$, con $2^{13} = 8192$ secuencias de signos equiprobables.
+
+**Paso 3. Probabilidad de la cola.** Resultados tan extremos o más en la dirección observada: 11, 12 o 13 positivos, o lo que es lo mismo, 2, 1 o 0 negativos:
+
+$$
+P(S \ge 11) = \frac{\binom{13}{0} + \binom{13}{1} + \binom{13}{2}}{8192} = \frac{1 + 13 + 78}{8192} = \frac{92}{8192} = 0.01123 .
+$$
+
+**Paso 4. Valor p bilateral.** $p = 2 \cdot 0.01123 = 0.0225$. Se rechaza $H_0$ al 5 %. El valor p unilateral, adecuado solo si la hipótesis direccional se fijó de antemano, es 0.0112.
+
+**Paso 5. Variantes.**
+
+- Mid-p bilateral: $2\,[P(S \le 1) + \tfrac12 P(S = 2)] = 2\,[14 + 39]/8192 = 0.0129$.
+- Aproximación normal con corrección: $z = (\lvert 11 - 2 \rvert - 1)/\sqrt{13} = 2.219$, $p = 0.0265$. Con $n = 13$ es preferible el exacto.
+- Repartiendo los dos ceros (uno a cada lado): 12 frente a 3 con $n = 15$, $p = 0.0352$, más conservador.
+
+**Paso 6. Tamaño del efecto.** $\hat\pi = 11/13 = 0.846$, con IC 95 % de Clopper-Pearson $[0.546,\ 0.981]$. Diferencia de signos: $(11 - 2)/13 = 0.69$.
+
+**Paso 7. Mediana de las diferencias.** Ordenadas, las 15 diferencias son −2, −1, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 4, con mediana 1. Para el IC 95 % con $N = 15$: $P(\operatorname{Bin}(15, 1/2) \le 3) = 0.0176$ y $P(\le 4) = 0.0592$, así que $k = 4$ y el IC es $[D_{(4)}, D_{(12)}] = [0,\ 2]$, con confianza 0.965.
+
+**Interpretación.** De los 13 pacientes cuyo temblor cambió, 11 tuvieron menos temblor con la formulación de una toma (prueba del signo exacta, $p = 0.022$; 85 % de mejoras, IC 95 % de 55 % a 98 %). La diferencia típica fue de un punto en la escala.
+
+<Nota tipo="idea">
+El IC de la mediana incluye el 0 aunque el test rechace. No es una contradicción. El test se refiere a $\pi = P(D > 0 \mid D \neq 0)$, que es claramente mayor que 1/2. El intervalo se refiere a la mediana de **todas** las diferencias, incluidos los ceros, y con una escala de enteros y dos ceros la mediana poblacional podría ser 0 aunque las mejoras predominen sobre los empeoramientos. Con datos continuos sin ceros ambas cosas coinciden; con datos discretos hay que decir cuál de las dos se reporta.
+</Nota>
+
+Otro detalle: la mediana de las diferencias (1) no es la diferencia de medianas, que aquí es $5 - 5 = 0$. Con datos pareados, la pregunta relevante casi siempre es la primera.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo resuelto">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy statsmodels
+import numpy as np
+from scipy import stats
+from statsmodels.stats.descriptivestats import sign_test
+
+# Temblor (0-10) con cada formulación de tacrolimus (datos ilustrativos)
+dos_tomas = np.array([7, 5, 8, 4, 6, 3, 6, 9, 4, 5, 7, 3, 5, 8, 4])
+una_toma  = np.array([5, 4, 5, 4, 5, 4, 4, 5, 3, 5, 5, 5, 4, 5, 3])
+d = dos_tomas - una_toma                     # positivo = menos temblor con una toma
+pos, neg = (d > 0).sum(), (d < 0).sum()
+print(pos, neg, (d == 0).sum())              # 11 2 2
+
+# Prueba del signo exacta: binomial con n = 13 diferencias no nulas
+res = stats.binomtest(pos, pos + neg, p=0.5)
+print(round(res.pvalue, 4))                  # 0.0225
+print(round(stats.binomtest(pos, pos + neg, alternative="greater").pvalue, 4))  # 0.0112
+
+# Valor p medio (mid-p), bilateral
+n = pos + neg
+midp = 2 * (stats.binom.cdf(neg - 1, n, 0.5) + 0.5 * stats.binom.pmf(neg, n, 0.5))
+print(round(midp, 4))                        # 0.0129
+
+# IC 95 % de Clopper-Pearson para P(D > 0 | D distinto de 0)
+ic = res.proportion_ci(method="exact")
+print(round(pos / n, 3), round(ic.low, 3), round(ic.high, 3))   # 0.846 0.546 0.981
+
+# statsmodels: M = (pos - neg) / 2 y el mismo valor p
+print(sign_test(d, mu0=0))                   # (4.5, 0.0225)
+
+# IC 95 % para la mediana de las 15 diferencias por estadísticos de orden
+ds = np.sort(d)
+k = 4                                        # P(Bin(15, 0.5) <= 3) = 0.0176
+print(ds[k - 1], ds[len(d) - k], round(1 - 2 * stats.binom.cdf(k - 1, len(d), 0.5), 4))
+# 0 2 0.9648
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+dos_tomas <- c(7, 5, 8, 4, 6, 3, 6, 9, 4, 5, 7, 3, 5, 8, 4)
+una_toma  <- c(5, 4, 5, 4, 5, 4, 4, 5, 3, 5, 5, 5, 4, 5, 3)
+d <- dos_tomas - una_toma
+pos <- sum(d > 0); neg <- sum(d < 0)          # 11 y 2
+
+# Prueba del signo = test binomial exacto sobre las diferencias no nulas
+binom.test(pos, pos + neg, p = 0.5)
+# number of successes = 11, number of trials = 13, p-value = 0.02246
+# 95 percent confidence interval: 0.5455 0.9808
+
+# Unilateral (si la dirección se fijó de antemano)
+binom.test(pos, pos + neg, alternative = "greater")$p.value   # 0.01123
+
+# Con DescTools: misma prueba y un IC para la mediana de las diferencias
+# install.packages("DescTools")
+library(DescTools)
+SignTest(dos_tomas, una_toma)
+# S = 11, number of differences = 13, p-value = 0.02246
+
+# Mediana de una muestra frente a un valor de referencia (por ejemplo, 4)
+SignTest(dos_tomas, mu = 4)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> En un ensayo cruzado con 15 receptores de trasplante hepático, 11 refirieron menos temblor con tacrolimus de una toma diaria que con el de dos tomas, 2 más temblor y 2 ninguna diferencia. Prueba del signo exacta (excluidos los empates): 11 de 13, p = .022 (bilateral). La proporción de mejoras fue 0.85 (IC 95 % de Clopper-Pearson [0.55, 0.98]) y la mediana de las diferencias, 1 punto (IC 95 % [0, 2]).
+
+Qué no omitir:
+
+- **Número de pares, de ceros y cómo se trataron.**
+- **Exacto o aproximado**, y si se usó mid-p.
+- **Uni o bilateral**, y si el contraste unilateral se fijó antes de ver los datos.
+- **Un tamaño del efecto con IC**: la proporción de mejoras o la mediana de las diferencias.
+
+## Errores frecuentes
+
+1. **Elegir el Wilcoxon por defecto con escalas ordinales cortas.** El Wilcoxon ordena magnitudes de las diferencias que no son comparables en una escala Likert. La prueba del signo es la opción coherente con la escala.
+2. **Descartarla por "poco potente" sin mirar la distribución.** Con colas pesadas es más eficiente que el Wilcoxon y que la t.
+3. **Olvidar los ceros**: no reportar cuántos hubo o incluirlos en $n$ como si fueran éxitos o fracasos.
+4. **Usar la aproximación normal con $n$ pequeño.** El cálculo exacto es trivial con cualquier programa.
+5. **Interpretar el rechazo como diferencia de medianas entre condiciones.** Lo que se contrasta es la mediana de las diferencias, o la probabilidad de mejora, no la diferencia de medianas de cada condición. En el ejemplo, las medianas de las dos formulaciones coinciden.
+6. **Aplicarla a grupos independientes.** Exige un emparejamiento real. Para grupos independientes, la [mediana de Mood](/tests/mediana-mood/) o el [Mann-Whitney](/tests/mann-whitney/).
+7. **Elegir el contraste unilateral después de ver los datos** para pasar de $p = 0.04$ a $p = 0.02$.
+
+## Variantes, extensiones y estado del arte
+
+- **[McNemar](/tests/mcnemar/)**: prueba del signo para pares binarios, aplicada a los pares discordantes.
+- **[Binomial exacto](/tests/binomial-exacto/)**: la prueba del signo es un binomial exacto con $p_0 = 1/2$. Con otro $p_0$ se contrastan cuantiles distintos de la mediana (prueba de cuantiles).
+- **Test de tendencia de Cox-Stuart**: aplica la prueba del signo a pares de observaciones separadas medio periodo para detectar tendencia en una serie.
+- **Mid-p y tests aleatorizados**: el mid-p reduce el conservadurismo de la binomial; la aleatorización en el borde consigue tamaño exacto α a costa de introducir azar en la decisión, por lo que casi no se usa en la práctica.
+- **Prueba del signo estratificada o con covariables**: modelos logísticos para la probabilidad de mejora con efectos aleatorios cuando hay agrupamiento.
+- **Versión bayesiana**: modelo beta-binomial para $\pi$, con prior uniforme $\operatorname{Beta}(1, 1)$, y factor de Bayes para $\pi = 1/2$ frente a $\pi \neq 1/2$. Es inmediato porque la verosimilitud es binomial.
+- **IC de la mediana con interpolación** (Hettmansperger y Sheather, 1986): suavizan la discreción del intervalo por estadísticos de orden para obtener una confianza más cercana a la nominal.
+
+## Uso en la literatura
+
+Su uso explícito es menor que el del Wilcoxon de rangos con signo, pero aparece en estudios de preferencias, en análisis sensorial (catas), en ensayos cruzados con resultados ordinales y en análisis rápidos de calidad industrial. Como McNemar, su forma binaria, está muy presente en estudios diagnósticos pareados. En estadística matemática es el ejemplo canónico de test exacto, libre de distribución y de eficiencia relativa asintótica conocida.
+
+Las guías de reporte no lo tratan por separado; SAMPL y APA piden, como para cualquier test, identificar el procedimiento, el número de observaciones usadas (aquí, tras excluir los ceros) y una estimación con IC.
+
+## Referencias
+
+- Arbuthnot, J. (1710). An argument for Divine Providence, taken from the constant regularity observ'd in the births of both sexes. *Philosophical Transactions of the Royal Society of London*, 27, 186–190.
+- Coakley, C. W. y Heise, M. A. (1996). Versions of the sign test in the presence of ties. *Biometrics*, 52(4), 1242–1251.
+- Conover, W. J. (1999). *Practical Nonparametric Statistics* (3.ª ed.). Wiley.
+- Dixon, W. J. y Mood, A. M. (1946). The statistical sign test. *Journal of the American Statistical Association*, 41(236), 557–566.
+- Hettmansperger, T. P. y Sheather, S. J. (1986). Confidence intervals based on interpolated order statistics. *Statistics & Probability Letters*, 4(2), 75–79.
+- Hollander, M., Wolfe, D. A. y Chicken, E. (2014). *Nonparametric Statistical Methods* (3.ª ed.). Wiley.
+- Lehmann, E. L. (2006). *Nonparametrics: Statistical Methods Based on Ranks* (ed. revisada). Springer.
+- Noether, G. E. (1987). Sample size determination for some common nonparametric tests. *Journal of the American Statistical Association*, 82(398), 645–647.

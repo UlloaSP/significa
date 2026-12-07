@@ -1,0 +1,386 @@
+---
+titulo: "Test de la mediana de Mood"
+corto: "Mediana de Mood"
+alias: ["Mood's median test", "test de la mediana", "prueba de la mediana de Brown-Mood", "median test"]
+familia: k-independientes
+orden: 40
+tipo: no paramétrico
+anio: 1950
+autores: "Alexander M. Mood (1950); generalización de George W. Brown y Alexander M. Mood (1951)"
+pregunta: "¿Tienen dos o más grupos independientes la misma mediana, a juzgar por la proporción de observaciones de cada grupo que superan la mediana común?"
+resumen: "Calcula la mediana de todos los datos juntos, cuenta en cada grupo cuántas observaciones quedan por encima y por debajo, y contrasta la tabla 2×k resultante con χ² o con un test exacto. Solo usa un bit por observación, así que es muy robusto (tolera atípicos y valores censurados en los extremos), pero tiene poca potencia."
+respuesta: "Ordinal o cuantitativa; basta con saber si cada valor está por encima o por debajo de la mediana común"
+escala: [ordinal, continua]
+predictor: "Factor con dos o más niveles independientes"
+diseno: "k grupos independientes, entre sujetos"
+uso: 2
+usoNota: "Aparece sobre todo en manuales y en algunos campos aplicados (control de calidad, análisis de tiempos); en investigación suele preferirse Kruskal-Wallis o Mann-Whitney por su mayor potencia."
+requisitos:
+  - texto: "Observaciones independientes dentro y entre grupos"
+    critico: true
+    comprobar: "Por diseño: aleatorización, sin medidas repetidas ni agrupamiento."
+    siFalla: "Modelos mixtos para respuesta binaria (por encima o por debajo) si hay agrupamiento; Friedman o Cochran si las medidas son repetidas."
+  - texto: "Respuesta al menos ordinal"
+    critico: true
+    comprobar: "Por la naturaleza de la variable."
+    siFalla: "χ² de independencia para variables nominales."
+  - texto: "Bajo H₀, todas las poblaciones tienen la misma mediana; para que el nivel sea exacto, la misma distribución"
+    critico: true
+    comprobar: "La validez exacta (condicional) se tiene si F₁ = … = F_k; si solo coinciden las medianas pero difieren la forma o la dispersión cerca de la mediana, el nivel puede desviarse."
+    siFalla: "Modificación de Fligner y Rust (1982) o regresión cuantílica con errores típicos robustos."
+  - texto: "Frecuencias esperadas suficientes para la aproximación χ² (orientativamente, todas al menos 5)"
+    critico: false
+    comprobar: "Las esperadas son la mitad (aproximadamente) del tamaño de cada grupo; con grupos menores que 10 no se cumple."
+    siFalla: "Test exacto de Fisher (2×2) o de Fisher-Freeman-Halton (2×k), o permutación."
+  - texto: "Tratamiento declarado de los valores iguales a la mediana común"
+    critico: false
+    comprobar: "Contar cuántas observaciones coinciden con la mediana común; con datos discretos pueden ser muchas."
+    siFalla: "Asignarlas a la categoría inferior (convención habitual), descartarlas o informar de ambos resultados si cambian la conclusión."
+efecto: "V de Cramér de la tabla 2×k; proporción de observaciones por encima de la mediana común en cada grupo con IC; diferencias de medianas con IC bootstrap; odds ratio con dos grupos"
+alternativas: ["kruskal-wallis", "mann-whitney", "regresion-cuantilica", "bootstrap", "fisher-exacto", "chi-cuadrado-independencia"]
+graficas: ["Cajas", "Barras", "Mosaico", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Mosaico from "../../components/graficas/Mosaico.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const centroA = [74, 109, 51, 152, 83, 190, 66, 97];
+export const centroB = [131, 214, 118, 247, 168, 102, 156, 293];
+export const centroC = [45, 79, 92, 38, 126, 60, 33, 144];
+
+## Qué pregunta responde
+
+El test de la mediana de Mood responde a esta pregunta: si juntamos todas las observaciones y trazamos una línea en su mediana, ¿se reparte cada grupo por igual a ambos lados, o hay grupos que quedan sistemáticamente por encima? Es la forma más directa de comparar medianas de dos o más grupos independientes sin suponer nada sobre la forma de las distribuciones.
+
+Su ventaja única es que **solo necesita saber si cada valor está por encima o por debajo de la mediana común**. Eso lo hace aplicable en situaciones en las que otros tests no pueden calcularse:
+
+- **Datos censurados en los extremos**: tiempos de espera registrados como "más de 120 min", concentraciones "por debajo del límite de detección", pruebas de resistencia detenidas antes de la rotura. Mientras la censura no alcance la mediana, el test usa exactamente la misma información que con datos completos.
+- **Colas extremadamente pesadas o atípicos groseros**: un valor de 10 000 cuenta igual que uno de 31.
+- **Control de calidad y procesos**: comparar varias líneas, turnos o proveedores con una prueba muy robusta.
+- **Escalas ordinales** con muchas categorías.
+
+En cambio, cuando los datos están completos y son razonablemente regulares, desperdicia mucha información. Por eso [Kruskal-Wallis](/tests/kruskal-wallis/) (para $k$ grupos) y [Mann-Whitney](/tests/mann-whitney/) (para dos) suelen ser preferibles, aunque contrasten una hipótesis algo distinta.
+
+## Gráficas habituales
+
+El caso que recorre la página: días en lista de espera desde la inclusión hasta el trasplante hepático en tres centros (A, B y C), con 8 pacientes trasplantados elegidos al azar en cada uno. Datos ilustrativos.
+
+<Galeria>
+
+<Cajas titulo="Días en lista de espera por centro" grupos={[{ nombre: "Centro A", valores: centroA }, { nombre: "Centro B", valores: centroB }, { nombre: "Centro C", valores: centroC }]} modo="caja" puntos etiquetaY="Días en lista" pie="Medianas, dispersión y asimetría de cada centro. La mediana común de los 24 pacientes es 105.5 días: el centro B tiene casi toda su caja por encima; A y C, la mayor parte por debajo. B es además el más disperso, y cajas de anchura muy distinta comprometen el nivel exacto del test." />
+
+<Barras titulo="Pacientes por encima y por debajo de la mediana común" categorias={["Centro A", "Centro B", "Centro C"]} series={[{ nombre: "Más de 105.5 días", valores: [3, 7, 2] }, { nombre: "105.5 días o menos", valores: [5, 1, 6] }]} modo="agrupadas" etiquetaY="Pacientes" pie="Es la tabla que analiza el test. Si los tres centros tuvieran la misma mediana, cada uno tendría unos 4 pacientes a cada lado; B se aparta más que los otros." />
+
+<Mosaico titulo="Tabla 2×3 con residuos de Pearson" filas={["Más de M", "M o menos"]} columnas={["A", "B", "C"]} tabla={[[3, 7, 2], [5, 1, 6]]} residuos pie="El color de cada casilla es su residuo de Pearson, (observado − esperado)/√esperado, e indica qué centros causan la asociación: B +1.5 y −1.5 (exceso por encima de la mediana común M); C −1.0 y +1.0; A −0.5 y +0.5. Ninguno es extremo con estas frecuencias." />
+
+<DistribucionNula titulo="Distribución χ² con 2 gl bajo H₀" dist="chi2" gl={2} observado={7} colas="derecha" etiquetaX="χ²" pie="Dónde cae el estadístico observado, 7.0, respecto a la referencia asintótica. Con frecuencias esperadas de 4 por casilla esta referencia es solo aproximada; el valor p exacto se calcula en el ejemplo resuelto." />
+
+</Galeria>
+
+## Origen e historia
+
+Alexander M. Mood presentó el test en su manual *Introduction to the Theory of Statistics* (1950), y Brown y Mood (1951) lo generalizaron en el Second Berkeley Symposium a contrastes sobre medianas en modelos lineales, de ahí el nombre "test de Brown-Mood" en parte de la literatura. La idea de dicotomizar en la mediana conjunta y analizar la tabla resultante aparece también en otros autores de finales de los cuarenta, y la versión exacta de dos grupos equivale a aplicar el test exacto de Fisher a la tabla 2×2 resultante.
+
+El interés teórico llegó con el cálculo de su eficiencia, idéntica a la de la [prueba del signo](/tests/prueba-signo/), y con su papel en la teoría de los tests de rangos: es el test de scores asociado a una función de scores escalón. Su declive práctico es más reciente. Freidlin y Gastwirth (2000) preguntaron en *The American Statistician* si debería "retirarse del uso general" y concluyeron que, salvo en casos concretos, sí, por su baja potencia frente a las alternativas de rangos.
+
+## Intuición
+
+Calcula la mediana $M$ de las $N$ observaciones. Por definición, aproximadamente la mitad de los datos queda por encima de $M$. Si todos los grupos proceden de poblaciones con la misma mediana, cada grupo debería tener también la mitad de sus observaciones por encima, salvo variaciones por azar. Si un grupo tiene casi todas sus observaciones por encima, su mediana probablemente es mayor.
+
+El problema se reduce a una **tabla de contingencia** 2×k (por encima o no de $M$, frente a grupo) y a preguntar si las proporciones por encima difieren entre grupos. Es un [χ² de independencia](/tests/chi-cuadrado-independencia/) sobre una variable dicotomizada.
+
+La pérdida de potencia también se entiende con esta imagen: un valor que está justo por encima de $M$ y otro que está muy por encima cuentan lo mismo. Toda la información sobre cuánto se alejan de la mediana se tira.
+
+## Hipótesis
+
+Sean $k$ poblaciones independientes con distribuciones $F_1,\dots,F_k$ y medianas $\theta_1,\dots,\theta_k$.
+
+$$
+H_0: \theta_1 = \theta_2 = \dots = \theta_k \qquad \text{frente a} \qquad H_1: \text{al menos una } \theta_j \text{ es distinta.}
+$$
+
+Con dos grupos se puede plantear una alternativa unilateral ($\theta_2 > \theta_1$) usando el test exacto de Fisher unilateral o el z de proporciones con signo.
+
+**Matiz sobre la nula.** La distribución condicional exacta (hipergeométrica multivariante) es válida si $F_1 = \dots = F_k$. Si solo coinciden las medianas pero las distribuciones difieren en dispersión o forma cerca de la mediana, la proporción esperada por encima de la mediana muestral común sigue tendiendo a 1/2 en cada grupo, pero la varianza de los recuentos ya no es la que supone el test. Fligner y Rust (1982) mostraron que el nivel puede desviarse y propusieron una corrección. Aun así, el test de Mood se acerca mucho más a un "test de medianas" que el Kruskal-Wallis o el Mann-Whitney, que contrastan efectos estocásticos.
+
+## Estadístico de contraste
+
+1. Calcula la mediana común $M$ de las $N = \sum_j n_j$ observaciones.
+2. Para cada grupo $j$, cuenta $a_j$ = número de observaciones mayores que $M$ y $b_j = n_j - a_j$ (menores o iguales a $M$).
+3. Forma la tabla 2×k:
+
+<div className="tabla-desplazable">
+
+| | Grupo 1 | Grupo 2 | … | Grupo k | Total |
+|---|---|---|---|---|---|
+| Mayor que $M$ | $a_1$ | $a_2$ | … | $a_k$ | $A$ |
+| Menor o igual que $M$ | $b_1$ | $b_2$ | … | $b_k$ | $B$ |
+| Total | $n_1$ | $n_2$ | … | $n_k$ | $N$ |
+
+</div>
+
+4. Calcula el estadístico de Pearson con frecuencias esperadas $E_{1j} = n_j A / N$ y $E_{2j} = n_j B / N$:
+
+$$
+\chi^2 = \sum_{i=1}^{2} \sum_{j=1}^{k} \frac{(O_{ij} - E_{ij})^2}{E_{ij}} = \frac{N^2}{A\,B} \sum_{j=1}^{k} \frac{\left(a_j - n_j A/N\right)^2}{n_j} .
+$$
+
+**Distribución bajo $H_0$.** Condicionando a los totales de fila y columna (que son fijos: $A$ viene determinado por $M$), los recuentos $a_j$ siguen una hipergeométrica multivariante. Para $N$ grande, $\chi^2 \approx \chi^2_{k-1}$, con $k - 1$ [grados de libertad](/conceptos/grados-libertad/): hay $k$ proporciones y una restricción (la suma de $a_j$ es $A$).
+
+**Versión exacta.** El test de **Fisher-Freeman-Halton** enumera todas las tablas con los mismos márgenes y suma las probabilidades hipergeométricas de las que son tan o menos probables que la observada. Con $k = 2$ se reduce al [exacto de Fisher](/tests/fisher-exacto/).
+
+**Corrección de Yates.** Solo tiene sentido con $k = 2$. SciPy la aplica por defecto en ese caso (`correction=True`) y la ignora con $k > 2$. Con muestras pequeñas es mejor el exacto que Yates.
+
+**Empates con la mediana.** Las observaciones iguales a $M$ pueden contarse como "menores o iguales" (convención de muchos manuales y opción por defecto de SciPy, `ties="below"`), como "mayores" o descartarse (`ties="ignore"`). Con datos continuos casi no hay empates. Con datos discretos (escalas, recuentos) puede haber muchos, y la elección puede cambiar el resultado: hay que declararla.
+
+**Alternativas al χ² de Pearson.** El estadístico de razón de verosimilitudes ([test G](/tests/g-test/)) es asintóticamente equivalente y algunos programas lo ofrecen (`lambda_="log-likelihood"` en SciPy).
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** Imprescindible. Cada observación debe contar como una unidad independiente en la tabla.
+
+**Escala ordinal.** Basta con poder decir si un valor está por encima o por debajo de $M$. Por eso funciona con datos censurados en los extremos, siempre que la censura no llegue a la mediana común.
+
+**Misma distribución bajo $H_0$ para el nivel exacto.** Si los grupos difieren mucho en dispersión con la misma mediana, el test es aproximadamente válido con $n$ grande, pero no exacto. Es mucho menos sensible a la heterocedasticidad que el Kruskal-Wallis como test de medianas, aunque no inmune.
+
+**Frecuencias esperadas.** Con la mediana común, las esperadas son aproximadamente $n_j/2$, así que la regla "esperadas al menos 5" exige unos 10 datos por grupo. Por debajo, usa el exacto.
+
+**Empates en la mediana.** Con escalas de pocos puntos, una fracción grande de los datos puede coincidir con $M$, y la dicotomización pierde todavía más información.
+
+## Cómo comprobar los supuestos
+
+- **Independencia**: por diseño.
+- **Frecuencias esperadas**: calcúlalas (el software las devuelve) y comprueba si alguna es menor que 5.
+- **Empates con $M$**: cuenta cuántos valores coinciden con la mediana común. Si son muchos, prueba las distintas convenciones.
+- **Forma y dispersión**: cajas o violines por grupo. Si las cajas tienen anchuras muy distintas alrededor de medianas parecidas, recuerda que el nivel no está garantizado.
+- **Censura**: comprueba que ningún valor censurado pueda estar al otro lado de la mediana común. Si el límite de detección supera la mediana, el test no puede aplicarse.
+
+## Robustez y qué hacer si fallan
+
+### Por qué tiene poca potencia
+
+Al dicotomizar en la mediana, cada observación aporta un solo bit de información. Su eficiencia relativa asintótica (el cociente límite de tamaños muestrales necesarios para igualar la potencia frente a alternativas de desplazamiento próximas) es la misma que la de la prueba del signo:
+
+<div className="tabla-desplazable">
+
+| Distribución | Mood frente a ANOVA o t | Mood frente a Kruskal-Wallis o Mann-Whitney |
+|---|---|---|
+| Normal | $2/\pi \approx 0.637$ | $2/3 \approx 0.667$ |
+| Uniforme | $1/3$ | $1/3$ |
+| Logística | $\pi^2/12 \approx 0.822$ | $3/4$ |
+| Laplace (doble exponencial) | $2$ | $4/3$ |
+
+</div>
+
+Bajo normalidad necesita alrededor de un 57 % más de observaciones que el ANOVA y un 50 % más que el Kruskal-Wallis. En una simulación propia con dos grupos normales y $d = 0.5$ (3000 réplicas, α = 0.05), con 64 observaciones por grupo la potencia fue 0.81 para la t, 0.79 para el Mann-Whitney y 0.63 para el test de la mediana. Con 100 por grupo, el test de la mediana llegó a 0.84.
+
+Además, con muestras pequeñas la tabla es muy gruesa: con 8 observaciones por grupo, cada grupo solo puede tener entre 0 y 8 valores por encima, y el test exacto es muy conservador.
+
+Solo con colas muy pesadas (Laplace, Cauchy, contaminaciones) supera a las alternativas de rangos. Esa es la razón de fondo para el veredicto de Freidlin y Gastwirth (2000).
+
+### Cuándo sí usarlo
+
+1. **Censura en los extremos** que impide calcular rangos o medias, pero no la posición respecto a la mediana.
+2. **La pregunta es literalmente la mediana** y se quiere un test que no dependa de efectos estocásticos de otras partes de la distribución, con muestras grandes para compensar la pérdida de potencia.
+3. **Colas extremadamente pesadas**, donde su eficiencia supera a la de los tests de rangos.
+4. **Como análisis de sensibilidad**, junto a un Kruskal-Wallis o una regresión cuantílica.
+
+### Alternativas
+
+- **[Kruskal-Wallis](/tests/kruskal-wallis/)** o **[Mann-Whitney](/tests/mann-whitney/)**: más potentes, pero contrastan diferencias estocásticas, no medianas.
+- **[Regresión cuantílica](/tests/regresion-cuantilica/)** con el grupo como factor: contrasta y estima diferencias de medianas con IC y admite covariables. Es la alternativa moderna para preguntas sobre medianas.
+- **[Bootstrap](/tests/bootstrap/)** de las diferencias de medianas, con IC percentil o BCa.
+- **[Test de permutación](/tests/permutacion/)** con un estadístico basado en medianas, como la suma de desviaciones absolutas de las medianas de grupo respecto a la mediana común.
+
+## Tamaño del efecto e intervalos
+
+El test no produce un tamaño del efecto propio. Las opciones razonables son:
+
+- **Proporción por encima de la mediana común en cada grupo**, $a_j / n_j$, con su IC (Wilson o Clopper-Pearson). Es la descripción más fiel a lo que el test usa.
+- **V de Cramér** de la tabla: $V = \sqrt{\chi^2 / [N (\min(2, k) - 1)]} = \sqrt{\chi^2 / N}$ para una tabla 2×k. Resume la asociación entre grupo y posición respecto a la mediana, pero es poco interpretable en unidades de la variable.
+- **Diferencias de medianas** entre pares de grupos, con IC bootstrap o por regresión cuantílica. Es lo que suele interesar.
+- **Con dos grupos**: odds ratio de estar por encima de la mediana, con IC exacto.
+
+## Potencia y tamaño muestral
+
+Hay dos aproximaciones:
+
+1. **Regla de la ERA.** Calcula el tamaño para el ANOVA o la t y divídelo por $2/\pi$ si se suponen datos normales. Para dos grupos con $d = 0.5$: $64 / 0.637 \approx 100$ por grupo, en línea con la simulación anterior (potencia 0.84 con 100 por grupo).
+2. **Como comparación de proporciones.** Si bajo $H_1$ se espera que las proporciones por encima de la mediana común sean $p_1, \dots, p_k$, el tamaño es el de un χ² de independencia o el de una [z de dos proporciones](/tests/z-proporciones/) con esas proporciones. Con $k = 2$ y $p_1 = 0.35$ frente a $p_2 = 0.65$, por ejemplo, la fórmula de dos proporciones da 42.4, es decir, 43 por grupo para potencia 0.80 al 5 %.
+
+Con datos censurados o distribuciones concretas, lo más fiable es simular.
+
+## Ejemplo resuelto
+
+Se registran los días transcurridos desde la inclusión en lista de espera hasta el trasplante hepático en tres centros, con 8 pacientes trasplantados elegidos al azar en cada uno. Datos ilustrativos:
+
+- Centro A: 74, 109, 51, 152, 83, 190, 66, 97 (mediana 90.0)
+- Centro B: 131, 214, 118, 247, 168, 102, 156, 293 (mediana 162.0)
+- Centro C: 45, 79, 92, 38, 126, 60, 33, 144 (mediana 69.5)
+
+**Paso 1. Mediana común.** Las 24 observaciones ordenadas son 33, 38, 45, 51, 60, 66, 74, 79, 83, 92, 97, 102, 109, 118, 126, 131, 144, 152, 156, 168, 190, 214, 247, 293. Con $N = 24$, la mediana es la media de las posiciones 12 y 13: $M = (102 + 109)/2 = 105.5$. Ningún valor coincide con $M$.
+
+**Paso 2. Tabla 2×3.**
+
+<div className="tabla-desplazable">
+
+| | A | B | C | Total |
+|---|---|---|---|---|
+| Mayor que 105.5 | 3 | 7 | 2 | 12 |
+| Menor o igual que 105.5 | 5 | 1 | 6 | 12 |
+| Total | 8 | 8 | 8 | 24 |
+
+</div>
+
+**Paso 3. Frecuencias esperadas.** $E = 8 \cdot 12 / 24 = 4$ en las seis casillas, todas menores que 5. La aproximación χ² es dudosa.
+
+**Paso 4. Estadístico χ².**
+
+$$
+\chi^2 = \frac{(3-4)^2 + (7-4)^2 + (2-4)^2 + (5-4)^2 + (1-4)^2 + (6-4)^2}{4} = \frac{1 + 9 + 4 + 1 + 9 + 4}{4} = 7.0 .
+$$
+
+Con $k - 1 = 2$ gl, $p = P(\chi^2_2 \ge 7.0) = e^{-7/2} = 0.0302$. Con 2 gl la cola de la $\chi^2$ tiene esta forma cerrada.
+
+**Paso 5. Test exacto.** El test de Fisher-Freeman-Halton, que enumera todas las tablas 2×3 con márgenes (12, 12) y (8, 8, 8), da $p = 0.0695$.
+
+**Paso 6. Tamaño del efecto.** $V = \sqrt{7.0/24} = 0.54$. Proporciones por encima de la mediana común: A 3/8 = 0.38, B 7/8 = 0.88, C 2/8 = 0.25.
+
+**Interpretación.** La aproximación asintótica rechazaría al 5 %, pero con esperadas de 4 no es fiable; el test exacto da $p = 0.070$ y no permite rechazar la igualdad de medianas al 5 %. El centro B tiene 7 de sus 8 pacientes por encima de la mediana común, lo que apunta a esperas más largas, pero con 8 pacientes por centro la prueba es poco concluyente.
+
+A modo de contraste, el [Kruskal-Wallis](/tests/kruskal-wallis/) sobre los mismos datos da $H = 10.36$, $p = 0.0056$. La diferencia ilustra la pérdida de potencia por dicotomizar: el Kruskal-Wallis aprovecha que las esperas del centro B no solo superan la mediana, sino que ocupan casi todos los rangos más altos. Pero también contrasta otra hipótesis (dominancia estocástica, no igualdad de medianas). Elegir entre ambos después de ver los resultados sería un error.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo resuelto">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy
+import numpy as np
+from math import comb
+from scipy import stats
+
+# Días en lista de espera hasta el trasplante hepático, por centro
+a = [74, 109, 51, 152, 83, 190, 66, 97]
+b = [131, 214, 118, 247, 168, 102, 156, 293]
+c = [45, 79, 92, 38, 126, 60, 33, 144]
+
+# Test de la mediana de Mood (ties="below": los iguales a M cuentan como "no mayores")
+res = stats.median_test(a, b, c)
+print(res.median)                       # 105.5
+print(res.table)                        # [[3 7 2]
+                                        #  [5 1 6]]
+print(res.statistic, round(res.pvalue, 4))   # 7.0 0.0302
+
+# Versión de razón de verosimilitudes (test G)
+print(round(stats.median_test(a, b, c, lambda_="log-likelihood").pvalue, 4))  # 0.0217
+
+# Test exacto de Fisher-Freeman-Halton para la tabla 2 x 3 (enumeración directa)
+tabla = res.table
+fila1, cols, N = tabla[0].sum(), tabla.sum(axis=0), tabla.sum()
+
+def prob(f):  # probabilidad hipergeométrica de la primera fila f
+    return np.prod([comb(int(cj), int(x)) for cj, x in zip(cols, f)]) / comb(int(N), int(fila1))
+
+p_obs, p_exacto = prob(tabla[0]), 0.0
+for x1 in range(cols[0] + 1):
+    for x2 in range(cols[1] + 1):
+        x3 = fila1 - x1 - x2
+        if 0 <= x3 <= cols[2]:
+            p = prob([x1, x2, x3])
+            if p <= p_obs * (1 + 1e-7):
+                p_exacto += p
+print(round(p_exacto, 4))               # 0.0695
+
+# V de Cramér y comparación con Kruskal-Wallis
+print(round(np.sqrt(res.statistic / N), 3))   # 0.54
+print(stats.kruskal(a, b, c))                 # H = 10.355, p = 0.0056
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# Días en lista de espera hasta el trasplante hepático
+espera <- c(74, 109, 51, 152, 83, 190, 66, 97,
+            131, 214, 118, 247, 168, 102, 156, 293,
+            45, 79, 92, 38, 126, 60, 33, 144)
+centro <- factor(rep(c("A", "B", "C"), each = 8))
+
+M <- median(espera)                            # 105.5
+tabla <- table(espera > M, centro)
+tabla
+#        A B C
+#  FALSE 5 1 6
+#  TRUE  3 7 2
+
+chisq.test(tabla, correct = FALSE)             # X-squared = 7, df = 2, p-value = 0.0302
+# (avisa de que la aproximación puede ser inexacta: esperadas = 4)
+fisher.test(tabla)                             # p-value = 0.0695 (Fisher-Freeman-Halton)
+
+# Alternativas con paquetes
+# install.packages("coin")
+library(coin)
+median_test(espera ~ centro, distribution = approximate(nresample = 10000))
+
+# install.packages("RVAideMemoire")   # incluye comparaciones por pares
+# RVAideMemoire::mood.medtest(espera ~ centro)
+# RVAideMemoire::pairwise.mood.medtest(espera, centro, p.method = "holm")
+
+kruskal.test(espera ~ centro)                  # chi-squared = 10.355, p-value = 0.005642
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Las medianas de espera hasta el trasplante hepático fueron 90.0 días (centro A), 162.0 días (B) y 69.5 días (C). Respecto a la mediana común (105.5 días), la superaron 3 de 8, 7 de 8 y 2 de 8 pacientes. El test de la mediana de Mood con distribución exacta (Fisher-Freeman-Halton) no alcanzó significación, p = .070 (aproximación χ²(2) = 7.00, p = .030, no fiable por frecuencias esperadas de 4; V de Cramér = 0.54).
+
+Qué no omitir:
+
+- **La mediana común** y la **tabla** (o al menos las proporciones por encima en cada grupo).
+- **Cómo se trataron los valores iguales a la mediana.**
+- **Exacto o asintótico**, y las frecuencias esperadas si se usa χ².
+- **Las medianas de cada grupo**, y si es posible las diferencias con IC (bootstrap o regresión cuantílica).
+- Si $k > 2$ y se rechaza, **comparaciones por pares** con corrección por [comparaciones múltiples](/conceptos/comparaciones-multiples/) (Holm, por ejemplo).
+
+## Errores frecuentes
+
+1. **Usar χ² con frecuencias esperadas pequeñas**, como en el ejemplo. Con grupos de menos de unos 10 observaciones, usa el exacto.
+2. **Elegirlo para "comparar medianas" sin considerar la potencia.** Con datos completos y $n$ moderado, la regresión cuantílica o el bootstrap estiman las diferencias de medianas con mucha más precisión.
+3. **No declarar el tratamiento de los empates con la mediana**, que con datos discretos puede cambiar el resultado.
+4. **Escoger entre Mood y Kruskal-Wallis según cuál da $p$ menor.** Contrastan hipótesis distintas: decide antes por la pregunta.
+5. **Calcular la mediana dentro de cada grupo** en lugar de la mediana común. El test necesita un único punto de corte para todos.
+6. **Interpretar un no rechazo como igualdad de medianas.** Con la potencia de este test, la ausencia de significación es especialmente poco informativa.
+7. **Aplicarlo con censura que alcanza la mediana común.** Si un valor censurado (por ejemplo, un paciente que sigue en lista y del que solo se sabe que lleva "más de 90 días") puede estar a cualquier lado de $M$, la tabla no está definida.
+
+## Variantes, extensiones y estado del arte
+
+- **Test de Brown-Mood para modelos lineales** (Brown y Mood, 1951): contrastes de medianas en regresión mediante dicotomización. Está superado hoy por la [regresión cuantílica](/tests/regresion-cuantilica/) de Koenker y Bassett (1978), que contrasta y estima con IC y admite covariables.
+- **Modificación de Fligner y Rust (1982)**: ajusta la varianza para el problema de Behrens-Fisher de medianas, cuando las distribuciones difieren en forma.
+- **Tests de cuantiles**: dicotomizar en otro cuantil común (el tercer cuartil, por ejemplo) para contrastar diferencias en la cola.
+- **Versión de permutación**: permutar las etiquetas de grupo y recalcular la mediana común y la tabla en cada permutación.
+- **Comparaciones por pares**: tests de la mediana entre pares de grupos con ajuste de Holm o Benjamini-Hochberg.
+- **Datos censurados**: para censura generalizada, los métodos de supervivencia (log-rank, Kaplan-Meier con mediana de supervivencia e IC) son la extensión natural.
+
+## Uso en la literatura
+
+Su presencia en artículos de investigación es modesta y decreciente. Se mantiene en manuales de estadística no paramétrica, en algunos análisis de calidad industrial y en estudios con límites de detección o tiempos truncados. El artículo de Freidlin y Gastwirth (2000) resume la posición mayoritaria: con datos completos, los tests de rangos son casi siempre más potentes, y si la pregunta es la mediana, la regresión cuantílica ofrece estimaciones con IC.
+
+En Minitab y en algunos programas de calidad aparece como opción estándar ("Mood's median test"), lo que explica parte de su uso en ingeniería.
+
+## Referencias
+
+- Brown, G. W. y Mood, A. M. (1951). On median tests for linear hypotheses. En J. Neyman (ed.), *Proceedings of the Second Berkeley Symposium on Mathematical Statistics and Probability* (pp. 159–166). University of California Press.
+- Conover, W. J. (1999). *Practical Nonparametric Statistics* (3.ª ed.). Wiley.
+- Fligner, M. A. y Rust, S. W. (1982). A modification of Mood's median test for the generalized Behrens-Fisher problem. *Biometrika*, 69(1), 221–226.
+- Freeman, G. H. y Halton, J. H. (1951). Note on an exact treatment of contingency, goodness of fit and other problems of significance. *Biometrika*, 38(1/2), 141–149.
+- Freidlin, B. y Gastwirth, J. L. (2000). Should the median test be retired from general use? *The American Statistician*, 54(3), 161–164.
+- Hollander, M., Wolfe, D. A. y Chicken, E. (2014). *Nonparametric Statistical Methods* (3.ª ed.). Wiley.
+- Koenker, R. y Bassett, G. (1978). Regression quantiles. *Econometrica*, 46(1), 33–50.
+- Mood, A. M. (1950). *Introduction to the Theory of Statistics*. McGraw-Hill.

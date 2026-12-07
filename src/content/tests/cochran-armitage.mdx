@@ -1,0 +1,383 @@
+---
+titulo: "Test de tendencia de Cochran-Armitage"
+corto: "Cochran-Armitage (tendencia)"
+alias: ["Cochran-Armitage trend test", "test de tendencia lineal en proporciones", "Armitage trend test", "prop.trend.test", "test de tendencia alélica"]
+familia: categoricos
+orden: 110
+tipo: no paramétrico
+anio: 1955
+autores: "William G. Cochran (1954); Peter Armitage (1955)"
+pregunta: "¿Aumenta (o disminuye) la proporción de éxitos de forma monótona a lo largo de categorías ordenadas?"
+resumen: "Contrasta una tendencia lineal en proporciones a través de k grupos ordenados (dosis, edades por tramos, número de alelos de riesgo), con 1 gl. Concentra la potencia en la alternativa de tendencia y es mucho más sensible que la χ² ómnibus cuando el efecto es monótono; es el test estándar de asociación genética bajo el modelo aditivo."
+respuesta: "Binaria (éxito/fracaso; caso/control)"
+escala: [binaria]
+predictor: "Categórico ordinal con k ≥ 3 niveles, con puntuaciones asignadas"
+diseno: "k grupos independientes ordenados (producto-binomial) o muestra clasificada por una variable ordinal; estudios dosis-respuesta, cohortes por niveles de exposición, casos y controles genotipados"
+uso: 3
+usoNota: "Estándar en estudios de asociación genética de casos y controles (modelo aditivo, PLINK), en toxicología y ensayos dosis-respuesta y en epidemiología con exposiciones categorizadas; a menudo sustituido por una regresión logística con un término lineal."
+requisitos:
+  - texto: "Observaciones independientes dentro y entre grupos"
+    critico: true
+    comprobar: "Por diseño: sin medidas repetidas, sin familias ni conglomerados (en genética, individuos no emparentados)."
+    siFalla: "Tests de tendencia para datos familiares (por ejemplo, basados en tríos) o GEE con conglomerados."
+  - texto: "Respuesta binaria y grupos con un orden natural"
+    critico: true
+    comprobar: "El orden de las categorías del predictor se fija por la teoría (dosis, número de alelos), no por los datos."
+    siFalla: "Si no hay orden, χ² de independencia."
+  - texto: "Puntuaciones elegidas antes de ver los datos"
+    critico: true
+    comprobar: "Puntuaciones equiespaciadas, dosis reales, puntos medios de los tramos o modelo genético (aditivo 0-1-2) justificados de antemano."
+    siFalla: "Si el modelo es dudoso, usar un test robusto a la elección (MAX3 en genética) o informar de la sensibilidad a las puntuaciones."
+  - texto: "Tamaño suficiente para la aproximación normal"
+    critico: false
+    comprobar: "Número de éxitos y fracasos totales no demasiado pequeño; esperadas razonables en las categorías extremas, que tienen más peso."
+    siFalla: "Versión exacta condicional (permutación de las puntuaciones; coin::independence_test con distribución exacta)."
+  - texto: "Ausencia de confusión por otras variables"
+    critico: false
+    comprobar: "Diagrama causal; en genética, estratificación poblacional (componentes principales, factor de inflación genómica λ)."
+    siFalla: "Test de tendencia estratificado de Mantel (1963) o regresión logística con covariables (en genética, con componentes principales de ascendencia)."
+efecto: "Pendiente de la recta de proporciones con IC; OR por unidad de puntuación (regresión logística); proporciones por grupo con IC"
+alternativas: ["chi-cuadrado-independencia", "regresion-logistica", "cochran-mantel-haenszel", "jonckheere-terpstra", "fisher-exacto"]
+graficas: ["MediasIC", "Barras", "DistribucionNula", "Mosaico"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Mosaico from "../../components/graficas/Mosaico.astro";
+import Galeria from "../../components/Galeria.astro";
+
+## Qué pregunta responde
+
+El test de Cochran-Armitage responde una pregunta más específica que la [χ² de independencia](/tests/chi-cuadrado-independencia/): no si la proporción de éxitos varía de algún modo entre grupos, sino si **crece (o decrece) de forma ordenada** a lo largo de categorías que tienen un orden natural.
+
+Los usos característicos son:
+
+- **Dosis-respuesta:** proporción de animales con tumores en grupos tratados con dosis crecientes de una sustancia, o de pacientes que responden a varias dosis de un fármaco.
+- **Epidemiología:** prevalencia de una enfermedad por tramos de edad, de consumo de tabaco o de índice de masa corporal; el "test de tendencia" que acompaña a las tablas de OR por categorías de exposición.
+- **Genética:** en estudios de casos y controles, la frecuencia de casos según el número de copias del alelo de riesgo (0, 1 o 2). Bajo el modelo **aditivo**, el riesgo aumenta con cada copia, y el test de tendencia es el contraste estándar en los estudios de asociación de genoma completo.
+- **Ciencias sociales y educación:** proporción que aprueba o que apoya una medida según el nivel educativo o la frecuencia de una conducta.
+
+Cuando la alternativa es una tendencia, el test es mucho más potente que la χ² ómnibus, porque concentra toda la información en un solo grado de libertad en lugar de repartirla en $k - 1$.
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto (datos ilustrativos): 200 receptores de un trasplante hepático, 50 por cada tramo de edad del donante (menos de 40, 40–59, 60–69 y 70 años o más), en los que se registra si presentaron una complicación biliar (estenosis o fuga) durante el primer año. La pregunta es si la proporción de complicaciones crece con la edad del donante.
+
+<Galeria>
+
+<MediasIC titulo="Complicaciones biliares por edad del donante (IC 95 % de Wilson)" grupos={[{ nombre: "< 40", media: 0.08, li: 0.032, ls: 0.188 }, { nombre: "40–59", media: 0.16, li: 0.083, ls: 0.285 }, { nombre: "60–69", media: 0.22, li: 0.128, ls: 0.352 }, { nombre: "≥ 70", media: 0.34, li: 0.224, ls: 0.478 }]} etiquetaY="Proporción con complicación biliar" pie="Punto: proporción observada en cada tramo, en el orden de la edad. Barras: IC 95 % de Wilson. Lo que interesa es la pendiente del conjunto, no si los IC de tramos vecinos se solapan. Un patrón en U o con un salto aislado indicaría que un test de tendencia lineal no es el adecuado." />
+
+<Barras titulo="Complicaciones biliares según la edad del donante" modo="apiladas100" categorias={["< 40", "40–59", "60–69", "≥ 70"]} series={[{ nombre: "Con complicación", valores: [4, 8, 11, 17] }, { nombre: "Sin complicación", valores: [46, 42, 39, 33] }]} etiquetaX="Edad del donante (años)" pie="Barras apiladas al 100 %: la franja de receptores con complicación crece de forma escalonada de izquierda a derecha." />
+
+<Mosaico titulo="Mosaico de complicación por edad del donante, con residuos" filas={["Con complicación", "Sin complicación"]} columnas={["< 40", "40–59", "60–69", "≥ 70"]} tabla={[[4, 8, 11, 17], [46, 42, 39, 33]]} residuos pie="El color indica el signo y la magnitud de la discrepancia con lo esperado si la edad no importara. Los residuos cambian de signo de forma ordenada de izquierda a derecha: es la firma visual de una tendencia." />
+
+<Barras titulo="Complicaciones observadas y esperadas bajo H₀" categorias={["< 40", "40–59", "60–69", "≥ 70"]} series={[{ nombre: "Observado", valores: [4, 8, 11, 17] }, { nombre: "Esperado", valores: [10, 10, 10, 10] }]} etiquetaX="Edad del donante (años)" etiquetaY="Receptores con complicación" pie="Si la edad del donante no influyera, cabría esperar 10 complicaciones por tramo (el 20 % global de 50). El test suma estas desviaciones ponderadas por la puntuación de cada tramo: las negativas quedan en los tramos jóvenes y las positivas en los mayores." />
+
+<DistribucionNula titulo="Distribución χ² con 1 gl bajo H₀ (tendencia)" dist="chi2" gl={1} observado={11.03} etiquetaX="χ² de tendencia" pie="Distribución del estadístico de tendencia si la proporción fuera igual en todos los tramos. Con 1 gl, el valor crítico es 3.84 y el observado (11.03) lo supera con holgura; la χ² ómnibus de la misma tabla tendría 3 gl y un crítico de 7.81." />
+
+</Galeria>
+
+## Origen e historia
+
+Cochran (1954), en su artículo "Some methods for strengthening the common χ² tests", señaló que la χ² ómnibus desperdicia potencia cuando hay una alternativa concreta en mente y propuso, entre otras herramientas, descomponer la χ² de una tabla $2 \times k$ para aislar un componente de tendencia lineal. Armitage (1955) desarrolló el test de forma independiente y lo presentó en "Tests for linear trends in proportions and frequencies", con la descomposición de la χ² total en un componente lineal (1 gl) y uno de desviación de la linealidad ($k - 2$ gl). Por eso se le llama indistintamente test de Cochran-Armitage, de Armitage o de tendencia lineal.
+
+Mantel (1963) lo extendió a datos estratificados, dentro de su generalización del procedimiento de Mantel-Haenszel. En genética, el test se convirtió en la herramienta estándar de los estudios de asociación de casos y controles a partir de los años noventa. Sasieni (1997) mostró que, a diferencia del test alélico (que cuenta alelos en lugar de individuos), el test de tendencia no requiere el equilibrio de Hardy-Weinberg para ser válido, y se incorporó a programas como PLINK. Freidlin, Zheng, Li y Gastwirth (2002) estudiaron su potencia y su sensibilidad a la elección del modelo genético.
+
+## Intuición
+
+Asigna a cada grupo una puntuación $t_i$ que refleje el orden (por ejemplo, 0, 1, 2, 3). Si la proporción de éxitos aumenta linealmente con la puntuación, los grupos con puntuación alta tendrán más éxitos de los que tocarían por su tamaño, y los de puntuación baja, menos. El test suma esas desviaciones (observado menos esperado bajo $H_0$) ponderadas por la puntuación: si hay tendencia, las desviaciones positivas se acumulan en las puntuaciones altas y la suma crece.
+
+Una forma equivalente de verlo: es el test de la pendiente en una regresión de la proporción de éxitos sobre la puntuación, ponderada por el tamaño de cada grupo. También es el test score de la pendiente en una regresión logística con la puntuación como predictor continuo.
+
+## Hipótesis
+
+Sea $\pi_i$ la probabilidad de éxito en el grupo $i$, con puntuación $t_i$, $i = 1, \dots, k$. El modelo de referencia es $\pi_i = \alpha + \beta t_i$ (o, en escala logit, $\operatorname{logit}\pi_i = \alpha + \beta t_i$).
+
+$$
+H_0:\ \beta = 0 \quad(\pi_1 = \pi_2 = \dots = \pi_k)
+$$
+
+frente a
+
+$$
+H_1:\ \beta \neq 0\ \text{(bilateral)}, \qquad H_1:\ \beta > 0\ \text{o}\ \beta < 0\ \text{(unilaterales)}.
+$$
+
+El test es válido como contraste de $H_0$ de igualdad aunque la relación real no sea lineal: lo que cambia es su potencia, que es máxima frente a tendencias lineales en las puntuaciones elegidas y escasa frente a patrones no monótonos (por ejemplo, en forma de U).
+
+## Estadístico de contraste
+
+Con $x_i$ éxitos de $n_i$ en el grupo $i$, $N = \sum n_i$, $\bar p = \sum x_i/N$:
+
+$$
+T = \sum_{i=1}^{k} t_i\,(x_i - n_i\bar p),
+$$
+
+$$
+\widehat{\operatorname{Var}}(T) = \bar p\,(1 - \bar p)\left[\sum_{i=1}^{k} n_i t_i^2 - \frac{\left(\sum_{i=1}^{k} n_i t_i\right)^2}{N}\right],
+$$
+
+$$
+Z = \frac{T}{\sqrt{\widehat{\operatorname{Var}}(T)}} \ \dot\sim\ N(0, 1), \qquad \chi^2_{\text{tend}} = Z^2 \ \dot\sim\ \chi^2_1.
+$$
+
+El signo de $Z$ indica la dirección de la tendencia y permite contrastes unilaterales.
+
+### Invariancia frente a transformaciones lineales de las puntuaciones
+
+Sumar una constante a todas las puntuaciones o multiplicarlas por un número positivo no cambia $Z$: solo importan los **espaciados relativos**. Las puntuaciones 0, 1, 2, 3 y 10, 20, 30, 40 dan el mismo resultado; 30, 50, 65, 75 (puntos medios de tramos de edad de anchura desigual), no.
+
+### Descomposición de Armitage
+
+La χ² de Pearson de la tabla $2 \times k$ (con $k - 1$ gl) se descompone en
+
+$$
+X^2_{\text{total}} = \chi^2_{\text{tend}} + X^2_{\text{desv}},
+$$
+
+donde $X^2_{\text{desv}}$, con $k - 2$ gl, contrasta la desviación de la linealidad. Un $X^2_{\text{desv}}$ grande indica que la relación no es lineal en las puntuaciones elegidas (por ejemplo, un umbral o una meseta).
+
+### Variante lineal-por-lineal
+
+El test de asociación lineal por lineal de Mantel, $M^2 = (N - 1)r^2$, con $r$ la correlación de Pearson entre la puntuación y la respuesta 0/1, es el mismo estadístico multiplicado por $(N-1)/N$. Es lo que informa SPSS como "asociación lineal por lineal" y lo que calcula `test_ordinal_association` de statsmodels. Con $N$ grande, la diferencia es despreciable.
+
+### Exacto
+
+Condicionando en los márgenes, la distribución exacta de $T$ se obtiene permutando las respuestas entre grupos; con muestras pequeñas o eventos raros es la alternativa a la aproximación normal (`coin::independence_test` con `distribution = "exact"` en R, StatXact).
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** En dosis-respuesta, que cada animal o paciente sea una unidad independiente (cuidado con camadas o jaulas). En genética, que los individuos no estén emparentados: con familias o muestras con parentesco críptico, el test es anticonservador.
+
+**Orden y puntuaciones fijados de antemano.** El orden lo da el problema; las puntuaciones son una decisión del investigador. Las opciones habituales son:
+
+- **equiespaciadas** (0, 1, 2, …): neutras cuando no se sabe nada más;
+- **dosis reales** o **puntos medios de los tramos**: si se espera linealidad en la escala de la exposición;
+- **modelo genético**: aditivo (0, 1, 2), dominante (0, 1, 1) o recesivo (0, 0, 1).
+
+Probar varias puntuaciones y quedarse con la más significativa infla el error de tipo I. En genética, cuando el modelo es desconocido, se usan tests robustos como MAX3, que toma el máximo de los tres tests y calcula su valor p teniendo en cuenta la correlación entre ellos (Freidlin et al., 2002).
+
+**Tamaño.** La aproximación normal funciona bien con tamaños moderados, pero los grupos extremos tienen más influencia (puntuaciones más alejadas de la media). Si alguno de ellos tiene muy pocos eventos, conviene el test exacto.
+
+**Confusión.** Como cualquier test bivariante, mide la tendencia marginal. En genética, la **estratificación poblacional** (subpoblaciones con frecuencias alélicas y riesgos basales distintos) genera falsos positivos; se controla con componentes principales de ascendencia como covariables en una regresión logística, o se diagnostica con el factor de inflación genómica.
+
+## Cómo comprobar los supuestos
+
+- **Gráfico de proporciones por grupo con IC** (ordenados por la puntuación): permite ver si la relación es aproximadamente monótona y lineal, o si hay umbrales y mesetas.
+- **Descomposición de Armitage**: el componente de desviación de la linealidad cuantifica cuánto se aparta el patrón de la recta.
+- **Sensibilidad a las puntuaciones**: repetir el análisis con puntuaciones alternativas razonables como análisis de sensibilidad declarado, no para elegir la mejor.
+- **En genética**: Hardy-Weinberg en controles (control de calidad, véase [χ² de bondad de ajuste](/tests/chi-cuadrado-bondad/)), λ genómico y gráficos QQ de los valores p de todo el genoma.
+
+## Robustez y qué hacer si fallan
+
+**Relación no monótona.** El test de tendencia pierde potencia y puede no detectar un efecto real en forma de U. La χ² ómnibus o un modelo con términos categóricos o splines lo detectan.
+
+**Modelo genético desconocido.** Bajo el modelo aditivo, el test de tendencia es casi óptimo. Bajo un modelo recesivo puro, las puntuaciones 0-1-2 pierden potencia frente a 0-0-1. Freidlin et al. (2002) mostraron que las puntuaciones aditivas son robustas frente a modelos multiplicativos y dominantes, pero no tanto frente a recesivos; MAX3 es la opción robusta.
+
+**Hardy-Weinberg.** El test alélico (una χ² 2 × 2 de alelos por estado de caso o control) es algo más potente bajo el modelo aditivo, pero solo es válido si se cumple el equilibrio de Hardy-Weinberg en la población combinada: si no, su error de tipo I se distorsiona porque cuenta dos alelos por individuo como si fueran independientes. El test de tendencia no necesita ese supuesto (Sasieni, 1997).
+
+**Covariables y estratos.** El test de tendencia de Mantel (1963) para datos estratificados, o una [regresión logística](/tests/regresion-logistica/) con la puntuación como predictor continuo y las covariables, de la que el test de Cochran-Armitage es el test score sin covariables.
+
+**Respuesta ordinal en lugar de binaria.** [Jonckheere-Terpstra](/tests/jonckheere-terpstra/) o el test lineal-por-lineal con puntuaciones en ambas variables.
+
+## Tamaño del efecto e intervalos
+
+- **Pendiente en la escala de proporciones:** $\hat b = \sum n_i (t_i - \bar t)\hat p_i / \sum n_i (t_i - \bar t)^2$, el aumento de la proporción por unidad de puntuación (estimación de mínimos cuadrados ponderados).
+- **OR por unidad de puntuación:** de una regresión logística con la puntuación como predictor; en genética, la OR por alelo de riesgo bajo el modelo aditivo.
+- **Proporciones por grupo con IC** (Wilson): siempre útiles para ver la forma de la relación.
+
+## Potencia y tamaño muestral
+
+Bajo la alternativa con proporciones $\pi_i$, $T$ tiene media aproximada $\mu = \sum n_i (t_i - \bar t)\pi_i$ y varianza $V_1 = \sum n_i \pi_i(1 - \pi_i)(t_i - \bar t)^2$, mientras que bajo $H_0$ la varianza es $V_0 = \bar\pi(1 - \bar\pi)\sum n_i (t_i - \bar t)^2$. La potencia bilateral es aproximadamente
+
+$$
+1 - \beta \approx \Phi\!\left(\frac{\lvert\mu\rvert - z_{1-\alpha/2}\sqrt{V_0}}{\sqrt{V_1}}\right).
+$$
+
+Con las proporciones del ejemplo resuelto (0.08, 0.16, 0.22, 0.34) y 50 sujetos por grupo, la potencia es 0.92 para el test de tendencia y 0.81 para la χ² ómnibus con 3 gl (una simulación con 20 000 réplicas da 0.93 y 0.82). Para alcanzar 0.80, el test de tendencia necesita 35 sujetos por grupo y la χ² ómnibus, 49. Esa es la ganancia de especificar la alternativa.
+
+En genética, Slager y Schaid (2001) dan aproximaciones de potencia y tamaño muestral para el test de tendencia en estudios de casos y controles; programas como QUANTO y Genetic Power Calculator las implementan.
+
+## Ejemplo resuelto
+
+Un programa de trasplante hepático revisa 200 trasplantes (datos ilustrativos), 50 por cada tramo de edad del donante, y registra cuántos receptores presentaron una complicación biliar (estenosis o fuga) durante el primer año.
+
+<div className="tabla-desplazable">
+
+| Edad del donante (años) | menos de 40 | 40–59 | 60–69 | 70 o más | Total |
+|---|---|---|---|---|---|
+| Puntuación $t_i$ | 0 | 1 | 2 | 3 | |
+| Con complicación ($x_i$) | 4 | 8 | 11 | 17 | 40 |
+| Sin complicación | 46 | 42 | 39 | 33 | 160 |
+| $n_i$ | 50 | 50 | 50 | 50 | 200 |
+| Proporción | 0.08 | 0.16 | 0.22 | 0.34 | 0.20 |
+
+</div>
+
+Se usan puntuaciones equiespaciadas (0, 1, 2, 3), decididas antes del análisis porque interesa el orden de los tramos y no la linealidad en años.
+
+**Paso 1. Proporción global.** $\bar p = 40/200 = 0.20$. Esperados por grupo bajo $H_0$: $50 \times 0.20 = 10$.
+
+**Paso 2. Estadístico T.**
+
+$$
+T = 0(4 - 10) + 1(8 - 10) + 2(11 - 10) + 3(17 - 10) = 0 - 2 + 2 + 21 = 21.
+$$
+
+**Paso 3. Varianza.** $\sum n_i t_i^2 = 50(0 + 1 + 4 + 9) = 700$; $\sum n_i t_i = 50 \times 6 = 300$; $(\sum n_i t_i)^2/N = 90\,000/200 = 450$.
+
+$$
+\widehat{\operatorname{Var}}(T) = 0.20 \times 0.80 \times (700 - 450) = 0.16 \times 250 = 40.
+$$
+
+**Paso 4. Estadístico y valor p.** $Z = 21/\sqrt{40} = 3.320$; $\chi^2_{\text{tend}} = 11.03$, 1 gl. Valor p bilateral 0.0009; unilateral ($H_1$: el riesgo aumenta con la edad del donante) 0.00045.
+
+**Paso 5. Comparación con la χ² ómnibus y descomposición.** La χ² de Pearson de la tabla $2 \times 4$ es 11.25 con 3 gl ($p = 0.010$). La desviación de la linealidad es $11.25 - 11.03 = 0.23$ con 2 gl ($p = 0.89$): prácticamente toda la asociación es tendencia lineal. El test de tendencia da un valor p diez veces menor que el ómnibus con los mismos datos.
+
+**Paso 6. Variantes.** Con los puntos medios aproximados de los tramos como puntuaciones (30, 50, 65 y 75 años): $Z = 3.23$, $\chi^2 = 10.45$, $p = 0.0012$. Lineal por lineal de Mantel: $M^2 = 11.03 \times 199/200 = 10.97$, $p = 0.0009$.
+
+**Paso 7. Tamaño del efecto.** Pendiente: la proporción de complicaciones aumenta 0.084 por cada tramo de edad. En una regresión logística con la puntuación como predictor, la OR por tramo es 1.75 (IC 95 % [1.24, 2.46]).
+
+**Interpretación.** La proporción de receptores con complicación biliar aumenta con la edad del donante, del 8 % con donantes menores de 40 años al 34 % con donantes de 70 o más (test de Cochran-Armitage, $Z = 3.32$, $p < 0.001$), y el patrón es compatible con una tendencia lineal en los tramos (desviación de la linealidad $p = 0.89$). Al ser datos observacionales, la tendencia puede reflejar también otras características de los donantes mayores.
+
+### Ejemplo genético: modelo aditivo
+
+En un estudio de casos y controles anidado en una cohorte de trasplantados (datos ilustrativos), 100 receptores con esteatosis del injerto al año (casos) y 100 sin ella (controles) se clasifican por el genotipo del donante en el polimorfismo rs738409 de PNPLA3 (alelos C y G): casos CC 30, CG 50, GG 20; controles CC 50, CG 40, GG 10. Con puntuaciones 0, 1, 2 (copias del alelo G) y la respuesta "caso":
+
+- test de tendencia: $\chi^2 = 9.23$, 1 gl, $p = 0.0024$;
+- test genotípico (χ² de la tabla $2 \times 3$): $\chi^2 = 9.44$, 2 gl, $p = 0.0089$;
+- test alélico (tabla 2 × 2 de alelos): $\chi^2 = 9.60$, $p = 0.0019$, válido solo bajo Hardy-Weinberg.
+
+El test de tendencia, con 1 gl, aprovecha mejor la información que el genotípico y no depende del equilibrio de Hardy-Weinberg.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# Requisitos: pip install numpy scipy statsmodels
+import numpy as np
+from scipy import stats
+import statsmodels.api as sm
+from statsmodels.stats.contingency_tables import Table
+
+x = np.array([4, 8, 11, 17])    # con complicación biliar
+n = np.array([50, 50, 50, 50])
+t = np.array([0, 1, 2, 3])      # puntuaciones de los tramos de edad del donante
+
+def cochran_armitage(x, n, t):
+    N = n.sum()
+    p = x.sum() / N
+    T = np.sum(t * (x - n * p))
+    V = p * (1 - p) * (np.sum(n * t**2) - np.sum(n * t)**2 / N)
+    z = T / np.sqrt(V)
+    return z, z**2, 2 * stats.norm.sf(abs(z))
+
+z, chi2_t, p = cochran_armitage(x, n, t)
+print(z, chi2_t, p)                       # 3.320  11.025  0.00090
+
+# Descomposición de Armitage
+tabla = np.vstack([x, n - x])
+total = stats.chi2_contingency(tabla).statistic   # 11.25 (3 gl)
+print(total - chi2_t, stats.chi2.sf(total - chi2_t, 2))  # 0.225  0.894
+
+# Lineal por lineal (N - 1): statsmodels
+print(Table(tabla.T).test_ordinal_association(row_scores=t, col_scores=np.array([1, 0])))
+# zscore 3.312, pvalue 0.00093
+
+# Puntos medios de los tramos como puntuaciones
+print(cochran_armitage(x, n, np.array([30, 50, 65, 75])))  # 3.232  10.446  0.00123
+
+# OR por tramo (regresión logística con la puntuación)
+X = np.repeat(t, n)
+y = np.concatenate([np.r_[np.ones(xi), np.zeros(ni - xi)] for xi, ni in zip(x, n)])
+m = sm.GLM(y, sm.add_constant(X), family=sm.families.Binomial()).fit()
+print(np.exp(m.params[1]), np.exp(m.conf_int()[1]))  # 1.75 (1.24, 2.46)
+
+# Ejemplo genético (modelo aditivo): genotipo PNPLA3 del donante (CC, CG, GG)
+casos = np.array([30, 50, 20])  # con esteatosis del injerto
+ctrl = np.array([50, 40, 10])
+print(cochran_armitage(casos, casos + ctrl, np.array([0, 1, 2])))  # chi2 9.23, p 0.0024
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+x <- c(4, 8, 11, 17)
+n <- c(50, 50, 50, 50)
+
+prop.trend.test(x, n)                          # X-squared = 11.025, df = 1, p = 0.0008989
+prop.trend.test(x, n, score = c(30, 50, 65, 75))  # puntos medios de los tramos: 10.446
+chisq.test(rbind(x, n - x))                    # ómnibus: 11.25, df = 3, p = 0.01045
+
+# install.packages("DescTools")
+library(DescTools)
+CochranArmitageTest(rbind(x, n - x))           # Z = 3.32 (el signo depende de la orientación)
+
+# OR por tramo con regresión logística
+tramo <- 0:3
+m <- glm(cbind(x, n - x) ~ tramo, family = binomial)
+exp(coef(m)["tramo"])                          # 1.75
+exp(confint(m)["tramo", ])                     # IC por perfil de verosimilitud
+
+# Versión exacta condicional
+# install.packages("coin")
+library(coin)
+d <- data.frame(complicacion = factor(rep(rep(c("si", "no"), 4), times = c(rbind(x, n - x)))),
+                tramo = rep(0:3, times = n))
+independence_test(complicacion ~ tramo, data = d, distribution = "exact")
+
+# Genética: casos y controles por número de alelos G de PNPLA3
+prop.trend.test(c(30, 50, 20), c(80, 90, 30), score = 0:2)  # 9.23, p = 0.0024
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> La proporción de receptores con complicación biliar durante el primer año aumentó con la edad del donante (menos de 40 años: 4/50, 8 %; 40–59: 8/50, 16 %; 60–69: 11/50, 22 %; 70 o más: 17/50, 34 %). El test de tendencia de Cochran-Armitage, con puntuaciones equiespaciadas, fue significativo, $Z = 3.32$, $p < .001$, sin evidencia de desviación de la linealidad ($\chi^2(2) = 0.23$, $p = .89$). La OR por tramo de edad fue 1.75 (IC 95 % [1.24, 2.46]).
+
+No omitas: las puntuaciones y por qué se eligieron, la dirección del test (uni o bilateral), las proporciones por grupo y, si procede, el componente de desviación de la linealidad.
+
+## Errores frecuentes
+
+1. **Elegir las puntuaciones después de ver los datos**, o probar varias y quedarse con la mejor.
+2. **Usar la χ² ómnibus con categorías ordenadas** cuando la hipótesis es de tendencia, perdiendo potencia.
+3. **Interpretar un test de tendencia significativo como prueba de linealidad.** Un patrón de umbral también puede dar un test significativo; hay que mirar las proporciones y el componente de desviación.
+4. **Usar el test alélico sin comprobar Hardy-Weinberg** en estudios genéticos.
+5. **Olvidar la estratificación poblacional** en estudios de asociación genética.
+6. **Aplicarlo a datos no independientes** (animales de la misma camada, familias).
+7. **Confundir el signo del estadístico** por la orientación de la tabla en el software.
+
+## Variantes, extensiones y estado del arte
+
+**Test de Mantel (1963) estratificado:** tendencia ajustada por una variable de estratificación, extensión de [Cochran-Mantel-Haenszel](/tests/cochran-mantel-haenszel/).
+
+**Tests robustos al modelo genético:** MAX3 (máximo de los tests con puntuaciones recesiva, aditiva y dominante) y otros procedimientos de máximo eficiente.
+
+**Regresión logística con término lineal:** el test score de la pendiente coincide con Cochran-Armitage; permite covariables, componentes principales de ascendencia e interacciones. En los estudios de asociación de genoma completo actuales, la regresión logística aditiva con covariables (o modelos mixtos que modelan el parentesco) ha sustituido al test sin ajustar.
+
+**Exacto y permutación:** con muestras pequeñas o eventos raros.
+
+**Tendencia con respuestas ordinales:** test lineal por lineal con puntuaciones en ambas variables, [Jonckheere-Terpstra](/tests/jonckheere-terpstra/) o regresión ordinal.
+
+**Toxicología y dosis-respuesta:** el test de Williams y los contrastes de tendencia con control de multiplicidad (por ejemplo, Tukey trend test) son alternativas cuando interesa identificar la menor dosis con efecto.
+
+## Uso en la literatura
+
+En epidemiología, el "p de tendencia" que acompaña a las tablas de OR o RR por categorías de exposición es uno de los resultados más habituales, calculado con el test de Cochran-Armitage, el de Mantel o una regresión con la puntuación de la categoría. En genética de casos y controles, el test de tendencia bajo el modelo aditivo fue el análisis estándar de los primeros estudios de asociación de genoma completo y sigue disponible en PLINK. En toxicología, los ensayos de carcinogenicidad en roedores usan tests de tendencia (a menudo con ajustes por supervivencia) como análisis principal de dosis-respuesta.
+
+## Referencias
+
+- Armitage, P. (1955). Tests for linear trends in proportions and frequencies. *Biometrics*, 11(3), 375–386.
+- Cochran, W. G. (1954). Some methods for strengthening the common χ² tests. *Biometrics*, 10(4), 417–451.
+- Freidlin, B., Zheng, G., Li, Z., y Gastwirth, J. L. (2002). Trend tests for case-control studies of genetic markers: Power, sample size and robustness. *Human Heredity*, 53(3), 146–152.
+- Mantel, N. (1963). Chi-square tests with one degree of freedom; extensions of the Mantel-Haenszel procedure. *Journal of the American Statistical Association*, 58(303), 690–700.
+- Purcell, S., Neale, B., Todd-Brown, K., Thomas, L., Ferreira, M. A. R., Bender, D., … Sham, P. C. (2007). PLINK: A tool set for whole-genome association and population-based linkage analyses. *American Journal of Human Genetics*, 81(3), 559–575.
+- Sasieni, P. D. (1997). From genotypes to genes: Doubling the sample size. *Biometrics*, 53(4), 1253–1261.
+- Slager, S. L., y Schaid, D. J. (2001). Case-control studies of genetic markers: Power and sample size approximations for Armitage's test for trend. *Human Heredity*, 52(3), 149–153.

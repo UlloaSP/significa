@@ -1,0 +1,437 @@
+---
+titulo: "Distribuciones muestrales y distribuciones de referencia"
+corto: "Distribuciones muestrales"
+seccion: fundamentos
+orden: 20
+resumen: "Cómo varía un estadístico de una muestra a otra, por qué la ley de los grandes números y el teorema central del límite permiten conocer esa variación, a qué velocidad converge la aproximación normal y cómo se derivan la t, la χ² y la F que usan casi todos los tests."
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Histograma from "../../components/graficas/Histograma.astro";
+import Densidades from "../../components/graficas/Densidades.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Galeria from "../../components/Galeria.astro";
+import { exponencial, media } from "../../lib/estadistica";
+
+export const medias5 = Array.from({ length: 1000 }, (_, i) => media(exponencial(5, 0.25, i + 1)));
+export const medias30 = Array.from({ length: 1000 }, (_, i) => media(exponencial(30, 0.25, 5001 + i)));
+
+Un test estadístico compara un número calculado con los datos con lo que cabría esperar si la hipótesis nula fuera cierta. Para hacerlo hay que saber cómo se comportaría ese número **si se repitiera el estudio muchas veces**. Ese comportamiento es la distribución muestral del estadístico. Esta página explica qué es, qué teoremas permiten conocerla sin repetir el estudio y cuáles son las distribuciones de referencia (normal, t, χ², F, binomial, Poisson, hipergeométrica) que aparecen en las tablas de casi todos los tests.
+
+## Tres distribuciones que no hay que confundir
+
+Al analizar una muestra intervienen tres distribuciones distintas:
+
+1. **La distribución de la población** ($F$): cómo se reparten los valores de la variable entre todas las unidades. Es desconocida. Por ejemplo, la distribución de la presión arterial sistólica en adultos.
+2. **La distribución de la muestra** (distribución empírica, $\hat{F}_n$): cómo se reparten los $n$ valores observados. Es la que se ve en un histograma de los datos y se parece cada vez más a $F$ cuando $n$ crece.
+3. **La distribución muestral de un estadístico**: cómo se repartiría el valor del estadístico (la media, la t, la r) a lo largo de todas las muestras posibles de tamaño $n$.
+
+<Nota tipo="definicion">
+La **distribución muestral** de un estadístico $T = T(X_1, \dots, X_n)$ es su distribución de probabilidad cuando $X_1, \dots, X_n$ se extraen de la población según el diseño de muestreo. Depende de la población, del tamaño muestral y del propio estadístico.
+</Nota>
+
+La tercera es la importante para la inferencia y la única que nunca se observa directamente: de cada estudio sale una sola media, no la distribución de las medias. Todo el aparato de valores p e intervalos de confianza consiste en conocer esa distribución por tres caminos posibles: deducirla matemáticamente (distribuciones exactas), aproximarla por teoremas límite (distribuciones asintóticas) o reconstruirla por simulación o remuestreo ([bootstrap](/tests/bootstrap/), [permutación](/tests/permutacion/)). La página sobre [tests exactos y asintóticos](/conceptos/exactos-asintoticos/) compara los tres.
+
+## El error típico
+
+La desviación típica de la distribución muestral de un estadístico se llama **error típico (ET)**. Mide cuánto cambiaría el estadístico entre réplicas del estudio y es el denominador de la mayoría de los estadísticos de contraste.
+
+Para la media de $n$ observaciones independientes con varianza $\sigma^2$:
+
+$$
+\operatorname{Var}(\bar{X}) = \operatorname{Var}\!\left(\frac{1}{n}\sum_{i=1}^n X_i\right) = \frac{1}{n^2}\sum_{i=1}^n \operatorname{Var}(X_i) = \frac{\sigma^2}{n}, \qquad \operatorname{ET}(\bar{X}) = \frac{\sigma}{\sqrt{n}} .
+$$
+
+La derivación solo usa la independencia (para que la varianza de la suma sea la suma de varianzas) y la varianza común; no exige normalidad. Dos consecuencias:
+
+- La precisión crece con $\sqrt{n}$, no con $n$: para reducir el ET a la mitad hace falta cuadruplicar la muestra.
+- Si las observaciones están correlacionadas positivamente (medidas repetidas, conglomerados, series temporales), $\operatorname{Var}(\bar{X})$ es mayor que $\sigma^2/n$ y la fórmula subestima la incertidumbre.
+
+En la práctica $\sigma$ es desconocida y se sustituye por $s$, lo que da el **ET estimado** $s/\sqrt{n}$. Esa sustitución es la que obliga a usar la distribución t en lugar de la normal, como se verá más abajo.
+
+<div className="tabla-desplazable">
+
+| Estadístico | Error típico (o aproximación) | Supuestos |
+|---|---|---|
+| Media $\bar{x}$ | $\sigma/\sqrt{n}$ | Independencia |
+| Proporción $\hat{p}$ | $\sqrt{\pi(1-\pi)/n}$ | Ensayos independientes |
+| Diferencia de medias | $\sqrt{\sigma_1^2/n_1 + \sigma_2^2/n_2}$ | Grupos independientes |
+| Mediana | $\approx 1.2533\,\sigma/\sqrt{n}$ | Población normal, $n$ grande |
+| Varianza $s^2$ | $\sigma^2\sqrt{2/(n-1)}$ | Población normal |
+| Transformada de Fisher $z = \operatorname{atanh}(r)$ | $1/\sqrt{n-3}$ | Normal bivariante |
+| Coeficiente de regresión $\hat{\beta}_1$ | $\sigma/\sqrt{\sum(x_i-\bar{x})^2}$ | Errores i.i.d. |
+
+</div>
+
+El factor 1.2533 de la mediana es $\sqrt{\pi/2}$: bajo normalidad, la mediana necesita un 57 % más de observaciones ($\pi/2 = 1.571$) que la media para alcanzar la misma precisión. Con distribuciones de colas pesadas la relación se invierte; esa comparación es la base de la [eficiencia relativa](/conceptos/parametrico-no-parametrico/) entre tests.
+
+<Nota tipo="cuidado">
+**DE** y **ET** no son intercambiables. La DE describe la dispersión de los **datos**; el ET, la incertidumbre sobre un **estimador**. Las barras de error de una figura deben indicar cuál de las dos muestran: un ET hace que las diferencias parezcan más nítidas que una DE, y confundirlos es un error frecuente al leer artículos.
+</Nota>
+
+## La ley de los grandes números
+
+La ley de los grandes números (LGN) garantiza que la media muestral se acerca al valor esperado cuando $n$ crece. Hay dos versiones:
+
+- **Ley débil**: si $X_1, X_2, \dots$ son i.i.d. con $E\lvert X\rvert$ finita y $E[X] = \mu$, para todo $\varepsilon \gt 0$
+$$
+\lim_{n\to\infty} P\big(\lvert \bar{X}_n - \mu \rvert \gt \varepsilon\big) = 0 .
+$$
+- **Ley fuerte** (Kolmogórov): con las mismas condiciones, $\bar{X}_n \to \mu$ con probabilidad 1.
+
+Si además la varianza es finita, la desigualdad de Chebyshov da una cota explícita:
+
+$$
+P\big(\lvert \bar{X}_n - \mu \rvert \ge \varepsilon\big) \le \frac{\sigma^2}{n\varepsilon^2} .
+$$
+
+La LGN es lo que hace **consistentes** a los estimadores por momentos y lo que justifica que la proporción de rechazos en una simulación de Monte Carlo converja a la verdadera tasa de error. También tiene un límite claro: exige que la media poblacional exista. Para la distribución de Cauchy, cuya media no existe, la media de $n$ observaciones tiene **exactamente la misma distribución** que una sola observación, por grande que sea $n$. Es un caso extremo, pero recuerda que las colas muy pesadas (algunas distribuciones de ingresos, de tamaños de archivos, de pérdidas financieras) hacen que la media converja muy despacio o no converja.
+
+<Nota tipo="cuidado">
+La LGN no dice que las desviaciones "se compensen" a corto plazo. Si la probabilidad de rechazo agudo es 0.20 y los diez últimos receptores lo han sufrido, la probabilidad de que lo sufra el siguiente sigue siendo 0.20, siempre que los casos sean independientes (falacia del jugador). La media converge porque las primeras desviaciones quedan **diluidas** por las nuevas observaciones, no porque se corrijan.
+</Nota>
+
+## El teorema central del límite
+
+La LGN dice adónde va $\bar{X}_n$; el teorema central del límite (TCL) dice **cómo se distribuyen** las desviaciones alrededor de ese límite.
+
+<Nota tipo="definicion">
+**Teorema central del límite (Lindeberg-Lévy).** Si $X_1, \dots, X_n$ son i.i.d. con media $\mu$ y varianza $0 \lt \sigma^2 \lt \infty$, entonces
+$$
+Z_n = \frac{\bar{X}_n - \mu}{\sigma/\sqrt{n}} = \frac{\sum_{i=1}^n X_i - n\mu}{\sigma\sqrt{n}} \xrightarrow{d} N(0, 1),
+$$
+es decir, $P(Z_n \le z) \to \Phi(z)$ para todo $z$, donde $\Phi$ es la función de distribución normal estándar.
+</Nota>
+
+Lo notable es lo poco que pide: independencia, idéntica distribución y varianza finita. No exige que la población sea normal, ni simétrica, ni continua. Por eso la media de lanzamientos de un dado, la proporción de éxitos en ensayos de Bernoulli o la media de tiempos de espera exponenciales tienen distribuciones muestrales aproximadamente normales con $n$ suficiente.
+
+Las dos figuras muestran 1000 medias muestrales simuladas de la estancia en UCI tras el trasplante hepático, modelada como una exponencial con media 4 días y DE 4 días, muy asimétrica (asimetría 2): la mayoría de los receptores sale en pocos días y unos pocos se quedan semanas. Con $n = 5$ receptores la distribución de las medias conserva una cola derecha visible; con $n = 30$ se acerca mucho a la normal (línea discontinua), aunque todavía es algo asimétrica.
+
+<Galeria>
+
+<Histograma titulo="Estancia media en UCI en muestras de 5 receptores" grupos={[{ nombre: "Medias (n = 5)", valores: medias5 }]} normal etiquetaX="Estancia media en UCI (días)" pie="1000 muestras de 5 receptores de una población exponencial de media 4 días. Media teórica 4 días, ET teórico 4/√5 = 1.79 días. La asimetría de la media es 2/√5 = 0.89: todavía se ve la cola derecha." />
+
+<Histograma titulo="Estancia media en UCI en muestras de 30 receptores" grupos={[{ nombre: "Medias (n = 30)", valores: medias30 }]} normal etiquetaX="Estancia media en UCI (días)" pie="1000 muestras de 30 receptores de la misma población. ET teórico 4/√30 = 0.73 días. La asimetría baja a 2/√30 = 0.37 y la normal ya describe bien el centro de la distribución." />
+
+</Galeria>
+
+### Versiones más generales
+
+- **Lindeberg-Feller**: permite variables independientes **no idénticamente distribuidas**, siempre que ninguna domine la suma. La condición de Lindeberg exige que la contribución de las colas de cada $X_i$ a la varianza total sea despreciable. Es la versión que justifica la normalidad asintótica de los coeficientes de regresión, donde cada observación tiene su propio valor de $x_i$.
+- **Lyapunov**: una condición suficiente más fácil de comprobar, basada en momentos de orden $2 + \delta$.
+- **Multivariante**: un vector de medias muestrales converge a una normal multivariante con matriz de covarianzas $\Sigma/n$.
+- **Datos dependientes**: existen TCL para martingalas y para procesos con dependencia débil (mezcla). La varianza límite incluye entonces las autocovarianzas, y por eso los ET de series temporales necesitan correcciones como la de Newey-West.
+
+### El método delta
+
+Muchos estadísticos no son medias sino funciones de medias: un cociente, un logaritmo de una razón de odds, una correlación. Si $\sqrt{n}(\hat{\theta} - \theta) \xrightarrow{d} N(0, \sigma^2)$ y $g$ es derivable con $g'(\theta) \ne 0$, entonces
+
+$$
+\sqrt{n}\big(g(\hat{\theta}) - g(\theta)\big) \xrightarrow{d} N\big(0, \, [g'(\theta)]^2\sigma^2\big) .
+$$
+
+De aquí sale, por ejemplo, el ET del logaritmo de la odds ratio, $\sqrt{1/a + 1/b + 1/c + 1/d}$, y la transformación de Fisher $\operatorname{atanh}(r)$, elegida para que la varianza asintótica no dependa de $\rho$ (transformación estabilizadora de la varianza).
+
+## Velocidad de convergencia: el teorema de Berry-Esseen
+
+El TCL es un resultado sobre $n \to \infty$ y, en sí mismo, no dice nada sobre un $n$ concreto. La pregunta práctica es cuánto se equivoca la aproximación normal con $n = 20$ o $n = 50$. La responde el teorema de Berry (1941) y Esseen (1942).
+
+<Nota tipo="definicion">
+**Berry-Esseen.** Si $X_1, \dots, X_n$ son i.i.d. con $E[X] = \mu$, $\operatorname{Var}(X) = \sigma^2$ y tercer momento absoluto centrado $\rho = E\lvert X - \mu\rvert^3$ finito, entonces para todo $z$
+$$
+\big\lvert P(Z_n \le z) - \Phi(z) \big\rvert \le \frac{C\,\rho}{\sigma^3\sqrt{n}},
+$$
+donde $C$ es una constante universal.
+</Nota>
+
+Tres lecturas de la cota:
+
+- El error de la aproximación normal es de orden $1/\sqrt{n}$. Para dividirlo entre dos hay que cuadruplicar la muestra.
+- El error crece con $\rho/\sigma^3$, que mide lo pesadas y asimétricas que son las colas. Poblaciones simétricas y de colas ligeras convergen deprisa; poblaciones asimétricas o con atípicos, despacio.
+- La constante $C$ se ha ido afinando durante décadas. Esseen mostró que no puede ser menor que 0.4097; una de las mejores cotas superiores publicadas para el caso i.i.d. es $C \le 0.4748$ (Shevtsova, 2011).
+
+Para la exponencial con media 1, $\sigma = 1$ y $\rho = E\lvert X - 1\rvert^3 = 12/e - 2 \approx 2.415$. La tabla compara la cota de Berry-Esseen con el error máximo real, calculado con la distribución exacta de la media (una gamma):
+
+<div className="tabla-desplazable">
+
+| $n$ | Cota de Berry-Esseen ($C = 0.4748$) | Error máximo real $\sup_z \lvert F_n(z) - \Phi(z)\rvert$ | Asimetría de $\bar{X}$ |
+|---|---|---|---|
+| 5 | 0.513 | 0.060 | 0.89 |
+| 10 | 0.363 | 0.042 | 0.63 |
+| 30 | 0.209 | 0.024 | 0.37 |
+| 100 | 0.115 | 0.013 | 0.20 |
+
+</div>
+
+La cota es conservadora (unas nueve veces el error real), pero acierta en el orden $1/\sqrt{n}$: el error real también se divide aproximadamente por $\sqrt{10}$ al pasar de 10 a 100.
+
+### La expansión de Edgeworth
+
+La cota dice cuánto puede fallar la normal; la expansión de Edgeworth dice **en qué dirección** falla. Para la media estandarizada de una población con asimetría $\gamma_1$:
+
+$$
+P(Z_n \le z) = \Phi(z) - \varphi(z)\,\frac{\gamma_1\,(z^2 - 1)}{6\sqrt{n}} + O\!\left(\frac{1}{n}\right),
+$$
+
+donde $\varphi$ es la densidad normal estándar. El término de corrección depende de la asimetría y se anula en $z = \pm 1$. Con asimetría positiva, la distribución real tiene más probabilidad que la normal en la cola derecha lejana y menos en la izquierda.
+
+### La t de Student con datos asimétricos
+
+Hay una sutileza que la cota anterior no recoge. Los tests no usan $Z_n$, que requiere conocer $\sigma$, sino $t = (\bar{X} - \mu)/(s/\sqrt{n})$. Con datos asimétricos, $\bar{X}$ y $s$ están correlacionados (muestras con media alta tienden a tener DE alta), y la distribución de $t$ se vuelve **asimétrica en sentido opuesto** al de los datos. El efecto sobre las colas es mayor que sobre la media.
+
+Una simulación con 100 000 muestras de una exponencial muestra la tasa real de rechazo del [t de una muestra](/tests/t-una-muestra/) bilateral con $\alpha = 0.05$ cuando $H_0$ es cierta:
+
+<div className="tabla-desplazable">
+
+| $n$ | Rechazos en la cola izquierda | Rechazos en la cola derecha | Total (nominal 0.05) |
+|---|---|---|---|
+| 10 | 0.097 | 0.004 | 0.101 |
+| 30 | 0.066 | 0.007 | 0.073 |
+| 100 | 0.046 | 0.012 | 0.058 |
+
+</div>
+
+Con $n = 30$, el umbral que suele citarse como suficiente, la tasa total es 0.073 y cada cola por separado se aleja mucho de su 0.025 nominal. Un test unilateral sería muy liberal en una dirección y muy conservador en la otra. La regla "con $n \ge 30$ el TCL garantiza la validez" no tiene base teórica: lo que hace falta depende de la asimetría y de las colas de la población, y del estadístico.
+
+<Nota tipo="avanzado">
+El bootstrap percentil-t corrige el término de orden $1/\sqrt{n}$ de la expansión de Edgeworth y alcanza una precisión de orden $1/n$ en las colas, mejor que la aproximación normal. Esta "precisión de segundo orden" es el argumento teórico de Hall (1992) para preferir intervalos bootstrap estudentizados con datos asimétricos.
+</Nota>
+
+### Lo que el TCL no garantiza
+
+- **No normaliza los datos**, solo la distribución muestral de ciertos estadísticos. Los residuos de una regresión siguen teniendo la forma que tengan.
+- **No se aplica a todos los estadísticos**. Los extremos (máximo, mínimo) convergen a otras distribuciones (Gumbel, Fréchet, Weibull). Las varianzas convergen a la normalidad, pero con un ET que depende de la curtosis.
+- **No corrige la dependencia**. Si las observaciones no son independientes, la media puede ser normal pero con una varianza distinta de $\sigma^2/n$.
+- **No ayuda con varianza infinita**. Con colas de tipo Pareto con índice menor que 2, la suma, convenientemente reescalada, converge a una distribución estable no normal.
+
+## La distribución muestral de la varianza
+
+Si la población es normal, la varianza muestral tiene una distribución exacta conocida:
+
+$$
+\frac{(n-1)\,s^2}{\sigma^2} \sim \chi^2_{n-1},
+$$
+
+y además $\bar{X}$ y $s^2$ son **independientes**. Esta independencia, que caracteriza a la normal (ninguna otra distribución la tiene), es la que permite construir la t. La pérdida de un grado de libertad refleja que los residuos $x_i - \bar{x}$ suman cero; se explica en [grados de libertad](/conceptos/grados-libertad/).
+
+Sin normalidad, la varianza de $s^2$ depende de la curtosis en exceso $\gamma_2$ de la población:
+
+$$
+\operatorname{Var}(s^2) = \sigma^4\left(\frac{2}{n-1} + \frac{\gamma_2}{n}\right).
+$$
+
+Para una exponencial ($\gamma_2 = 6$) y $n = 30$, $\operatorname{Var}(s^2)/\sigma^4 = 0.069 + 0.200 = 0.269$, casi cuatro veces el valor 0.069 que supone la fórmula normal. Por eso los tests de varianzas basados en la χ² (la [F de razón de varianzas](/tests/f-varianzas/), [Bartlett](/tests/bartlett/)) son muy sensibles a la no normalidad, y el TCL no los rescata: el término de curtosis no desaparece al crecer $n$. Los tests sobre medias son robustos frente a la no normalidad con $n$ grande; los tests sobre varianzas, no.
+
+## Las distribuciones de referencia
+
+Casi todos los tests paramétricos se reducen a comparar el estadístico con una de unas pocas distribuciones. Las continuas (normal, χ², t, F) se derivan todas de la normal; las discretas (binomial, Poisson, hipergeométrica) describen recuentos.
+
+### La normal
+
+Una variable $Z \sim N(0, 1)$ tiene densidad $\varphi(z) = (2\pi)^{-1/2} e^{-z^2/2}$. Es simétrica, sus colas decaen muy deprisa y queda determinada por la media y la varianza. Los cuantiles más usados son $z_{0.95} = 1.645$ (contraste unilateral al 5 %), $z_{0.975} = 1.960$ (bilateral al 5 %) y $z_{0.995} = 2.576$ (bilateral al 1 %). Es la distribución de referencia de la [prueba z](/tests/z-una-muestra/), de la [z de dos proporciones](/tests/z-proporciones/) y de los estadísticos de Wald de los modelos de regresión con $n$ grande.
+
+### La χ² como suma de normales al cuadrado
+
+Si $Z_1, \dots, Z_k$ son normales estándar independientes,
+
+$$
+Q = \sum_{i=1}^{k} Z_i^2 \sim \chi^2_k .
+$$
+
+El parámetro $k$ son los grados de libertad. Propiedades:
+
+- $E[Q] = k$ y $\operatorname{Var}(Q) = 2k$.
+- Es asimétrica a la derecha; la asimetría $\sqrt{8/k}$ disminuye con $k$, y por el TCL $(Q - k)/\sqrt{2k} \to N(0, 1)$.
+- Es aditiva: la suma de χ² independientes con $k_1$ y $k_2$ gl es una χ² con $k_1 + k_2$ gl.
+- Es un caso particular de la gamma: $\chi^2_k = \operatorname{Gamma}(k/2, \text{escala} = 2)$.
+
+Aparece en la distribución de $s^2$, en el [χ² de Pearson](/tests/chi-cuadrado-independencia/) (suma de residuos estandarizados al cuadrado, aproximadamente normales), en el [test G](/tests/g-test/) y en el cociente de verosimilitudes (teorema de Wilks, ver [Wald, RV y score](/tests/wald-rv-score/)). Valores críticos al 5 %: 3.841 (1 gl), 5.991 (2 gl), 7.815 (3 gl), 11.070 (5 gl), 18.307 (10 gl).
+
+<Densidades titulo="Distribución χ² con distintos grados de libertad" curvas={[{ nombre: "χ² con 1 gl", dist: "chi2", gl: 1 }, { nombre: "χ² con 3 gl", dist: "chi2", gl: 3 }, { nombre: "χ² con 5 gl", dist: "chi2", gl: 5 }, { nombre: "χ² con 10 gl", dist: "chi2", gl: 10 }]} desde={0} hasta={25} etiquetaX="x" pie="Con 1 gl la densidad diverge en 0 (es el cuadrado de una normal). Al aumentar los gl la media (k) se desplaza a la derecha, la dispersión crece y la forma se vuelve más simétrica." />
+
+### La t como normal dividida por la raíz de una χ²
+
+Si $Z \sim N(0, 1)$ y $V \sim \chi^2_\nu$ son independientes,
+
+$$
+T = \frac{Z}{\sqrt{V/\nu}} \sim t_\nu .
+$$
+
+Aplicado a una muestra normal, con $Z = (\bar{X} - \mu)/(\sigma/\sqrt{n})$ y $V = (n-1)s^2/\sigma^2$:
+
+$$
+T = \frac{(\bar{X} - \mu)/(\sigma/\sqrt{n})}{\sqrt{\dfrac{(n-1)s^2/\sigma^2}{n-1}}} = \frac{\bar{X} - \mu}{s/\sqrt{n}} \sim t_{n-1} .
+$$
+
+La $\sigma$ desconocida se cancela. Este es el descubrimiento de William Sealy Gosset, publicado en 1908 bajo el seudónimo «Student» mientras trabajaba en la cervecera Guinness; Fisher dio después la demostración rigurosa y la forma moderna.
+
+Propiedades:
+
+- Simétrica alrededor de 0, con colas más pesadas que la normal, porque $s$ también fluctúa y a veces es pequeño, lo que infla $T$.
+- Varianza $\nu/(\nu - 2)$ para $\nu \gt 2$; con $\nu = 1$ es la distribución de Cauchy y no tiene media.
+- Cuando $\nu \to \infty$, $s \to \sigma$ y $t_\nu \to N(0, 1)$.
+
+Los cuantiles 0.975 muestran lo deprisa que se acerca a la normal: 12.706 (1 gl), 4.303 (2 gl), 2.571 (5 gl), 2.228 (10 gl), 2.042 (30 gl), 1.984 (100 gl), frente a 1.960 de la normal. La diferencia solo importa de verdad por debajo de unos 20 gl.
+
+<Densidades titulo="t de Student frente a la normal" curvas={[{ nombre: "Normal estándar", dist: "normal" }, { nombre: "t con 1 gl (Cauchy)", dist: "t", gl: 1 }, { nombre: "t con 3 gl", dist: "t", gl: 3 }, { nombre: "t con 10 gl", dist: "t", gl: 10 }]} desde={-5} hasta={5} etiquetaX="t" pie="Con pocos gl la t tiene menos masa en el centro y más en las colas. Con 3 gl, P(|T| > 2) = 0.139, frente a 0.046 en la normal. Con 10 gl ya es difícil distinguirla a simple vista." />
+
+### La F como cociente de χ²
+
+Si $U \sim \chi^2_{d_1}$ y $V \sim \chi^2_{d_2}$ son independientes,
+
+$$
+F = \frac{U/d_1}{V/d_2} \sim F_{d_1, d_2} .
+$$
+
+El nombre lo propuso George Snedecor en honor de Fisher, que había trabajado con $z = \tfrac{1}{2}\ln F$. Es la distribución de un cociente de dos varianzas estimadas independientes, y por eso aparece en el [ANOVA](/tests/anova-una-via/) (varianza entre grupos dividida por varianza dentro de grupos), en la comparación de modelos de [regresión](/tests/regresion-lineal/) anidados y en la [F de razón de varianzas](/tests/f-varianzas/).
+
+Relaciones útiles:
+
+- $t_\nu^2 = F_{1,\nu}$. El valor crítico de la F con (1, 20) gl, 4.351, es el cuadrado del de la t con 20 gl, 2.086. Un ANOVA con dos grupos equivale a la [t de Student](/tests/t-student/).
+- $1/F_{d_1, d_2} \sim F_{d_2, d_1}$, lo que permite obtener cuantiles inferiores a partir de los superiores.
+- Cuando $d_2 \to \infty$, $d_1 F_{d_1, d_2} \to \chi^2_{d_1}$. Por eso los tests F y los tests χ² de Wald coinciden asintóticamente.
+
+<Densidades titulo="Distribución F para distintos pares de grados de libertad" curvas={[{ nombre: "F(1, 20)", dist: "f", gl: 1, gl2: 20 }, { nombre: "F(3, 20)", dist: "f", gl: 3, gl2: 20 }, { nombre: "F(5, 50)", dist: "f", gl: 5, gl2: 50 }, { nombre: "F(10, 100)", dist: "f", gl: 10, gl2: 100 }]} desde={0} hasta={5} etiquetaX="F" pie="Todas se concentran alrededor de 1 (cociente de dos estimaciones de la misma varianza). Cuantos más gl tienen numerador y denominador, más estrecha es la distribución alrededor de 1." />
+
+### La binomial
+
+Si se realizan $n$ ensayos independientes con probabilidad de éxito $\pi$, el número de éxitos $X$ sigue una binomial:
+
+$$
+P(X = k) = \binom{n}{k}\pi^k(1-\pi)^{n-k}, \qquad E[X] = n\pi, \quad \operatorname{Var}(X) = n\pi(1-\pi) .
+$$
+
+Es la distribución exacta del [test binomial](/tests/binomial-exacto/) y de la [prueba del signo](/tests/prueba-signo/). Por el TCL (en este caso, el teorema de De Moivre-Laplace), $(X - n\pi)/\sqrt{n\pi(1-\pi)}$ es aproximadamente normal; la regla habitual exige $n\pi$ y $n(1-\pi)$ de al menos 5 o 10. Al ser discreta, los tests basados en ella no pueden alcanzar exactamente cualquier $\alpha$ (ver [tests exactos y asintóticos](/conceptos/exactos-asintoticos/)).
+
+### La Poisson
+
+Cuando $n$ es grande y $\pi$ pequeña con $n\pi = \lambda$ fijo, la binomial converge a la distribución de Poisson:
+
+$$
+P(X = k) = \frac{e^{-\lambda}\lambda^k}{k!}, \qquad E[X] = \operatorname{Var}(X) = \lambda .
+$$
+
+Modela recuentos de sucesos raros e independientes en un intervalo de tiempo o espacio: llamadas, mutaciones, accidentes. La aproximación es buena en la práctica: para $n = 100$ y $\pi = 0.03$, $P(X = 2)$ vale 0.2252 en la binomial y 0.2240 en la Poisson con $\lambda = 3$. La igualdad de media y varianza es una restricción fuerte; cuando los datos reales tienen más varianza que media (**sobredispersión**), se usa la binomial negativa ([regresión de Poisson y binomial negativa](/tests/regresion-poisson/)).
+
+### La hipergeométrica
+
+Describe el número de éxitos al extraer $n$ unidades **sin reemplazo** de una población finita de $N$ unidades con $K$ éxitos:
+
+$$
+P(X = k) = \frac{\binom{K}{k}\binom{N-K}{n-k}}{\binom{N}{n}}, \qquad E[X] = n\frac{K}{N}, \quad \operatorname{Var}(X) = n\frac{K}{N}\left(1 - \frac{K}{N}\right)\frac{N-n}{N-1} .
+$$
+
+El último factor es la corrección por población finita (ver [población y muestra](/conceptos/poblacion-muestra/)). Con un lote de $N = 50$ viales, $K = 10$ fuera de especificación y $n = 8$ inspeccionados, la varianza es 1.097 frente a 1.280 de la binomial con $\pi = 0.2$, y $P(X = 0) = 0.143$ frente a 0.168. Es la distribución exacta del [test exacto de Fisher](/tests/fisher-exacto/): fijados los márgenes de una tabla 2 × 2, la casilla superior izquierda sigue una hipergeométrica bajo $H_0$.
+
+### Mapa de relaciones
+
+<div className="tabla-desplazable">
+
+| Construcción | Resultado | Dónde se usa |
+|---|---|---|
+| $Z_1^2 + \dots + Z_k^2$ | $\chi^2_k$ | Varianzas, tablas de contingencia, cocientes de verosimilitud |
+| $Z/\sqrt{\chi^2_\nu/\nu}$ | $t_\nu$ | Medias con $\sigma$ desconocida, coeficientes de regresión |
+| $(\chi^2_{d_1}/d_1)/(\chi^2_{d_2}/d_2)$ | $F_{d_1,d_2}$ | ANOVA, comparación de modelos |
+| $t_\nu^2$ | $F_{1,\nu}$ | Equivalencia de t y ANOVA con dos grupos |
+| $t_\nu$ con $\nu \to \infty$ | $N(0,1)$ | Tests de Wald con $n$ grande |
+| $d_1 F_{d_1,d_2}$ con $d_2 \to \infty$ | $\chi^2_{d_1}$ | Equivalencia asintótica de tests F y χ² |
+| Binomial con $n \to \infty$, $n\pi = \lambda$ | Poisson($\lambda$) | Sucesos raros |
+| Binomial estandarizada, $n \to \infty$ | $N(0,1)$ | Test z de proporciones |
+| Hipergeométrica con $N \to \infty$, $K/N = \pi$ | Binomial($n, \pi$) | Muestreo de poblaciones grandes |
+| Poisson con $\lambda \to \infty$, estandarizada | $N(0,1)$ | Recuentos grandes |
+
+</div>
+
+<Nota tipo="avanzado">
+Cuando $H_0$ es falsa, los estadísticos t, χ² y F siguen versiones **no centrales** de estas distribuciones: $t_\nu(\delta)$, $\chi^2_k(\lambda)$, $F_{d_1,d_2}(\lambda)$, donde el parámetro de no centralidad mide el tamaño del efecto en unidades de error típico. Son la base del cálculo exacto de la [potencia](/conceptos/potencia/) y de los intervalos de confianza para [tamaños del efecto](/conceptos/tamano-efecto/).
+</Nota>
+
+## Resumen operativo
+
+- Todo valor p y todo intervalo de confianza dependen de la distribución muestral del estadístico, no de la distribución de los datos.
+- El ET disminuye con $\sqrt{n}$ y solo si las observaciones son independientes.
+- El TCL hace aproximadamente normales a las medias con varianza finita, pero la velocidad depende de la asimetría y de las colas; para la t, que además estima $\sigma$, la convergencia en las colas es más lenta.
+- La t, la χ² y la F son exactas solo bajo normalidad. Para medias, la robustez asintótica es buena; para varianzas, no.
+
+## Código
+
+<Codigo titulo="Berry-Esseen, t con datos exponenciales y relaciones entre distribuciones">
+<Fragment slot="python">
+
+```python
+# Requiere: pip install numpy scipy
+import numpy as np
+from scipy import stats, integrate
+
+# Tercer momento absoluto centrado de la Exp(1)
+rho = integrate.quad(lambda x: abs(x - 1)**3 * np.exp(-x), 0, np.inf)[0]
+print(rho, 12 / np.e - 2)                 # 2.4146 2.4146
+
+# Error máximo de la aproximación normal para la media de n exponenciales
+z = np.linspace(-6, 6, 200001)
+for n in [5, 10, 30, 100]:
+    Fn = stats.gamma.cdf(n + z * np.sqrt(n), a=n)   # suma de n Exp(1) = Gamma(n)
+    real = np.max(np.abs(Fn - stats.norm.cdf(z)))
+    cota = 0.4748 * rho / np.sqrt(n)
+    print(n, round(real, 3), round(cota, 3))
+# 5 0.06 0.513 | 10 0.042 0.363 | 30 0.024 0.209 | 100 0.013 0.115
+
+# Tasa real de error tipo I del t de una muestra con datos exponenciales
+rng = np.random.default_rng(1)
+for n in [10, 30, 100]:
+    x = rng.exponential(1, size=(100_000, n))
+    t = (x.mean(1) - 1) / (x.std(1, ddof=1) / np.sqrt(n))
+    c = stats.t.ppf(0.975, n - 1)
+    print(n, np.mean(t < -c), np.mean(t > c))
+# aprox. 10: 0.097 0.004 | 30: 0.066 0.007 | 100: 0.046 0.012
+
+# Relaciones entre distribuciones
+print(stats.f.ppf(0.95, 1, 20), stats.t.ppf(0.975, 20)**2)   # 4.351 4.351
+print(stats.binom.pmf(2, 100, 0.03), stats.poisson.pmf(2, 3))  # 0.2252 0.2240
+print(stats.hypergeom.pmf(0, 50, 10, 8), stats.binom.pmf(0, 8, 0.2))  # 0.143 0.168
+print(2 * stats.t.sf(2, 3), 2 * stats.norm.sf(2))               # 0.139 0.046
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+rho <- integrate(function(x) abs(x - 1)^3 * exp(-x), 0, Inf)$value
+rho                                   # 2.4146
+
+z <- seq(-6, 6, length.out = 200001)
+for (n in c(5, 10, 30, 100)) {
+  Fn <- pgamma(n + z * sqrt(n), shape = n)
+  cat(n, round(max(abs(Fn - pnorm(z))), 3), round(0.4748 * rho / sqrt(n), 3), "\n")
+}
+
+set.seed(1)
+for (n in c(10, 30, 100)) {
+  x <- matrix(rexp(1e5 * n), ncol = n)
+  t <- (rowMeans(x) - 1) / (apply(x, 1, sd) / sqrt(n))
+  c <- qt(0.975, n - 1)
+  cat(n, mean(t < -c), mean(t > c), "\n")
+}
+
+qf(0.95, 1, 20); qt(0.975, 20)^2      # 4.351 4.351
+dbinom(2, 100, 0.03); dpois(2, 3)     # 0.2252 0.2240
+dhyper(0, 10, 40, 8); dbinom(0, 8, 0.2)  # 0.143 0.168
+```
+
+</Fragment>
+</Codigo>
+
+## Referencias
+
+- Berry, A. C. (1941). The accuracy of the Gaussian approximation to the sum of independent variates. *Transactions of the American Mathematical Society*, 49(1), 122–136.
+- Casella, G., y Berger, R. L. (2002). *Statistical Inference* (2.ª ed.). Duxbury.
+- Esseen, C.-G. (1942). On the Liapounoff limit of error in the theory of probability. *Arkiv för Matematik, Astronomi och Fysik*, 28A(9), 1–19.
+- Fisher, R. A. (1925). Applications of "Student's" distribution. *Metron*, 5, 90–104.
+- Hall, P. (1992). *The Bootstrap and Edgeworth Expansion*. Springer.
+- Lindeberg, J. W. (1922). Eine neue Herleitung des Exponentialgesetzes in der Wahrscheinlichkeitsrechnung. *Mathematische Zeitschrift*, 15, 211–225.
+- Pearson, K. (1900). On the criterion that a given system of deviations from the probable in the case of a correlated system of variables is such that it can be reasonably supposed to have arisen from random sampling. *Philosophical Magazine*, 50(302), 157–175.
+- Shevtsova, I. (2011). On the absolute constants in the Berry–Esseen type inequalities for identically distributed summands. *arXiv:1111.6554*.
+- Snedecor, G. W. (1934). *Calculation and Interpretation of Analysis of Variance and Covariance*. Collegiate Press.
+- «Student» [W. S. Gosset] (1908). The probable error of a mean. *Biometrika*, 6(1), 1–25.
+- van der Vaart, A. W. (1998). *Asymptotic Statistics*. Cambridge University Press.
+- Wasserman, L. (2004). *All of Statistics*. Springer.

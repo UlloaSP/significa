@@ -1,0 +1,340 @@
+---
+titulo: "Hipótesis y lógica del contraste"
+corto: "Hipótesis y lógica del contraste"
+seccion: fundamentos
+orden: 30
+resumen: "Qué se contrasta exactamente en un test, cómo se formulan H₀ y H₁, cuándo un contraste debe ser bilateral o unilateral, qué separa la visión de Fisher de la de Neyman y Pearson, cómo se mezclaron en la práctica actual y por qué todo contraste equivale a un intervalo de confianza."
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+
+Un contraste de hipótesis es un procedimiento para confrontar un modelo con unos datos. Se parte de una afirmación concreta sobre la población, se calcula qué datos serían esperables si fuera cierta y se mira si los observados encajan. Detrás de esta descripción hay dos teorías con objetivos distintos, la de Fisher y la de Neyman y Pearson, y una práctica actual que mezcla ambas sin reconocerlo. Entender la diferencia evita la mayoría de los malentendidos sobre el [valor p](/conceptos/valor-p/), los [errores](/conceptos/errores/) y la [potencia](/conceptos/potencia/).
+
+## La lógica del contraste
+
+El razonamiento tiene la forma de una reducción al absurdo debilitada:
+
+1. Supón que la hipótesis nula $H_0$ es cierta y que el modelo estadístico (independencia, distribución, diseño) es correcto.
+2. Bajo ese supuesto, deduce la distribución de un estadístico $T$ que mide la discrepancia entre los datos y $H_0$.
+3. Calcula $T$ con los datos observados.
+4. Si el valor observado es muy improbable bajo $H_0$, o bien ha ocurrido algo raro, o bien $H_0$ (o algún otro supuesto del modelo) es falsa.
+
+En lógica deductiva, "si $H_0$ entonces no $D$; ocurre $D$; luego no $H_0$" es un *modus tollens* válido. La versión estadística ("si $H_0$ entonces $D$ es improbable; ocurre $D$; luego $H_0$ es improbable") **no es válida**. Que los datos sean improbables bajo $H_0$ no implica que $H_0$ sea improbable dados los datos: para eso haría falta saber cuán probables son los datos bajo las alternativas y cuán plausible era $H_0$ de partida, que es lo que hace el enfoque bayesiano ([factor de Bayes](/tests/factor-bayes/)). El contraste clásico se queda en el primer paso: mide la **incompatibilidad** de los datos con un modelo.
+
+<Nota tipo="historia">
+El primer contraste de significación publicado suele atribuirse a John Arbuthnot (1710). Observó que en los registros de bautismos de Londres habían nacido más niños que niñas durante 82 años consecutivos. Si cada año la probabilidad de que predominaran los niños fuera 1/2, la de 82 años seguidos sería $(1/2)^{82}$, un número despreciable. Concluyó que la proporción no era cosa del azar sino de la Providencia. La estructura (hipótesis de azar, probabilidad del resultado bajo ella, rechazo) es la de un test del signo.
+</Nota>
+
+### La dama que distinguía el té
+
+Fisher (1935) abrió *The Design of Experiments* con un ejemplo que contiene toda la lógica. Una dama afirma que puede distinguir si en una taza de té con leche se echó primero la leche o el té. Se le presentan 8 tazas, 4 de cada tipo, en orden aleatorio, y se le pide que identifique las 4 en las que se echó primero la leche.
+
+- **Hipótesis nula**: la dama no tiene ninguna capacidad; su elección es equivalente a escoger 4 tazas al azar.
+- **Distribución bajo $H_0$**: hay $\binom{8}{4} = 70$ formas de elegir 4 tazas, todas igual de probables. Solo una acierta las 4.
+- **Probabilidad de acertar todas por azar**: $1/70 = 0.014$. La de acertar al menos 3 es $(1 + 16)/70 = 0.243$.
+
+Si acierta las 4, el resultado es poco compatible con el azar. Si acierta 3, no: ocurriría casi una de cada cuatro veces aunque no tuviera ninguna capacidad. El diseño también enseña algo sobre potencia: con 8 tazas, ni siquiera un acierto casi perfecto (3 de 4) permite descartar el azar. Es la lógica del [test exacto de Fisher](/tests/fisher-exacto/).
+
+Fisher subrayó que la aleatorización del orden de las tazas es lo que **justifica** la distribución nula: sin ella, cualquier patrón en la presentación (las tazas de leche primero, más calientes) podría explicar los aciertos.
+
+## Hipótesis nula e hipótesis alternativa
+
+<Nota tipo="definicion">
+La **hipótesis nula** $H_0$ es una afirmación sobre uno o varios parámetros de la población que define el modelo bajo el cual se calcula la distribución del estadístico de contraste. La **hipótesis alternativa** $H_1$ (o $H_A$) es el conjunto de valores del parámetro que se consideran si $H_0$ no se sostiene.
+</Nota>
+
+Formalmente, si el parámetro $\theta$ toma valores en un espacio $\Theta$, las hipótesis son una partición $\Theta = \Theta_0 \cup \Theta_1$ con $H_0: \theta \in \Theta_0$ y $H_1: \theta \in \Theta_1$. Algunos ejemplos:
+
+<div className="tabla-desplazable">
+
+| Pregunta | $H_0$ | $H_1$ bilateral |
+|---|---|---|
+| ¿Difiere la media de un valor de referencia? | $\mu = \mu_0$ | $\mu \ne \mu_0$ |
+| ¿Difieren las medias de dos grupos? | $\mu_1 - \mu_2 = 0$ | $\mu_1 - \mu_2 \ne 0$ |
+| ¿Están asociadas dos variables categóricas? | $\pi_{ij} = \pi_{i\cdot}\pi_{\cdot j}$ para toda casilla | Alguna casilla difiere |
+| ¿Hay correlación lineal? | $\rho = 0$ | $\rho \ne 0$ |
+| ¿Son iguales $k$ medias? | $\mu_1 = \mu_2 = \dots = \mu_k$ | Al menos una difiere |
+| ¿Sigue la variable una normal? | $F$ es normal | $F$ no es normal |
+
+</div>
+
+Algunas distinciones útiles:
+
+- **Hipótesis simple y compuesta.** Una hipótesis es **simple** si fija por completo la distribución de los datos ($\mu = 0$ con $\sigma$ conocida) y **compuesta** si deja parámetros libres ($\mu = 0$ con $\sigma$ desconocida, o $\mu \le 0$). Casi todas las nulas prácticas son compuestas, y el test debe controlar el error en todo $\Theta_0$. La t resuelve el parámetro libre $\sigma$ usando un estadístico cuya distribución no depende de él.
+- **Nula "nil" y nula no nula.** Cohen (1994) llamó *nil hypothesis* a la nula de efecto exactamente cero. No es la única posible: $H_0: \mu_1 - \mu_2 \le 2$ (el tratamiento no mejora en más de 2 puntos) o $H_0: \rho = 0.3$ (la correlación es la publicada) son nulas igual de legítimas y a menudo más informativas.
+- **La nula no tiene por qué ser la hipótesis "aburrida".** En un estudio de equivalencia, la nula es que los tratamientos difieren en más de un margen $\Delta$, y la alternativa, que son equivalentes ([TOST](/tests/tost/)). En los tests de normalidad, la nula es la normalidad, y no rechazarla no la demuestra.
+
+<Nota tipo="cuidado">
+Una nula de efecto exactamente cero es, en muchas disciplinas, falsa de antemano: dos tratamientos reales casi nunca tienen medias idénticas hasta el último decimal. Con $n$ suficiente se rechazará siempre. Meehl (1967) señaló que esto convierte el rechazo de la nula en una prueba muy débil de una teoría sustantiva, y por eso el resultado de un contraste debe acompañarse siempre de una estimación del [tamaño del efecto](/conceptos/tamano-efecto/) con su [intervalo de confianza](/conceptos/intervalos-confianza/).
+</Nota>
+
+### Qué significa "no rechazar"
+
+El contraste es asimétrico. Si los datos son incompatibles con $H_0$, se rechaza. Si no lo son, se **mantiene** $H_0$, lo que no equivale a aceptarla como cierta: puede que el efecto exista y el estudio no tuviera [potencia](/conceptos/potencia/) para detectarlo. "Ausencia de evidencia no es evidencia de ausencia" (Altman y Bland, 1995). Para afirmar que un efecto es despreciable hacen falta un test de equivalencia o un intervalo de confianza estrecho dentro de unos márgenes justificados.
+
+## Contrastes bilaterales y unilaterales
+
+Un contraste **bilateral** (de dos colas) rechaza $H_0$ tanto si el parámetro parece mayor como si parece menor que el valor nulo:
+
+$$
+H_0: \mu = \mu_0 \quad \text{frente a} \quad H_1: \mu \ne \mu_0 .
+$$
+
+Un contraste **unilateral** (de una cola) solo considera una dirección:
+
+$$
+H_0: \mu \le \mu_0 \quad \text{frente a} \quad H_1: \mu \gt \mu_0 .
+$$
+
+Con estadísticos simétricos (z, t), el valor p unilateral en la dirección observada es la mitad del bilateral. Por eso el unilateral es más potente en la dirección elegida: con $\alpha = 0.05$ y la normal, el valor crítico baja de 1.960 a 1.645.
+
+Un contraste unilateral está justificado cuando se cumplen a la vez dos condiciones:
+
+1. La dirección se fijó **antes** de ver los datos, idealmente en un protocolo o un prerregistro.
+2. Un efecto en la dirección contraria, por grande que fuera, llevaría a la **misma decisión** que la ausencia de efecto. Por ejemplo, un ensayo de no inferioridad, o un control de calidad que solo se preocupa si la concentración de un contaminante supera un límite.
+
+<Nota tipo="cuidado">
+Elegir la cola después de mirar los datos duplica en la práctica la tasa de falsos positivos: equivale a un contraste bilateral con $\alpha = 0.10$. También es un error usar un test unilateral cuando un efecto en dirección contraria sería relevante (un fármaco que empeora a los pacientes). Muchas guías de ensayos clínicos piden contrastes bilaterales o, si son unilaterales, con $\alpha = 0.025$.
+</Nota>
+
+Los estadísticos que agregan desviaciones al cuadrado (χ², F) tienen una sola cola de rechazo, la derecha, pero corresponden a hipótesis **no direccionales**: una F grande indica que las medias difieren, sin decir en qué sentido.
+
+## El estadístico de contraste
+
+<Nota tipo="definicion">
+Un **estadístico de contraste** es una función de los datos, $T = T(X_1, \dots, X_n)$, que mide la discrepancia entre los datos y $H_0$ y cuya distribución bajo $H_0$ es conocida (exacta o aproximadamente).
+</Nota>
+
+La mayoría tienen la estructura señal dividida por ruido:
+
+$$
+T = \frac{\text{estimación} - \text{valor bajo } H_0}{\text{error típico de la estimación}} .
+$$
+
+Para la media de una población normal con $\sigma$ desconocida:
+
+$$
+t = \frac{\bar{x} - \mu_0}{s/\sqrt{n}} \sim t_{n-1} \text{ bajo } H_0 .
+$$
+
+Dos requisitos definen un buen estadístico:
+
+- **Distribución nula conocida** y que no dependa de parámetros desconocidos. Un estadístico así se llama **pivotal**: la $t$ lo es porque su distribución bajo $H_0$ no depende de $\sigma$. Ver [distribuciones muestrales](/conceptos/distribuciones-muestrales/).
+- **Sensibilidad a las alternativas de interés**: el estadístico debe tender a tomar valores extremos cuando $H_1$ es cierta. Distintos estadísticos son sensibles a distintas alternativas: la t, a cambios de media; Kolmogorov-Smirnov, a cualquier diferencia entre distribuciones; Levene, a diferencias de dispersión.
+
+## Región crítica y valor crítico
+
+<Nota tipo="definicion">
+La **región crítica** (o de rechazo) $C$ es el conjunto de valores del estadístico que llevan a rechazar $H_0$. Se elige de modo que $P(T \in C \mid H_0) \le \alpha$, donde $\alpha$ es el [nivel de significación](/conceptos/errores/). Los **valores críticos** son sus fronteras.
+</Nota>
+
+Para la t bilateral con $\alpha = 0.05$, $C = \{t : \lvert t \rvert \ge t_{0.975,\, n-1}\}$. La región crítica se define en la escala del estadístico, pero puede traducirse a la escala de la estimación. En el ejemplo de la sección siguiente, con $\mu_0 = 100$, $\operatorname{ET} = 1.360$ y 11 gl, rechazar equivale a observar una media fuera de $[97.01,\ 102.99]$.
+
+La relación entre la región crítica y el valor p es directa: el valor p es el menor $\alpha$ para el que el valor observado cae en la región crítica. Rechazar cuando $p \le \alpha$ y rechazar cuando $T \in C$ son la misma regla.
+
+## Un ejemplo completo
+
+Una línea de producción debe fabricar comprimidos con 100 mg de principio activo. Se analizan 12 comprimidos elegidos al azar:
+
+104, 98, 110, 103, 97, 108, 105, 101, 99, 112, 106, 102 mg.
+
+**Hipótesis.** $H_0: \mu = 100$ frente a $H_1: \mu \ne 100$ (interesan tanto los excesos como los defectos).
+
+**Estadísticos descriptivos.** $n = 12$, $\bar{x} = 103.75$, $s = 4.712$, $\operatorname{ET} = s/\sqrt{n} = 4.712/3.464 = 1.360$.
+
+**Estadístico de contraste.**
+
+$$
+t = \frac{103.75 - 100}{1.360} = 2.757, \qquad \text{gl} = 11 .
+$$
+
+**Región crítica.** $t_{0.975,\,11} = 2.201$. Como $\lvert 2.757 \rvert \gt 2.201$, el valor observado cae en la región crítica.
+
+**Valor p.** $p = 2\,P(t_{11} \ge 2.757) = 0.019$.
+
+**Decisión.** Con $\alpha = 0.05$ se rechaza $H_0$: los datos son poco compatibles con una media de 100 mg. La estimación es $\bar{x} = 103.75$ mg, IC 95 % $[100.76,\ 106.74]$.
+
+<DistribucionNula titulo="Distribución t con 11 gl bajo H₀ y el valor observado" dist="t" gl={11} observado={2.757} etiquetaX="t" pie="Zonas sombreadas: región crítica bilateral con α = 0.05 (|t| ≥ 2.201). El valor observado, t = 2.757, cae dentro: p = 0.019." />
+
+## Dos escuelas: Fisher frente a Neyman y Pearson
+
+### Fisher: la significación como evidencia
+
+Para Fisher (1925, 1935), el contraste de significación era una herramienta para el científico individual frente a un conjunto concreto de datos:
+
+- Solo hay una hipótesis explícita, la nula. No se formula una alternativa precisa.
+- El resultado es el **valor p**, una medida graduada de la evidencia contra $H_0$. Un $p$ pequeño indica que "o bien ha ocurrido algo excepcionalmente raro, o bien la hipótesis es falsa".
+- No hay un umbral fijo de decisión. Fisher sugirió 0.05 como referencia conveniente, pero en sus escritos posteriores defendió que el nivel debía adaptarse a cada caso.
+- Un resultado no significativo no permite concluir nada: "la hipótesis nula nunca se prueba ni se establece, pero posiblemente se refuta en el curso de la experimentación" (Fisher, 1935).
+- La conclusión es **inductiva**: se aprende algo sobre la hipótesis a partir de este experimento.
+
+### Neyman y Pearson: la decisión con errores controlados
+
+Jerzy Neyman y Egon Pearson (1928, 1933) plantearon otra pregunta: ¿qué regla de decisión, aplicada repetidamente, tiene las mejores propiedades a largo plazo?
+
+- Hay dos hipótesis explícitas, $H_0$ y $H_1$, y dos acciones posibles: actuar como si fuera cierta una u otra.
+- Se fijan **antes** del estudio la probabilidad de error tipo I ($\alpha$, rechazar $H_0$ cierta) y la de error tipo II ($\beta$, no rechazar $H_0$ falsa), lo que determina el tamaño muestral. Ver [errores](/conceptos/errores/) y [potencia](/conceptos/potencia/).
+- El resultado es binario: el estadístico cae o no en la región crítica. Lo que importa no es cuán extremo es el valor, sino de qué lado del umbral cae.
+- La justificación es frecuentista y de comportamiento: si se aplica la regla siempre, se rechazará erróneamente una proporción $\alpha$ de las nulas verdaderas. Neyman lo llamó "comportamiento inductivo" para distinguirlo del razonamiento inductivo de Fisher.
+
+Su resultado central es el **lema de Neyman-Pearson**: para contrastar dos hipótesis simples, $H_0: \theta = \theta_0$ frente a $H_1: \theta = \theta_1$, el test más potente de nivel $\alpha$ rechaza cuando el cociente de verosimilitudes es grande,
+
+$$
+\Lambda(x) = \frac{L(\theta_1 \mid x)}{L(\theta_0 \mid x)} \ge k_\alpha,
+$$
+
+con $k_\alpha$ elegido para que $P(\Lambda \ge k_\alpha \mid H_0) = \alpha$. Para la media de una normal con $\theta_1 \gt \theta_0$, $\Lambda$ es una función creciente de $\bar{x}$, así que el test óptimo rechaza cuando $\bar{x}$ es grande, sea cual sea $\theta_1$: es **uniformemente más potente** (UMP) para la alternativa unilateral. Para alternativas bilaterales no existe un test UMP, y la teoría recurre a restricciones adicionales (tests insesgados, invariantes). El lema también fundamenta los tests de cociente de verosimilitudes generales ([Wald, RV y score](/tests/wald-rv-score/)).
+
+<Nota tipo="historia">
+La disputa entre Fisher y Neyman fue áspera y duró hasta la muerte de Fisher en 1962. Fisher (1955) acusó a Neyman y Pearson de confundir la ciencia con el control de calidad industrial; Neyman (1957) respondió que la inferencia inductiva de Fisher carecía de fundamento y que solo el comportamiento con propiedades a largo plazo era defendible. Lehmann (1993), alumno de Neyman, argumentó que las dos teorías son más complementarias de lo que sus autores admitieron.
+</Nota>
+
+### Comparación
+
+<div className="tabla-desplazable">
+
+| | Fisher | Neyman-Pearson |
+|---|---|---|
+| Objetivo | Evaluar la evidencia de un estudio concreto | Decidir con tasas de error controladas a largo plazo |
+| Hipótesis | Solo $H_0$ | $H_0$ y $H_1$ explícitas |
+| Resultado | Valor p continuo | Rechazar o no rechazar |
+| Umbral | Flexible, orientativo | $\alpha$ fijado antes de ver los datos |
+| Potencia y $\beta$ | No forman parte de la teoría | Centrales; determinan $n$ |
+| "No significativo" | No se concluye nada | Se actúa como si $H_0$ fuera cierta |
+| Interpretación de la probabilidad | Discutida (Fisher defendió la probabilidad fiducial) | Frecuencia en repeticiones del procedimiento |
+| Informar $p = 0.003$ frente a $p = 0.04$ | Diferente evidencia | Misma decisión |
+
+</div>
+
+### La mezcla híbrida actual
+
+La práctica que se enseña y publica desde mediados del siglo XX no es ninguna de las dos teorías, sino una amalgama que Gigerenzer (2004) llamó el "ritual nulo":
+
+1. Se plantea una nula de efecto cero sin especificar una alternativa concreta ni la potencia (rasgo de Fisher).
+2. Se usa $\alpha = 0.05$ como umbral fijo y universal (rasgo de Neyman-Pearson, pero sin su justificación: el nivel no se elige pensando en las consecuencias).
+3. Se informa el valor p exacto y se interpreta como medida de evidencia (Fisher), pero también se dicotomiza en "significativo" o "no significativo" (Neyman-Pearson).
+4. A menudo se añaden asteriscos (* para 0.05, ** para 0.01, *** para 0.001), que no son ni un nivel fijado de antemano ni una medida continua.
+5. Se interpreta "no significativo" como "no hay efecto", lo que ninguna de las dos teorías permite sin un análisis de potencia o de equivalencia.
+
+La consecuencia es que el valor p se usa a la vez como tasa de error ($\alpha$) y como medida de evidencia ($p$), dos conceptos que Hubbard y Bayarri (2003) mostraron que son incompatibles: $\alpha$ es una propiedad del procedimiento fijada antes de los datos, y $p$ es una propiedad de los datos observados. Decir "$p = 0.003$, por lo que la probabilidad de error tipo I es 0.003" es un error, porque $\alpha$ no puede ajustarse a posteriori.
+
+<Nota tipo="idea">
+Una forma coherente de trabajar con la mezcla: planifica como Neyman-Pearson (fija $\alpha$, define el efecto mínimo de interés, calcula $n$ para una potencia adecuada) e informa como Fisher y como un estimador (valor p exacto, tamaño del efecto, intervalo de confianza), sin presentar $p$ como probabilidad de error.
+</Nota>
+
+## Dualidad entre contrastes e intervalos de confianza
+
+Contrastes e intervalos de confianza son dos caras del mismo objeto. Para un contraste bilateral de nivel $\alpha$ sobre un parámetro $\theta$:
+
+<Nota tipo="definicion">
+El **intervalo de confianza** de nivel $1 - \alpha$ es el conjunto de valores $\theta_0$ que **no** se rechazarían en un contraste de $H_0: \theta = \theta_0$ al nivel $\alpha$. Recíprocamente, se rechaza $H_0: \theta = \theta_0$ al nivel $\alpha$ si y solo si $\theta_0$ queda fuera del intervalo de confianza de nivel $1 - \alpha$.
+</Nota>
+
+En el ejemplo de los comprimidos, el IC 95 % es $[100.76,\ 106.74]$. La tabla recoge el valor p bilateral para distintos valores nulos:
+
+<div className="tabla-desplazable">
+
+| $\mu_0$ | $t$ | Valor p | ¿Dentro del IC 95 %? |
+|---|---|---|---|
+| 100 | 2.76 | 0.019 | No |
+| 101 | 2.02 | 0.068 | Sí |
+| 102 | 1.29 | 0.225 | Sí |
+| 105 | −0.92 | 0.378 | Sí |
+| 106 | −1.65 | 0.126 | Sí |
+| 107 | −2.39 | 0.036 | No |
+
+</div>
+
+Los valores con $p \gt 0.05$ son exactamente los que están dentro del intervalo. El intervalo resume en una sola expresión los resultados de infinitos contrastes y, además, muestra la magnitud y la precisión de la estimación, que el valor p solo no da. Por eso las guías de publicación (APA, CONSORT) piden informar intervalos además de, o en lugar de, valores p. La correspondencia se describe con detalle en [intervalos de confianza](/conceptos/intervalos-confianza/), donde también se ve que la **inversión de un test** es un método general para construir intervalos (por ejemplo, el de Clopper-Pearson para una proporción).
+
+<MediasIC titulo="Media de los 12 comprimidos con su IC 95 %" grupos={[{ nombre: "Comprimidos", valores: [104, 98, 110, 103, 97, 108, 105, 101, 99, 112, 106, 102] }]} referencia={100} etiquetaY="Contenido (mg)" simulado={false} pie="Línea discontinua: valor nulo de 100 mg. El intervalo [100.76, 106.74] no la incluye, que es otra forma de decir que p es menor que 0.05 en el contraste bilateral." />
+
+<Nota tipo="cuidado">
+La dualidad es exacta cuando el intervalo y el contraste se construyen con el mismo método. Hay excepciones: el IC de Wald para una proporción y el test score (z con la varianza bajo $H_0$) pueden discrepar cerca del límite; un test exacto de Fisher y un IC de la odds ratio calculado por otro método también. Y no se aplica a comparar dos intervalos separados: que los IC de dos grupos se solapen **no** implica que la diferencia no sea significativa (ver [intervalos de confianza](/conceptos/intervalos-confianza/)).
+</Nota>
+
+## Más allá de la nula puntual
+
+La estructura del contraste admite hipótesis más informativas que "efecto igual a cero":
+
+- **Tests de efecto mínimo**: $H_0: \lvert\mu_1 - \mu_2\rvert \le \Delta$ frente a $H_1: \lvert\mu_1 - \mu_2\rvert \gt \Delta$. Rechazar indica un efecto mayor que el mínimo relevante, no solo distinto de cero.
+- **Tests de equivalencia** ([TOST](/tests/tost/)): $H_0: \lvert\mu_1 - \mu_2\rvert \ge \Delta$ frente a $H_1: \lvert\mu_1 - \mu_2\rvert \lt \Delta$. Permiten afirmar que un efecto es despreciable. Lakens, Scheel e Isager (2018) ofrecen una guía aplicada.
+- **No inferioridad y superioridad** en ensayos clínicos: contrastes unilaterales respecto a un margen $\Delta$ en lugar de respecto a cero.
+- **Comparación de modelos** mediante el cociente de verosimilitudes o criterios de información ([verosimilitud, AIC y BIC](/conceptos/verosimilitud/)).
+- **Contraste bayesiano** mediante el [factor de Bayes](/tests/factor-bayes/) o una región de equivalencia práctica ([BEST y ROPE](/tests/best-rope/)), que sí cuantifican la evidencia a favor de la nula.
+
+## Código
+
+<Codigo titulo="Contraste de los comprimidos y dualidad con el intervalo">
+<Fragment slot="python">
+
+```python
+# Requiere: pip install numpy scipy
+import numpy as np
+from scipy import stats
+from math import comb
+
+x = np.array([104, 98, 110, 103, 97, 108, 105, 101, 99, 112, 106, 102])
+n, media, s = len(x), x.mean(), x.std(ddof=1)
+et = s / np.sqrt(n)
+print(media, round(s, 3), round(et, 3))       # 103.75 4.712 1.36
+
+res = stats.ttest_1samp(x, popmean=100)
+print(res.statistic, res.pvalue)              # 2.757 0.0187
+print(res.confidence_interval(0.95))          # (100.76, 106.74)
+
+# Unilateral (H1: mu > 100): la mitad del bilateral
+print(stats.ttest_1samp(x, 100, alternative="greater").pvalue)  # 0.0093
+
+# Región crítica en la escala de la media
+tc = stats.t.ppf(0.975, n - 1)                # 2.201
+print(100 - tc * et, 100 + tc * et)           # 97.01 102.99
+
+# Dualidad: valor p para distintos valores nulos
+for mu0 in [100, 101, 102, 105, 106, 107]:
+    print(mu0, round(stats.ttest_1samp(x, mu0).pvalue, 3))
+
+# La dama del té: probabilidades bajo H0
+print(1 / comb(8, 4), 17 / 70)                # 0.0143 0.2429
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+x <- c(104, 98, 110, 103, 97, 108, 105, 101, 99, 112, 106, 102)
+t.test(x, mu = 100)                       # t = 2.7568, df = 11, p = 0.01866
+                                          # IC 95 %: 100.756 106.744
+t.test(x, mu = 100, alternative = "greater")$p.value   # 0.0093
+
+et <- sd(x) / sqrt(length(x))
+100 + c(-1, 1) * qt(0.975, 11) * et       # 97.01 102.99
+
+sapply(c(100, 101, 102, 105, 106, 107),
+       function(m0) round(t.test(x, mu = m0)$p.value, 3))
+
+1 / choose(8, 4); 17 / 70                 # 0.0143 0.2429
+```
+
+</Fragment>
+</Codigo>
+
+## Referencias
+
+- Altman, D. G., y Bland, J. M. (1995). Absence of evidence is not evidence of absence. *BMJ*, 311(7003), 485.
+- Arbuthnot, J. (1710). An argument for Divine Providence, taken from the constant regularity observ'd in the births of both sexes. *Philosophical Transactions of the Royal Society of London*, 27, 186–190.
+- Cohen, J. (1994). The earth is round (p < .05). *American Psychologist*, 49(12), 997–1003.
+- Fisher, R. A. (1925). *Statistical Methods for Research Workers*. Oliver and Boyd.
+- Fisher, R. A. (1935). *The Design of Experiments*. Oliver and Boyd.
+- Fisher, R. A. (1955). Statistical methods and scientific induction. *Journal of the Royal Statistical Society: Series B*, 17(1), 69–78.
+- Gigerenzer, G. (2004). Mindless statistics. *The Journal of Socio-Economics*, 33(5), 587–606.
+- Hubbard, R., y Bayarri, M. J. (2003). Confusion over measures of evidence (p's) versus errors (α's) in classical statistical testing. *The American Statistician*, 57(3), 171–178.
+- Lakens, D., Scheel, A. M., e Isager, P. M. (2018). Equivalence testing for psychological research: A tutorial. *Advances in Methods and Practices in Psychological Science*, 1(2), 259–269.
+- Lehmann, E. L. (1993). The Fisher, Neyman-Pearson theories of testing hypotheses: One theory or two? *Journal of the American Statistical Association*, 88(424), 1242–1249.
+- Lehmann, E. L., y Romano, J. P. (2005). *Testing Statistical Hypotheses* (3.ª ed.). Springer.
+- Meehl, P. E. (1967). Theory-testing in psychology and physics: A methodological paradox. *Philosophy of Science*, 34(2), 103–115.
+- Neyman, J. (1957). "Inductive behavior" as a basic concept of philosophy of science. *Review of the International Statistical Institute*, 25(1/3), 7–22.
+- Neyman, J., y Pearson, E. S. (1928). On the use and interpretation of certain test criteria for purposes of statistical inference: Part I. *Biometrika*, 20A(1/2), 175–240.
+- Neyman, J., y Pearson, E. S. (1933). On the problem of the most efficient tests of statistical hypotheses. *Philosophical Transactions of the Royal Society of London. Series A*, 231, 289–337.

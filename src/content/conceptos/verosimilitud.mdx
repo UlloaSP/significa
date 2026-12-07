@@ -1,0 +1,403 @@
+---
+titulo: "Verosimilitud, AIC y BIC"
+corto: "Verosimilitud, AIC y BIC"
+seccion: decisiones
+orden: 40
+resumen: "La función de verosimilitud como eje de la inferencia paramétrica: estimación de máxima verosimilitud, información de Fisher, los tests de Wald, razón de verosimilitudes y score, el teorema de Wilks, el principio de verosimilitud y los criterios de información AIC, AICc y BIC para seleccionar modelos."
+---
+import Nota from "../../components/Nota.astro";
+import Codigo from "../../components/Codigo.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+
+export const xPoli = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+export const yPoli = [4.7, 2.0, 5.2, 5.1, 5.9, 6.6, 5.6, 7.4, 7.2, 10.7, 8.2, 7.7, 7.6, 7.1, 6.4];
+
+## La función de verosimilitud
+
+Un modelo estadístico paramétrico asigna a cada valor del parámetro $\theta$ una distribución de probabilidad para los datos, $f(x;\theta)$. Antes de observar, se lee como función de $x$ con $\theta$ fijo: qué datos son probables si el parámetro vale $\theta$. Después de observar, Fisher (1922) propuso leerla al revés, como función de $\theta$ con los datos fijos:
+
+$$
+L(\theta;\, x) = f(x;\, \theta).
+$$
+
+Esa es la **función de verosimilitud**. Ordena los valores posibles del parámetro según lo bien que explican los datos observados. Con observaciones independientes, la verosimilitud es el producto de las densidades individuales, $L(\theta) = \prod_i f(x_i;\theta)$.
+
+<Nota tipo="cuidado">
+La verosimilitud **no** es una distribución de probabilidad sobre $\theta$: no integra 1 y no tiene sentido decir "la probabilidad de que $\theta$ valga 0.7 es $L(0.7)$". Solo tienen significado los **cocientes** de verosimilitud entre dos valores del parámetro. Para obtener una distribución sobre $\theta$ hace falta una distribución previa y el teorema de Bayes (ver [inferencia bayesiana](/conceptos/inferencia-bayesiana/)).
+</Nota>
+
+**Ejemplo que recorre la página.** 20 receptores de trasplante hepático prueban las dos pautas de tacrolimus (dos dosis diarias y liberación prolongada en una dosis) y 14 prefieren la de una dosis (datos ilustrativos). Con el modelo binomial, la verosimilitud de la proporción $p$ de pacientes que prefieren la pauta de una dosis es
+
+$$
+L(p) = \binom{20}{14}\, p^{14}(1 - p)^{6}.
+$$
+
+La constante combinatoria no depende de $p$ y desaparece en cualquier cociente, así que se puede omitir. La **verosimilitud relativa** $R(p) = L(p)/L(\hat p)$ divide por el máximo y vale 1 en el valor que mejor explica los datos.
+
+<Barras titulo="Verosimilitud relativa de p con 14 de 20 receptores que prefieren una dosis diaria" categorias={["0.35", "0.40", "0.45", "0.50", "0.55", "0.60", "0.65", "0.70", "0.75", "0.80", "0.85", "0.90", "0.95"]} series={[{ nombre: "R(p) = L(p) / L(0.7)", valores: [0.006, 0.025, 0.078, 0.193, 0.389, 0.649, 0.894, 1.0, 0.88, 0.569, 0.237, 0.046, 0.002] }]} etiquetaX="Proporción que prefiere la pauta de una dosis (p)" etiquetaY="Verosimilitud relativa" pie="La función alcanza su máximo en p = 0.70. El valor p = 0.5 (sin preferencia) tiene una verosimilitud relativa de 0.193: los datos son unas cinco veces más probables con p = 0.7 que con p = 0.5." />
+
+Royall (1997) propuso leer la verosimilitud directamente como medida de evidencia: un cociente de 8 sería evidencia "bastante fuerte" y uno de 32, "fuerte". El **intervalo de verosimilitud 1/8** reúne los valores de $p$ con $R(p) \ge 1/8$; aquí va de 0.475 a 0.873.
+
+## Log-verosimilitud y función score
+
+Trabajar con productos es incómodo y numéricamente inestable, así que se usa la **log-verosimilitud** $\ell(\theta) = \log L(\theta) = \sum_i \log f(x_i;\theta)$. En el ejemplo, omitiendo la constante,
+
+$$
+\ell(p) = 14 \log p + 6 \log(1 - p).
+$$
+
+Su derivada es la **función score**:
+
+$$
+U(\theta) = \frac{\partial \ell(\theta)}{\partial \theta}, \qquad U(p) = \frac{14}{p} - \frac{6}{1 - p}.
+$$
+
+Bajo condiciones de regularidad, el score evaluado en el valor verdadero del parámetro tiene media cero: $E_\theta[U(\theta)] = 0$. Es la base del test score.
+
+## Estimación de máxima verosimilitud
+
+El **estimador de máxima verosimilitud** (EMV) es el valor del parámetro que maximiza $L$, o, lo que es lo mismo, $\ell$. Cuando el máximo es interior y la función es derivable, se encuentra resolviendo $U(\theta) = 0$. En el ejemplo, $14/p = 6/(1-p)$ da $\hat p = 14/20 = 0.70$, con $\ell(\hat p) = -12.217$.
+
+El EMV tiene, bajo condiciones de regularidad (soporte que no depende de $\theta$, parámetro en el interior del espacio, suficiente derivabilidad), cuatro propiedades que explican su dominio en la práctica:
+
+1. **Consistencia**: converge al valor verdadero cuando $n \to \infty$.
+2. **Normalidad asintótica**: $\sqrt{n}\,(\hat\theta - \theta) \to N\big(0,\ I_1(\theta)^{-1}\big)$, con $I_1$ la información de Fisher de una observación.
+3. **Eficiencia asintótica**: su varianza asintótica alcanza la cota de Cramér-Rao, la mínima posible para estimadores insesgados regulares.
+4. **Invariancia**: el EMV de $g(\theta)$ es $g(\hat\theta)$. El EMV de las odds $p/(1-p)$ es $0.7/0.3 = 2.33$ sin cálculo adicional.
+
+Son propiedades **asintóticas**. Con muestras pequeñas el EMV puede estar sesgado: el EMV de la varianza normal es $\frac{1}{n}\sum (x_i - \bar x)^2$, que subestima $\sigma^2$ por un factor $(n-1)/n$. La corrección habitual para modelos con muchos parámetros de varianza es la máxima verosimilitud restringida (REML), estándar en los [modelos mixtos](/tests/modelos-mixtos/).
+
+<Nota tipo="avanzado">
+La mayoría de los modelos que aparecen en esta web se ajustan por máxima verosimilitud: la [regresión logística](/tests/regresion-logistica/), la de [Poisson y binomial negativa](/tests/regresion-poisson/), la [ordinal](/tests/regresion-ordinal/), la [regresión de Cox](/tests/cox/) (verosimilitud parcial) y los modelos mixtos. La regresión lineal por mínimos cuadrados coincide con el EMV cuando los errores son normales.
+</Nota>
+
+## Información de Fisher
+
+La curvatura de la log-verosimilitud alrededor del máximo dice cuánto informan los datos sobre el parámetro. Una función muy picuda localiza bien $\theta$; una plana, mal. La **información de Fisher** formaliza esa curvatura:
+
+$$
+I(\theta) = E_\theta\!\left[U(\theta)^2\right] = -\,E_\theta\!\left[\frac{\partial^2 \ell(\theta)}{\partial \theta^2}\right].
+$$
+
+La **información observada** $J(\hat\theta) = -\ell''(\hat\theta)$ es la curvatura en el máximo con los datos reales. Para la binomial, ambas coinciden en el EMV:
+
+$$
+I(p) = \frac{n}{p(1 - p)}, \qquad I(0.7) = \frac{20}{0.7 \times 0.3} = 95.24.
+$$
+
+El inverso de la información es la varianza asintótica del EMV, y su raíz el [error típico (ET)](/conceptos/distribuciones-muestrales/): $\text{ET}(\hat p) = \sqrt{1/95.24} = 0.102$. La **cota de Cramér-Rao** establece que ningún estimador insesgado puede tener una varianza menor que $1/I(\theta)$. Con varios parámetros, $I$ es una matriz y su inversa da las varianzas y covarianzas asintóticas de los estimadores.
+
+## Los tres tests asintóticos
+
+Para contrastar $H_0\colon \theta = \theta_0$ hay tres formas clásicas de medir la discrepancia entre $\hat\theta$ y $\theta_0$ con la log-verosimilitud. Las tres son asintóticamente equivalentes bajo H₀ y siguen una χ² con tantos [grados de libertad](/conceptos/grados-libertad/) como restricciones impone H₀. Cada una tiene su página: [Wald, razón de verosimilitudes y score](/tests/wald-rv-score/).
+
+- **Wald** (1943): mide la distancia horizontal entre $\hat\theta$ y $\theta_0$, en unidades de ET calculado en el EMV.
+
+$$
+W = \frac{(\hat\theta - \theta_0)^2}{\widehat{\text{Var}}(\hat\theta)} = (\hat\theta - \theta_0)^2\, I(\hat\theta).
+$$
+
+- **Razón de verosimilitudes (RV)** (Neyman y Pearson, 1928; Wilks, 1938): mide la distancia vertical, cuánto cae la log-verosimilitud al imponer H₀.
+
+$$
+G^2 = -2\log\Lambda = 2\big[\ell(\hat\theta) - \ell(\theta_0)\big].
+$$
+
+- **Score o multiplicador de Lagrange** (Rao, 1948): mide la pendiente de la log-verosimilitud en $\theta_0$; si H₀ es cierta, debería estar cerca de cero.
+
+$$
+S = \frac{U(\theta_0)^2}{I(\theta_0)}.
+$$
+
+**Ejemplo**, $H_0\colon p = 0.5$ (sin preferencia) con 14 de 20 receptores que prefieren la pauta de una dosis:
+
+<div className="tabla-desplazable">
+
+| Test | Cálculo | Estadístico | Valor p ($\chi^2_1$) |
+|---|---|---|---|
+| Wald | $(0.7 - 0.5)^2 / (0.7 \cdot 0.3 / 20)$ | 3.81 | 0.051 |
+| Razón de verosimilitudes | $2\,[-12.217 - (-13.863)]$ | 3.29 | 0.070 |
+| Score | $(0.7 - 0.5)^2 / (0.5 \cdot 0.5 / 20)$ | 3.20 | 0.074 |
+| Binomial exacto | Suma de probabilidades binomiales | — | 0.115 |
+
+</div>
+
+<DistribucionNula titulo="Estadístico de razón de verosimilitudes frente a χ² con 1 gl" dist="chi2" gl={1} observado={3.29} colas="derecha" etiquetaX="G² = −2 log Λ" pie="Bajo H₀, G² sigue aproximadamente una χ² con 1 gl (teorema de Wilks). El valor observado 3.29 deja a su derecha un área de 0.070: no alcanza el umbral de 3.84 que corresponde a α = 0.05." />
+
+Las tres aproximaciones discrepan en la segunda cifra decimal porque $n = 20$ es pequeño y $\hat p$ está lejos de 0.5. Con muestras grandes convergen. El [binomial exacto](/tests/binomial-exacto/), que no usa aproximación asintótica, es más conservador que los tres. Ver [exactos y asintóticos](/conceptos/exactos-asintoticos/).
+
+Cada test se invierte en un [intervalo de confianza](/conceptos/intervalos-confianza/) al 95 %:
+
+<div className="tabla-desplazable">
+
+| Intervalo | Límite inferior | Límite superior |
+|---|---|---|
+| Wald, $\hat p \pm 1.96\,\text{ET}$ | 0.499 | 0.901 |
+| Razón de verosimilitudes | 0.483 | 0.868 |
+| Score (Wilson) | 0.481 | 0.855 |
+| Exacto (Clopper-Pearson) | 0.457 | 0.881 |
+
+</div>
+
+<Nota tipo="idea">
+El intervalo de Wald es simétrico alrededor de $\hat p$ por construcción, aunque la verosimilitud no lo sea. Los intervalos de RV y de score siguen la forma real de la verosimilitud. Por eso, con muestras pequeñas o parámetros cerca de un límite (proporciones cerca de 0 o 1), Wald es el menos fiable: su cobertura puede caer muy por debajo del 95 %. Wald tiene además un defecto propio en regresión logística, el efecto Hauck-Donner: con efectos muy grandes, el ET crece más deprisa que el coeficiente y el estadístico de Wald **disminuye** (Hauck y Donner, 1977).
+</Nota>
+
+En la práctica: el software reporta Wald por defecto en las tablas de coeficientes porque solo necesita ajustar el modelo completo; la RV es preferible para contrastes importantes y para intervalos (perfil de verosimilitud, `confint()` en R para modelos `glm`); el score es el único que no necesita ajustar el modelo alternativo, y por eso se usa en tests de diagnóstico y en el [log-rank](/tests/log-rank/), que es el test score de la regresión de Cox.
+
+## El teorema de Wilks
+
+Wilks (1938) demostró que, para modelos anidados, cuando H₀ fija $r$ parámetros y se cumplen las condiciones de regularidad,
+
+$$
+-2\log\Lambda = 2\big[\ell(\hat\theta) - \ell(\hat\theta_0)\big] \xrightarrow{d} \chi^2_r ,
+$$
+
+donde $\hat\theta$ es el EMV sin restricciones y $\hat\theta_0$ el EMV bajo H₀. El teorema convierte cualquier comparación de modelos anidados en un contraste con distribución de referencia conocida: la [desvianza](/tests/regresion-logistica/) de los modelos lineales generalizados, el [test G](/tests/g-test/) en tablas de contingencia y la comparación de modelos mixtos se apoyan en él.
+
+Sus condiciones fallan en casos frecuentes:
+
+- **Modelos no anidados.** Comparar una regresión de Poisson con una lognormal, o dos conjuntos de predictores distintos, no está cubierto. Para eso se usan los criterios de información o el test de Vuong (1989).
+- **Parámetros en la frontera.** Contrastar que una varianza de efectos aleatorios es cero ($\sigma_u^2 = 0$) pone el valor de H₀ en el borde del espacio paramétrico. La distribución límite es una mezcla $\tfrac{1}{2}\chi^2_0 + \tfrac{1}{2}\chi^2_1$ (Self y Liang, 1987), y usar $\chi^2_1$ hace el test conservador; el valor p correcto es la mitad del ingenuo.
+- **Parámetros no identificados bajo H₀.** El número de componentes de una mezcla o la posición de un punto de cambio. La distribución límite no es χ².
+- **Muestras pequeñas.** La corrección de Bartlett (1937) reescala $-2\log\Lambda$ para que su media coincida con la de la χ², y mejora mucho la aproximación.
+
+## El principio de verosimilitud
+
+El **principio de verosimilitud** afirma que toda la evidencia que contienen los datos sobre $\theta$ está en la función de verosimilitud: si dos experimentos producen verosimilitudes proporcionales, deben llevar a la misma conclusión sobre $\theta$. Birnbaum (1962) argumentó que se deduce de dos principios más aceptados, el de suficiencia y el de condicionalidad; Mayo (2014) publicó una crítica detallada de esa derivación, y la cuestión sigue discutiéndose.
+
+El ejemplo clásico (Lindley y Phillips, 1976), planteado con una moneda, se traslada sin cambios a las preferencias entre pautas. De 12 receptores, 9 prefieren la pauta de una dosis y 3 la de dos, y se quiere contrastar $H_0\colon p = 0.5$ frente a $p \gt 0.5$:
+
+- Si el plan era preguntar a **12 receptores**, el número que prefiere una dosis es binomial y $P(X \ge 9) = 0.073$.
+- Si el plan era preguntar **hasta encontrar 3 que prefieran dos dosis**, el número que prefiere una dosis es binomial negativa y $P(X \ge 9) = 0.033$.
+
+En ambos casos la verosimilitud es proporcional a $p^9(1-p)^3$. El principio de verosimilitud dice que la evidencia es la misma; el valor p dice que en un caso se rechaza con α = 0.05 y en el otro no, porque depende de resultados que **podrían** haberse observado y no se observaron. La inferencia bayesiana y la basada solo en la verosimilitud respetan el principio; los procedimientos frecuentistas (valores p, IC, regla de parada) lo violan por diseño. Esta tensión es el fondo de los debates sobre la parada opcional que se tratan en [crisis de replicación](/conceptos/crisis-replicacion/) e [inferencia bayesiana](/conceptos/inferencia-bayesiana/).
+
+## Criterios de información
+
+El test de RV compara dos modelos anidados preguntando si el más complejo mejora el ajuste más de lo que cabría esperar por azar. Los criterios de información plantean otra pregunta: qué modelo, entre varios candidatos, anidados o no, predecirá mejor datos nuevos. Ajustar mejor los datos actuales no basta, porque cada parámetro adicional aumenta $\ell(\hat\theta)$ aunque no capture nada real. Todos los criterios penalizan esa ganancia por la complejidad.
+
+### AIC
+
+Akaike (1974) mostró que la log-verosimilitud maximizada es un estimador sesgado de la capacidad predictiva esperada del modelo, medida por la divergencia de Kullback-Leibler entre el modelo ajustado y el verdadero proceso generador, y que el sesgo es aproximadamente igual al número de parámetros estimados $k$. Corregirlo da el **criterio de información de Akaike**:
+
+$$
+\text{AIC} = -2\,\ell(\hat\theta) + 2k .
+$$
+
+Menor es mejor. El valor absoluto no significa nada; solo importan las diferencias $\Delta_i = \text{AIC}_i - \text{AIC}_{\min}$ entre modelos ajustados a **los mismos datos**. Burnham y Anderson (2002) proponen una guía: $\Delta \le 2$, apoyo sustancial; entre 4 y 7, considerablemente menor; más de 10, prácticamente ninguno. Las **ponderaciones de Akaike** convierten las diferencias en pesos relativos:
+
+$$
+w_i = \frac{\exp(-\Delta_i/2)}{\sum_j \exp(-\Delta_j/2)} .
+$$
+
+Stone (1977) demostró que, asintóticamente, elegir por AIC equivale a elegir por validación cruzada dejando uno fuera.
+
+### AICc
+
+Con muestras pequeñas en relación con el número de parámetros, el AIC favorece modelos demasiado complejos. Sugiura (1978) y Hurvich y Tsai (1989) derivaron una corrección, exacta para la regresión lineal normal:
+
+$$
+\text{AICc} = \text{AIC} + \frac{2k(k+1)}{n - k - 1}.
+$$
+
+Cuando $n$ crece, el término adicional tiende a cero y AICc converge al AIC. Burnham y Anderson (2002) recomiendan usar AICc siempre que $n/k$ sea menor que unos 40, lo que incluye la mayoría de los estudios experimentales.
+
+### BIC
+
+Schwarz (1978) partió de un objetivo distinto: aproximar la [probabilidad posterior](/conceptos/inferencia-bayesiana/) de cada modelo. La aproximación de Laplace a la verosimilitud marginal da el **criterio de información bayesiano**:
+
+$$
+\text{BIC} = -2\,\ell(\hat\theta) + k \log n .
+$$
+
+La diferencia de BIC entre dos modelos aproxima $-2$ veces el logaritmo del [factor de Bayes](/tests/factor-bayes/) entre ellos con un prior de información unitaria (Kass y Raftery, 1995). Como $\log n \gt 2$ en cuanto $n \ge 8$, el BIC penaliza más que el AIC y prefiere modelos más simples.
+
+<Nota tipo="idea">
+AIC y BIC no compiten por responder lo mismo. El BIC es **consistente**: si el modelo verdadero está entre los candidatos, lo elige con probabilidad que tiende a 1. El AIC es **eficiente** para predecir: minimiza el error de predicción esperado aunque el modelo verdadero no esté entre los candidatos (lo habitual), a costa de elegir a veces modelos algo sobreajustados. Con fines predictivos, AIC o AICc; para identificar una estructura que se cree verdadera y simple, BIC.
+</Nota>
+
+## Ejemplo: grado de un polinomio
+
+Niveles valle de tacrolimus (ng/mL) de un receptor de trasplante hepático durante los 15 primeros días posoperatorios (datos ilustrativos): $x = 1, \dots, 15$ (día) e $y$ = 4.7, 2.0, 5.2, 5.1, 5.9, 6.6, 5.6, 7.4, 7.2, 10.7, 8.2, 7.7, 7.6, 7.1, 6.4. Se ajustan por mínimos cuadrados (equivalente a máxima verosimilitud con errores normales) un modelo lineal, uno cuadrático y uno cúbico.
+
+<Dispersion titulo="Niveles valle de tacrolimus con la recta ajustada" x={xPoli} y={yPoli} ajuste etiquetaX="Día postrasplante" etiquetaY="Nivel valle (ng/mL)" simulado={false} pie="Un nivel valle diario de un receptor durante las dos primeras semanas. La recta deja un patrón curvo: los niveles centrales quedan por encima y los extremos por debajo. La pregunta es cuánta curvatura justifican 15 puntos." />
+
+Para la regresión normal, la log-verosimilitud maximizada es $\ell = -\tfrac{n}{2}\big[\log(2\pi \hat\sigma^2) + 1\big]$ con $\hat\sigma^2 = \text{SCR}/n$. El número de parámetros $k$ incluye los coeficientes **y** la varianza.
+
+<div className="tabla-desplazable">
+
+| Modelo | $k$ | SCR | $\ell(\hat\theta)$ | AIC | AICc | BIC |
+|---|---|---|---|---|---|---|
+| Lineal | 3 | 29.39 | −26.33 | 58.66 | 60.84 | 60.78 |
+| Cuadrático | 4 | 18.40 | −22.82 | 53.63 | **57.63** | 56.46 |
+| Cúbico | 5 | 14.41 | −20.98 | **51.97** | 58.63 | **55.51** |
+
+</div>
+
+Los criterios no coinciden:
+
+- El **AIC** prefiere el cúbico ($\Delta$ = 6.69, 1.66 y 0), con ponderaciones 0.02, 0.30 y 0.68.
+- El **AICc** prefiere el cuadrático ($\Delta$ = 3.21, 0 y 1.00), con ponderaciones 0.11, 0.55 y 0.34. Con $n = 15$ y $k = 5$, $n/k = 3$: el AIC sin corregir no es adecuado y la corrección cambia la elección.
+- El **BIC** prefiere por poco el cúbico (55.51 frente a 56.46). Con $n = 15$, $\log n = 2.71$, apenas mayor que la penalización 2 del AIC.
+
+<Barras titulo="Ponderaciones de Akaike de los tres modelos" categorias={["Lineal", "Cuadrático", "Cúbico"]} series={[{ nombre: "Con AIC", valores: [0.024, 0.296, 0.68] }, { nombre: "Con AICc", valores: [0.111, 0.554, 0.335] }]} etiquetaY="Ponderación" pie="La corrección para muestras pequeñas traslada el apoyo del modelo cúbico al cuadrático. Ninguno de los dos reúne un apoyo abrumador: la incertidumbre sobre el modelo es real y conviene reportarla." />
+
+Los tests de RV entre modelos anidados cuentan una historia compatible: lineal frente a cuadrático, $G^2 = 7.03$, $p = 0.008$; cuadrático frente a cúbico, $G^2 = 3.66$, $p = 0.056$. El test F exacto del término cuadrático, que no depende de la aproximación de Wilks, da $F(1, 12) = 7.17$, $p = 0.020$; el valor p de la RV asintótica es más pequeño porque con 15 datos la χ² no es todavía una buena aproximación.
+
+<Nota tipo="cuidado">
+Distintos programas calculan el AIC con constantes distintas. `AIC()` en R cuenta la varianza residual como parámetro; `statsmodels` en Python no la cuenta en los modelos OLS, de modo que su AIC es 2 unidades menor (56.66 en lugar de 58.66 para el modelo lineal) y su BIC $\log n$ unidades menor. Las **diferencias** entre modelos del mismo programa son idénticas, pero nunca se deben mezclar valores de AIC de dos programas, ni comparar modelos ajustados a conjuntos de datos distintos (por ejemplo, tras eliminar casos con valores perdidos en un predictor).
+</Nota>
+
+## Selección de modelos frente a contraste de hipótesis
+
+El AIC y el test de RV usan la misma cantidad, $2[\ell_1 - \ell_0]$, con umbrales distintos. Para dos modelos anidados que difieren en un parámetro, el AIC prefiere el complejo si $G^2 \gt 2$, lo que equivale a un test con $\alpha = P(\chi^2_1 \gt 2) = 0.157$. El BIC lo prefiere si $G^2 \gt \log n$, un α implícito que disminuye con el tamaño muestral: 0.100 con $n = 15$, 0.032 con $n = 100$, 0.009 con $n = 1000$.
+
+La equivalencia numérica oculta una diferencia de propósito:
+
+<div className="tabla-desplazable">
+
+| | Contraste de hipótesis | Selección por criterios de información |
+|---|---|---|
+| Pregunta | ¿Es incompatible H₀ con los datos? | ¿Qué modelo predice mejor o es más probable? |
+| Modelos | Dos, anidados, con un papel asimétrico (H₀ protegida) | Varios, anidados o no, tratados simétricamente |
+| Resultado | Valor p, decisión con error tipo I controlado | Ordenación, diferencias, ponderaciones |
+| Control de errores | Sí, por construcción | No hay tasa de error tipo I definida |
+| Uso natural | Hipótesis confirmatorias especificadas de antemano | Exploración, predicción, promediado de modelos |
+
+</div>
+
+<Nota tipo="cuidado">
+Los valores p y los IC del modelo **seleccionado** no tienen sus propiedades nominales: el mismo conjunto de datos ha servido para elegir el modelo y para contrastarlo. Es una forma del [jardín de los senderos que se bifurcan](/conceptos/comparaciones-multiples/). La inferencia válida tras la selección es un campo activo (Berk et al., 2013); las soluciones prácticas son separar los datos de selección y de inferencia, usar validación cruzada o reportar los resultados promediados sobre modelos con las ponderaciones de Akaike.
+</Nota>
+
+Para modelos bayesianos, los análogos modernos del AIC son el WAIC (Watanabe, 2010) y la validación cruzada aproximada por muestreo de importancia suavizado de Pareto, PSIS-LOO (Vehtari, Gelman y Gabry, 2017), que usan toda la distribución posterior en lugar de un único estimador puntual.
+
+## Código
+
+<Codigo titulo="Verosimilitud binomial, tres tests asintóticos y criterios de información">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy statsmodels
+import numpy as np
+from scipy import stats, optimize
+import statsmodels.api as sm
+
+# --- Binomial: 14 de 20 receptores prefieren la pauta de una dosis ---
+n, k, p0 = 20, 14, 0.5
+p_hat = k / n
+ll = lambda p: k * np.log(p) + (n - k) * np.log(1 - p)   # sin la constante
+print(round(ll(p_hat), 3), round(ll(p0), 3))              # -12.217 -13.863
+
+W = (p_hat - p0)**2 / (p_hat * (1 - p_hat) / n)
+G2 = 2 * (ll(p_hat) - ll(p0))
+S = (p_hat - p0)**2 / (p0 * (1 - p0) / n)
+for nombre, est in [("Wald", W), ("RV", G2), ("Score", S)]:
+    print(nombre, round(est, 2), round(stats.chi2.sf(est, 1), 3))
+# Wald 3.81 0.051 / RV 3.29 0.070 / Score 3.2 0.074
+print(round(stats.binomtest(k, n, p0).pvalue, 3))          # 0.115
+
+# IC de razón de verosimilitudes (perfil)
+f = lambda p: 2 * (ll(p_hat) - ll(p)) - stats.chi2.ppf(0.95, 1)
+print(optimize.brentq(f, 1e-6, p_hat), optimize.brentq(f, p_hat, 1 - 1e-6))  # 0.483 0.868
+
+# Principio de verosimilitud: 9 prefieren una dosis y 3 prefieren dos
+print(stats.binom.sf(8, 12, 0.5))     # binomial (n = 12 fijo): 0.073
+print(stats.nbinom.sf(8, 3, 0.5))     # binomial negativa (hasta 3 que prefieren dos dosis): 0.033
+
+# --- Polinomios: AIC, AICc y BIC con k = coeficientes + varianza ---
+# x: día postrasplante; y: nivel valle de tacrolimus (ng/mL)
+x = np.arange(1, 16, dtype=float)
+y = np.array([4.7, 2.0, 5.2, 5.1, 5.9, 6.6, 5.6, 7.4, 7.2, 10.7, 8.2, 7.7, 7.6, 7.1, 6.4])
+N = len(y)
+res = {}
+for g in (1, 2, 3):
+    X = np.column_stack([x**j for j in range(g + 1)])
+    m = sm.OLS(y, X).fit()
+    kk = g + 2
+    aic = -2 * m.llf + 2 * kk
+    aicc = aic + 2 * kk * (kk + 1) / (N - kk - 1)
+    bic = -2 * m.llf + kk * np.log(N)
+    res[g] = m.llf
+    print(g, round(m.llf, 2), round(aic, 2), round(aicc, 2), round(bic, 2), "statsmodels:", round(m.aic, 2))
+# 1 -26.33 58.66 60.84 60.78 statsmodels: 56.66
+# 2 -22.82 53.63 57.63 56.46
+# 3 -20.98 51.97 58.63 55.51
+
+G2 = 2 * (res[2] - res[1]); print(round(G2, 2), round(stats.chi2.sf(G2, 1), 3))   # 7.03 0.008
+G2 = 2 * (res[3] - res[2]); print(round(G2, 2), round(stats.chi2.sf(G2, 1), 3))   # 3.66 0.056
+
+def pesos(v):
+    d = np.array(v) - min(v)
+    w = np.exp(-d / 2)
+    return np.round(w / w.sum(), 3)
+print(pesos([58.66, 53.63, 51.97]), pesos([60.84, 57.63, 58.63]))
+# [0.024 0.296 0.68 ]  [0.111 0.553 0.336] (con valores redondeados)
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# --- Binomial: 14 de 20 receptores prefieren la pauta de una dosis ---
+n <- 20; k <- 14; p0 <- 0.5; p_hat <- k / n
+ll <- function(p) k * log(p) + (n - k) * log(1 - p)
+W  <- (p_hat - p0)^2 / (p_hat * (1 - p_hat) / n)
+G2 <- 2 * (ll(p_hat) - ll(p0))
+S  <- (p_hat - p0)^2 / (p0 * (1 - p0) / n)
+round(pchisq(c(W, G2, S), 1, lower.tail = FALSE), 3)   # 0.051 0.070 0.074
+binom.test(k, n, p0)$p.value                          # 0.115
+prop.test(k, n, p0, correct = FALSE)$conf.int          # Wilson (score): 0.481 0.855
+
+# Con un GLM: Wald (summary), RV (anova) y score (anova test = "Rao")
+m0 <- glm(cbind(k, n - k) ~ 0, family = binomial)   # modelo vacío: logit(p) = 0, p = 0.5
+m1 <- glm(cbind(k, n - k) ~ 1, family = binomial)
+anova(m0, m1, test = "LRT")    # G2 = 3.29
+anova(m0, m1, test = "Rao")    # S = 3.20
+confint(m1)                     # IC de perfil en escala logit
+
+# --- Polinomios (x: día postrasplante; y: nivel valle de tacrolimus, ng/mL) ---
+x <- 1:15
+y <- c(4.7, 2.0, 5.2, 5.1, 5.9, 6.6, 5.6, 7.4, 7.2, 10.7, 8.2, 7.7, 7.6, 7.1, 6.4)
+m1 <- lm(y ~ x); m2 <- lm(y ~ poly(x, 2)); m3 <- lm(y ~ poly(x, 3))
+AIC(m1, m2, m3)     # 58.66 53.63 51.97 (R cuenta la varianza como parámetro)
+BIC(m1, m2, m3)     # 60.78 56.46 55.51
+sapply(list(m1, m2, m3), function(m) {
+  kk <- attr(logLik(m), "df"); AIC(m) + 2 * kk * (kk + 1) / (15 - kk - 1)
+})                  # AICc: 60.84 57.63 58.63
+anova(m1, m2)       # F(1, 12) = 7.17, p = 0.020
+# MuMIn::AICc() y AICcmodavg::aictab() calculan AICc y ponderaciones
+```
+
+</Fragment>
+</Codigo>
+
+## Referencias
+
+- Akaike, H. (1974). A new look at the statistical model identification. *IEEE Transactions on Automatic Control*, 19(6), 716–723.
+- Bartlett, M. S. (1937). Properties of sufficiency and statistical tests. *Proceedings of the Royal Society of London, Series A*, 160(901), 268–282.
+- Berk, R., Brown, L., Buja, A., Zhang, K. y Zhao, L. (2013). Valid post-selection inference. *The Annals of Statistics*, 41(2), 802–837.
+- Birnbaum, A. (1962). On the foundations of statistical inference. *Journal of the American Statistical Association*, 57(298), 269–306.
+- Burnham, K. P. y Anderson, D. R. (2002). *Model Selection and Multimodel Inference: A Practical Information-Theoretic Approach* (2.ª ed.). Springer.
+- Fisher, R. A. (1922). On the mathematical foundations of theoretical statistics. *Philosophical Transactions of the Royal Society of London, Series A*, 222, 309–368.
+- Hauck, W. W. y Donner, A. (1977). Wald's test as applied to hypotheses in logit analysis. *Journal of the American Statistical Association*, 72(360), 851–853.
+- Hurvich, C. M. y Tsai, C.-L. (1989). Regression and time series model selection in small samples. *Biometrika*, 76(2), 297–307.
+- Kass, R. E. y Raftery, A. E. (1995). Bayes factors. *Journal of the American Statistical Association*, 90(430), 773–795.
+- Lindley, D. V. y Phillips, L. D. (1976). Inference for a Bernoulli process (a Bayesian view). *The American Statistician*, 30(3), 112–119.
+- Mayo, D. G. (2014). On the Birnbaum argument for the strong likelihood principle. *Statistical Science*, 29(2), 227–239.
+- Neyman, J. y Pearson, E. S. (1928). On the use and interpretation of certain test criteria for purposes of statistical inference. *Biometrika*, 20A(1/2), 175–240.
+- Pawitan, Y. (2001). *In All Likelihood: Statistical Modelling and Inference Using Likelihood*. Oxford University Press.
+- Rao, C. R. (1948). Large sample tests of statistical hypotheses concerning several parameters with applications to problems of estimation. *Mathematical Proceedings of the Cambridge Philosophical Society*, 44(1), 50–57.
+- Royall, R. (1997). *Statistical Evidence: A Likelihood Paradigm*. Chapman & Hall.
+- Schwarz, G. (1978). Estimating the dimension of a model. *The Annals of Statistics*, 6(2), 461–464.
+- Self, S. G. y Liang, K.-Y. (1987). Asymptotic properties of maximum likelihood estimators and likelihood ratio tests under nonstandard conditions. *Journal of the American Statistical Association*, 82(398), 605–610.
+- Stone, M. (1977). An asymptotic equivalence of choice of model by cross-validation and Akaike's criterion. *Journal of the Royal Statistical Society, Series B*, 39(1), 44–47.
+- Sugiura, N. (1978). Further analysis of the data by Akaike's information criterion and the finite corrections. *Communications in Statistics – Theory and Methods*, 7(1), 13–26.
+- Vehtari, A., Gelman, A. y Gabry, J. (2017). Practical Bayesian model evaluation using leave-one-out cross-validation and WAIC. *Statistics and Computing*, 27(5), 1413–1432.
+- Vuong, Q. H. (1989). Likelihood ratio tests for model selection and non-nested hypotheses. *Econometrica*, 57(2), 307–333.
+- Wald, A. (1943). Tests of statistical hypotheses concerning several parameters when the number of observations is large. *Transactions of the American Mathematical Society*, 54(3), 426–482.
+- Watanabe, S. (2010). Asymptotic equivalence of Bayes cross validation and widely applicable information criterion in singular learning theory. *Journal of Machine Learning Research*, 11, 3571–3594.
+- Wilks, S. S. (1938). The large-sample distribution of the likelihood ratio for testing composite hypotheses. *The Annals of Mathematical Statistics*, 9(1), 60–62.

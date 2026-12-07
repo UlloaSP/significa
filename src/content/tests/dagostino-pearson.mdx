@@ -1,0 +1,362 @@
+---
+titulo: "Test de D'Agostino-Pearson (asimetría, curtosis y K²)"
+corto: "D'Agostino-Pearson"
+alias: ["D'Agostino's K-squared test", "K² de D'Agostino", "test ómnibus de D'Agostino", "test de asimetría de D'Agostino", "test de curtosis de Anscombe-Glynn"]
+familia: supuestos
+orden: 50
+tipo: diagnóstico
+anio: 1973
+autores: "Ralph B. D'Agostino y Egon S. Pearson (1973); transformación de la asimetría de D'Agostino (1970); de la curtosis, Anscombe y Glynn (1983)"
+pregunta: "¿Muestra la distribución una asimetría o una curtosis incompatibles con la normal?"
+resumen: "Transforma la asimetría y la curtosis muestrales en dos estadísticos z aproximadamente normales y los combina en K², que se compara con una χ² de 2 gl. Además del contraste global, dice en qué se aparta la muestra de la normal: forma o colas."
+respuesta: "Cuantitativa continua (datos brutos o residuos)"
+escala: [continua]
+predictor: "Ninguno: una muestra o cada grupo por separado"
+diseno: "Una muestra de observaciones independientes"
+uso: 3
+usoNota: "Es el test de normalidad por defecto de scipy.stats.normaltest y de GraphPad Prism, que lo recomienda frente a Shapiro-Wilk; en artículos aplicados se reporta bastante menos que Shapiro-Wilk."
+requisitos:
+  - texto: "Observaciones independientes e idénticamente distribuidas"
+    critico: true
+    comprobar: "Por diseño: sin agrupamiento, medidas repetidas ni autocorrelación."
+    siFalla: "Modela la dependencia y aplica el test a los residuos."
+  - texto: "Tamaño muestral mínimo: n ≥ 8 para el componente de asimetría y n ≥ 20 para el de curtosis y para K²"
+    critico: true
+    comprobar: "Cuenta las observaciones; SciPy avisa si n es menor que 20 en el componente de curtosis."
+    siFalla: "Con muestras menores, usa Shapiro-Wilk o un gráfico QQ."
+  - texto: "Variable continua sin redondeo grueso"
+    critico: false
+    comprobar: "Cuenta los valores distintos."
+    siFalla: "La discretización altera los momentos de orden alto; no uses el test con escalas de pocas categorías."
+  - texto: "Se evalúa la muestra adecuada: residuos o cada grupo por separado"
+    critico: true
+    comprobar: "En ANOVA o regresión, aplica el test a los residuos."
+    siFalla: "Una mezcla de grupos con medias distintas puede aparentar curtosis baja o bimodalidad."
+efecto: "Asimetría (g₁ o G₁) y curtosis en exceso (g₂ o G₂) con sus errores típicos; son en sí medidas del tamaño de la desviación."
+alternativas: ["shapiro-wilk", "jarque-bera", "anderson-darling", "lilliefors"]
+graficas: ["Histograma", "QQ", "Cajas", "Densidades"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Histograma from "../../components/graficas/Histograma.astro";
+import QQ from "../../components/graficas/QQ.astro";
+import Densidades from "../../components/graficas/Densidades.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const alt = [624, 747, 817, 898, 946, 981, 1015, 1058, 1093, 1119, 1162, 1219, 1246, 1306, 1353, 1425, 1493, 1544, 1642, 1764, 1902, 2083, 2327, 2665, 3406];
+
+## Qué pregunta responde
+
+El test de D'Agostino-Pearson contrasta la normalidad a través de dos rasgos concretos de la forma de la distribución:
+
+- la **asimetría**: si una cola es más larga que la otra;
+- la **curtosis**: si las colas son más pesadas (o más ligeras) que las de la normal.
+
+Combina ambos en un único estadístico, K², pero también ofrece cada componente por separado. Esa es su ventaja frente a [Shapiro-Wilk](/tests/shapiro-wilk/): no solo dice si hay desviación, sino de qué tipo. Y el tipo importa, porque la asimetría y la curtosis afectan de forma distinta a los métodos basados en medias: la asimetría sesga los intervalos de confianza de una media y los tests unilaterales, mientras que la curtosis afecta sobre todo a la inferencia sobre varianzas (por ejemplo, a la [F de razón de varianzas](/tests/f-varianzas/) y a [Bartlett](/tests/bartlett/)).
+
+Usos típicos: tiempos de reacción en psicología experimental (muy asimétricos), variables bioquímicas, residuos de modelos lineales y, en finanzas, rendimientos con colas pesadas (donde también se usa [Jarque-Bera](/tests/jarque-bera/), que se basa en las mismas dos medidas).
+
+## Gráficas habituales
+
+Las dos primeras gráficas usan el caso del ejemplo resuelto: el pico de ALT (U/L), el valor más alto de la primera semana tras el trasplante, en 25 receptores de un trasplante hepático (datos ilustrativos). Las transaminasas suben tras la reperfusión del injerto y su pico es muy variable entre receptores, con unos pocos valores muy altos. La tercera gráfica es teórica.
+
+<Galeria>
+
+<Histograma titulo="Pico de ALT tras el trasplante con la normal ajustada" grupos={[{ nombre: "Pico de ALT", valores: alt }]} clases={7} normal etiquetaX="U/L" simulado={false} pie="Asimetría: la mayoría de los picos está entre 600 y 1600 U/L y la cola se extiende a la derecha hasta 3406 U/L. La normal ajustada sobrestima los picos muy bajos y subestima los altos." />
+
+<QQ titulo="Gráfico QQ del pico de ALT" valores={alt} banda etiquetaY="U/L" simulado={false} pie="Forma de arco cóncavo hacia arriba: la firma de la asimetría positiva. Los tres picos más altos quedan por encima de la banda y aportan tanto a la asimetría como a la curtosis." />
+
+<Densidades titulo="Curtosis: normal frente a t de Student con 5 gl" desde={-5} hasta={5} curvas={[{ nombre: "Normal (curtosis en exceso 0)", dist: "normal" }, { nombre: "t con 5 gl (curtosis en exceso 6)", dist: "t", gl: 5 }]} etiquetaX="Valor" pie="La curtosis mide sobre todo el peso de las colas: lejos del centro, la densidad de la t con 5 gl decae mucho más despacio que la normal. Frente a este tipo de alternativa simétrica, D'Agostino-Pearson es algo más potente que Shapiro-Wilk." />
+
+</Galeria>
+
+## Origen e historia
+
+Karl Pearson introdujo a finales del siglo XIX los cocientes de momentos $\beta_1$ y $\beta_2$ para clasificar distribuciones. Su hijo, Egon S. Pearson, estudió en los años treinta la distribución de sus versiones muestrales, $\sqrt{b_1}$ y $b_2$, bajo normalidad, y publicó tablas para usarlas como tests. El problema era que esas distribuciones convergen muy despacio a la normal, sobre todo la de $b_2$, que sigue siendo asimétrica con cientos de observaciones.
+
+Ralph D'Agostino resolvió el problema para la asimetría en 1970, con una transformación que lleva $\sqrt{b_1}$ a una normal estándar con buena precisión desde $n = 8$. D'Agostino y E. S. Pearson (1973) estudiaron empíricamente $\sqrt{b_1}$ y $b_2$ y propusieron combinarlos en un test ómnibus. Bowman y Shenton (1975) formalizaron la combinación como suma de cuadrados de las dos desviaciones normalizadas. Anscombe y Glynn (1983) dieron la transformación de $b_2$ que se usa hoy. D'Agostino, Belanger y D'Agostino (1990), en un artículo de *The American Statistician* muy citado, reunieron las fórmulas y recomendaron este test por su potencia y por la información que da.
+
+<Nota tipo="historia">
+El "Pearson" del nombre es **Egon S. Pearson**, el de Neyman-Pearson, no su padre Karl, aunque la idea de usar momentos para describir la forma viene de este último.
+</Nota>
+
+## Intuición
+
+Bajo normalidad, la asimetría poblacional es 0 y la curtosis es 3 (curtosis en exceso, 0). Si la muestra tiene una asimetría o una curtosis muy alejadas de esos valores, es poco probable que venga de una normal.
+
+La dificultad es saber qué es "muy alejado". Con $n = 25$, la asimetría muestral de datos normales varía bastante, y la curtosis aún más, con una distribución sesgada hacia la derecha. Las transformaciones de D'Agostino y de Anscombe-Glynn convierten cada estadístico en un valor $z$ que, bajo $H_0$, sigue aproximadamente una normal estándar. Sumando sus cuadrados se obtiene una medida global con referencia χ² de 2 gl.
+
+## Hipótesis
+
+Contraste ómnibus:
+
+$$
+H_0:\ X \sim \mathcal{N}(\mu, \sigma^2) \qquad H_1:\ X \text{ no es normal}.
+$$
+
+En rigor, el test es consistente solo frente a alternativas con $\beta_1 \ne 0$ o $\beta_2 \ne 3$: una distribución no normal con asimetría 0 y curtosis 3 pasaría inadvertida. Los componentes contrastan hipótesis más específicas:
+
+$$
+H_0^{(1)}:\ \sqrt{\beta_1} = 0 \ \text{(simetría)}, \qquad H_0^{(2)}:\ \beta_2 = 3 \ \text{(mesocurtosis)}.
+$$
+
+Cada componente admite alternativas unilaterales: asimetría positiva ($\sqrt{\beta_1} > 0$), colas pesadas ($\beta_2 > 3$), etc.
+
+## Estadístico de contraste
+
+### Momentos muestrales
+
+Con $m_k = \frac{1}{n}\sum (x_i - \bar x)^k$:
+
+$$
+\sqrt{b_1} = \frac{m_3}{m_2^{3/2}}, \qquad b_2 = \frac{m_4}{m_2^2}.
+$$
+
+### Componente de asimetría (D'Agostino, 1970)
+
+$$
+Y = \sqrt{b_1}\,\sqrt{\frac{(n+1)(n+3)}{6(n-2)}}
+$$
+
+$$
+\beta_2\!\left(\sqrt{b_1}\right) = \frac{3\,(n^2 + 27n - 70)(n+1)(n+3)}{(n-2)(n+5)(n+7)(n+9)}
+$$
+
+$$
+W^2 = -1 + \sqrt{2\left[\beta_2\!\left(\sqrt{b_1}\right) - 1\right]}, \qquad \delta = \frac{1}{\sqrt{\ln W}}, \qquad \alpha = \sqrt{\frac{2}{W^2 - 1}}
+$$
+
+$$
+Z_1 = \delta\,\ln\!\left(\frac{Y}{\alpha} + \sqrt{\left(\frac{Y}{\alpha}\right)^2 + 1}\right).
+$$
+
+$Y$ es la asimetría dividida por su error típico exacto bajo normalidad; la transformación (de tipo Johnson $S_U$) corrige que, con $n$ pequeño, $Y$ tiene colas más pesadas que la normal.
+
+### Componente de curtosis (Anscombe y Glynn, 1983)
+
+$$
+E(b_2) = \frac{3(n-1)}{n+1}, \qquad \operatorname{Var}(b_2) = \frac{24n(n-2)(n-3)}{(n+1)^2(n+3)(n+5)}, \qquad x = \frac{b_2 - E(b_2)}{\sqrt{\operatorname{Var}(b_2)}}
+$$
+
+$$
+\sqrt{\beta_1(b_2)} = \frac{6(n^2 - 5n + 2)}{(n+7)(n+9)}\sqrt{\frac{6(n+3)(n+5)}{n(n-2)(n-3)}}
+$$
+
+$$
+A = 6 + \frac{8}{\sqrt{\beta_1(b_2)}}\left[\frac{2}{\sqrt{\beta_1(b_2)}} + \sqrt{1 + \frac{4}{\beta_1(b_2)}}\right]
+$$
+
+$$
+Z_2 = \frac{\left(1 - \dfrac{2}{9A}\right) - \left[\dfrac{1 - 2/A}{1 + x\sqrt{2/(A-4)}}\right]^{1/3}}{\sqrt{2/(9A)}} .
+$$
+
+Es una aproximación de tipo Wilson-Hilferty: $\sqrt{\beta_1(b_2)}$ es la asimetría de la propia distribución de $b_2$, que la transformación elimina.
+
+### Estadístico ómnibus
+
+$$
+K^2 = Z_1^2 + Z_2^2 \ \overset{\text{aprox.}}{\sim}\ \chi^2_2 .
+$$
+
+$\sqrt{b_1}$ y $b_2$ están incorrelacionados bajo normalidad pero no son independientes, así que la referencia χ² con 2 [gl](/conceptos/grados-libertad/) es aproximada; es adecuada para $n \ge 20$.
+
+## Requisitos y supuestos en detalle
+
+**Tamaño muestral.** La transformación de la asimetría funciona desde $n = 8$ y la de la curtosis requiere $n \ge 20$; por debajo, la curtosis muestral tiene un rango limitado (está acotada por una función de $n$) y la aproximación falla. Para muestras pequeñas, Shapiro-Wilk es preferible.
+
+**Independencia y continuidad.** Las mismas condiciones que en todos los tests de normalidad. Los momentos de orden 3 y 4 son muy sensibles a la discretización y a los atípicos.
+
+**Sensibilidad a valores extremos.** Como $b_2$ eleva las desviaciones a la cuarta, un solo valor extremo puede dominar la curtosis. Eso es parte de lo que el test debe detectar, pero conviene saber si el rechazo se debe a una cola sistemática o a un dato aislado.
+
+## Cómo comprobar los supuestos
+
+Independencia y continuidad, por diseño; el tamaño muestral, contando. Sobre el uso de D'Agostino-Pearson como filtro previo a un análisis paramétrico valen las advertencias generales: poca potencia con $n$ pequeño, rechazos irrelevantes con $n$ grande y error tipo I alterado en el procedimiento en dos etapas ([Shapiro-Wilk](/tests/shapiro-wilk/#cómo-comprobar-los-supuestos), [supuestos y diagnóstico](/conceptos/supuestos/)).
+
+Este test tiene una ventaja para ese uso: separa asimetría y curtosis. Para comparar medias con grupos equilibrados, la asimetría moderada importa poco con $n$ de unas decenas; para comparar varianzas, la curtosis importa mucho incluso con $n$ grande. Saber cuál de las dos falla ayuda a decidir.
+
+## Robustez y qué hacer si fallan
+
+- **Asimetría significativa**: transformación (logaritmo, raíz, inversa), modelo lineal generalizado (gamma, lognormal) o métodos para medianas o cuantiles ([regresión cuantílica](/tests/regresion-cuantilica/)).
+- **Curtosis alta (colas pesadas) sin asimetría**: medias recortadas ([Yuen](/tests/t-yuen/)), estimadores M o tests de rangos. Para comparar varianzas, evita [Bartlett](/tests/bartlett/) y la [F](/tests/f-varianzas/), y usa [Brown-Forsythe](/tests/brown-forsythe/) o [Fligner-Killeen](/tests/fligner-killeen/).
+- **Curtosis baja (colas ligeras)**: rara vez es un problema para inferencia sobre medias; puede indicar una variable acotada o una mezcla.
+
+## Tamaño del efecto e intervalos
+
+Aquí el tamaño del efecto es natural: la propia asimetría y curtosis. Hay dos convenciones:
+
+- **Momentos sin corregir** ($g_1 = \sqrt{b_1}$, $g_2 = b_2 - 3$), los que usan SciPy por defecto y el test.
+- **Estimadores ajustados** ($G_1$, $G_2$), los que muestran SPSS, SAS y Excel:
+
+$$
+G_1 = \frac{\sqrt{n(n-1)}}{n-2}\,g_1, \qquad G_2 = \frac{n-1}{(n-2)(n-3)}\left[(n+1)g_2 + 6\right].
+$$
+
+Sus errores típicos bajo normalidad son
+
+$$
+ET_{G_1} = \sqrt{\frac{6n(n-1)}{(n-2)(n+1)(n+3)}}, \qquad ET_{G_2} = 2\,ET_{G_1}\sqrt{\frac{n^2 - 1}{(n-3)(n+5)}} .
+$$
+
+<Nota tipo="idea">
+El cociente $G_1/ET_{G_1}$, que muchos manuales sugieren comparar con 1.96, coincide exactamente con el $Y$ de D'Agostino. Y $G_2/ET_{G_2}$ coincide con el $x$ de Anscombe y Glynn. El test de D'Agostino-Pearson es, por tanto, la versión **calibrada** de esa regla: aplica la transformación que hace falta para que la comparación con la normal sea válida con $n$ moderado.
+</Nota>
+
+Para intervalos de confianza de la asimetría o la curtosis poblacionales, el [bootstrap](/tests/bootstrap/) es la opción práctica, aunque con colas pesadas requiere muestras grandes.
+
+## Potencia y tamaño muestral
+
+D'Agostino-Pearson es competitivo con Shapiro-Wilk, y lo supera frente a alternativas **simétricas** con colas pesadas o ligeras, que es donde la curtosis aporta información (Yap y Sim, 2011). Frente a alternativas asimétricas, Shapiro-Wilk suele ser algo más potente. En la simulación propia de Significa (4000 réplicas, $\alpha = 0.05$):
+
+<div className="tabla-desplazable">
+
+| Distribución real | n | D'Agostino-Pearson | Shapiro-Wilk | Jarque-Bera |
+|---|---|---|---|---|
+| Normal (error tipo I) | 20 | 0.055 | 0.053 | 0.026 |
+| Normal (error tipo I) | 50 | 0.061 | 0.054 | 0.038 |
+| t con 5 gl | 50 | 0.406 | 0.364 | 0.396 |
+| t con 5 gl | 100 | 0.585 | 0.558 | 0.610 |
+| Uniforme | 50 | 0.809 | 0.754 | 0.000 |
+| Lognormal (σ = 0.5) | 50 | 0.828 | 0.928 | 0.799 |
+| χ² con 4 gl | 50 | 0.798 | 0.948 | 0.766 |
+
+</div>
+
+Dos detalles: el error tipo I de K² es algo liberal (0.055–0.061 en lugar de 0.05) y, frente a la uniforme, la detecta muy bien gracias al componente de curtosis con signo; Jarque-Bera, que usa la aproximación asintótica directamente, no la detecta en absoluto con $n = 50$.
+
+## Ejemplo resuelto
+
+Pico de ALT (U/L) en la primera semana tras el trasplante en 25 receptores de un trasplante hepático (datos ilustrativos), ordenados:
+
+$$
+624, 747, 817, 898, 946, 981, 1015, 1058, 1093, 1119, 1162, 1219, 1246, 1306, 1353, 1425, 1493, 1544, 1642, 1764, 1902, 2083, 2327, 2665, 3406
+$$
+
+**Paso 1. Momentos.** $\bar x = 1433.4$; $m_2 = 398\,399.4$, $m_3 = 3.5983 \times 10^{8}$, $m_4 = 7.7514 \times 10^{11}$.
+
+$$
+\sqrt{b_1} = \frac{3.5983 \times 10^{8}}{398\,399.4^{1.5}} = 1.4309, \qquad b_2 = \frac{7.7514 \times 10^{11}}{398\,399.4^2} = 4.8837 .
+$$
+
+**Paso 2. Asimetría.** $Y = 1.4309\sqrt{\frac{26 \cdot 28}{6 \cdot 23}} = 3.2866$; $\beta_2(\sqrt{b_1}) = 3.5783$; $W^2 = 1.2708$; $\delta = 2.8888$; $\alpha = 2.7175$.
+
+$$
+Z_1 = 2.8888\,\ln\!\left(\frac{3.2866}{2.7175} + \sqrt{\left(\frac{3.2866}{2.7175}\right)^2 + 1}\right) = 2.952, \qquad p = 0.0032 .
+$$
+
+**Paso 3. Curtosis.** $E(b_2) = 3 \cdot 24/26 = 2.7692$; $\operatorname{Var}(b_2) = 0.53466$; $x = (4.8837 - 2.7692)/\sqrt{0.53466} = 2.8917$; $\sqrt{\beta_1(b_2)} = 1.7474$; $A = 18.198$.
+
+$$
+Z_2 = 2.125, \qquad p = 0.034 .
+$$
+
+**Paso 4. Ómnibus.**
+
+$$
+K^2 = 2.952^2 + 2.125^2 = 8.716 + 4.517 = 13.23, \qquad p = P\left(\chi^2_2 \ge 13.23\right) = e^{-13.23/2} = 0.0013 .
+$$
+
+(Para 2 gl, la cola de la χ² tiene la forma cerrada $e^{-x/2}$.)
+
+**Decisión e interpretación.** Se rechaza la normalidad, y los componentes dicen por qué: hay una asimetría positiva marcada ($Z_1 = 2.95$) y una cola más pesada de lo normal ($Z_2 = 2.13$). Es el perfil habitual de las transaminasas, con una cola derecha formada por unos pocos picos muy altos. Como medida de tamaño, $G_1 = 1.52$ (ET 0.46) y $G_2 = 2.61$ (ET 0.90).
+
+En escala logarítmica la desviación desaparece: $g_1 = 0.44$, $Z_1 = 1.06$ ($p = 0.29$); $Z_2 = 0.38$ ($p = 0.70$); $K^2 = 1.27$ ($p = 0.53$). Por eso las enzimas hepáticas se analizan a menudo en logaritmos o con modelos lineales generalizados de distribución gamma o lognormal.
+
+Con los mismos datos: Shapiro-Wilk, $W = 0.875$, $p = 0.005$; Jarque-Bera, $JB = 12.23$, $p = 0.0022$.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy
+import numpy as np
+from scipy import stats
+
+# Pico de ALT (U/L) en la primera semana tras el trasplante, 25 receptores
+y = np.array([624, 747, 817, 898, 946, 981, 1015, 1058, 1093, 1119, 1162, 1219, 1246,
+              1306, 1353, 1425, 1493, 1544, 1642, 1764, 1902, 2083, 2327, 2665, 3406], float)
+n = len(y)
+
+print(stats.skewtest(y))       # Z1 = 2.952, p = 0.0032
+print(stats.kurtosistest(y))   # Z2 = 2.125, p = 0.0336
+print(stats.normaltest(y))     # K2 = 13.23, p = 0.00134
+print(stats.normaltest(np.log(y)))  # en logaritmos: K2 = 1.27, p = 0.529
+
+# Momentos sin corregir y ajustados (los de SPSS)
+print(stats.skew(y), stats.kurtosis(y, fisher=False))         # 1.4309 4.8837
+G1 = stats.skew(y, bias=False); G2 = stats.kurtosis(y, bias=False)
+ses = np.sqrt(6*n*(n-1) / ((n-2)*(n+1)*(n+3)))
+sek = 2*ses*np.sqrt((n**2 - 1) / ((n-3)*(n+5)))
+print(round(G1, 3), round(ses, 3), round(G2, 3), round(sek, 3))  # 1.524 0.464 2.608 0.902
+
+# Componente de asimetría a mano
+b1 = stats.skew(y)
+Y = b1*np.sqrt((n+1)*(n+3) / (6.0*(n-2)))
+beta2 = 3.0*(n**2 + 27*n - 70)*(n+1)*(n+3) / ((n-2.0)*(n+5)*(n+7)*(n+9))
+W2 = -1 + np.sqrt(2*(beta2 - 1)); delta = 1/np.sqrt(0.5*np.log(W2)); alpha = np.sqrt(2/(W2 - 1))
+print(delta*np.log(Y/alpha + np.sqrt((Y/alpha)**2 + 1)))     # 2.952
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# Pico de ALT (U/L) en la primera semana tras el trasplante, 25 receptores
+y <- c(624, 747, 817, 898, 946, 981, 1015, 1058, 1093, 1119, 1162, 1219, 1246,
+       1306, 1353, 1425, 1493, 1544, 1642, 1764, 1902, 2083, 2327, 2665, 3406)
+
+# Componentes por separado: install.packages("moments")
+library(moments)
+agostino.test(y)    # asimetría de D'Agostino: z = 2.9523, p-value = 0.003154
+anscombe.test(y)    # curtosis de Anscombe-Glynn: z = 2.1253, p-value = 0.03356
+
+# Ómnibus K2: install.packages("fBasics")
+fBasics::dagoTest(y)
+# Omnibus 13.2329 (p = 0.001338); Z3 skewness 2.9523; Z4 kurtosis 2.1253
+
+skewness(y); kurtosis(y)    # 1.4309, 4.8837 (momentos sin corregir)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> El pico de ALT en la primera semana tras el trasplante se desvió de la normalidad (D'Agostino-Pearson, K²(2) = 13.23, p = .001, n = 25), con asimetría positiva (G₁ = 1.52, ET = 0.46; z = 2.95, p = .003) y colas más pesadas que la normal (G₂ = 2.61, ET = 0.90; z = 2.13, p = .034).
+
+Qué no omitir: los dos componentes, no solo K²; qué estimador de asimetría y curtosis se reporta (sin corregir o ajustado; con curtosis "en exceso" o no); y el tamaño muestral.
+
+## Errores frecuentes
+
+- **Aplicarlo con $n$ menor que 20**: el componente de curtosis no es fiable.
+- **Confundir curtosis y curtosis en exceso** (la normal tiene curtosis 3 y curtosis en exceso 0); los programas usan convenciones distintas.
+- **Comparar $G_1/ET$ con 1.96 en muestras pequeñas** como si fuera un test exacto; con $n$ moderado está mal calibrado, que es lo que corrige la transformación de D'Agostino.
+- **Interpretar la curtosis como "apuntamiento"**: mide sobre todo el peso de las colas, no la altura del pico (Westfall, 2014).
+- **Usar solo K²** y desaprovechar la información de los componentes.
+
+## Variantes, extensiones y estado del arte
+
+**Jarque-Bera.** Usa los mismos momentos con la aproximación asintótica directa: $JB = \frac{n}{6}\left[b_1 + \frac{(b_2 - 3)^2}{4}\right]$. Es más simple pero está muy mal calibrado con $n$ pequeño. Ver [Jarque-Bera](/tests/jarque-bera/).
+
+**Test D de D'Agostino (1971).** Otro test de D'Agostino, basado en un estimador de σ a partir de los estadísticos de orden; no confundirlo con el ómnibus K².
+
+**Versiones robustas.** Hay medidas de asimetría y curtosis basadas en cuantiles (la asimetría de Bowley, la curtosis de Moors) y tests construidos con ellas, menos sensibles a valores aislados.
+
+**Normalidad multivariante.** Mardia (1970) generalizó la asimetría y la curtosis al caso multivariante; sus tests son la extensión natural de esta idea.
+
+## Uso en la literatura
+
+El test es el que ejecuta `scipy.stats.normaltest`, de modo que aparece en mucho análisis hecho en Python, y GraphPad Prism lo recomienda como primera opción. En la literatura aplicada se reporta bastante menos que Shapiro-Wilk. Los componentes de asimetría y curtosis, en cambio, se usan mucho de forma informal (el cociente entre la asimetría y su ET), a menudo sin la transformación que los calibra.
+
+## Referencias
+
+- Anscombe, F. J., y Glynn, W. J. (1983). Distribution of the kurtosis statistic b₂ for normal samples. *Biometrika, 70*(1), 227–234.
+- Bowman, K. O., y Shenton, L. R. (1975). Omnibus test contours for departures from normality based on √b₁ and b₂. *Biometrika, 62*(2), 243–250.
+- D'Agostino, R. B. (1970). Transformation to normality of the null distribution of g₁. *Biometrika, 57*(3), 679–681.
+- D'Agostino, R. B. (1971). An omnibus test of normality for moderate and large size samples. *Biometrika, 58*(2), 341–348.
+- D'Agostino, R. B., Belanger, A., y D'Agostino, R. B., Jr. (1990). A suggestion for using powerful and informative tests of normality. *The American Statistician, 44*(4), 316–321.
+- D'Agostino, R. B., y Pearson, E. S. (1973). Tests for departure from normality. Empirical results for the distributions of b₂ and √b₁. *Biometrika, 60*(3), 613–622.
+- Mardia, K. V. (1970). Measures of multivariate skewness and kurtosis with applications. *Biometrika, 57*(3), 519–530.
+- Westfall, P. H. (2014). Kurtosis as peakedness, 1905–2014. R.I.P. *The American Statistician, 68*(3), 191–195.
+- Yap, B. W., y Sim, C. H. (2011). Comparisons of various types of normality tests. *Journal of Statistical Computation and Simulation, 81*(12), 2141–2155.

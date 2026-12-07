@@ -1,0 +1,333 @@
+---
+titulo: "LSD de Fisher: diferencia mínima significativa (protegida)"
+corto: "LSD de Fisher"
+alias: ["Fisher's least significant difference", "LSD protegida", "protected LSD", "diferencia mínima significativa", "Fisher-Hayter"]
+familia: post-hoc
+orden: 50
+tipo: paramétrico
+anio: 1935
+autores: "Ronald A. Fisher (1935); análisis de su tasa de error máxima y modificación de Anthony J. Hayter (1986)"
+pregunta: "Tras un ANOVA significativo, ¿qué pares de medias difieren según t de Student que usan la varianza combinada de todos los grupos?"
+resumen: "Si el F global es significativo, compara cada pareja con una t que usa el MSE del ANOVA, sin ajustar por multiplicidad. Solo controla la tasa de error por familia cuando hay tres grupos; con cuatro o más, una nula parcial puede llevarla muy por encima de α. La modificación de Hayter la controla para cualquier k con muy poca pérdida de potencia."
+respuesta: "Cuantitativa continua (intervalo o razón)"
+escala: [continua]
+predictor: "Factor con k niveles; controla la FWER solo con k = 3"
+diseno: "k grupos independientes, entre sujetos"
+uso: 3
+usoNota: "Muy extendida en agronomía y ciencias de los alimentos (tablas con la LSD al 5 %), y defendida para tres grupos en psicología y ensayos de tres brazos; con k ≥ 4 su uso es objeto de crítica habitual."
+requisitos:
+  - texto: "Respuesta cuantitativa medida en escala de intervalo o razón"
+    critico: true
+    comprobar: "Por la naturaleza de la variable."
+    siFalla: "Dunn o Conover-Iman tras Kruskal-Wallis."
+  - texto: "F global del ANOVA significativo (protección)"
+    critico: true
+    comprobar: "Se exige como primer paso; sin él no se hacen comparaciones."
+    siFalla: "Si F no es significativo, se detiene el análisis. La LSD sin protección no controla ni siquiera la FWER bajo la nula completa."
+  - texto: "Exactamente tres grupos, si se quiere control de la tasa de error por familia (FWER)"
+    critico: true
+    comprobar: "Contando niveles del factor."
+    siFalla: "Con k ≥ 4, Fisher-Hayter (umbral del rango studentizado con k − 1 medias), Tukey, o Holm sobre las t por pares."
+  - texto: "Observaciones independientes dentro y entre grupos"
+    critico: true
+    comprobar: "Por diseño: aleatorización, sin medidas repetidas ni agrupamiento."
+    siFalla: "Modelos mixtos con comparaciones de medias marginales."
+  - texto: "Errores con distribución normal"
+    critico: false
+    comprobar: "QQ de los residuos del ANOVA; cajas por grupo."
+    siFalla: "Robusta con n moderado y distribuciones simétricas; con asimetría fuerte o atípicos, comparaciones de rangos o robustas."
+  - texto: "Varianzas iguales en todos los grupos (homocedasticidad)"
+    critico: true
+    comprobar: "Cajas y DE por grupo; Levene como apoyo."
+    siFalla: "ANOVA de Welch como protección y t de Welch por pares (con k = 3) o Games-Howell."
+efecto: "Diferencia de medias con IC 95 % individual (no simultáneo); d con la raíz del MSE"
+alternativas: ["tukey-hsd", "bonferroni-holm", "games-howell", "contrastes-planificados", "anova-una-via"]
+graficas: ["Forest", "MediasIC", "Barras"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const placebo = [3, 5, 3, 6, 4, 3];
+export const d100 = [6, 9, 5, 8, 10, 4];
+export const d200 = [12, 9, 14, 10, 11, 10];
+export const d300 = [13, 10, 15, 12, 9, 13];
+
+## Qué pregunta responde
+
+La diferencia mínima significativa (LSD, *least significant difference*) responde a la pregunta más simple sobre las parejas de grupos: ¿cuánto tienen que separarse dos medias para que una t de Student, calculada con la varianza combinada de todos los grupos, sea significativa? En su forma **protegida**, solo se aplica si antes el F del [ANOVA](/tests/anova-una-via/) ha sido significativo.
+
+Dónde se encuentra:
+
+- **Agronomía y ciencias de los alimentos**: tablas de rendimiento o de atributos sensoriales con una fila final "LSD (0.05)" que permite comparar cualquier par a simple vista.
+- **Ensayos clínicos de tres brazos** (por ejemplo, dos dosis y placebo), donde la estrategia "test global y después pares sin ajuste" es un procedimiento cerrado que controla la tasa de error por familia (FWER).
+- **Psicología experimental** con tres condiciones.
+
+Esta página explica por qué esa estrategia es correcta con tres grupos y deja de serlo con cuatro o más, y qué usar entonces.
+
+## Gráficas habituales
+
+Las dos primeras gráficas usan los datos ilustrativos del ejemplo resuelto. Veinticuatro receptores de trasplante hepático estables, con una dosis fija de tacrolimus, se asignan al azar a placebo o a una de tres dosis de un antifúngico azólico (100, 200 o 300 mg/día), seis por grupo, y se mide el nivel valle de tacrolimus al séptimo día (ng/mL). Son cuatro grupos, uno más de los que la LSD protegida admite con garantías, lo que permite ver qué hace y cuánto se aleja de los métodos que controlan el error por familia.
+
+<Galeria>
+
+<MediasIC titulo="Medias por dosis con IC 95 % individuales" grupos={[{ nombre: "Placebo", valores: placebo }, { nombre: "100 mg", valores: d100 }, { nombre: "200 mg", valores: d200 }, { nombre: "300 mg", valores: d300 }]} etiquetaY="Tacrolimus valle (ng/mL)" pie="La representación que corresponde a la LSD, porque sus intervalos tampoco son simultáneos. Suele acompañarse de una barra con la LSD (2.35 ng/mL aquí): dos medias más separadas que esa barra difieren según la LSD." />
+
+<Forest titulo="Diferencias por pares: IC 95 % individuales (LSD) y simultáneos (Tukey)" filas={[{ etiqueta: "100 mg − placebo (LSD)", est: 3, li: 0.65, ls: 5.35 }, { etiqueta: "100 mg − placebo (Tukey)", est: 3, li: -0.15, ls: 6.15 }, { etiqueta: "200 mg − 100 mg (LSD)", est: 4, li: 1.65, ls: 6.35 }, { etiqueta: "200 mg − 100 mg (Tukey)", est: 4, li: 0.85, ls: 7.15 }, { etiqueta: "300 mg − 200 mg (LSD)", est: 1, li: -1.35, ls: 3.35 }, { etiqueta: "300 mg − 200 mg (Tukey)", est: 1, li: -2.15, ls: 4.15 }]} referencia={0} etiquetaX="Diferencia de medias (ng/mL), IC 95 %" pie="Tres de las seis parejas, cada una con su intervalo individual de la LSD y su intervalo simultáneo de Tukey. Los de la LSD (±2.35 ng/mL) son más estrechos que los de Tukey (±3.15) porque no ajustan por las seis comparaciones: es el precio de la protección por familia. En 100 mg − placebo, la LSD excluye el cero y Tukey no." />
+
+<Barras titulo="FWER de la LSD según el número de grupos" categorias={["k = 3", "k = 4", "k = 5", "k = 6"]} series={[{ nombre: "Sin protección, nula completa", valores: [0.122, 0.197, 0.279, 0.350] }, { nombre: "Protegida, nula completa", valores: [0.051, 0.051, 0.049, 0.047] }, { nombre: "Protegida, peor nula parcial (Hayter)", valores: [0.050, 0.120, 0.198, 0.278] }]} etiquetaY="Tasa de error por familia" pie="Simulación propia (20 000 réplicas, n = 10 por grupo, α = 0.05) y valor teórico de Hayter para el peor caso: probabilidad de declarar al menos una pareja distinta sin que lo sea. La protección del F funciona bajo la nula completa para cualquier k, pero solo con k = 3 protege también en el peor caso parcial. Una FWER del 12 % con k = 4 duplica la nominal." />
+
+</Galeria>
+
+## Origen e historia
+
+Ronald A. Fisher describió en *The Design of Experiments* (1935) el uso de la t con la varianza del error del experimento para comparar tratamientos tras el análisis de la varianza. Durante décadas la LSD fue el método por defecto en experimentación agrícola.
+
+El debate moderno empieza con las simulaciones de Carmer y Swanson (1973), que compararon diez procedimientos de comparación por pares y concluyeron que la LSD protegida por un F significativo ofrecía un buen equilibrio entre errores tipo I y potencia. Lo que esas simulaciones no establecían es cuánto puede crecer la FWER cuando solo algunas medias son iguales. Hayter (1986) calculó la **FWER máxima** de la LSD protegida bajo cualquier configuración de medias: es exactamente α con tres grupos y crece rápidamente con k. En el mismo trabajo propuso una modificación (hoy llamada Fisher-Hayter) que restaura el control para cualquier k.
+
+Levin, Serlin y Seaman (1994) recordaron a la psicología que, con tres grupos, la LSD protegida controla la FWER y es más potente que Tukey, y recomendaron su uso en ese caso concreto.
+
+## Intuición
+
+La LSD es una t de Student por pareja con dos diferencias respecto a la t para dos muestras: usa el MSE de **todos** los grupos (más gl, umbral más bajo) y solo se calcula si el F global es significativo. La protección del F funciona como un portero: cuando todas las medias son iguales, el F solo deja pasar el 5 % de las veces, así que la probabilidad de algún falso positivo entre las parejas es como mucho del 5 %.
+
+El portero falla cuando **algunas** medias son iguales y otras no. Si una media está muy separada de las demás, el F será casi siempre significativo y dejará pasar las comparaciones entre las medias iguales, que se hacen sin ningún ajuste. Con tres grupos, eso solo puede afectar a una pareja (si dos medias son iguales y la tercera distinta, solo hay una hipótesis nula verdadera), y una t al 5 % comete un error tipo I con probabilidad del 5 %. Con cuatro o más grupos puede haber varias parejas de medias iguales a la vez, y el error se acumula.
+
+## Hipótesis
+
+Para cada pareja $(i, j)$:
+
+$$
+H_0^{(ij)}: \mu_i = \mu_j \qquad \text{frente a} \qquad H_1^{(ij)}: \mu_i \neq \mu_j
+$$
+
+precedidas de la hipótesis global $H_0: \mu_1 = \dots = \mu_k$, contrastada con el F. Las parejas solo se examinan si se rechaza $H_0$.
+
+## Estadístico de contraste
+
+**Paso 1 (protección).** $F = \text{MS}_{\text{entre}}/\text{MSE}$ con $(k - 1, N - k)$ gl. Si $F \le F_{\alpha;\,k-1,\,N-k}$, se concluye que no hay diferencias y el procedimiento termina.
+
+**Paso 2 (parejas).** Para cada pareja,
+
+$$
+t_{ij} = \frac{\bar y_i - \bar y_j}{\sqrt{\text{MSE}\left(\dfrac{1}{n_i} + \dfrac{1}{n_j}\right)}} \sim t_{N-k} \text{ bajo } H_0^{(ij)}
+$$
+
+Se rechaza $H_0^{(ij)}$ si $\lvert t_{ij}\rvert > t_{1-\alpha/2;\,N-k}$. La diferencia mínima significativa es
+
+$$
+\text{LSD}_{ij} = t_{1-\alpha/2;\,N-k}\sqrt{\text{MSE}\left(\frac{1}{n_i} + \frac{1}{n_j}\right)}
+$$
+
+que con grupos iguales es una sola cantidad para todas las parejas. Los [grados de libertad](/conceptos/grados-libertad/) son los del error del ANOVA, $N - k$, no los $n_i + n_j - 2$ de la pareja.
+
+### Por qué controla la FWER con k = 3
+
+Considera las configuraciones posibles de tres medias:
+
+1. **Todas iguales** (nula completa). Para cometer algún error hay que pasar el F, lo que ocurre con probabilidad α. FWER ≤ α.
+2. **Dos iguales y una distinta**, por ejemplo $\mu_1 = \mu_2 \neq \mu_3$. Solo $H_0^{(12)}$ es verdadera (si $\mu_1 = \mu_2$ y $\mu_2 = \mu_3$, las tres serían iguales). El error solo puede venir de $t_{12}$, que tiene probabilidad α de superar el umbral sin condicionar, y como además debe pasar el F, la probabilidad conjunta no supera α.
+3. **Las tres distintas.** No hay nulas verdaderas; no hay error tipo I posible.
+
+En todos los casos FWER ≤ α, es decir, control **fuerte**. El mismo argumento puede escribirse con el **principio de cierre** (Marcus, Peritz y Gabriel, 1976): un procedimiento controla la FWER en sentido fuerte si rechaza cada hipótesis solo cuando se rechazan, con un test de nivel α, todas las intersecciones que la contienen. Con tres grupos, la intersección de dos hipótesis de pareja cualesquiera es siempre la nula global (por ejemplo, $\mu_1 = \mu_2$ y $\mu_1 = \mu_3$ implican $\mu_2 = \mu_3$). El F es un test de nivel α para esa intersección y la t, para cada pareja. La LSD protegida con k = 3 **es** el procedimiento cerrado. Los detalles del principio están en [Bonferroni, Holm y afines](/tests/bonferroni-holm/).
+
+### Por qué falla con k ≥ 4
+
+Con cuatro grupos aparecen intersecciones que no son la nula global: por ejemplo, $\mu_1 = \mu_2$ y $\mu_3 = \mu_4$ con los dos bloques distintos. El F no es un test de esa intersección; si los bloques están muy separados, el F rechaza casi siempre y las dos parejas iguales se contrastan sin ajuste, con FWER ≈ $1 - (1 - \alpha)^2 = 0.0975$.
+
+Hayter (1986) demostró que el peor caso es aquel en que $k - 1$ medias son iguales y la restante está infinitamente lejos. El F rechaza siempre, y entre las $k - 1$ medias iguales se hacen todas las comparaciones a nivel α sin ajuste. La FWER máxima es
+
+$$
+\text{FWER}_{\max} = P\left(Q_{k-1,\,\nu} \ge \sqrt{2}\;t_{1-\alpha/2;\,\nu}\right)
+$$
+
+donde $Q_{k-1,\nu}$ es el rango studentizado de $k - 1$ medias. Con k = 3 esta probabilidad es exactamente α (el rango de dos medias es el valor absoluto de su diferencia). Con α = 0.05 y 20 gl vale 0.118 para k = 4, 0.192 para k = 5, 0.264 para k = 6 y 0.508 para k = 10.
+
+### Modificación de Fisher-Hayter
+
+La misma demostración sugiere la solución: en el paso 2, sustituir $t_{1-\alpha/2;\,\nu}$ por $q_{\alpha;\,k-1,\,\nu}/\sqrt 2$, el umbral de Tukey para $k - 1$ medias (no k). Así, en el peor caso, la comparación entre las $k - 1$ medias iguales está protegida por Tukey, y la FWER queda controlada para cualquier k (Hayter, 1986). Es más potente que Tukey, porque usa $k - 1$ en lugar de k, pero no da intervalos simultáneos.
+
+## Requisitos y supuestos en detalle
+
+**F significativo antes de las parejas.** No es opcional: sin el paso 1, la LSD es una colección de t sin ajuste y ni siquiera controla la FWER bajo la nula completa (con k = 4 y 20 gl, cada pareja al 5 % da una FWER cercana al 20 %).
+
+**Tres grupos.** Es la condición para el control fuerte de la FWER. Con k ≥ 4, la LSD protegida solo controla la FWER en sentido débil (bajo la nula completa).
+
+**Independencia, normalidad y homocedasticidad.** Las del ANOVA de una vía. La homocedasticidad pesa especialmente porque el MSE se aplica a todas las parejas; si las varianzas difieren, el global coherente es el [ANOVA de Welch](/tests/anova-welch/) y las parejas deberían usar [t de Welch](/tests/t-welch/) (el argumento de cierre con k = 3 se mantiene si cada test es válido a su nivel).
+
+**Equilibrio.** No es necesario; el MSE y los n de cada pareja se combinan como en la fórmula.
+
+## Cómo comprobar los supuestos
+
+Los diagnósticos del ANOVA: cajas o nubes por grupo, QQ de los residuos, residuos frente a medias ajustadas y DE por grupo. [Levene](/tests/levene/) puede acompañar, sin actuar de filtro. Lo específico de la LSD es comprobar k: con cuatro o más grupos, el supuesto que falla no es de los datos, sino del procedimiento.
+
+## Robustez y qué hacer si fallan
+
+- **k ≥ 4**: Fisher-Hayter (el cambio mínimo), [Tukey](/tests/tukey-hsd/) si se quieren intervalos simultáneos, o [Holm](/tests/bonferroni-holm/) sobre las t con el MSE común.
+- **Varianzas desiguales**: ANOVA de Welch y t de Welch por pares (con k = 3); [Games-Howell](/tests/games-howell/) en general.
+- **No normalidad**: la LSD hereda la robustez del F y de la t con n moderado; con asimetría fuerte, comparaciones de rangos ([Dunn](/tests/dunn/), [Conover-Iman](/tests/conover-iman/)) tras [Kruskal-Wallis](/tests/kruskal-wallis/), que con tres grupos y protección también forman un procedimiento cerrado.
+- **Comparaciones planificadas**: si las comparaciones se fijaron de antemano y son pocas, los [contrastes planificados](/tests/contrastes-planificados/) son la opción natural.
+
+## Tamaño del efecto e intervalos
+
+Los intervalos asociados a la LSD son **individuales**, no simultáneos: $(\bar y_i - \bar y_j) \pm \text{LSD}_{ij}$. Cada uno tiene una cobertura del 95 % por separado, pero no hay garantía conjunta. Con k = 3, el procedimiento de test controla la FWER, pero los intervalos no tienen la propiedad equivalente (no existe una versión simultánea de los intervalos que corresponda exactamente al procedimiento cerrado). Si se necesitan intervalos con garantía conjunta, hay que usar los de Tukey.
+
+Como [tamaño del efecto](/conceptos/tamano-efecto/) estandarizado, $d_{ij} = (\bar y_i - \bar y_j)/\sqrt{\text{MSE}}$.
+
+## Potencia y tamaño muestral
+
+La LSD es el procedimiento por pares más potente de los habituales, precisamente porque no ajusta. Para una pareja concreta, su potencia es la de una t con $N - k$ gl multiplicada por la probabilidad de pasar el F (que suele ser alta cuando hay diferencias reales). En una simulación con las medias del ejemplo (4, 7, 11 y 12 ng/mL, σ = 2 ng/mL), la t sin ajuste para la pareja 100 mg-placebo (d = 1.5) tuvo una potencia de 0.70 con n = 6 y 0.83 con n = 8, frente a 0.44 y 0.61 de Tukey. Esa ganancia es legítima con k = 3; con k ≥ 4 se obtiene a costa de una FWER que puede duplicar α.
+
+Para planificar un estudio de tres grupos que se analizará con LSD protegida, la potencia de cada pareja puede aproximarse con la de una t a nivel α (por ejemplo, con `pwr.t.test` en R o G\*Power), teniendo en cuenta que el F debe ser significativo antes.
+
+## Ejemplo resuelto
+
+Son los datos ilustrativos de [Tukey HSD](/tests/tukey-hsd/): nivel valle de tacrolimus (ng/mL) al séptimo día en receptores de trasplante hepático con placebo o con 100, 200 o 300 mg/día de un antifúngico azólico, seis por grupo; medias 4, 7, 11 y 12 ng/mL. Hay **cuatro** grupos, así que la LSD no controla la FWER: el ejemplo sirve para ver qué hace y cuánto se aleja de los métodos que sí la controlan.
+
+**Paso 1. Protección.** $F(3, 20) = 21.58$, $p = 1.8 \times 10^{-6}$. Se pasa a las parejas.
+
+**Paso 2. LSD.** $\text{MSE} = 3.8$, $t_{0.975;\,20} = 2.086$, $\sqrt{3.8 \times 2/6} = 1.1255$, de modo que $\text{LSD} = 2.086 \times 1.1255 = 2.348$ ng/mL.
+
+**Paso 3. Parejas.**
+
+<div className="tabla-desplazable">
+
+| Pareja | Diferencia | $t$ | $p$ LSD | IC 95 % individual | $p$ Fisher-Hayter | $p$ Tukey |
+|---|---|---|---|---|---|---|
+| 100 mg − placebo | 3.0 | 2.666 | 0.0149 | [0.65, 5.35] | 0.0378 | 0.0654 |
+| 200 mg − placebo | 7.0 | 6.220 | 0.000004 | [4.65, 9.35] | 0.00001 | 0.00002 |
+| 300 mg − placebo | 8.0 | 7.108 | 0.0000007 | [5.65, 10.35] | 0.000002 | 0.000004 |
+| 200 mg − 100 mg | 4.0 | 3.554 | 0.0020 | [1.65, 6.35] | 0.0054 | 0.0099 |
+| 300 mg − 100 mg | 5.0 | 4.443 | 0.0003 | [2.65, 7.35] | 0.0007 | 0.0013 |
+| 300 mg − 200 mg | 1.0 | 0.889 | 0.3848 | [−1.35, 3.35] | 0.6536 | 0.8108 |
+
+</div>
+
+**Paso 4. Fisher-Hayter.** El umbral es $q_{0.05;\,3,\,20}/\sqrt2 = 3.578/\sqrt2 = 2.530$ en escala t (frente a 2.086 de la LSD y 2.799 de Tukey). La pareja 100 mg-placebo ($t = 2.666$) lo supera. Sus valores p de la tabla son $P(Q_{3,20} \ge \sqrt2\,\lvert t \rvert)$, válidos dado que el F fue significativo.
+
+**Interpretación.** La LSD declara cinco parejas distintas, igual que Fisher-Hayter; Tukey, cuatro (la de 100 mg-placebo queda fuera). Aquí la LSD y Fisher-Hayter coinciden, pero solo Fisher-Hayter puede defenderse con cuatro grupos: si, por ejemplo, las tres dosis tuvieran el mismo efecto real y muy superior al placebo, la LSD compararía esas tres dosis entre sí sin ajuste, con una FWER cercana al 12 %.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: LSD protegida y Fisher-Hayter">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pandas pingouin scikit-posthocs
+import numpy as np
+import pandas as pd
+from scipy import stats
+import scikit_posthocs as sp
+import pingouin as pg
+
+placebo = [3, 5, 3, 6, 4, 3]
+d100 = [6, 9, 5, 8, 10, 4]
+d200 = [12, 9, 14, 10, 11, 10]
+d300 = [13, 10, 15, 12, 9, 13]
+df = pd.DataFrame({
+    "dosis": ["Placebo"] * 6 + ["100 mg"] * 6 + ["200 mg"] * 6 + ["300 mg"] * 6,
+    "valle": placebo + d100 + d200 + d300,
+})
+
+# Paso 1: la protección. Solo se sigue si el ANOVA global es significativo
+print(pg.anova(data=df, dv="valle", between="dosis"))   # F(3, 20) = 21.58, p = 1.8e-06
+
+# Paso 2: t por pares con el MSE de todos los grupos (20 gl), sin ajuste
+print(sp.posthoc_lsd(df, val_col="valle", group_col="dosis").round(5))
+# equivalente: sp.posthoc_ttest(df, val_col="valle", group_col="dosis", pool_sd=True)
+# Placebo–100 mg 0.01485; 100–200 mg 0.00199; 100–300 mg 0.00025; 200–300 mg 0.38482
+
+# A mano: diferencia mínima significativa
+mse, gl, n = 3.8, 20, 6
+t_crit = stats.t.ppf(0.975, gl)
+lsd = t_crit * np.sqrt(mse * 2 / n)
+print(round(t_crit, 4), round(lsd, 4))   # 2.086 2.3477
+
+# Fisher-Hayter: umbral del rango studentizado con k - 1 = 3 medias
+q_fh = stats.studentized_range.ppf(0.95, 3, gl)
+print(round(q_fh / np.sqrt(2), 3))       # 2.53 (en escala t)
+t_10 = 3.0 / np.sqrt(mse * 2 / n)
+print(stats.studentized_range.sf(np.sqrt(2) * t_10, 3, gl))  # 0.0378
+
+# FWER máxima de la LSD protegida (Hayter, 1986) para k = 4 y 20 gl
+print(stats.studentized_range.sf(np.sqrt(2) * t_crit, 3, gl))  # 0.118
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("agricolae", "emmeans"))
+valle <- c(3, 5, 3, 6, 4, 3,  6, 9, 5, 8, 10, 4,
+           12, 9, 14, 10, 11, 10,  13, 10, 15, 12, 9, 13)
+dosis <- factor(rep(c("Placebo", "100 mg", "200 mg", "300 mg"), each = 6),
+                levels = c("Placebo", "100 mg", "200 mg", "300 mg"))
+fit <- aov(valle ~ dosis)
+summary(fit)                         # paso 1: F(3, 20) = 21.58
+
+# Paso 2, R base: t por pares con la DE combinada de todos los grupos, sin ajuste
+pairwise.t.test(valle, dosis, pool.sd = TRUE, p.adjust.method = "none")
+# 100 mg-Placebo 0.0149; 200 mg-100 mg 0.0020; 300 mg-200 mg 0.3848
+
+# agricolae: LSD con letras (habitual en agronomía)
+library(agricolae)
+LSD.test(fit, "dosis", p.adj = "none", console = TRUE)   # LSD = 2.348
+
+# emmeans sin ajuste (equivale a la LSD)
+library(emmeans)
+pairs(emmeans(fit, ~ dosis), adjust = "none")
+
+# Fisher-Hayter a mano
+qtukey(0.95, nmeans = 3, df = 20) / sqrt(2)              # 2.53
+ptukey(sqrt(2) * 3 / sqrt(3.8 * 2 / 6), nmeans = 3, df = 20, lower.tail = FALSE)  # 0.0378
+# FWER máxima de la LSD con k = 4 (Hayter, 1986)
+ptukey(sqrt(2) * qt(0.975, 20), nmeans = 3, df = 20, lower.tail = FALSE)          # 0.118
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+Con tres grupos, la LSD protegida es defendible y conviene decirlo:
+
+> Como el ANOVA fue significativo, *F*(2, gl) = …, *p* = …, se compararon los tres pares con la LSD de Fisher protegida, que con tres grupos controla la tasa de error por familia (Hayter, 1986).
+
+Con cuatro grupos, como en el ejemplo, lo correcto es reportar Fisher-Hayter (o Tukey):
+
+> Tras un ANOVA significativo del nivel valle de tacrolimus, *F*(3, 20) = 21.58, *p* < .001, las comparaciones por pares con el procedimiento de Fisher-Hayter (umbral del rango studentizado para k − 1 = 3 medias) indicaron que las tres dosis del azol dieron niveles más altos que el placebo (100 mg/día: diferencia de 3.0 ng/mL, *p* = .038; 200 mg/día: 7.0 ng/mL, *p* < .001; 300 mg/día: 8.0 ng/mL, *p* < .001) y que 200 y 300 mg/día los dieron más altos que 100 mg/día (*p* = .005 y *p* < .001); 200 y 300 mg no difirieron (1.0 ng/mL, *p* = .654).
+
+No omitas el resultado del F, el MSE y sus gl, y si los intervalos que se presentan son individuales o simultáneos.
+
+## Errores frecuentes
+
+- **Usar la LSD con cuatro o más grupos** presentándola como si controlara la FWER. Solo la controla bajo la nula completa (control débil).
+- **Usar la LSD sin protección** (t por pares sin F previo y sin ajuste), a veces llamada "LSD de Fisher" en los programas: no controla ni siquiera el error bajo la nula completa.
+- **Citar a Carmer y Swanson (1973) como aval general** de la LSD: sus simulaciones no establecen el peor caso bajo nulas parciales, y el análisis de Hayter (1986) muestra que con k ≥ 4 la FWER no queda controlada.
+- **Presentar los intervalos de la LSD como simultáneos.** Son individuales.
+- **Usar una única "LSD" con n desiguales.** La diferencia mínima depende de cada pareja.
+- **Llamar "Fisher" a cualquier t por pares.** Conviene especificar si hubo protección, qué varianza se usó y cuántos grupos había.
+
+## Variantes, extensiones y estado del arte
+
+- **Fisher-Hayter** (Hayter, 1986): control fuerte de la FWER para cualquier k con la sola sustitución del umbral; más potente que Tukey.
+- **Procedimientos cerrados generales**: la LSD con k = 3 es el ejemplo más simple de procedimiento cerrado; con k ≥ 4, los procedimientos cerrados para pares (Shaffer, 1986; o el de Peritz) recuperan potencia respetando las restricciones lógicas entre hipótesis.
+- **Ensayos de tres brazos**: la estrategia "global y después pares" se usa en ensayos con dos tratamientos y un control precisamente por ser un procedimiento cerrado; en ensayos con más brazos se prefieren Dunnett, Holm o procedimientos gráficos.
+- **Varianzas desiguales**: con k = 3, ANOVA de Welch seguido de t de Welch por pares mantiene la lógica del cierre.
+
+## Uso en la literatura
+
+La LSD sigue siendo muy común en agronomía, horticultura y ciencias de los alimentos, donde las tablas con una fila "LSD (0.05)" y letras de separación de medias son tradición, a menudo con más de tres tratamientos. Revisiones metodológicas como la de Day y Quinn (1989) para ecología desaconsejan la LSD con más de tres grupos. En psicología, Levin, Serlin y Seaman (1994) la defendieron específicamente para k = 3, y esa recomendación aparece en manuales de diseño experimental.
+
+## Referencias
+
+- Carmer, S. G., y Swanson, M. R. (1973). An evaluation of ten pairwise multiple comparison procedures by Monte Carlo methods. *Journal of the American Statistical Association*, 68(341), 66–74.
+- Day, R. W., y Quinn, G. P. (1989). Comparisons of treatments after an analysis of variance in ecology. *Ecological Monographs*, 59(4), 433–463.
+- Fisher, R. A. (1935). *The Design of Experiments*. Oliver and Boyd.
+- Hayter, A. J. (1986). The maximum familywise error rate of Fisher's least significant difference test. *Journal of the American Statistical Association*, 81(396), 1000–1004.
+- Levin, J. R., Serlin, R. C., y Seaman, M. A. (1994). A controlled, powerful multiple-comparison strategy for several situations. *Psychological Bulletin*, 115(1), 153–159.
+- Marcus, R., Peritz, E., y Gabriel, K. R. (1976). On closed testing procedures with special reference to ordered analysis of variance. *Biometrika*, 63(3), 655–660.
+- Shaffer, J. P. (1986). Modified sequentially rejective multiple test procedures. *Journal of the American Statistical Association*, 81(395), 826–831.

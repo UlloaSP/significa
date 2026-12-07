@@ -1,0 +1,168 @@
+---
+// Ficha técnica de un test, generada a partir de su frontmatter.
+import type { Test } from "../lib/catalogo";
+import { USO, USO_DESC, url } from "../lib/catalogo";
+import Uso from "./Uso.astro";
+import Icono from "./Icono.astro";
+import { TIPO_DESC, mayuscula } from "../lib/tipos";
+import { ESCALA_NOMBRE } from "../lib/iconos";
+import { rico } from "../lib/texto";
+import { getCollection } from "astro:content";
+
+interface Props {
+  test: Test;
+}
+const { data } = Astro.props.test;
+const todos = await getCollection("tests");
+const nombre = (id: string) => todos.find((t) => t.id === id)?.data.corto;
+---
+<section class="ficha" aria-labelledby="ficha-titulo">
+  <h2 id="ficha-titulo" class="ficha-encabezado">Ficha técnica</h2>
+  <dl class="ficha-datos">
+    <div><dt>Pregunta</dt><dd set:html={rico(data.pregunta)} /></div>
+    <div><dt>Variable respuesta</dt><dd><p class="iconos-fila">{data.escala.map((e) => <span class="cat"><Icono grupo="escala" clave={e} /> {ESCALA_NOMBRE[e]}</span>)}</p><span set:html={rico(data.respuesta)} /></dd></div>
+    <div><dt>Predictor o agrupación</dt><dd set:html={rico(data.predictor)} /></div>
+    <div><dt>Diseño</dt><dd set:html={rico(data.diseno)} /></div>
+    <div><dt>Tipo</dt><dd><p class="iconos-fila"><span class="cat"><Icono grupo="tipo" clave={data.tipo} /> {mayuscula(data.tipo)}</span></p>{TIPO_DESC[data.tipo].corta}</dd></div>
+    <div><dt>Tamaño del efecto</dt><dd set:html={rico(data.efecto)} /></div>
+    <div class="fila-completa"><dt>Peso en la literatura</dt><dd><p class="uso-fila"><Uso nivel={data.uso} /> <strong>{USO[data.uso]}.</strong> {USO_DESC[data.uso]}</p><p class="uso-nota" set:html={rico(data.usoNota)} /></dd></div>
+  </dl>
+  <div class="tabla-desplazable">
+    <table class="requisitos">
+      <caption>Requisitos</caption>
+      <thead>
+        <tr><th scope="col">Requisito</th><th scope="col">Peso</th><th scope="col">Cómo comprobarlo</th><th scope="col">Si no se cumple</th></tr>
+      </thead>
+      <tbody>
+        {data.requisitos.map((r) => (
+          <tr>
+            <td set:html={rico(r.texto)} />
+            <td class={r.critico ? "critico" : "deseable"}>{r.critico ? "Imprescindible" : "Deseable"}</td>
+            <td set:html={rico(r.comprobar)} />
+            <td set:html={rico(r.siFalla)} />
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+  {data.alternativas.length > 0 && (
+    <p class="ficha-alternativas">
+      Alternativas y tests relacionados:{" "}
+      {data.alternativas.map((a, i) => (
+        <>
+          {nombre(a) ? <a href={url(`/tests/${a}/`)}>{nombre(a)}</a> : <span>{a}</span>}
+          {i < data.alternativas.length - 1 ? ", " : "."}
+        </>
+      ))}
+    </p>
+  )}
+</section>
+
+<style>
+  .ficha {
+    margin-block: 2rem 1rem;
+    font-size: var(--t-m);
+  }
+  .ficha-encabezado {
+    margin-top: 0;
+  }
+  .ficha-datos {
+    margin: 0 0 1rem;
+    display: grid;
+    gap: 0;
+    border-top: 2px solid var(--tinta);
+  }
+  .ficha-datos div {
+    display: grid;
+    grid-template-columns: 11rem 1fr;
+    gap: 1rem;
+    padding: 0.45rem 0;
+    border-bottom: 1px solid var(--reticula-fuerte);
+  }
+  .ficha-datos div:last-child {
+    border-bottom: 2px solid var(--tinta);
+  }
+  dt {
+    font-family: var(--f-titulo);
+    font-weight: 600;
+    font-size: var(--t-s);
+    color: var(--tinta-suave);
+    padding-top: 0.15rem;
+  }
+  dd {
+    margin: 0;
+    line-height: 1.5;
+  }
+  .iconos-fila {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1rem;
+    margin: 0 0 0.25rem;
+    font-family: var(--f-titulo);
+    font-size: var(--t-s);
+    font-weight: 620;
+  }
+  .cat {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .uso-fila,
+  .uso-nota {
+    margin: 0 0 0.4rem;
+  }
+  .uso-nota {
+    color: var(--tinta-suave);
+  }
+  .requisitos caption {
+    text-align: left;
+    font-family: var(--f-titulo);
+    font-weight: 650;
+    padding-bottom: 0.5rem;
+  }
+  .requisitos td {
+    font-size: var(--t-s);
+    border-bottom: 1px solid var(--reticula);
+  }
+  .requisitos td:first-child {
+    font-size: var(--t-m);
+    min-width: 11rem;
+  }
+  .requisitos td:nth-child(3),
+  .requisitos td:nth-child(4) {
+    min-width: 12rem;
+  }
+  .critico {
+    font-family: var(--f-titulo);
+    font-weight: 650;
+    color: var(--rojo);
+    white-space: nowrap;
+  }
+  .deseable {
+    font-family: var(--f-titulo);
+    color: var(--tinta-suave);
+    white-space: nowrap;
+  }
+  .ficha-alternativas {
+    font-size: var(--t-m);
+  }
+  @media (min-width: 1150px) {
+    .ficha-datos {
+      grid-template-columns: 1fr 1fr;
+      column-gap: 2.5rem;
+    }
+    .ficha-datos div {
+      grid-template-columns: 9.5rem 1fr;
+    }
+    .ficha-datos .fila-completa {
+      grid-column: 1 / -1;
+      grid-template-columns: 9.5rem 1fr;
+    }
+  }
+  @media (max-width: 600px) {
+    .ficha-datos div {
+      grid-template-columns: 1fr;
+      gap: 0.1rem;
+    }
+  }
+</style>

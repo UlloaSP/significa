@@ -1,0 +1,409 @@
+---
+titulo: "Tiempo medio de supervivencia restringido (RMST)"
+corto: "RMST"
+alias: ["restricted mean survival time", "tiempo medio de supervivencia restringida", "esperanza de vida restringida", "RMTL", "área bajo la curva de Kaplan-Meier"]
+familia: supervivencia
+orden: 30
+tipo: no paramétrico
+anio: 2013
+autores: "Concepto de J. O. Irwin (1949); difusión como medida de efecto en ensayos por Patrick Royston y Mahesh K. B. Parmar (2011, 2013) y Hajime Uno y colaboradores (2014)"
+pregunta: "¿Cuánto tiempo libre de evento, de media, gana un grupo frente a otro durante los primeros τ meses de seguimiento?"
+resumen: "El RMST hasta un horizonte τ es el área bajo la curva de supervivencia entre 0 y τ: el tiempo medio vivido sin el evento en ese periodo. Se estima integrando la curva de Kaplan-Meier y los grupos se comparan con la diferencia o la razón de RMST, con IC y valor p. No requiere riesgos proporcionales y se expresa en unidades de tiempo, pero exige elegir τ de antemano."
+respuesta: "Tiempo hasta un evento, con censura por la derecha"
+escala: [tiempo]
+predictor: "Factor con dos (o más) grupos independientes; covariables mediante regresión"
+diseno: "Grupos independientes con seguimiento suficiente hasta el horizonte τ en todos los grupos"
+uso: 2
+usoNota: "Uso creciente desde 2014 como análisis secundario o de sensibilidad en ensayos de oncología y cardiología, y como análisis principal cuando se anticipan riesgos no proporcionales; aún minoritario frente al HR de Cox."
+requisitos:
+  - texto: "Horizonte τ fijado antes de ver los datos, con justificación clínica"
+    critico: true
+    comprobar: "Por protocolo o plan de análisis estadístico."
+    siFalla: "Elegir τ a la vista de las curvas invalida el valor p; presenta el τ preespecificado y, como sensibilidad, una gama de τ."
+  - texto: "Seguimiento suficiente hasta τ en todos los grupos (sujetos en riesgo en τ)"
+    critico: true
+    comprobar: "Tabla de sujetos en riesgo; τ no debe superar el menor de los máximos tiempos observados por grupo."
+    siFalla: "Reduce τ; si la curva no está definida hasta τ en algún grupo, el RMST no es estimable sin extrapolar."
+  - texto: "Censura no informativa"
+    critico: true
+    comprobar: "No contrastable; comparar motivos y tasas de censura por grupo."
+    siFalla: "Kaplan-Meier ponderado por probabilidad inversa de censura (IPCW) o regresión de RMST con pesos."
+  - texto: "Observaciones independientes"
+    critico: true
+    comprobar: "Por diseño: un tiempo por sujeto."
+    siFalla: "Errores típicos robustos por conglomerado o bootstrap por conglomerado."
+  - texto: "Número suficiente de sujetos en riesgo cerca de τ para la aproximación normal"
+    critico: false
+    comprobar: "Sujetos en riesgo en τ por grupo; como orientación, al menos 10–20."
+    siFalla: "IC bootstrap o por perturbación; reducir τ."
+efecto: "Diferencia de RMST (en unidades de tiempo) con IC 95 %; razón de RMST; razón de tiempos medios perdidos (RMTL)"
+alternativas: ["log-rank", "cox", "bootstrap", "permutacion"]
+graficas: ["KaplanMeier", "Barras", "Forest", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import KaplanMeier from "../../components/graficas/KaplanMeier.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const tFuera = [4, 6, 9, 11, 14, 17, 22, 31, 38, 45, 52, 60];
+export const eFuera = [1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0];
+export const tDentro = [13, 18, 24, 28, 33, 39, 41, 47, 50, 55, 58, 59];
+export const eDentro = [1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0];
+
+## Qué pregunta responde
+
+El hazard ratio de Cox dice cuántas veces es mayor el riesgo instantáneo en un grupo que en otro. Es un número difícil de traducir a lo que interesa a pacientes y clínicos: ¿cuánto tiempo gano? Además, solo es un buen resumen si los riesgos son proporcionales. El **tiempo medio de supervivencia restringido** (RMST, por sus siglas en inglés) responde directamente: durante los primeros $\tau$ meses, ¿cuántos meses de media vive cada grupo sin el evento? La diferencia entre grupos se expresa en unidades de tiempo: "durante los primeros 5 años, los pacientes tratados vivieron de media 4 meses más sin progresión".
+
+Usos habituales:
+
+- **Ensayos de oncología e inmunoterapia**, sobre todo cuando las curvas se cruzan o se separan tarde y el HR no resume bien el efecto.
+- **Cardiología y prevención**, donde los eventos son raros y un HR relativo puede ocultar una ganancia absoluta pequeña.
+- **Economía de la salud**, donde la ganancia en tiempo es la base del cálculo de años de vida ganados.
+- **Fiabilidad e ingeniería**: tiempo medio de funcionamiento durante el periodo de garantía.
+
+El RMST es una medida de efecto con su propio test. El [log-rank](/tests/log-rank/) y el [modelo de Cox](/tests/cox/) contrastan otra hipótesis y estiman otro parámetro; el RMST no los sustituye siempre, pero los complementa con un número interpretable.
+
+## Gráficas habituales
+
+El caso de las gráficas (datos ilustrativos) es el de la página del [log-rank](/tests/log-rank/): 24 receptores de un trasplante hepático por hepatocarcinoma, 12 dentro y 12 fuera de los criterios de Milán, seguidos desde el trasplante hasta la recurrencia o la muerte (supervivencia libre de recurrencia, en meses). El plan de análisis fijó el horizonte en τ = 36 meses. La gráfica central es la de Kaplan-Meier leída como áreas: el RMST de cada grupo es el área bajo su curva hasta τ, y la diferencia es el área entre ambas.
+
+<Galeria>
+
+<KaplanMeier titulo="RMST como área bajo la curva hasta τ = 36 meses" grupos={[{ nombre: "Dentro de Milán", tiempos: tDentro, eventos: eDentro }, { nombre: "Fuera de Milán", tiempos: tFuera, eventos: eFuera }]} etiquetaX="Meses desde el trasplante" simulado={false} pie="El área bajo cada curva entre 0 y 36 meses es su RMST: 33.3 meses dentro de Milán y 21.5 fuera. El área entre las dos curvas en ese intervalo es la diferencia, 11.8 meses. Lo preocupante sería que en τ quedaran muy pocos receptores en riesgo (aquí 7 dentro y 4 fuera) o que las curvas se cruzaran, de modo que el área entre ellas sumara con signos opuestos." />
+
+<Barras titulo="Tiempo vivido y perdido hasta τ = 36 meses" categorias={["Dentro de Milán", "Fuera de Milán"]} series={[{ nombre: "RMST (meses sin recurrencia)", valores: [33.269, 21.5] }, { nombre: "RMTL (meses perdidos)", valores: [2.731, 14.5] }]} etiquetaY="Meses" simulado={false} pie="Cada par de barras suma τ = 36 meses: lo vivido sin recurrencia ni muerte (área bajo la curva) más lo perdido por el evento (área por encima). Los receptores fuera de Milán pierden de media 14.5 de esos 36 meses; los de dentro, 2.7." />
+
+<Forest titulo="Diferencia de RMST (dentro − fuera de Milán) según τ" filas={[{ etiqueta: "τ = 24 meses", est: 6.167, li: 1.606, ls: 10.728 }, { etiqueta: "τ = 30 meses", est: 8.963, li: 2.717, ls: 15.209 }, { etiqueta: "τ = 36 meses (preespecificado)", est: 11.769, li: 3.844, ls: 19.693, resumen: true }, { etiqueta: "τ = 48 meses", est: 16.596, li: 4.931, ls: 28.260 }]} referencia={0} etiquetaX="Meses libres de recurrencia ganados" simulado={false} pie="Sensibilidad a la elección del horizonte: diferencia con IC 95 % para cuatro valores de τ. La diferencia y su incertidumbre crecen con el horizonte, porque las curvas se separan progresivamente; a 48 meses solo quedan 4 receptores en riesgo dentro de Milán y 2 fuera. Solo el τ preespecificado (rombo) sostiene la inferencia principal; los demás son análisis de sensibilidad." />
+
+</Galeria>
+
+## Origen e historia
+
+Irwin (1949) propuso la "esperanza de vida restringida" para evitar un problema práctico: con censura, la media de supervivencia sin restricción no es estimable si la curva de Kaplan-Meier no llega a cero, porque la cola es desconocida. Restringiendo el promedio a un horizonte $\tau$, el problema desaparece. Karrison (1987) desarrolló la regresión del RMST con covariables, y Andersen, Hansen y Klein (2004) propusieron hacerlo con pseudoobservaciones.
+
+La difusión en ensayos clínicos llegó con Royston y Parmar (2011, 2013), que lo propusieron como alternativa al HR en el diseño y el análisis de ensayos cuando la proporcionalidad está en duda, y con Uno et al. (2014), que en el *Journal of Clinical Oncology* reanalizaron ensayos publicados y mostraron que el RMST da medidas interpretables y robustas. Trinquart et al. (2016) compararon el HR y la razón de RMST en un amplio conjunto de ensayos de oncología. Tian, Zhao y Wei (2014) dieron un método de regresión directa del RMST, y Tian et al. (2020) estudiaron cómo elegir $\tau$ cuando no se ha preespecificado.
+
+## Intuición
+
+Si $T$ es el tiempo hasta el evento, el tiempo vivido sin el evento durante los primeros $\tau$ meses es $\min(T, \tau)$: quien tiene el evento al mes 7 vivió 7 meses; quien lo tiene al mes 30 o nunca, vivió $\tau$. El RMST es su media:
+
+$$
+\mu(\tau) = E\bigl[\min(T, \tau)\bigr] = \int_0^{\tau} S(t)\, dt .
+$$
+
+La segunda igualdad es la clave geométrica: la esperanza de una variable no negativa es el área bajo su función de supervivencia. El RMST es, literalmente, **el área bajo la curva de Kaplan-Meier hasta $\tau$**, y la diferencia de RMST entre dos grupos es el **área entre las dos curvas** hasta $\tau$.
+
+La parte complementaria, $\tau - \mu(\tau)$, es el **tiempo medio perdido** (RMTL, *restricted mean time lost*): el área por encima de la curva, o el tiempo medio de los $\tau$ meses que se pierde por el evento.
+
+<Nota tipo="idea">
+Si las curvas se cruzan, el área entre ellas suma con signo: la ventaja temprana de un grupo se compensa con la tardía del otro. El RMST mide la ganancia **neta** en tiempo hasta $\tau$, que es exactamente lo que interesa si la pregunta es "¿cuánto tiempo gano?", pero puede ser cercana a cero aunque las curvas sean muy distintas.
+</Nota>
+
+## Hipótesis
+
+Con $\mu_1(\tau)$ y $\mu_0(\tau)$ los RMST poblacionales de tratamiento y control:
+
+$$
+H_0:\ \mu_1(\tau) - \mu_0(\tau) = 0 \qquad \text{frente a} \qquad H_1:\ \mu_1(\tau) - \mu_0(\tau) \neq 0 ,
+$$
+
+o, en escala de razón, $H_0: \mu_1(\tau)/\mu_0(\tau) = 1$. Las versiones unilaterales ($H_1$: diferencia mayor que 0) son las de los ensayos de superioridad, y la formulación con un margen ($H_0$: diferencia menor o igual que $-\delta$) sirve para ensayos de no inferioridad con un margen en unidades de tiempo, más fácil de justificar clínicamente que un margen en HR.
+
+$H_0$ aquí es más débil que la del log-rank: dos curvas distintas pueden tener el mismo RMST si se cruzan.
+
+## Estadístico de contraste
+
+### Estimador
+
+Con la curva de Kaplan-Meier $\hat S(t)$ y los tiempos de evento distintos $t_1 \lt \dots \lt t_D$ menores o iguales que $\tau$ (con $t_0 = 0$ y $t_{D+1} = \tau$):
+
+$$
+\hat\mu(\tau) = \int_0^{\tau} \hat S(t)\, dt = \sum_{i=0}^{D} \hat S(t_i)\,(t_{i+1} - t_i),
+$$
+
+una suma de rectángulos, porque $\hat S$ es escalonada ($\hat S(t_0) = 1$).
+
+### Varianza
+
+Aplicando el método delta a la fórmula de Greenwood:
+
+$$
+\widehat{\operatorname{Var}}\bigl[\hat\mu(\tau)\bigr] = \sum_{j=1}^{D} \frac{A_j^2\, d_j}{n_j (n_j - d_j)}, \qquad A_j = \int_{t_j}^{\tau} \hat S(t)\, dt ,
+$$
+
+donde $d_j$ y $n_j$ son los eventos y los sujetos en riesgo en $t_j$, y $A_j$ el área bajo la curva desde $t_j$ hasta $\tau$. Los eventos tempranos pesan más porque afectan a toda el área posterior.
+
+### Contraste para la diferencia
+
+Con muestras independientes:
+
+$$
+\hat\Delta = \hat\mu_1(\tau) - \hat\mu_0(\tau), \qquad
+\text{ET}(\hat\Delta) = \sqrt{\widehat{\operatorname{Var}}(\hat\mu_1) + \widehat{\operatorname{Var}}(\hat\mu_0)}, \qquad
+z = \frac{\hat\Delta}{\text{ET}(\hat\Delta)} \sim N(0, 1) \ \text{bajo } H_0 .
+$$
+
+La normalidad asintótica de $\hat\mu(\tau)$ se sigue de la del proceso de Kaplan-Meier en $[0, \tau]$.
+
+### Razón de RMST
+
+Por el método delta en escala logarítmica:
+
+$$
+\log \hat R = \log \hat\mu_1 - \log \hat\mu_0, \qquad
+\text{ET}(\log \hat R) = \sqrt{\frac{\widehat{\operatorname{Var}}(\hat\mu_1)}{\hat\mu_1^2} + \frac{\widehat{\operatorname{Var}}(\hat\mu_0)}{\hat\mu_0^2}} ,
+$$
+
+con IC $\exp(\log \hat R \pm 1.96\,\text{ET})$. Análogamente se obtiene la razón de RMTL, $(\tau - \hat\mu_1)/(\tau - \hat\mu_0)$, que se parece más a un HR (valores menores que 1 favorecen al tratamiento).
+
+Como las tres medidas usan aproximaciones normales en escalas distintas, sus valores p no coinciden exactamente; se debe preespecificar cuál es la principal (normalmente la diferencia).
+
+### Regresión
+
+Para ajustar por covariables: regresión de Tian, Zhao y Wei (2014) con pesos por probabilidad inversa de censura, $g\bigl(E[\min(T,\tau) \mid \mathbf{x}]\bigr) = \boldsymbol\beta^\top \mathbf{x}$; o regresión con pseudoobservaciones (Andersen et al., 2004). En R, `survRM2::rmst2(..., covariates = )` implementa la primera.
+
+## Requisitos y supuestos en detalle
+
+**Elección de τ.** Es la decisión más importante y la principal debilidad del método. El RMST y su diferencia cambian con $\tau$: con un $\tau$ corto, ningún grupo ha tenido tiempo de separarse; con uno largo, la estimación depende de la cola de la curva, con pocos sujetos en riesgo. Las recomendaciones habituales son fijar $\tau$ en el protocolo con criterio clínico (por ejemplo, el horizonte relevante para la decisión) y que haya suficientes sujetos en riesgo en ambos grupos; un valor frecuente es un tiempo algo menor que el mínimo, entre grupos, del máximo seguimiento observado. Elegir $\tau$ a la vista de las curvas, donde la diferencia es máxima, invalida el contraste.
+
+**Curva definida hasta τ.** Si en un grupo el último sujeto sale del estudio antes de $\tau$, $\hat S$ no está definida en $[t_{\max}, \tau]$ y el área no se puede calcular sin extrapolar. Algunas implementaciones (como `survRM2`) se niegan a calcular con un $\tau$ así.
+
+**Censura no informativa.** El RMST hereda el supuesto de Kaplan-Meier.
+
+**Independencia.** Un tiempo por sujeto.
+
+**Lo que no se requiere: riesgos proporcionales.** El RMST es un funcional de la curva y tiene sentido con cualquier forma. Es su principal ventaja frente al HR.
+
+## Cómo comprobar los supuestos
+
+- **Curvas de Kaplan-Meier con tabla de sujetos en riesgo** hasta $\tau$: comprobar que ambas curvas están bien estimadas en todo el intervalo.
+- **Distribución de la censura** por grupo (Kaplan-Meier inverso) y motivos de censura.
+- **Sensibilidad a τ**: estimar la diferencia en una rejilla de valores de $\tau$ y presentarla, sin sustituir al $\tau$ preespecificado.
+
+## Robustez y qué hacer si fallan
+
+- **τ no preespecificado:** reportar una curva de diferencias de RMST en función de $\tau$ (con bandas de confianza simultáneas si se quiere inferencia) o usar el método de Tian et al. (2020) para elegir $\tau$ de forma objetiva.
+- **Pocos sujetos en riesgo cerca de τ:** reducir $\tau$, o usar IC bootstrap.
+- **Censura informativa o desequilibrio de covariables:** RMST ajustado por regresión o por ponderación (IPCW, ponderación por propensión en estudios observacionales).
+- **Potencia con efectos tardíos:** el RMST pondera implícitamente más los tiempos tempranos (cada evento temprano reduce toda el área posterior), así que con efectos que aparecen tarde puede tener menos potencia que un log-rank ponderado hacia el final; en el ejemplo de efecto tardío de la página del [log-rank](/tests/log-rank/) (supervivencia libre de progresión en hepatocarcinoma avanzado, inmunoterapia frente a inhibidor de tirosina cinasa), la diferencia de RMST a 24 meses es de 1.7 meses (IC 95 % −1.7 a 5.2; $p = 0.33$), mientras que el Fleming-Harrington $G^{0,1}$ da $p = 0.005$. La razón es que la inmunoterapia va algo peor al principio y mejora después: la ganancia neta en tiempo hasta 24 meses es pequeña, aunque las curvas difieran.
+
+## Tamaño del efecto e intervalos
+
+La diferencia de RMST es el tamaño del efecto en unidades de tiempo, con su IC. Su interpretación es directa: "durante los primeros $\tau$ meses, el tratamiento añadió de media $\hat\Delta$ meses sin evento". Conviene presentarla junto a $\tau$ y a los RMST de cada grupo, porque 3 meses ganados sobre un horizonte de 12 no significan lo mismo que sobre uno de 60.
+
+Comparación con el HR:
+
+<div className="tabla-desplazable">
+
+| Aspecto | Hazard ratio | Diferencia de RMST |
+|---|---|---|
+| Escala | Relativa, adimensional | Absoluta, en unidades de tiempo |
+| Requiere riesgos proporcionales | Sí, para ser un resumen único | No |
+| Depende del horizonte | Implícitamente, si los riesgos no son proporcionales | Explícitamente, a través de τ |
+| Interpretación causal | Compara poblaciones de supervivientes que cambian con el tiempo | Contraste de medias marginales, sin selección por supervivencia |
+| Colapsabilidad | No colapsable | Colapsable (como una diferencia de medias) |
+| Comunicación | Difícil de traducir a beneficio | Directa: tiempo ganado |
+
+</div>
+
+No hay valores de referencia genéricos para una diferencia de RMST "grande"; se juzga en relación con $\tau$ y con el contexto clínico.
+
+## Potencia y tamaño muestral
+
+Con riesgos proporcionales, el test de RMST suele tener una potencia algo inferior a la del log-rank, que es el test óptimo en ese escenario; con riesgos no proporcionales puede ser más o menos potente según el patrón (Royston y Parmar, 2013). El cálculo de tamaño muestral requiere especificar las curvas de supervivencia esperadas en ambos grupos, el reclutamiento, el seguimiento y $\tau$, y la varianza asintótica se obtiene integrando la fórmula de Greenwood con esas curvas. En la práctica se usa simulación o el paquete de R `SSRMST`, de Uno y colaboradores. Como regla, un $\tau$ más largo aumenta la diferencia esperada pero también la varianza, y el óptimo depende de cuándo se separan las curvas.
+
+## Ejemplo resuelto
+
+Datos del ejemplo de la página del [log-rank](/tests/log-rank/) (datos ilustrativos): 24 receptores de un trasplante hepático por hepatocarcinoma, 12 por grupo, con el tiempo desde el trasplante hasta la recurrencia o la muerte en meses (+ indica censura).
+
+- **Dentro de Milán:** 13, 18+, 24+, 28, 33+, 39+, 41, 47+, 50+, 55+, 58+, 59+.
+- **Fuera de Milán:** 4, 6, 9, 11, 14, 17, 22, 31, 38+, 45+, 52+, 60+.
+
+El plan de análisis fijó $\tau = 36$ meses: tres años tras el trasplante es un horizonte clínico habitual para la recurrencia del hepatocarcinoma, y en ese momento siguen en riesgo 7 receptores dentro de Milán y 4 fuera (con más receptores se exigiría más; aquí sirve para ilustrar el cálculo).
+
+**Paso 1: RMST de fuera de Milán (área bajo la curva hasta 36).**
+
+<div className="tabla-desplazable">
+
+| Intervalo | $\hat S$ | Anchura | Área |
+|---|---|---|---|
+| 0–4 | 1.0000 | 4 | 4.0000 |
+| 4–6 | 0.9167 | 2 | 1.8333 |
+| 6–9 | 0.8333 | 3 | 2.5000 |
+| 9–11 | 0.7500 | 2 | 1.5000 |
+| 11–14 | 0.6667 | 3 | 2.0000 |
+| 14–17 | 0.5833 | 3 | 1.7500 |
+| 17–22 | 0.5000 | 5 | 2.5000 |
+| 22–31 | 0.4167 | 9 | 3.7500 |
+| 31–36 | 0.3333 | 5 | 1.6667 |
+| **Total** | | | **21.500** |
+
+</div>
+
+**Paso 2: RMST de dentro de Milán.** Solo hay dos eventos antes de τ (13 y 28 meses): $1 \times 13 + 0.9167 \times 15 + 0.8148 \times 8 = 13 + 13.750 + 6.519 = 33.269$ meses.
+
+**Paso 3: varianza de fuera de Milán.** Para cada evento hasta $\tau$, $A_j$ es el área desde $t_j$ hasta 36:
+
+<div className="tabla-desplazable">
+
+| $t_j$ | $n_j$ | $d_j$ | $A_j$ | $d_j/(n_j(n_j - d_j))$ | $A_j^2 \cdot$ peso |
+|---|---|---|---|---|---|
+| 4 | 12 | 1 | 17.5000 | 0.00758 | 2.3201 |
+| 6 | 11 | 1 | 15.6667 | 0.00909 | 2.2313 |
+| 9 | 10 | 1 | 13.1667 | 0.01111 | 1.9262 |
+| 11 | 9 | 1 | 11.6667 | 0.01389 | 1.8904 |
+| 14 | 8 | 1 | 9.6667 | 0.01786 | 1.6687 |
+| 17 | 7 | 1 | 7.9167 | 0.02381 | 1.4922 |
+| 22 | 6 | 1 | 5.4167 | 0.03333 | 0.9780 |
+| 31 | 5 | 1 | 1.6667 | 0.05000 | 0.1389 |
+| **Suma** | | | | | **12.6458** |
+
+</div>
+
+$A_1 = 21.500 - 4.000 = 17.500$ (todo el área menos el primer rectángulo), y así sucesivamente. $\text{ET} = \sqrt{12.6458} = 3.556$. Dentro de Milán, los eventos en 13 y 28 meses aportan $3.1122 + 0.5902 = 3.7024$, con $\text{ET} = 1.924$.
+
+**Paso 4: diferencia.**
+
+$$
+\hat\Delta = 33.269 - 21.500 = 11.769, \qquad \text{ET} = \sqrt{3.7024 + 12.6458} = 4.043,
+$$
+
+$$
+\text{IC 95 \%} = 11.769 \pm 1.96 \times 4.043 = [3.844,\ 19.693], \qquad z = \frac{11.769}{4.043} = 2.91, \qquad p = 0.004 .
+$$
+
+**Paso 5: razón.** $\hat R = 33.269/21.500 = 1.547$; $\text{ET}(\log \hat R) = \sqrt{3.7024/33.269^2 + 12.6458/21.500^2} = 0.175$; IC 95 % $[1.098,\ 2.181]$, $p = 0.013$. La razón de tiempos perdidos es $(36 - 33.269)/(36 - 21.500) = 2.731/14.500 = 0.188$ (IC 95 % 0.044 a 0.813).
+
+<DistribucionNula titulo="Diferencia de RMST: z bajo H₀" dist="normal" observado={2.91} pie="z = 2.91 queda dentro de la región de rechazo bilateral (más allá de ±1.96); p = 0.004. La razón de RMST, en escala logarítmica, da p = 0.013: las distintas escalas no coinciden exactamente, y por eso la medida principal se preespecifica." />
+
+**Interpretación.** Durante los primeros 36 meses tras el trasplante, los receptores dentro de los criterios de Milán vivieron sin recurrencia una media de 33.3 meses, frente a 21.5 los de fuera: una diferencia de 11.8 meses (IC 95 % 3.8 a 19.7). El log-rank con los mismos datos daba $p = 0.032$, y el RMST, $p = 0.004$: la separación de las curvas se concentra en los dos primeros años, y el RMST da más peso a los eventos tempranos, porque cada uno resta toda el área posterior. Con solo dos eventos dentro de Milán hasta τ, el ET de ese grupo es poco fiable y la aproximación normal, optimista.
+
+**Sensibilidad a τ.** La diferencia crece con el horizonte: 6.17 meses a $\tau = 24$ ($p = 0.008$), 8.96 a $\tau = 30$ ($p = 0.005$), 11.77 a $\tau = 36$ y 16.60 a $\tau = 48$ ($p = 0.005$), este último con solo 4 y 2 receptores en riesgo.
+
+## Código
+
+<Codigo titulo="RMST, diferencia y razón con su varianza de Greenwood">
+<Fragment slot="python">
+
+```python
+# pip install lifelines numpy scipy pandas
+import numpy as np
+from scipy import stats
+from lifelines import KaplanMeierFitter
+from lifelines.utils import restricted_mean_survival_time
+
+# Meses desde el trasplante hasta la recurrencia o la muerte (evento = 1) o censura (0)
+t_d = np.array([13, 18, 24, 28, 33, 39, 41, 47, 50, 55, 58, 59]); e_d = np.array([1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0])
+t_f = np.array([4, 6, 9, 11, 14, 17, 22, 31, 38, 45, 52, 60]);    e_f = np.array([1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0])
+tau = 36
+
+# Estimación con lifelines (área bajo Kaplan-Meier)
+for t, e in [(t_d, e_d), (t_f, e_f)]:
+    km = KaplanMeierFitter().fit(t, e)
+    print(round(restricted_mean_survival_time(km, t=tau), 3))   # 33.269 y 21.5
+# Nota: return_variance=True en lifelines da la varianza de min(T, tau),
+# no la varianza del estimador; para el ET se usa la fórmula de Greenwood:
+
+def rmst_greenwood(t, e, tau):
+    tiempos = np.unique(t[(e == 1) & (t <= tau)])
+    S, puntos, sup, n_r, d_r = 1.0, [0.0], [1.0], [], []
+    for tj in tiempos:
+        n, d = (t >= tj).sum(), ((t == tj) & (e == 1)).sum()
+        S *= 1 - d / n
+        puntos.append(tj); sup.append(S); n_r.append(n); d_r.append(d)
+    puntos.append(tau)
+    areas = np.array([sup[i] * (puntos[i + 1] - puntos[i]) for i in range(len(sup))])
+    var = sum(areas[j + 1:].sum() ** 2 * d_r[j] / (n_r[j] * (n_r[j] - d_r[j]))
+              for j in range(len(tiempos)) if n_r[j] > d_r[j])
+    return areas.sum(), var
+
+m_d, v_d = rmst_greenwood(t_d, e_d, tau)
+m_f, v_f = rmst_greenwood(t_f, e_f, tau)
+print(round(m_d, 3), round(np.sqrt(v_d), 3), round(m_f, 3), round(np.sqrt(v_f), 3))
+# 33.269 1.924 21.5 3.556
+
+dif, et = m_d - m_f, np.sqrt(v_d + v_f)
+print(round(dif, 3), np.round([dif - 1.96 * et, dif + 1.96 * et], 3),
+      round(2 * stats.norm.sf(abs(dif / et)), 4))
+# 11.769 [ 3.844 19.693] 0.0036
+
+log_r = np.log(m_d / m_f); et_r = np.sqrt(v_d / m_d**2 + v_f / m_f**2)
+print(round(m_d / m_f, 3), np.round(np.exp([log_r - 1.96 * et_r, log_r + 1.96 * et_r]), 3),
+      round(2 * stats.norm.sf(abs(log_r / et_r)), 3))
+# 1.547 [1.098 2.181] 0.013
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages("survRM2")
+library(survRM2)
+
+meses  <- c(13, 18, 24, 28, 33, 39, 41, 47, 50, 55, 58, 59,
+            4, 6, 9, 11, 14, 17, 22, 31, 38, 45, 52, 60)
+evento <- c(1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0,
+            1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0)
+dentro <- rep(c(1, 0), each = 12)   # 1 = dentro de los criterios de Milán
+
+res <- rmst2(time = meses, status = evento, arm = dentro, tau = 36)
+res
+# RMST brazo 1: 33.269 (ET 1.924); brazo 0: 21.500 (ET 3.556)
+# Diferencia (1 - 0): 11.769 [3.844, 19.693], p = 0.004
+# Razón (1 / 0): 1.547 [1.098, 2.181], p = 0.013
+# Razón de RMTL (1 / 0): 0.188 [0.044, 0.813]
+plot(res, xlab = "Meses desde el trasplante", ylab = "Probabilidad libre de recurrencia")
+
+# Ajustado por covariables (regresión de Tian, Zhao y Wei):
+# rmst2(meses, evento, dentro, tau = 36, covariates = cbind(log10(afp), edad_donante))
+
+# Alternativa con survival: print(survfit(Surv(meses, evento) ~ dentro), rmean = 36)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> El horizonte de restricción se fijó en el plan de análisis en τ = 36 meses. El tiempo medio libre de recurrencia restringido a 36 meses fue de 33.3 meses (ET 1.9) en los receptores trasplantados dentro de los criterios de Milán y de 21.5 meses (ET 3.6) en los trasplantados fuera de ellos, una diferencia de 11.8 meses (IC 95 % 3.8 a 19.7; p = .004). La razón de RMST fue 1.55 (IC 95 % 1.10 a 2.18). El estimador se obtuvo como el área bajo la curva de Kaplan-Meier, con varianza por el método de Greenwood; en τ seguían en riesgo 7 receptores dentro de Milán y 4 fuera.
+
+No omitas: el valor de τ y cuándo y por qué se eligió, los RMST de cada grupo, la medida de contraste principal (diferencia o razón) con IC, el número de sujetos en riesgo en τ y, si procede, un análisis de sensibilidad con otros τ.
+
+## Errores frecuentes
+
+1. **Elegir τ a posteriori** donde las curvas se separan más.
+2. **Usar un τ mayor que el seguimiento disponible** en algún grupo, o en una zona con muy pocos sujetos en riesgo.
+3. **Confundir RMST con supervivencia mediana** o con la media sin restricción (que no es estimable con censura si la curva no llega a cero).
+4. **Interpretar una diferencia de RMST nula como ausencia de efecto** cuando las curvas se cruzan.
+5. **Usar la varianza de $\min(T, \tau)$ como varianza del estimador**, o tratar la diferencia de RMST con la t de Student sobre tiempos censurados.
+6. **Comparar diferencias de RMST entre estudios con τ distintos.**
+7. **Presentar el RMST sin el contexto de τ**: "11.8 meses ganados" sin decir sobre qué horizonte.
+
+## Variantes, extensiones y estado del arte
+
+- **Regresión del RMST** con IPCW (Tian, Zhao y Wei, 2014) o pseudoobservaciones (Andersen et al., 2004), para ajustar por covariables o estimar efectos en subgrupos.
+- **RMST en estudios observacionales** con ponderación por propensión o fórmula g.
+- **Diferencias de RMST en función de τ** con bandas simultáneas, para presentar el efecto en todo el seguimiento.
+- **RMST en diseños secuenciales** y en metaanálisis de datos individuales de pacientes (Wei et al., 2015).
+- **Combinaciones con tests ponderados**: algunos autores proponen el RMST como medida de efecto y un test tipo MaxCombo para el contraste, cuando se anticipan riesgos no proporcionales.
+- **Riesgos competitivos**: tiempo medio perdido por causa específica, a partir de la incidencia acumulada.
+
+## Uso en la literatura
+
+El RMST pasó de ser una curiosidad a una medida habitual en el análisis secundario de ensayos de oncología desde la publicación de Royston y Parmar (2013) y Uno et al. (2014). Trinquart et al. (2016), al reanalizar ensayos de oncología, encontraron que la razón de RMST y el HR solían apuntar en la misma dirección, pero que el HR tiende a mostrar efectos de mayor magnitud aparente. Las agencias reguladoras lo aceptan como medida complementaria, y la guía ICH E9(R1) sobre estimandos, al obligar a definir con precisión el efecto de interés, favorece medidas como el RMST que no dependen de un supuesto de proporcionalidad. Sigue siendo minoritario como análisis principal.
+
+## Referencias
+
+- Andersen, P. K., Hansen, M. G., y Klein, J. P. (2004). Regression analysis of restricted mean survival time based on pseudo-observations. *Lifetime Data Analysis, 10*(4), 335–350.
+- Irwin, J. O. (1949). The standard error of an estimate of expectation of life, with special reference to expectation of tumourless life in experiments with mice. *Journal of Hygiene, 47*(2).
+- Karrison, T. (1987). Restricted mean life with adjustment for covariates. *Journal of the American Statistical Association, 82*(400), 1169–1176.
+- Royston, P., y Parmar, M. K. B. (2011). The use of restricted mean survival time to estimate the treatment effect in randomized clinical trials when the proportional hazards assumption is in doubt. *Statistics in Medicine, 30*(19), 2409–2421.
+- Royston, P., y Parmar, M. K. B. (2013). Restricted mean survival time: An alternative to the hazard ratio for the design and analysis of randomized trials with a time-to-event outcome. *BMC Medical Research Methodology, 13*, 152.
+- Tian, L., Jin, H., Uno, H., et al. (2020). On the empirical choice of the time window for restricted mean survival time. *Biometrics, 76*(4), 1157–1166.
+- Tian, L., Zhao, L., y Wei, L. J. (2014). Predicting the restricted mean event time with the subject's baseline covariates in survival analysis. *Biostatistics, 15*(2), 222–233.
+- Trinquart, L., Jacot, J., Conner, S. C., y Porcher, R. (2016). Comparison of treatment effects measured by the hazard ratio and by the ratio of restricted mean survival times in oncology randomized controlled trials. *Journal of Clinical Oncology, 34*(15), 1813–1819.
+- Uno, H., Claggett, B., Tian, L., et al. (2014). Moving beyond the hazard ratio in quantifying the between-group difference in survival analysis. *Journal of Clinical Oncology, 32*(22), 2380–2385.
+- Wei, Y., Royston, P., Tierney, J. F., y Parmar, M. K. B. (2015). Meta-analysis of time-to-event outcomes from randomized trials using restricted mean survival time: Application to individual participant data. *Statistics in Medicine, 34*(21), 3131–3144.

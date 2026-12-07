@@ -1,0 +1,456 @@
+---
+titulo: "Test de Brunner-Munzel"
+corto: "Brunner-Munzel"
+alias: ["Brunner-Munzel test", "problema de Behrens-Fisher no paramétrico", "test de rangos generalizado de Wilcoxon", "test del efecto relativo"]
+familia: dos-independientes
+orden: 50
+tipo: no paramétrico
+anio: 2000
+autores: "Edgar Brunner y Ullrich Munzel (2000); versión de permutación estudentizada de Karin Neubert y Edgar Brunner (2007)"
+pregunta: "¿Es la probabilidad de que una observación de un grupo supere a una del otro distinta de 1/2, aunque las dos distribuciones tengan dispersión o forma distintas?"
+resumen: "Contrasta si el efecto relativo p = P(X < Y) + ½P(X = Y) es igual a 1/2 sin suponer que las dos distribuciones sean idénticas bajo H₀. Estudentiza la diferencia de rangos medios con una varianza no combinada y usa una t con gl de Satterthwaite, como la t de Welch hace con las medias. Es la alternativa recomendada al Mann-Whitney cuando hay heterocedasticidad o formas distintas."
+respuesta: "Ordinal o cuantitativa (continua o discreta, empates permitidos)"
+escala: [ordinal, continua]
+predictor: "Factor con dos niveles independientes"
+diseno: "Dos grupos independientes, entre sujetos"
+uso: 2
+usoNota: "Todavía minoritario frente al Mann-Whitney, pero con uso creciente en psicología, ingeniería de software y ensayos clínicos con escalas ordinales tras recomendaciones como la de Karch (2021)."
+requisitos:
+  - texto: "Observaciones independientes dentro de cada grupo y entre grupos"
+    critico: true
+    comprobar: "Por diseño: aleatorización, sin medidas repetidas ni agrupamiento."
+    siFalla: "Efectos relativos para datos longitudinales o agrupados (nparLD, rankFD en R) o modelos mixtos ordinales."
+  - texto: "Respuesta al menos ordinal"
+    critico: true
+    comprobar: "Por la naturaleza de la variable."
+    siFalla: "Tests para tablas de contingencia si es nominal."
+  - texto: "Distribuciones no degeneradas: los grupos no están completamente separados ni son constantes"
+    critico: true
+    comprobar: "Si todas las observaciones de un grupo superan a todas las del otro, las varianzas estimadas son cero y el estadístico no está definido."
+    siFalla: "Reporta p̂ = 0 o 1 con un IC unilateral de rango; usa la versión de permutación, que asigna a la separación completa el valor más extremo."
+  - texto: "Tamaño muestral suficiente para la aproximación t de Satterthwaite (orientativamente, 10 o más por grupo)"
+    critico: false
+    comprobar: "Contar n₁ y n₂; con grupos más pequeños la aproximación puede ser liberal."
+    siFalla: "Versión de permutación estudentizada de Neubert y Brunner (2007)."
+  - texto: "No exige igualdad de varianzas, de forma ni continuidad"
+    critico: false
+    comprobar: "No hace falta comprobarlo; conviene describir las diferencias de dispersión con gráficos."
+    siFalla: "No aplica."
+efecto: "Efecto relativo p̂ = P(X < Y) + ½P(X = Y) con IC (Wald truncado o transformado con logit), equivalente a la probabilidad de superioridad; delta de Cliff = 2p̂ − 1"
+alternativas: ["mann-whitney", "t-welch", "t-yuen", "permutacion", "bootstrap"]
+graficas: ["Cajas", "ECDF", "DistribucionNula", "Forest"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import ECDF from "../../components/graficas/ECDF.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const encefalica = [1.5, 2.0, 1.3, 2.4, 1.8, 2.2, 1.1, 1.6];
+export const asistolia = [0.7, 5.2, 3.6, 8.1, 1.9, 6.8, 4.3, 9.7, 2.9, 1.4];
+
+## Qué pregunta responde
+
+El test de Brunner-Munzel responde a la misma pregunta que muchos investigadores creen que responde el [Mann-Whitney](/tests/mann-whitney/): ¿tienden los valores de un grupo a ser mayores que los del otro? La diferencia está en la hipótesis nula. El Mann-Whitney garantiza su nivel α solo cuando las dos distribuciones son idénticas bajo $H_0$. El Brunner-Munzel contrasta directamente que la probabilidad de superioridad valga $1/2$ y admite que, aun así, los grupos difieran en dispersión, asimetría o número de empates.
+
+Esa situación es habitual:
+
+- **Ensayos clínicos con escalas ordinales** (Rankin modificada, escalas de dolor o de calidad de vida), donde un tratamiento puede ayudar a unos pacientes y no a otros y ensanchar así la distribución.
+- **Agronomía y ecología**: una intervención que actúa de forma muy distinta según el individuo.
+- **Psicología**: tiempos de reacción o puntuaciones con dispersión dependiente de la condición experimental.
+- **Ingeniería de software**: comparar algoritmos estocásticos cuyo rendimiento varía de forma muy distinta entre ejecuciones.
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto: la bilirrubina total (mg/dL) al séptimo día del trasplante hepático en 18 receptores, 8 con injerto de donante en muerte encefálica y 10 con injerto de donante en asistolia. Datos ilustrativos. Los injertos de asistolia se comportan de forma más heterogénea: unos evolucionan como los de muerte encefálica y otros con una bilirrubina mucho más alta.
+
+<Galeria>
+
+<Cajas titulo="Bilirrubina al 7.º día según el tipo de donante" grupos={[{ nombre: "Muerte encefálica", valores: encefalica }, { nombre: "Asistolia", valores: asistolia }]} modo="nube" etiquetaY="Bilirrubina total (mg/dL)" pie="Cada punto es un receptor. Qué mirar: el grupo de muerte encefálica es compacto y el de asistolia se extiende por debajo y muy por encima, con una DE más de seis veces mayor. En esa situación el Mann-Whitney no controla bien el error tipo I y el Brunner-Munzel sí. Conviene ver si la superioridad viene de un desplazamiento o de una cola superior larga." />
+
+<ECDF titulo="Distribuciones empíricas acumuladas de la bilirrubina" grupos={[{ nombre: "Muerte encefálica", valores: encefalica }, { nombre: "Asistolia", valores: asistolia }]} etiquetaX="Bilirrubina total (mg/dL)" pie="Cada curva da, para cada valor, la proporción de receptores con una bilirrubina menor o igual. Se cruzan hacia 1.1 mg/dL, porque un receptor de asistolia está por debajo de todos los de muerte encefálica; por encima, la curva de asistolia queda claramente a la derecha. Ese cruce es la firma de una diferencia que no es un desplazamiento puro." />
+
+<DistribucionNula titulo="Distribución t aproximada de W bajo H₀" dist="t" gl={10} observado={2.365} colas="dos" etiquetaX="W de Brunner-Munzel" pie="Lo que cabría esperar del estadístico si ningún tipo de donante tendiera a dar bilirrubinas más altas: una t con 10.1 gl (redondeados aquí a 10). El valor observado, 2.365, cae en la región de rechazo bilateral al 5 % (véase el ejemplo resuelto)." />
+
+<Forest titulo="Efecto relativo p̂ con IC 95 %" referencia={0.5} filas={[{ etiqueta: "Wald (truncado en 1)", est: 0.7875, li: 0.517, ls: 1 }, { etiqueta: "Transformación logit", est: 0.7875, li: 0.424, ls: 0.949 }]} etiquetaX="P(muerte encefálica menor que asistolia) + ½P(empate)" pie="Probabilidad de que un receptor de asistolia tenga más bilirrubina que uno de muerte encefálica, con dos intervalos. La línea de referencia, 0.5, es la ausencia de efecto. Aquí un intervalo la excluye y el otro no: la conclusión es frágil." />
+
+</Galeria>
+
+## Origen e historia
+
+El **problema de Behrens-Fisher** (comparar dos poblaciones sin suponer varianzas iguales) tiene una solución paramétrica práctica en la [t de Welch](/tests/t-welch/) desde 1947. Su versión no paramétrica plantea la pregunta equivalente sin suponer normalidad, ni siquiera continuidad.
+
+Fligner y Policello (1981) propusieron una primera solución de rangos, válida para distribuciones continuas y simétricas. Edgar Brunner y Ullrich Munzel (2000), en *Biometrical Journal*, la generalizaron. Definieron la hipótesis en términos del **efecto relativo** $p$, usaron la función de distribución "normalizada" (media de las versiones continua por la izquierda y por la derecha) para tratar empates y datos discretos sin casos especiales, derivaron un estimador consistente de la varianza de $\hat p$ a partir de rangos y propusieron, para muestras pequeñas, aproximar la distribución del estadístico con una t de Student con grados de libertad de tipo Satterthwaite.
+
+Neubert y Brunner (2007) observaron que esa aproximación es liberal con muestras muy pequeñas y propusieron un **test de permutación estudentizado**: se permuta el estadístico ya dividido por su error típico, no la diferencia de rangos. Janssen (1997) había demostrado en general que los tests de permutación estudentizados mantienen el nivel exacto cuando $F = G$ y el asintótico en el problema de Behrens-Fisher. La versión de Neubert y Brunner hereda las dos propiedades.
+
+El método forma parte de un programa más amplio de Brunner y colaboradores: efectos relativos no paramétricos en diseños factoriales, longitudinales y de comparaciones múltiples (Brunner, Domhof y Langer, 2002; Konietschke y colaboradores, 2012; Brunner, Bathke y Konietschke, 2018). En psicología, Karch (2021) defendió que debería sustituir al Mann-Whitney como procedimiento no paramétrico por defecto.
+
+## Intuición
+
+Piensa en los $n_1 n_2$ duelos entre una observación de cada grupo. La proporción de duelos que gana el grupo 2, contando medio punto por empate, es $\hat p$. Si $\hat p$ está lejos de $1/2$, hay una tendencia. El Mann-Whitney y el Brunner-Munzel calculan exactamente el mismo $\hat p$; donde difieren es en **cuánta variabilidad esperar** en $\hat p$ si en realidad $p = 1/2$.
+
+El Mann-Whitney toma esa variabilidad de la hipótesis $F = G$, en la que la varianza es una fórmula fija que solo depende de $n_1$ y $n_2$. Si un grupo es mucho más disperso que el otro, la varianza real de $\hat p$ es distinta y el test se equivoca de escala. El Brunner-Munzel **estima** esa varianza con los datos, sin suponer nada sobre $F$ y $G$, igual que Welch estima por separado las varianzas de cada grupo en lugar de combinarlas.
+
+La varianza se estima con las **colocaciones** (*placements*): para cada observación, cuántas del otro grupo quedan por debajo. Si un grupo es muy disperso, sus observaciones caen unas muy abajo y otras muy arriba del otro grupo, y sus colocaciones varían mucho. Esa variación entra directamente en el error típico.
+
+## Hipótesis
+
+Sean $X_{1},\dots,X_{n_1} \sim F_1$ e $Y_{1},\dots,Y_{n_2} \sim F_2$ independientes. El **efecto relativo** de $F_2$ respecto a $F_1$ es
+
+$$
+p = P(X < Y) + \tfrac{1}{2} P(X = Y) = \int F_1 \, dF_2 ,
+$$
+
+donde $F_i$ es la función de distribución normalizada, $F_i(x) = \tfrac12[F_i^-(x) + F_i^+(x)]$, que trata los empates con medio punto.
+
+- Bilateral: $H_0^p: p = \tfrac12$ frente a $H_1: p \neq \tfrac12$.
+- Unilateral: $H_1: p > \tfrac12$ ($Y$ tiende a dar valores mayores) o $H_1: p < \tfrac12$.
+
+$H_0^p$ es más amplia que $H_0^F: F_1 = F_2$, porque la incluye y admite además pares de distribuciones distintas con $p = 1/2$, por ejemplo dos distribuciones simétricas con el mismo centro y distinta dispersión. El test controla α asintóticamente para toda $H_0^p$. Eso es lo que lo distingue del Mann-Whitney.
+
+<Nota tipo="cuidado">
+$p$ no es una diferencia de medianas. Dos distribuciones con la misma mediana pueden tener $p \neq 1/2$ si son asimétricas en sentidos opuestos, y dos con medianas distintas pueden tener $p = 1/2$. Un rechazo dice que un grupo tiende a superar al otro, no cuánto ni en qué parte de la distribución.
+</Nota>
+
+
+## Estadístico de contraste
+
+Hay tres tipos de rango por observación:
+
+- $R_{ik}$: rango de la $k$-ésima observación del grupo $i$ en la **muestra conjunta** de tamaño $N = n_1 + n_2$ (rangos medios si hay empates).
+- $R^{(i)}_{ik}$: su rango **dentro de su propio grupo**.
+- $\bar R_{i\cdot}$: media de los rangos conjuntos del grupo $i$.
+
+La diferencia $R_{ik} - R^{(i)}_{ik}$ es la **colocación** de la observación: el número (con medios por empate) de observaciones del otro grupo que tiene por debajo.
+
+**Estimador del efecto relativo.**
+
+$$
+\hat p = \frac{1}{n_1}\left(\bar R_{2\cdot} - \frac{n_2 + 1}{2}\right) = \frac{U_2}{n_1 n_2},
+$$
+
+donde $U_2$ es el estadístico de Mann-Whitney del grupo 2.
+
+**Varianzas empíricas de las colocaciones.**
+
+$$
+S_i^2 = \frac{1}{n_i - 1} \sum_{k=1}^{n_i} \left( R_{ik} - R^{(i)}_{ik} - \bar R_{i\cdot} + \frac{n_i + 1}{2} \right)^2 , \qquad i = 1, 2 .
+$$
+
+El término $\bar R_{i\cdot} - (n_i+1)/2$ es la media de las colocaciones del grupo $i$, así que $S_i^2$ es la varianza muestral de las colocaciones.
+
+**Error típico de $\hat p$ y estadístico.**
+
+$$
+\widehat{\operatorname{ET}}(\hat p) = \sqrt{\frac{S_1^2}{n_1 n_2^2} + \frac{S_2^2}{n_2 n_1^2}}, \qquad
+W^{BF} = \frac{\hat p - \tfrac12}{\widehat{\operatorname{ET}}(\hat p)} = \frac{n_1 n_2 \,(\bar R_{2\cdot} - \bar R_{1\cdot})}{N \sqrt{n_1 S_1^2 + n_2 S_2^2}} .
+$$
+
+Las dos expresiones son algebraicamente idénticas; la segunda es la del artículo original.
+
+**Distribución bajo $H_0^p$.** Asintóticamente, $W^{BF} \to N(0, 1)$. Para muestras pequeñas, Brunner y Munzel aproximan con una $t$ de Student con
+
+$$
+\hat f = \frac{\left(n_1 S_1^2 + n_2 S_2^2\right)^2}{\dfrac{(n_1 S_1^2)^2}{n_1 - 1} + \dfrac{(n_2 S_2^2)^2}{n_2 - 1}}
+$$
+
+[grados de libertad](/conceptos/grados-libertad/), la misma lógica de Satterthwaite que usa la t de Welch: se ajusta una distribución $\chi^2$ escalada a la varianza estimada, que es combinación de dos varianzas con distintos gl.
+
+**Casos degenerados.** Si las dos muestras están completamente separadas, todas las colocaciones de cada grupo son iguales, $S_1^2 = S_2^2 = 0$, y $W^{BF}$ no está definido (o es infinito). La versión de permutación lo trata sin problemas, porque la separación completa es simplemente la configuración más extrema.
+
+### Versión de permutación estudentizada
+
+Neubert y Brunner (2007) proponen:
+
+1. Calcular $W^{BF}_{\text{obs}}$.
+2. Repartir al azar las $N$ observaciones en grupos de tamaños $n_1$ y $n_2$ (todas las $\binom{N}{n_1}$ particiones, o un número grande al azar).
+3. Recalcular $W^{BF}$ en cada partición, **con su propia varianza**.
+4. El valor p es la proporción de particiones con un estadístico al menos tan extremo como el observado.
+
+Cuando $F_1 = F_2$ es un [test de permutación](/tests/permutacion/) exacto. Cuando solo se cumple $p = 1/2$, la estudentización hace que la distribución de permutación y la del estadístico converjan a la misma $N(0,1)$, de modo que es asintóticamente válido, y en simulación mantiene α mejor que la aproximación t con muestras pequeñas.
+
+### Intervalo de confianza para p
+
+Wald:
+
+$$
+\hat p \pm t_{\hat f,\,1-\alpha/2}\; \widehat{\operatorname{ET}}(\hat p).
+$$
+
+Puede salirse de $[0, 1]$ cuando $\hat p$ está cerca de los extremos. Las alternativas que respetan el rango aplican la transformación logit, $g(p) = \log[p/(1-p)]$, con el método delta, $\widehat{\operatorname{ET}}(g(\hat p)) = \widehat{\operatorname{ET}}(\hat p) / [\hat p(1-\hat p)]$, y deshacen la transformación al final. `nparcomp` y `rankFD` en R las ofrecen junto con la probit.
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** Como en cualquier test de dos muestras, es el único supuesto que no se puede aflojar. El estimador de la varianza supone que las observaciones de cada grupo son independientes entre sí; si hay agrupamiento, subestima el error típico.
+
+**Escala ordinal.** $\hat p$ solo usa comparaciones. Es invariante ante transformaciones monótonas y tiene sentido para escalas ordinales con muchos empates, donde la t carece de interpretación.
+
+**Lo que no se exige.** No se exige normalidad, igualdad de varianzas, igualdad de forma ni continuidad. Es la ventaja frente al Mann-Whitney (que para ser válido como test de $p = 1/2$ necesita $F_1 = F_2$ bajo la nula) y frente a la t de Welch (que contrasta medias y es sensible a las colas pesadas).
+
+**Tamaño muestral.** El teorema central del límite para $\hat p$ y la consistencia de $S_i^2$ son asintóticos. Con 10 o más observaciones por grupo la aproximación t suele funcionar bien en las simulaciones publicadas; por debajo, la recomendación de los propios autores es la versión de permutación.
+
+**Qué se pierde.** $p$ no es una diferencia de medianas ni de medias. Si la pregunta científica es sobre medias (costes totales, por ejemplo, donde importa la suma), el Brunner-Munzel responde a otra cosa.
+
+## Cómo comprobar los supuestos
+
+- **Independencia**: por diseño.
+- **Separación completa**: comprueba si $\hat p$ vale 0 o 1. En ese caso, usa la permutación o informa del resultado descriptivamente.
+- **Tamaños**: con $n_i$ menor que 10, usa la permutación.
+- **Dispersión y forma**: no hace falta comprobarlas para la validez, pero sí describirlas. Las cajas y las ECDF muestran si la superioridad se debe a un desplazamiento o a un ensanchamiento. Un $\hat p$ de 0.8 con ECDF paralelas y uno de 0.8 con ECDF que se cruzan cuentan historias científicas distintas.
+- **No uses un test de varianzas como filtro** para decidir entre Mann-Whitney y Brunner-Munzel. La elección previa por un test altera el α del procedimiento, y el Brunner-Munzel apenas pierde potencia cuando las varianzas son iguales, así que puede usarse siempre.
+
+## Robustez y qué hacer si fallan
+
+**Frente al Mann-Whitney con heterocedasticidad.** Una simulación propia (20 000 réplicas, normales centradas en 0 con DE 1 y 4, de modo que $p = 1/2$ y las medianas coinciden, α = 0.05):
+
+<div className="tabla-desplazable">
+
+| Grupo con DE 1 | Grupo con DE 4 | Mann-Whitney | Brunner-Munzel (t) | t de Welch |
+|---|---|---|---|---|
+| n = 10 | n = 30 | 0.016 | 0.051 | 0.050 |
+| n = 30 | n = 10 | 0.135 | 0.053 | 0.051 |
+| n = 20 | n = 20 | 0.076 | 0.053 | 0.052 |
+
+</div>
+
+El Mann-Whitney oscila entre 0.016 y 0.135 según qué grupo sea el pequeño; el Brunner-Munzel se queda cerca de 0.05 en los tres escenarios. El patrón coincide con los estudios publicados de Neubert y Brunner (2007), Fagerland y Sandvik (2009) y Karch (2021).
+
+**Cuando $F_1 = F_2$.** El Brunner-Munzel pierde muy poca potencia frente al Mann-Whitney: los dos estiman el mismo $\hat p$ y, asintóticamente, sus varianzas coinciden bajo $F_1 = F_2$. Por eso su eficiencia relativa asintótica frente a la t es la del Mann-Whitney en el modelo de desplazamiento ($3/\pi \approx 0.955$ bajo normalidad).
+
+**Muestras muy pequeñas.** La aproximación t puede ser liberal con $n_i$ por debajo de 10, sobre todo con tamaños desiguales. Usa la permutación estudentizada.
+
+**Colas pesadas y atípicos.** Al trabajar con rangos, un atípico solo cambia unas pocas colocaciones en una unidad cada una. Es mucho más robusto que la t de Welch.
+
+**Si la pregunta es otra.** Para medias, [t de Welch](/tests/t-welch/) o [bootstrap](/tests/bootstrap/). Para medias recortadas, [t de Yuen](/tests/t-yuen/). Para medianas, regresión cuantílica o bootstrap de la diferencia de medianas.
+
+## Tamaño del efecto e intervalos
+
+El estimador $\hat p$ es el [tamaño del efecto](/conceptos/tamano-efecto/) natural: la probabilidad de superioridad (CLES de McGraw y Wong) o la $A$ de Vargha y Delaney.
+
+- $\hat p = 0.5$: ningún grupo tiende a superar al otro.
+- $\hat p = 0.79$: una observación al azar del grupo 2 supera a una al azar del grupo 1 en el 79 % de los casos (contando empates como medio).
+- $\delta = 2\hat p - 1$: delta de Cliff o correlación biserial de rangos, en $[-1, 1]$.
+
+Como referencia bajo normalidad homocedástica, $d = 0.2, 0.5, 0.8$ corresponden a $p \approx 0.56, 0.64, 0.71$. Son traducciones, no umbrales universales.
+
+El [intervalo de confianza](/conceptos/intervalos-confianza/) de Wald es el que acompaña a la aproximación t. Si se sale de $[0,1]$, hay que truncarlo o, mejor, usar la versión logit. El IC de permutación se obtiene invirtiendo el test de permutación sobre una rejilla de valores de $p$ (Pauly, Asendorf y Konietschke, 2016), pero no está en las implementaciones básicas.
+
+## Potencia y tamaño muestral
+
+No existe una fórmula cerrada tan simple como la de la t, porque la varianza de $\hat p$ bajo la alternativa depende de las formas de $F_1$ y $F_2$. Hay dos opciones:
+
+1. **Aproximación de Noether** (diseñada para el Mann-Whitney y válida aproximadamente si las varianzas no difieren mucho): $N = (z_{1-\alpha/2} + z_{1-\beta})^2 / [12 c(1-c)(p - 1/2)^2]$. Para $p = 0.70$, $\alpha = 0.05$, potencia 0.80 y grupos iguales: $N = 65.4$, es decir, 33 por grupo.
+2. **Simulación**, que es lo recomendable con heterocedasticidad. Ejemplo: control $N(0, 1)$, tratamiento $N(1.17, 2)$, con lo que $p = \Phi(1.17/\sqrt5) = 0.70$. En 4000 réplicas propias, la potencia del Brunner-Munzel fue 0.69 con 25 por grupo, 0.76 con 30, 0.82 con 35 y 0.87 con 40. Con esta heterocedasticidad hacen falta unas pocas observaciones más de las que da la aproximación de Noether.
+
+Happ, Bathke y Brunner (2019) desarrollaron una planificación de tamaño muestral basada en datos piloto o en distribuciones supuestas para ambos grupos.
+
+## Ejemplo resuelto
+
+Un programa de trasplante hepático compara la bilirrubina total (mg/dL) al séptimo día entre receptores de injertos de donante en muerte encefálica y de donante en asistolia. Se espera que los injertos de asistolia sean más heterogéneos: unos funcionan como los de muerte encefálica y otros sufren más lesión isquémica, lo que ensancharía la distribución. Datos ilustrativos:
+
+- Muerte encefálica ($n_1 = 8$): 1.5, 2.0, 1.3, 2.4, 1.8, 2.2, 1.1, 1.6
+- Asistolia ($n_2 = 10$): 0.7, 5.2, 3.6, 8.1, 1.9, 6.8, 4.3, 9.7, 2.9, 1.4
+
+DE: 0.45 frente a 2.98 mg/dL. Medianas: 1.70 y 3.95 mg/dL. La heterocedasticidad es evidente, que es justo la situación para la que existe el Brunner-Munzel.
+
+**Paso 1. Rangos conjuntos, rangos internos y colocaciones.** $N = 18$, sin empates.
+
+<div className="tabla-desplazable">
+
+| Muerte encefálica | 1.5 | 2.0 | 1.3 | 2.4 | 1.8 | 2.2 | 1.1 | 1.6 | | |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Rango conjunto $R_{1k}$ | 5 | 9 | 3 | 11 | 7 | 10 | 2 | 6 | | |
+| Rango interno $R^{(1)}_{1k}$ | 3 | 6 | 2 | 8 | 5 | 7 | 1 | 4 | | |
+| Colocación | 2 | 3 | 1 | 3 | 2 | 3 | 1 | 2 | | |
+
+| Asistolia | 0.7 | 5.2 | 3.6 | 8.1 | 1.9 | 6.8 | 4.3 | 9.7 | 2.9 | 1.4 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Rango conjunto $R_{2k}$ | 1 | 15 | 13 | 17 | 8 | 16 | 14 | 18 | 12 | 4 |
+| Rango interno $R^{(2)}_{2k}$ | 1 | 7 | 5 | 9 | 3 | 8 | 6 | 10 | 4 | 2 |
+| Colocación | 0 | 8 | 8 | 8 | 5 | 8 | 8 | 8 | 8 | 2 |
+
+</div>
+
+La colocación de cada receptor de asistolia es cuántos receptores de muerte encefálica tiene por debajo: el de 0.7 mg/dL no supera a ninguno y el de 9.7 mg/dL supera a los 8. La disparidad de las colocaciones del grupo de asistolia (de 0 a 8) recoge su dispersión.
+
+**Paso 2. Rangos medios y efecto relativo.** $\bar R_{1\cdot} = 53/8 = 6.625$ y $\bar R_{2\cdot} = 118/10 = 11.8$.
+
+$$
+\hat p = \frac{1}{8}\left(11.8 - \frac{11}{2}\right) = \frac{6.3}{8} = 0.7875 .
+$$
+
+Equivale a que los receptores de asistolia tienen la bilirrubina más alta en 63 de los 80 duelos ($U_2 = 63$).
+
+**Paso 3. Varianzas de las colocaciones.** Media de las colocaciones del grupo de muerte encefálica: $17/8 = 2.125$; del de asistolia: $63/10 = 6.3$.
+
+$$
+S_1^2 = \frac{1}{7}\sum (\text{col}_{1k} - 2.125)^2 = \frac{4.875}{7} = 0.6964, \qquad
+S_2^2 = \frac{1}{9}\sum (\text{col}_{2k} - 6.3)^2 = \frac{80.1}{9} = 8.900 .
+$$
+
+**Paso 4. Error típico y estadístico.**
+
+$$
+\widehat{\operatorname{ET}}(\hat p) = \sqrt{\frac{0.6964}{8 \cdot 10^2} + \frac{8.900}{10 \cdot 8^2}} = \sqrt{0.000871 + 0.013906} = \sqrt{0.014777} = 0.12156 ,
+$$
+
+$$
+W^{BF} = \frac{0.7875 - 0.5}{0.12156} = 2.365 .
+$$
+
+**Paso 5. Grados de libertad.** $n_1 S_1^2 = 5.571$ y $n_2 S_2^2 = 89.0$:
+
+$$
+\hat f = \frac{(5.571 + 89.0)^2}{\dfrac{5.571^2}{7} + \dfrac{89.0^2}{9}} = \frac{8943.9}{4.434 + 880.1} = 10.11 .
+$$
+
+**Paso 6. Valor p.** Con $t_{10.11}$: $p = 2 P(T \ge 2.365) = 0.0393$. Se rechaza $H_0^p$ al 5 %.
+
+**Paso 7. Permutación estudentizada.** Hay $\binom{18}{8} = 43\,758$ particiones. Recalculando $W^{BF}$ en todas, la proporción con $\lvert W^{BF} \rvert \ge 2.365$ es $p = 0.0426$. Con $n_1 = 8$ esta es la versión preferible, y confirma el resultado.
+
+**Paso 8. IC 95 % para p.** Con $t_{10.11;\,0.975} = 2.225$, el IC de Wald es $0.7875 \pm 2.225 \cdot 0.1216 = [0.517,\ 1.058]$, que se sale del rango y truncado queda $[0.517,\ 1]$. Con la transformación logit: $\operatorname{logit}(0.7875) = 1.309$, ET $= 0.1216/(0.7875 \cdot 0.2125) = 0.7264$, y el intervalo $1.309 \pm 2.225 \cdot 0.7264$ deshecho da $[0.424,\ 0.949]$.
+
+**Interpretación y comparación.** Un receptor de asistolia tiene más bilirrubina al séptimo día que uno de muerte encefálica en el 79 % de los pares ($W^{BF} = 2.37$, gl = 10.1, $p = 0.039$; permutación $p = 0.043$). Que el IC logit incluya 0.5 mientras el test t rechaza al 5 % muestra que, con 18 receptores y esta heterocedasticidad, el resultado está en el límite: distintos métodos asintóticamente equivalentes discrepan en el margen. El Mann-Whitney exacto da $p = 0.043$, pero aquí su validez es dudosa porque los grupos claramente no tienen la misma distribución. La t de Welch da $p = 0.018$ para una diferencia de medias de 2.72 mg/dL, pero esa media está muy influida por los tres receptores de asistolia con más de 6 mg/dL.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo resuelto">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy
+import numpy as np
+from scipy import stats
+
+# Bilirrubina total al 7.º día (mg/dL), datos ilustrativos
+encef = np.array([1.5, 2.0, 1.3, 2.4, 1.8, 2.2, 1.1, 1.6])               # muerte encefálica
+asist = np.array([0.7, 5.2, 3.6, 8.1, 1.9, 6.8, 4.3, 9.7, 2.9, 1.4])     # asistolia
+n1, n2 = len(encef), len(asist)
+
+# Cálculo a mano: rangos conjuntos, internos y colocaciones
+r = stats.rankdata(np.concatenate([encef, asist]))
+r1, r2 = r[:n1], r[n1:]
+col1 = r1 - stats.rankdata(encef)            # [2 3 1 3 2 3 1 2]
+col2 = r2 - stats.rankdata(asist)            # [0 8 8 8 5 8 8 8 8 2]
+p_hat = (r2.mean() - (n2 + 1) / 2) / n1
+S1, S2 = col1.var(ddof=1), col2.var(ddof=1)
+et = np.sqrt(S1 / (n1 * n2**2) + S2 / (n2 * n1**2))
+W = (p_hat - 0.5) / et
+gl = (n1*S1 + n2*S2)**2 / ((n1*S1)**2 / (n1 - 1) + (n2*S2)**2 / (n2 - 1))
+print(round(p_hat, 4), round(S1, 4), round(S2, 4))   # 0.7875 0.6964 8.9
+print(round(et, 5), round(W, 3), round(gl, 2))      # 0.12156 2.365 10.11
+
+# SciPy: mismo estadístico (positivo si el segundo grupo tiende a ser mayor)
+res = stats.brunnermunzel(encef, asist)
+print(round(res.statistic, 3), round(res.pvalue, 4))   # 2.365 0.0393
+
+# IC 95 % de Wald y con transformación logit
+tq = stats.t.ppf(0.975, gl)
+print(round(p_hat - tq*et, 3), round(p_hat + tq*et, 3))  # 0.517 1.058 (truncar en 1)
+lg, et_lg = np.log(p_hat / (1 - p_hat)), et / (p_hat * (1 - p_hat))
+ic_logit = 1 / (1 + np.exp(-(lg + np.array([-1, 1]) * tq * et_lg)))
+print(np.round(ic_logit, 3))                              # [0.424 0.949]
+
+# Permutación estudentizada (Neubert y Brunner, 2007): exacta, 43 758 particiones
+def w_bf(x, y, axis=-1):
+    return stats.brunnermunzel(x, y, axis=axis).statistic
+
+# (algunas particiones degeneradas dan avisos de división por cero; no afectan al resultado)
+perm = stats.permutation_test((encef, asist), w_bf, vectorized=True,
+                              permutation_type="independent", n_resamples=np.inf)
+print(round(perm.pvalue, 4))                              # 0.0426
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# Bilirrubina total al 7.º día (mg/dL), datos ilustrativos
+encef <- c(1.5, 2.0, 1.3, 2.4, 1.8, 2.2, 1.1, 1.6)               # muerte encefálica
+asist <- c(0.7, 5.2, 3.6, 8.1, 1.9, 6.8, 4.3, 9.7, 2.9, 1.4)     # asistolia
+
+# Opción 1: paquete brunnermunzel (incluye la versión de permutación)
+# install.packages("brunnermunzel")
+library(brunnermunzel)
+brunnermunzel.test(encef, asist)
+# Brunner-Munzel Test statistic = 2.3651, df = 10.111, p-value = 0.03935
+# P(X<Y)+.5*P(X=Y) = 0.7875; IC 95 % de Wald (0.517, 1.058)
+brunnermunzel.permutation.test(encef, asist)
+# p ≈ 0.043 (enumeración completa de las particiones)
+
+# Opción 2: lawstat
+# install.packages("lawstat")
+lawstat::brunner.munzel.test(encef, asist)
+
+# Opción 3: nparcomp, con IC que respetan [0, 1]
+# install.packages("nparcomp")
+library(nparcomp)
+datos <- data.frame(
+  bili  = c(encef, asist),
+  grupo = factor(rep(c("encef", "asist"), c(8, 10)), levels = c("encef", "asist"))
+)
+npar.t.test(bili ~ grupo, data = datos, method = "logit")
+npar.t.test(bili ~ grupo, data = datos, method = "permu")
+# nparcomp define el efecto relativo según el orden de los niveles:
+# comprueba en la salida si reporta p o 1 - p
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> La bilirrubina total al séptimo día fue más variable en los receptores de injerto de asistolia (Mdn = 3.95 mg/dL, DE = 2.98) que en los de muerte encefálica (Mdn = 1.70 mg/dL, DE = 0.45). Dada la heterocedasticidad, se aplicó el test de Brunner-Munzel. Los receptores de asistolia tendieron a tener valores más altos: efecto relativo $\hat p$ = 0.79 (IC 95 % logit [0.42, 0.95]), W = 2.37, gl = 10.1, p = .039; la versión de permutación estudentizada (enumeración completa) dio p = .043.
+
+Qué no omitir:
+
+- **La dirección de $\hat p$**: qué grupo es $X$ y cuál $Y$. El software no tiene una convención común.
+- **Qué aproximación** se usó (t de Satterthwaite, normal o permutación) y el número de permutaciones si fue Monte Carlo.
+- **El IC de $\hat p$** y su método (Wald truncado o logit).
+- **No traducir $\hat p$ a medianas.** Si interesa la mediana, estímala aparte.
+
+## Errores frecuentes
+
+1. **Creer que el Mann-Whitney ya resolvía la heterocedasticidad.** Esa creencia es la razón de existir del Brunner-Munzel.
+2. **Confundir la orientación de $\hat p$.** $P(X < Y)$ frente a $P(X > Y)$: una inversión cambia 0.79 por 0.21.
+3. **Usar la aproximación t con grupos de 5 o 6.** Con muestras tan pequeñas, usa la permutación.
+4. **Ignorar el caso degenerado.** Con separación completa algunos programas devuelven `NaN`, infinito o un error, y otros un valor corregido; hay que saber cuál.
+5. **Reportar el IC de Wald fuera de $[0,1]$.** Trúncalo o usa logit.
+6. **Interpretarlo como test de medianas.** Igual que el Mann-Whitney, contrasta un efecto relativo. Dos grupos con la misma mediana pueden tener $p \neq 1/2$ si son asimétricos en sentidos opuestos.
+7. **Elegir entre Mann-Whitney y Brunner-Munzel según un test de Levene.** El Brunner-Munzel puede usarse siempre; si la nula $F = G$ es cierta, apenas pierde potencia.
+
+## Variantes, extensiones y estado del arte
+
+- **Permutación estudentizada** (Neubert y Brunner, 2007): la versión recomendada con muestras pequeñas; exacta bajo $F_1 = F_2$ y asintóticamente válida bajo $p = 1/2$.
+- **IC con transformaciones logit y probit**: en `nparcomp` y `rankFD`.
+- **Comparaciones múltiples de efectos relativos**: Konietschke, Hothorn y Brunner (2012) definieron contrastes simultáneos (tipo Tukey, Dunnett) con efectos relativos para $k$ grupos, en `nparcomp::nparcomp`.
+- **Diseños factoriales**: estadísticos de tipo Wald y ANOVA con efectos relativos, con *pseudo-rangos* para evitar paradojas cuando los tamaños de grupo difieren (Brunner, Konietschke, Pauly y Puri, 2017), en `rankFD`.
+- **Datos longitudinales y medidas repetidas**: `nparLD` (Noguchi, Gel, Brunner y Konietschke, 2012).
+- **No inferioridad y equivalencia**: contrastes sobre $p$ con márgenes distintos de 1/2, útiles en ensayos con resultados ordinales.
+- **Relación con otros tests**: el **test de Fligner-Policello** (1981) es su precursor para distribuciones simétricas continuas, y el **Cliff's δ** con su varianza no restringida (Cliff, 1993) es una construcción casi equivalente, desarrollada en paralelo en psicometría.
+
+## Uso en la literatura
+
+Su uso sigue siendo mucho menor que el del Mann-Whitney, en parte porque SPSS y las versiones tradicionales de otros programas no lo incluían. Está disponible en SciPy (`scipy.stats.brunnermunzel`) y en varios paquetes de R, lo que ha facilitado su adopción.
+
+En ensayos clínicos y estudios preclínicos con resultados ordinales, los métodos de efectos relativos de Brunner y colaboradores se usan para comparar distribuciones completas sin suponer odds proporcionales ni varianzas iguales. En psicología, Karch (2021) argumentó con simulaciones que debería ser el procedimiento no paramétrico por defecto. En ingeniería de software empírica, donde $\hat A_{12}$ ya era el tamaño del efecto estándar, su varianza no restringida y el IC asociado se adoptan cada vez más. Las guías generales de reporte (SAMPL, APA 7) no lo nombran, pero sí piden tamaños del efecto con IC, que es precisamente lo que el método aporta.
+
+## Referencias
+
+- Brunner, E., Bathke, A. C. y Konietschke, F. (2018). *Rank and Pseudo-Rank Procedures for Independent Observations in Factorial Designs*. Springer.
+- Brunner, E., Domhof, S. y Langer, F. (2002). *Nonparametric Analysis of Longitudinal Data in Factorial Experiments*. Wiley.
+- Brunner, E., Konietschke, F., Pauly, M. y Puri, M. L. (2017). Rank-based procedures in factorial designs: hypotheses about non-parametric treatment effects. *Journal of the Royal Statistical Society: Series B*, 79(5), 1463–1485.
+- Brunner, E. y Munzel, U. (2000). The nonparametric Behrens-Fisher problem: Asymptotic theory and a small-sample approximation. *Biometrical Journal*, 42(1), 17–25.
+- Cliff, N. (1993). Dominance statistics: Ordinal analyses to answer ordinal questions. *Psychological Bulletin*, 114(3), 494–509.
+- Fagerland, M. W. y Sandvik, L. (2009). The Wilcoxon–Mann–Whitney test under scrutiny. *Statistics in Medicine*, 28(10), 1487–1497.
+- Fligner, M. A. y Policello, G. E. (1981). Robust rank procedures for the Behrens-Fisher problem. *Journal of the American Statistical Association*, 76(373), 162–168.
+- Happ, M., Bathke, A. C. y Brunner, E. (2019). Optimal sample size planning for the Wilcoxon-Mann-Whitney test. *Statistics in Medicine*, 38(3), 363–375.
+- Janssen, A. (1997). Studentized permutation tests for non-i.i.d. hypotheses and the generalized Behrens-Fisher problem. *Statistics & Probability Letters*, 36(1), 9–21.
+- Karch, J. D. (2021). Psychologists should use Brunner-Munzel's instead of Mann-Whitney's U test as the default nonparametric procedure. *Advances in Methods and Practices in Psychological Science*, 4(2), 1–14.
+- Konietschke, F., Hothorn, L. A. y Brunner, E. (2012). Rank-based multiple test procedures and simultaneous confidence intervals. *Electronic Journal of Statistics*, 6, 738–759.
+- Neubert, K. y Brunner, E. (2007). A studentized permutation test for the non-parametric Behrens-Fisher problem. *Computational Statistics & Data Analysis*, 51(10), 5192–5204.
+- Noguchi, K., Gel, Y. R., Brunner, E. y Konietschke, F. (2012). nparLD: An R software package for the nonparametric analysis of longitudinal data in factorial experiments. *Journal of Statistical Software*, 50(12), 1–23.
+- Pauly, M., Asendorf, T. y Konietschke, F. (2016). Permutation-based inference for the AUC: A unified approach for continuous and discontinuous data. *Biometrical Journal*, 58(6), 1319–1337.

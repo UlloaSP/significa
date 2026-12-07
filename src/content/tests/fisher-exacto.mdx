@@ -1,0 +1,445 @@
+---
+titulo: "Test exacto de Fisher"
+corto: "Exacto de Fisher"
+alias: ["Fisher's exact test", "test de Fisher-Irwin", "test exacto condicional", "Freeman-Halton (r × c)"]
+familia: categoricos
+orden: 30
+tipo: exacto
+anio: 1935
+autores: "Ronald A. Fisher (1934, 1935); J. O. Irwin (1935); Frank Yates (1934); extensión r × c de G. H. Freeman y J. H. Halton (1951)"
+pregunta: "¿Hay asociación entre dos variables categóricas cuando la muestra es pequeña y no se puede confiar en la aproximación χ²?"
+resumen: "Calcula el valor p exacto de una tabla de contingencia condicionando en ambos totales marginales, con la distribución hipergeométrica. No necesita frecuencias esperadas mínimas, pero es conservador por la discreción y su valor p bilateral depende del método elegido."
+respuesta: "Categórica (binaria en 2 × 2; nominal en r × c)"
+escala: [binaria, nominal]
+predictor: "Categórica (dos grupos en 2 × 2; varios en r × c)"
+diseno: "Observaciones independientes en una tabla de contingencia; válido con cualquier diseño de muestreo, condicionando en los márgenes"
+uso: 5
+usoNota: "Es la alternativa estándar a la χ² con muestras pequeñas en medicina y biología; muchos programas lo calculan siempre en 2 × 2 y las guías de revista lo aceptan sin discusión."
+requisitos:
+  - texto: "Observaciones independientes, cada una en una sola celda"
+    critico: true
+    comprobar: "Por diseño: sin medidas repetidas, pares emparejados ni conglomerados."
+    siFalla: "McNemar exacto para pares; Cochran-Mantel-Haenszel o test exacto estratificado si hay estratos; modelos con efectos aleatorios con conglomerados."
+  - texto: "Variables categóricas con categorías exhaustivas y mutuamente excluyentes"
+    critico: true
+    comprobar: "Cada unidad cuenta una sola vez; la tabla contiene recuentos."
+    siFalla: "Recodificar; volver a los recuentos originales."
+  - texto: "Condicionar en ambos márgenes es aceptable para la pregunta"
+    critico: false
+    comprobar: "Si ningún margen está fijado por el diseño (o solo uno), el test sigue siendo válido (controla α), pero es conservador."
+    siFalla: "Mid-p de Lancaster, o tests incondicionales exactos (Barnard, Boschloo), que tienen más potencia con un margen fijado."
+  - texto: "Método bilateral declarado"
+    critico: false
+    comprobar: "Saber qué calcula el software: R y SciPy suman las tablas con probabilidad menor o igual que la observada; otros programas duplican la cola menor."
+    siFalla: "Declarar el método; usar un IC coherente con el valor p (Blaker o el de Fay en exact2x2)."
+  - texto: "Tamaño de la tabla tratable computacionalmente (r × c)"
+    critico: false
+    comprobar: "En tablas grandes con N alto, el cálculo exacto puede agotar la memoria (error de workspace en R)."
+    siFalla: "Valor p de Monte Carlo condicionado a los márgenes; si las esperadas son suficientes, la χ²."
+efecto: "Odds ratio condicional (EMV) con IC exacto; OR muestral, riesgo relativo y diferencia de riesgos con IC; en r × c, V de Cramér"
+alternativas: ["barnard", "chi-cuadrado-independencia", "z-proporciones", "mcnemar", "cochran-mantel-haenszel", "g-test"]
+graficas: ["Mosaico", "Barras", "Forest"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Mosaico from "../../components/graficas/Mosaico.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Galeria from "../../components/Galeria.astro";
+
+## Qué pregunta responde
+
+El test exacto de Fisher responde la misma pregunta que la [χ² de independencia](/tests/chi-cuadrado-independencia/): ¿están asociadas dos variables categóricas? La diferencia está en cómo se obtiene el valor p. La χ² usa una aproximación que necesita muestras grandes; Fisher calcula la probabilidad exacta de cada tabla posible bajo $H_0$ y no depende de ninguna aproximación.
+
+Se usa sobre todo con tablas 2 × 2 pequeñas o desequilibradas:
+
+- **Ensayos clínicos pequeños y fases tempranas:** proporción de respuesta en dos brazos con decenas de pacientes, o eventos adversos raros.
+- **Genética y genómica:** enriquecimiento de categorías funcionales (análisis de enriquecimiento de Gene Ontology), asociación de una variante rara con un fenotipo, frecuencia de mutaciones en tumores con y sin una característica.
+- **Microbiología y ecología:** presencia o ausencia de un patógeno o especie en dos tipos de muestra.
+- **Seguridad de fármacos:** comparación de eventos adversos poco frecuentes entre grupos.
+
+La versión r × c (Freeman-Halton) se usa cuando una tabla mayor tiene esperadas pequeñas, por ejemplo con genotipos raros o categorías diagnósticas poco frecuentes.
+
+## Gráficas habituales
+
+Caso de esta página (datos ilustrativos): un piloto aleatorizado asigna 27 receptores de un trasplante hepático a dos pautas de inducción, basiliximab (14 pacientes) o un bolo de esteroides (13), con el mismo mantenimiento con tacrolimus. El desenlace es binario: rechazo agudo celular confirmado por biopsia en los primeros 90 días, sí o no. Lo presentan 1 de 14 receptores con basiliximab y 6 de 13 con esteroides.
+
+<Galeria>
+
+<Mosaico titulo="Rechazo agudo según la pauta de inducción" filas={["Rechazo", "Sin rechazo"]} columnas={["Basiliximab", "Esteroides"]} tabla={[[1, 6], [13, 7]]} residuos pie="El ancho de cada columna es el tamaño del grupo y la altura de cada bloque, la proporción de receptores con y sin rechazo. El bloque de rechazo es mucho mayor con esteroides. Con 27 pacientes, los colores de los residuos son solo orientativos: la inferencia la da la distribución exacta." />
+
+<Barras titulo="Proporción de rechazo por pauta" modo="apiladas100" categorias={["Basiliximab", "Esteroides"]} series={[{ nombre: "Rechazo", valores: [1, 6] }, { nombre: "Sin rechazo", valores: [13, 7] }]} pie="Cada barra suma el 100 % de su grupo: 7 % de rechazo con basiliximab frente a 46 % con esteroides. La gráfica no muestra cuántos pacientes hay detrás de cada porcentaje; con grupos de 13 y 14, un solo caso mueve la barra unos 7 puntos." />
+
+<Barras titulo="Distribución hipergeométrica de la celda a bajo H₀" categorias={["0", "1", "2", "3", "4", "5", "6", "7"]} series={[{ nombre: "P(A = a)", valores: [0.00193, 0.02705, 0.13188, 0.29308, 0.32238, 0.17585, 0.04396, 0.00386] }]} etiquetaX="Rechazos en el grupo de basiliximab (a)" etiquetaY="Probabilidad" pie="Si la pauta no influyera, los 7 rechazos se repartirían al azar entre los 27 pacientes; cada barra es la probabilidad de que caigan a de ellos en el grupo de basiliximab. Se observó a = 1. La distribución es asimétrica: la cola izquierda (a ≤ 1) acumula 0.0290 y la derecha solo aporta a = 7 (0.0039). Por eso los dos valores p bilaterales del ejemplo resuelto difieren." />
+
+<Barras titulo="Experimento del té: aciertos bajo H₀" categorias={["0", "1", "2", "3", "4"]} series={[{ nombre: "P(X = k)", valores: [0.0143, 0.2286, 0.5143, 0.2286, 0.0143] }]} etiquetaX="Tazas de leche primero identificadas" etiquetaY="Probabilidad" pie="El ejemplo histórico de Fisher (véase Origen e historia): 8 tazas, 4 de cada tipo, y una catadora que elige 4. Solo hay cinco resultados posibles, así que el valor p solo puede tomar unos pocos valores: acertar las 4 da 0.014 y acertar 3 o más, 0.243." />
+
+<Forest titulo="Odds ratio: muestral y condicional" filas={[{ etiqueta: "OR muestral (Woolf)", est: 0.090, li: 0.0089, ls: 0.90 }, { etiqueta: "OR condicional (exacto)", est: 0.098, li: 0.0018, ls: 1.06 }]} referencia={1} log etiquetaX="Odds ratio de rechazo (basiliximab frente a esteroides) con IC 95 %" pie="Escala logarítmica; a la izquierda de 1, menos odds de rechazo con basiliximab. Los dos estimadores apenas difieren, pero el IC exacto condicional es mucho más ancho y llega a cruzar el 1, mientras que el de Woolf no." />
+
+</Galeria>
+
+## Origen e historia
+
+El test aparece casi a la vez en tres trabajos. Fisher lo describió en la 5.ª edición de *Statistical Methods for Research Workers* (1934) y lo discutió en "The logic of inductive inference" (1935). Joseph O. Irwin publicó en 1935 una derivación independiente para diferencias entre porcentajes con muestras pequeñas, y Frank Yates (1934) lo usó como referencia para justificar su corrección por continuidad de la χ². Por eso en parte de la literatura británica se le llama test de Fisher-Irwin.
+
+El ejemplo con el que Fisher lo popularizó está en *The Design of Experiments* (1935), en el capítulo que abre el libro. Una señora afirma que distingue si en una taza de té con leche se ha echado primero la leche o primero el té. Fisher diseña un experimento: se preparan 8 tazas, 4 de cada tipo, se presentan en orden aleatorio y se le pide que señale las 4 en que la leche se echó primero. Bajo la hipótesis de que no tiene esa capacidad, cada una de las $\binom{8}{4} = 70$ selecciones posibles es igual de probable. Acertar las 4 tiene probabilidad $1/70 = 0.014$. Acertar 3 o más tiene probabilidad $(16 + 1)/70 = 0.243$, demasiado alta para considerarla evidencia. El diseño fija los dos márgenes (4 tazas de cada tipo y 4 elecciones de "leche primero"), y por eso el modelo hipergeométrico describe exactamente la aleatorización.
+
+<Nota tipo="historia">
+Fisher no informa en el libro del resultado del experimento. Según testimonios recogidos décadas después, la protagonista fue la algóloga Muriel Bristol, compañera suya en la estación experimental de Rothamsted. El episodio se convirtió en el ejemplo canónico de la lógica de la aleatorización.
+</Nota>
+
+Freeman y Halton (1951) extendieron el método a tablas r × c. Durante décadas, el cálculo exacto de tablas grandes fue impracticable; el algoritmo de red de Mehta y Patel (1983) lo hizo posible y es el que usa `fisher.test` en R. En paralelo, Barnard (1945) abrió el debate sobre si condicionar en ambos márgenes es apropiado cuando el diseño no los fija (véase [Barnard y Boschloo](/tests/barnard/)), un debate que sigue vivo.
+
+## Intuición
+
+Toma los totales de la tabla como dados. En una tabla 2 × 2 con $n_1$ pacientes en el grupo 1, $n_2$ en el grupo 2 y $m_1$ eventos en total (por ejemplo, rechazos), la pregunta es cómo se reparten esos $m_1$ eventos entre los dos grupos. Si la pauta no influye, el reparto es como sacar $n_1$ bolas de una urna con $m_1$ bolas blancas y $N - m_1$ negras: el número de blancas sigue una distribución hipergeométrica.
+
+Una vez fijados los márgenes, la tabla entera queda determinada por una sola celda, $a$. El test enumera todos los valores posibles de $a$, calcula la probabilidad de cada uno bajo $H_0$ y suma las probabilidades de las tablas "al menos tan extremas" como la observada. No hay aproximación: es la cuenta completa.
+
+Condicionar en los márgenes tiene una justificación técnica. Bajo $H_0$, los márgenes son estadísticos suficientes para el parámetro de molestia (la probabilidad común de éxito), y condicionar en ellos lo elimina. La distribución condicional ya no depende de ningún parámetro desconocido.
+
+## Hipótesis
+
+En una tabla 2 × 2 con probabilidades de éxito $\pi_1$ y $\pi_2$ en los dos grupos, la odds ratio es $\theta = \dfrac{\pi_1/(1-\pi_1)}{\pi_2/(1-\pi_2)}$.
+
+$$
+H_0:\ \theta = 1 \quad(\Leftrightarrow \pi_1 = \pi_2)
+$$
+
+frente a
+
+$$
+H_1:\ \theta \neq 1\ \text{(bilateral)}, \qquad H_1:\ \theta > 1\ \text{o}\ H_1:\ \theta < 1\ \text{(unilaterales)}.
+$$
+
+En r × c, $H_0$ es la independencia y la alternativa es general, sin dirección.
+
+La distribución condicional de $a$ depende solo de $\theta$ (es la hipergeométrica no central de Fisher), y eso permite construir IC exactos para la OR invirtiendo el test.
+
+## Estadístico de contraste
+
+### Distribución hipergeométrica
+
+Sea la tabla
+
+<div className="tabla-desplazable">
+
+| | Éxito | Fracaso | Total |
+|---|---|---|---|
+| Grupo 1 | $a$ | $b$ | $n_1$ |
+| Grupo 2 | $c$ | $d$ | $n_2$ |
+| Total | $m_1$ | $m_2$ | $N$ |
+
+</div>
+
+Condicionando en los cuatro totales, bajo $H_0$:
+
+$$
+P(A = a) = \frac{\dbinom{m_1}{a}\dbinom{m_2}{n_1 - a}}{\dbinom{N}{n_1}} = \frac{n_1!\,n_2!\,m_1!\,m_2!}{N!\,a!\,b!\,c!\,d!},
+$$
+
+con soporte $\max(0, m_1 - n_2) \leq a \leq \min(n_1, m_1)$. La media es $n_1 m_1/N$ (la frecuencia esperada de la χ²) y la varianza es $n_1 n_2 m_1 m_2 / [N^2 (N-1)]$.
+
+Bajo la alternativa, $P(A = a) \propto \binom{m_1}{a}\binom{m_2}{n_1-a}\,\theta^{a}$: la hipergeométrica no central de Fisher.
+
+### Valores p unilaterales
+
+Para $H_1: \theta > 1$, $p = P(A \geq a_{\text{obs}})$; para $H_1: \theta < 1$, $p = P(A \leq a_{\text{obs}})$. Aquí no hay ambigüedad.
+
+### Valor p bilateral: dos métodos
+
+La distribución hipergeométrica solo es simétrica en casos especiales, así que "tan extremo como lo observado" admite más de una definición:
+
+1. **Suma de probabilidades menores o iguales** (criterio de Irwin, *minimum likelihood*): se suman las probabilidades de todas las tablas cuya probabilidad no supera la de la observada,
+$$
+p = \sum_{x:\ P(A=x) \le P(A = a_{\text{obs}})} P(A = x).
+$$
+Es lo que calculan `fisher.test` en R y `scipy.stats.fisher_exact`.
+
+2. **Duplicar la cola menor** (método central): $p = \min\{1,\ 2\min[P(A \le a_{\text{obs}}),\ P(A \ge a_{\text{obs}})]\}$. Es lo que hacen otros programas y lo que corresponde al IC exacto "central" de la OR.
+
+Con distribuciones simétricas, ambos coinciden. Con distribuciones asimétricas, pueden diferir lo suficiente para cambiar la decisión, como ocurre en el ejemplo resuelto. Ninguno es "el correcto": hay que elegirlo antes de ver los datos y declararlo.
+
+### r × c: Freeman-Halton
+
+Condicionando en todos los márgenes, la probabilidad de una tabla es la hipergeométrica multivariante
+
+$$
+P(\{n_{ij}\}) = \frac{\prod_i R_i!\,\prod_j C_j!}{N!\,\prod_{i,j} n_{ij}!}.
+$$
+
+El valor p suma las probabilidades de todas las tablas con los mismos márgenes y probabilidad menor o igual que la observada. Cuando la enumeración es inviable, se estima por Monte Carlo.
+
+### Conservadurismo por la discreción
+
+Con márgenes fijos solo hay unos pocos valores p posibles. Si se rechaza cuando $p \leq 0.05$, el error de tipo I real es la suma de las probabilidades de las tablas que quedan en la región de rechazo, que normalmente es **menor** que 0.05, a veces mucho menor. El test garantiza $P(\text{rechazo}) \leq \alpha$, pero no lo alcanza. Si los márgenes no están fijados por el diseño (lo habitual en ensayos con dos brazos de tamaño fijo, donde el total de éxitos es aleatorio), el error de tipo I incondicional es un promedio de esos errores condicionales, todos por debajo de α, y el test resulta conservador. Ese es el origen de su menor potencia frente a Barnard o Boschloo.
+
+### Mid-p
+
+Lancaster (1961) propuso restar la mitad de la probabilidad de la tabla observada:
+
+$$
+p_{\text{mid}} = P(A > a_{\text{obs}}) + \tfrac{1}{2}P(A = a_{\text{obs}}) \quad\text{(unilateral)}.
+$$
+
+El mid-p ya no garantiza $P(\text{rechazo}) \leq \alpha$ en todos los casos, pero su error de tipo I medio queda muy cerca del nominal y es más potente. Lydersen, Fagerland y Laake (2009) lo recomiendan como alternativa al Fisher clásico cuando no se puede usar un test incondicional.
+
+### IC exacto de la OR condicional
+
+El estimador de máxima verosimilitud condicional $\hat\theta_{\text{cond}}$ maximiza la hipergeométrica no central evaluada en $a_{\text{obs}}$. No coincide con la OR muestral $ad/(bc)$: se acerca más a 1. El IC exacto de Cornfield (1956) se obtiene buscando los valores de $\theta$ en los que cada valor p unilateral vale $\alpha/2$:
+
+$$
+\theta_L:\ P_{\theta_L}(A \ge a_{\text{obs}}) = \alpha/2, \qquad \theta_U:\ P_{\theta_U}(A \le a_{\text{obs}}) = \alpha/2.
+$$
+
+Es un IC **central**, coherente con el valor p que duplica la cola, pero no con el de suma de probabilidades menores. Por eso `fisher.test` puede dar $p < 0.05$ con un IC que incluye el 1. Blaker (2000) y Fay (2010) propusieron intervalos coherentes con el valor p de Irwin (paquete `exact2x2` de R).
+
+## Requisitos y supuestos en detalle
+
+**Independencia de las observaciones.** Igual que en la χ²: la hipergeométrica supone que las $N$ unidades son intercambiables bajo $H_0$. Con pares (dos ojos del mismo paciente, antes y después) o conglomerados, el test no es válido. Para pares, [McNemar](/tests/mcnemar/) en su versión exacta.
+
+**Condicionar en ambos márgenes.** El test es válido (controla el error de tipo I) aunque ningún margen esté fijado por el diseño, porque el error condicional es como máximo α para cada valor de los márgenes. El coste es la potencia: el test es conservador. En diseños con un margen fijo (dos grupos de tamaño predeterminado), los tests incondicionales aprovechan mejor la información.
+
+**Sin requisito de frecuencias esperadas.** Es la razón de su existencia. Funciona con ceros y con esperadas por debajo de 1. Con tablas muy grandes y $N$ alto, en cambio, el cálculo puede ser costoso, aunque entonces la χ² ya funciona bien.
+
+**Categorías sin orden.** Si las filas o columnas de una tabla r × c son ordinales, el test de Freeman-Halton ignora el orden; con hipótesis de tendencia, una versión exacta del test lineal-por-lineal o de [Cochran-Armitage](/tests/cochran-armitage/) es más potente.
+
+## Cómo comprobar los supuestos
+
+La independencia se comprueba en el diseño. Lo que sí conviene revisar es:
+
+- **qué valor p bilateral devuelve el software**, especialmente si se comparan resultados de programas distintos;
+- **si el IC de la OR es coherente con el valor p**, para no informar de resultados contradictorios;
+- **la tabla de esperadas**: si todas son ≥ 1, la χ² con corrección $N-1$ es una alternativa con mejor control del error de tipo I según Campbell (2007), y si son grandes, ambos tests coinciden en la práctica.
+
+## Robustez y qué hacer si fallan
+
+**Conservadurismo.** Es el problema principal. Con dos grupos de tamaño fijo, el test de [Boschloo](/tests/barnard/) es uniformemente más potente que el de Fisher y mantiene el control exacto del error de tipo I; el de Barnard suele serlo en la práctica. El mid-p es una opción sencilla que reduce el conservadurismo sin necesidad de software especial.
+
+**Comparación con la χ².** Campbell (2007) comparó por simulación los tests de Fisher-Irwin, Pearson, Yates y Pearson $N-1$ en tablas 2 × 2 y concluyó que, cuando todas las esperadas son ≥ 1, la χ² $N-1$ controla bien el error de tipo I y es más potente que Fisher. Recomendó el test de Fisher-Irwin (con el criterio bilateral de Irwin) solo cuando alguna esperada es menor que 1.
+
+**Tablas grandes.** Si R devuelve el error "FEXACT error 7" o "LDKEY is too small", puede aumentarse el argumento `workspace` o usarse `simulate.p.value = TRUE`.
+
+**Estratos.** Si hay una variable de confusión, la extensión natural es el test exacto condicional para la OR común en tablas 2 × 2 × K (en `mantelhaen.test(..., exact = TRUE)`), o la [regresión logística](/tests/regresion-logistica/) exacta.
+
+## Tamaño del efecto e intervalos
+
+La medida natural es la **odds ratio**, porque es el único parámetro del que depende la distribución condicional. Hay dos estimadores:
+
+- la **OR muestral** $ad/(bc)$, que es el EMV incondicional, con IC de Woolf (logarítmico);
+- la **OR condicional** (EMV de la hipergeométrica no central), con IC exacto de Cornfield. Es la que informa `fisher.test` en R y `scipy.stats.contingency.odds_ratio(kind="conditional")`.
+
+Con celdas a cero, la OR muestral es 0 o infinito; la condicional puede seguir dando un IC útil (con un límite infinito). Por eso es habitual añadir 0.5 a cada celda (corrección de Haldane-Anscombe) cuando se quiere la OR muestral.
+
+Además de la OR, conviene presentar la **diferencia de riesgos** y el **riesgo relativo** con IC (véase [z de dos proporciones](/tests/z-proporciones/)), porque la OR es difícil de interpretar en desenlaces frecuentes. En tablas r × c, la [V de Cramér](/tests/chi-cuadrado-independencia/) resume la magnitud.
+
+## Potencia y tamaño muestral
+
+No hay fórmula cerrada: la potencia se calcula sumando, sobre todas las tablas posibles con los tamaños de grupo fijados, la probabilidad binomial de cada tabla bajo la alternativa por el indicador de que el test la rechace. Programas como G*Power ("Proportions: Inequality, two independent groups (Fisher's exact test)"), PASS, nQuery o la función `power.exact.test()` del paquete `Exact` de R hacen ese cálculo.
+
+Como orientación, el tamaño necesario es algo mayor que el que da la fórmula normal para [dos proporciones](/tests/z-proporciones/), precisamente por el conservadurismo. Ejemplo: con un riesgo de rechazo de $\pi_1 = 0.07$ frente a $\pi_2 = 0.46$ (las proporciones del ejemplo resuelto), $\alpha = 0.05$ bilateral y potencia 0.80, la aproximación normal sin corrección pide 19 pacientes por grupo. El cálculo exacto para Fisher (criterio de Irwin) da una potencia de 0.73 con 19 por grupo y no supera 0.80 hasta 22 (0.813). Además, la potencia no crece de forma monótona: es 0.857 con 24 por grupo y baja a 0.854 con 25, porque al cambiar $n$ cambia el conjunto discreto de valores p alcanzables. Conviene calcularla con el test que se vaya a usar realmente y comprobar los tamaños vecinos.
+
+## Ejemplo resuelto
+
+Un piloto aleatorizado compara dos pautas de inducción en 27 receptores de un trasplante hepático (datos ilustrativos): basiliximab ($n_1 = 14$) o un bolo de esteroides ($n_2 = 13$), con el mismo mantenimiento con tacrolimus. Presentan rechazo agudo celular confirmado por biopsia en los primeros 90 días 1 de 14 receptores con basiliximab y 6 de 13 con esteroides.
+
+<div className="tabla-desplazable">
+
+| | Rechazo | Sin rechazo | Total |
+|---|---|---|---|
+| Basiliximab | 1 | 13 | 14 |
+| Esteroides | 6 | 7 | 13 |
+| Total | 7 | 20 | 27 |
+
+</div>
+
+**Paso 1. Distribución condicional.** Con márgenes $n_1 = 14$, $n_2 = 13$, $m_1 = 7$, $N = 27$, la celda $a$ (rechazos con basiliximab) puede ir de 0 a 7. El denominador es $\binom{27}{14} = 20\,058\,300$. Para la tabla observada:
+
+$$
+P(A = 1) = \frac{\binom{7}{1}\binom{20}{13}}{\binom{27}{14}} = \frac{7 \times 77\,520}{20\,058\,300} = \frac{542\,640}{20\,058\,300} = 0.02705.
+$$
+
+Toda la distribución:
+
+<div className="tabla-desplazable">
+
+| $a$ | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| $P(A=a)$ | 0.00193 | **0.02705** | 0.13188 | 0.29308 | 0.32238 | 0.17585 | 0.04396 | 0.00386 |
+
+</div>
+
+La media es $14 \times 7/27 = 3.63$, la frecuencia esperada de rechazos con basiliximab.
+
+**Paso 2. Valor p unilateral** ($H_1$: menos rechazo con basiliximab, $\theta < 1$): $P(A \leq 1) = 0.00193 + 0.02705 = 0.02899$.
+
+**Paso 3. Valor p bilateral, criterio de Irwin.** Se suman todas las tablas con probabilidad ≤ 0.02705: las de $a = 0, 1$ (0.02899) y la de $a = 7$ (0.00386). Total: $p = 0.0329$.
+
+**Paso 4. Valor p bilateral, duplicando la cola.** $p = 2 \times 0.02899 = 0.0580$.
+
+Los dos métodos llevan a decisiones distintas al 5 %. La razón es la asimetría de la distribución: en la cola derecha solo la tabla $a = 7$ es tan improbable como la observada, y aporta 0.0039, mucho menos que la izquierda.
+
+**Paso 5. Mid-p.** Con el método central: $2 \times (0.02899 - 0.5 \times 0.02705) = 0.0309$. Con el criterio de Irwin: $0.0329 - 0.5 \times 0.02705 = 0.0193$.
+
+**Paso 6. Odds ratio.** La OR muestral es $(1 \times 7)/(13 \times 6) = 7/78 = 0.090$, con IC 95 % de Woolf [0.0089, 0.90]. La OR condicional es 0.098, con IC exacto de Cornfield [0.0018, 1.06].
+
+**Interpretación.** Con el criterio por defecto de R y SciPy, $p = 0.033$, pero el IC exacto que esos mismos programas devuelven incluye el 1, porque es un IC central y corresponde al valor p que duplica la cola (0.058). La conclusión honesta es que hay indicios de menos rechazo con basiliximab (7 % frente a 46 %, diferencia de 39 puntos), con una estimación muy imprecisa por el tamaño del piloto. Como referencia, la esperada mínima es 3.37, por debajo del umbral clásico de 5; la χ² sin corrección da $p = 0.021$, la versión $N-1$ $p = 0.023$ y la de Yates $p = 0.061$, y los tests incondicionales dan $p = 0.023$ (Barnard) y $p = 0.024$ (Boschloo).
+
+### El té de la señora, a mano
+
+Con 8 tazas, 4 de cada tipo, la variable es el número de tazas de "leche primero" bien identificadas, $X$. Bajo $H_0$:
+
+$$
+P(X = k) = \frac{\binom{4}{k}\binom{4}{4-k}}{\binom{8}{4}}, \qquad k = 0, \dots, 4,
+$$
+
+que da $1/70$, $16/70$, $36/70$, $16/70$ y $1/70$. Solo acertar las 4 produce un valor p unilateral por debajo de 0.05 ($1/70 = 0.014$). Con este diseño, no existe ningún resultado que dé un valor p entre 0.014 y 0.243: el nivel real del test al 5 % es 0.014, un ejemplo extremo de conservadurismo por discreción.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# Requisitos: pip install numpy scipy
+import numpy as np
+from scipy import stats
+from scipy.stats.contingency import odds_ratio
+
+tabla = np.array([[1, 13],    # Basiliximab: rechazo, sin rechazo
+                  [6, 7]])    # Esteroides
+
+res = stats.fisher_exact(tabla)                 # criterio de Irwin (minlike)
+print(res.statistic, res.pvalue)                # 0.0897 (OR muestral)  0.0329
+print(stats.fisher_exact(tabla, alternative="less").pvalue)  # 0.0290
+
+# Distribución hipergeométrica: N=27, m1=7 rechazos, n1=14 con basiliximab
+hg = stats.hypergeom(M=27, n=7, N=14)
+a = 1
+p_obs = hg.pmf(a)                               # 0.02705
+cola_inf = hg.cdf(a)                            # P(A <= 1) = 0.02899
+cola_sup = hg.sf(a - 1)
+print(min(1, 2 * min(cola_sup, cola_inf)))      # duplicar la cola: 0.0580
+print(2 * (cola_inf - 0.5 * p_obs))             # mid-p (central): 0.0309
+print(res.pvalue - 0.5 * p_obs)                 # mid-p (Irwin): 0.0193
+
+# OR condicional con IC exacto (Cornfield)
+orc = odds_ratio(tabla, kind="conditional")
+print(orc.statistic, orc.confidence_interval()) # 0.098  (0.0018, 1.06)
+ors = odds_ratio(tabla, kind="sample")
+print(ors.statistic, ors.confidence_interval()) # 0.090  (0.0089, 0.90)
+
+# Té de la señora: P(4 aciertos) y P(>= 3 aciertos)
+te = stats.hypergeom(M=8, n=4, N=4)
+print(te.pmf(4), te.sf(2))                      # 0.0143  0.2429
+
+# Tabla r x c (Freeman-Halton): pauta (filas) por grado de rechazo en la
+# biopsia (indeterminado, leve, moderado). En SciPy >= 1.15 el valor p r x c
+# se obtiene por Monte Carlo condicionado a los márgenes (valor exacto: 0.0204)
+rxc = np.array([[5, 1, 0],
+                [2, 4, 6]])
+mc = stats.MonteCarloMethod(n_resamples=200_000, rng=np.random.default_rng(1))
+print(stats.fisher_exact(rxc, method=mc).pvalue)  # aprox. 0.020
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+tabla <- matrix(c(1, 13,
+                  6, 7), nrow = 2, byrow = TRUE,
+                dimnames = list(Pauta = c("Basiliximab", "Esteroides"),
+                                Rechazo = c("Si", "No")))
+
+fisher.test(tabla)
+# p-value = 0.03285; odds ratio (condicional) 0.098; IC 95 %: 0.0018 a 1.06
+fisher.test(tabla, alternative = "less")$p.value      # 0.0290
+
+# Distribución hipergeométrica: dhyper(x, m = rechazos, n = sin rechazo, k = n1)
+dhyper(1, 7, 20, 14)                                  # 0.02705
+cola <- phyper(1, 7, 20, 14)                          # P(A <= 1) = 0.02899
+2 * cola                                              # duplicar: 0.0580
+2 * (cola - 0.5 * dhyper(1, 7, 20, 14))               # mid-p central: 0.0309
+
+# IC coherente con el valor p de Irwin y otras variantes
+# install.packages("exact2x2")
+library(exact2x2)
+exact2x2(tabla, tsmethod = "minlike")   # p e IC coherentes (Fay, 2010)
+exact2x2(tabla, tsmethod = "central")   # p = 0.0580 con el IC de Cornfield
+exact2x2(tabla, tsmethod = "blaker")    # Blaker (2000)
+
+# Té de la señora
+dhyper(4, 4, 4, 4)                      # 1/70 = 0.0143
+phyper(2, 4, 4, 4, lower.tail = FALSE)  # 17/70 = 0.243
+
+# r x c (Freeman-Halton): pauta por grado de rechazo en la biopsia
+rxc <- matrix(c(5, 1, 0,
+                2, 4, 6), nrow = 2, byrow = TRUE)
+fisher.test(rxc)                        # p-value = 0.02036 (exacto)
+fisher.test(rxc, simulate.p.value = TRUE, B = 1e5)  # Monte Carlo
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> La incidencia de rechazo agudo celular a 90 días fue menor con basiliximab (1/14, 7 %) que con esteroides (6/13, 46 %), test exacto de Fisher bilateral (criterio de probabilidad mínima), $p = .033$. La odds ratio condicional fue 0.098 (IC 95 % exacto [0.002, 1.06]); la diferencia de riesgos fue de −0.39.
+
+Si el IC y el valor p no son coherentes, como aquí, conviene decirlo o usar un método que los haga coherentes. No omitas: los recuentos de cada celda, el método bilateral, si es la OR condicional o la muestral y una medida en escala absoluta (diferencia de riesgos).
+
+## Errores frecuentes
+
+1. **No especificar el método bilateral.** Dos programas pueden dar 0.033 y 0.058 con los mismos datos.
+2. **Informar del valor p de Irwin junto al IC central** sin advertir que pueden contradecirse.
+3. **Creer que "exacto" significa "con el α exacto".** El test garantiza no superar α, pero es conservador; "exacto" se refiere al cálculo de la distribución, no al nivel.
+4. **Usarlo por defecto en tablas grandes.** Cuando las esperadas son grandes no aporta nada frente a la χ² y puede ser costoso.
+5. **Aplicarlo a datos pareados.** Para pares, McNemar exacto.
+6. **Confundir la OR condicional con la muestral** al comparar con otros estudios o al metaanalizar.
+7. **Interpretar la OR como un riesgo relativo** con desenlaces frecuentes.
+8. **Usar la "regla de esperadas menores que 5" para pasar automáticamente a Fisher**, cuando la χ² $N-1$ o un test incondicional pueden ser preferibles.
+
+## Variantes, extensiones y estado del arte
+
+**Mid-p.** Recomendado por Lydersen et al. (2009) y Fagerland, Lydersen y Laake (2017) como alternativa con mejor potencia y error de tipo I medio cercano al nominal.
+
+**Tests incondicionales exactos.** [Barnard y Boschloo](/tests/barnard/) no condicionan en el total de éxitos y maximizan el valor p sobre el parámetro de molestia. Boschloo usa el valor p de Fisher como estadístico y es uniformemente más potente que él.
+
+**IC coherentes.** Blaker (2000) y Fay (2010) dan IC que coinciden con el valor p de Irwin o con versiones mejoradas, implementados en `exact2x2`.
+
+**Freeman-Halton y Monte Carlo.** Para r × c, el algoritmo de red de Mehta y Patel (1983) o el valor p de Monte Carlo condicionado.
+
+**Análisis de enriquecimiento.** En genómica, el test hipergeométrico unilateral es el núcleo del análisis de sobrerrepresentación de conjuntos de genes (Gene Ontology, rutas metabólicas), siempre seguido de corrección por multiplicidad (véase [Benjamini-Hochberg](/tests/benjamini-hochberg/)).
+
+**Estratificado y regresión exacta.** El test exacto para la OR común en K tablas (Gart, 1970) y la regresión logística exacta (software LogXact y el procedimiento `EXACT` de SAS) extienden la idea a la presencia de covariables.
+
+**Bayesiano.** Los factores de Bayes para tablas 2 × 2 (Gunel y Dickey, 1974; Jamil et al., 2017) se pueden calcular en JASP o con `contingencyTableBF` del paquete `BayesFactor`.
+
+## Uso en la literatura
+
+Es el test por defecto para tablas 2 × 2 pequeñas en medicina, genética y biología, y muchos autores lo aplican siempre, independientemente del tamaño. Esa costumbre está respaldada por su validez, pero tiene un coste de potencia que la literatura metodológica viene señalando desde hace décadas (Barnard, 1945; Lydersen et al., 2009). Las guías SAMPL piden que se nombre el test exacto y se declare si es unilateral o bilateral.
+
+En genómica, el test hipergeométrico es omnipresente en los análisis de enriquecimiento. En farmacovigilancia y ensayos clínicos se usa para comparar eventos adversos raros entre brazos.
+
+La recomendación metodológica actual para 2 × 2 con un margen fijo es usar un test incondicional (Boschloo o Barnard) o el mid-p, y reservar el Fisher clásico para cuando se quiera garantizar el condicionamiento o los dos márgenes estén fijados por el diseño, como en el experimento del té.
+
+## Referencias
+
+- Barnard, G. A. (1945). A new test for 2 × 2 tables. *Nature*, 156, 177.
+- Blaker, H. (2000). Confidence curves and improved exact confidence intervals for discrete distributions. *Canadian Journal of Statistics*, 28(4), 783–798.
+- Campbell, I. (2007). Chi-squared and Fisher–Irwin tests of two-by-two tables with small sample recommendations. *Statistics in Medicine*, 26(19), 3661–3675.
+- Cornfield, J. (1956). A statistical problem arising from retrospective studies. En J. Neyman (Ed.), *Proceedings of the Third Berkeley Symposium on Mathematical Statistics and Probability* (Vol. 4, pp. 135–148). University of California Press.
+- Fagerland, M. W., Lydersen, S., y Laake, P. (2017). *Statistical analysis of contingency tables*. Chapman & Hall/CRC.
+- Fay, M. P. (2010). Confidence intervals that match Fisher's exact or Blaker's exact tests. *Biostatistics*, 11(2), 373–374.
+- Fisher, R. A. (1934). *Statistical methods for research workers* (5.ª ed.). Oliver & Boyd.
+- Fisher, R. A. (1935). The logic of inductive inference. *Journal of the Royal Statistical Society*, 98(1), 39–82.
+- Fisher, R. A. (1935). *The design of experiments*. Oliver & Boyd.
+- Freeman, G. H., y Halton, J. H. (1951). Note on an exact treatment of contingency, goodness of fit and other problems of significance. *Biometrika*, 38(1/2), 141–149.
+- Gart, J. J. (1970). Point and interval estimation of the common odds ratio in the combination of 2 × 2 tables with fixed marginals. *Biometrika*, 57(3), 471–475.
+- Gunel, E., y Dickey, J. (1974). Bayes factors for independence in contingency tables. *Biometrika*, 61(3), 545–557.
+- Irwin, J. O. (1935). Tests of significance for differences between percentages based on small numbers. *Metron*, 12(2), 83–94.
+- Jamil, T., Ly, A., Morey, R. D., Love, J., Marsman, M., y Wagenmakers, E.-J. (2017). Default "Gunel and Dickey" Bayes factors for contingency tables. *Behavior Research Methods*, 49(2), 638–652.
+- Lancaster, H. O. (1961). Significance tests in discrete distributions. *Journal of the American Statistical Association*, 56(294), 223–234.
+- Lydersen, S., Fagerland, M. W., y Laake, P. (2009). Recommended tests for association in 2 × 2 tables. *Statistics in Medicine*, 28(7), 1159–1175.
+- Mehta, C. R., y Patel, N. R. (1983). A network algorithm for performing Fisher's exact test in r × c contingency tables. *Journal of the American Statistical Association*, 78(382), 427–434.
+- Yates, F. (1934). Contingency tables involving small numbers and the χ² test. *Supplement to the Journal of the Royal Statistical Society*, 1(2), 217–235.

@@ -1,0 +1,39 @@
+---
+// Gráfico cuantil-cuantil normal con banda de confianza puntual al 95 % (aprox. de orden estadístico).
+import Figura from "./Figura.astro";
+import Lienzo from "./Lienzo.astro";
+import { crearMarco, dominio, ruta, fmt } from "../../lib/svg";
+import { qnorm, cuantil, dnorm } from "../../lib/estadistica";
+
+interface Props {
+  titulo: string;
+  valores: number[];
+  banda?: boolean;
+  etiquetaY?: string;
+  pie?: string;
+  simulado?: boolean;
+}
+const { titulo, valores, banda = true, etiquetaY = "Cuantiles de la muestra", pie, simulado } = Astro.props;
+const s = [...valores].sort((a, b) => a - b);
+const n = s.length;
+const teo = s.map((_, i) => qnorm((i + 1 - 0.375) / (n + 0.25)));
+const q1 = cuantil(s, 0.25), q3 = cuantil(s, 0.75);
+const z1 = qnorm(0.25), z3 = qnorm(0.75);
+const pend = (q3 - q1) / (z3 - z1);
+const corte = q1 - pend * z1;
+const ee = teo.map((z, i) => (pend / dnorm(z)) * Math.sqrt(((i + 1 - 0.375) / (n + 0.25)) * (1 - (i + 1 - 0.375) / (n + 0.25)) / n));
+const lin = teo.map((z) => corte + pend * z);
+const k = crearMarco({
+  x: { dominio: dominio(teo, { pad: 0.05 }), etiqueta: "Cuantiles teóricos de la normal" },
+  y: { dominio: dominio([...s, ...lin.map((l, i) => l + 1.96 * ee[i]), ...lin.map((l, i) => l - 1.96 * ee[i])], { pad: 0.03 }), etiqueta: etiquetaY },
+});
+const sup = teo.map((z, i) => [k.sx(z), k.sy(lin[i] + 1.96 * ee[i])] as [number, number]);
+const inf = teo.map((z, i) => [k.sx(z), k.sy(lin[i] - 1.96 * ee[i])] as [number, number]).reverse();
+---
+<Figura titulo={titulo} pie={pie} simulado={simulado}>
+  <Lienzo marco={k} descripcion={`${titulo}. ${n} puntos frente a la recta de referencia por los cuartiles.`} rejillaX>
+    {banda && <path d={ruta([...sup, ...inf]) + "Z"} fill="var(--s1)" fill-opacity="0.1" />}
+    <path d={ruta([[k.sx(teo[0]), k.sy(lin[0])], [k.sx(teo[n - 1]), k.sy(lin[n - 1])]])} stroke="var(--tinta)" stroke-width="1.5" />
+    {s.map((v, i) => <circle cx={k.sx(teo[i])} cy={k.sy(v)} r="4" fill="var(--s1)" stroke="var(--papel)" stroke-width="2"><title>{`z = ${fmt(teo[i])}, x = ${fmt(v)}`}</title></circle>)}
+  </Lienzo>
+</Figura>

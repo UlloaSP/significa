@@ -1,0 +1,527 @@
+---
+titulo: "t de Student para dos muestras independientes"
+corto: "t de Student"
+alias: ["Student's t-test", "prueba t de muestras independientes", "t de varianza combinada", "pooled-variance t-test", "independent-samples t-test"]
+familia: dos-independientes
+orden: 10
+tipo: paramétrico
+anio: 1908
+autores: "William Sealy Gosset («Student», 1908); forma de dos muestras con varianza combinada de Ronald A. Fisher (1925)"
+pregunta: "¿Difieren las medias de dos poblaciones independientes cuya varianza se supone igual?"
+resumen: "Compara las medias de dos grupos independientes dividiendo su diferencia por un error típico que combina las dos varianzas en una sola. Es exacto si ambas poblaciones son normales con la misma varianza; con varianzas distintas y tamaños desiguales deja de controlar el error tipo I, por eso hoy se prefiere la t de Welch como opción por defecto."
+respuesta: "Cuantitativa continua (escala de intervalo o de razón)"
+escala: [continua]
+predictor: "Factor con dos niveles independientes (grupo A frente a grupo B)"
+diseno: "Dos grupos independientes, entre sujetos (muestreo aleatorio de dos poblaciones o asignación aleatoria a dos condiciones)"
+uso: 5
+usoNota: "Es uno de los contrastes más usados en psicología, biomedicina, biología y educación; muchos artículos lo aplican por inercia cuando la t de Welch sería igual de potente y más segura."
+requisitos:
+  - texto: "Observaciones independientes dentro de cada grupo y entre los grupos"
+    critico: true
+    comprobar: "Por diseño: cada unidad aporta un solo valor, no hay medidas repetidas, parejas, familias, aulas ni clústeres que compartan varianza."
+    siFalla: "t pareada si los datos están emparejados; modelos mixtos o GEE si hay agrupamiento; correcciones por efecto de diseño en muestreos por conglomerados."
+  - texto: "Variable de respuesta cuantitativa en escala de intervalo o de razón"
+    critico: true
+    comprobar: "Por el instrumento: diferencias iguales en la escala deben significar lo mismo en cualquier punto. Un ítem Likert aislado no cumple bien este requisito."
+    siFalla: "U de Mann-Whitney o Brunner-Munzel para respuestas ordinales; regresión ordinal si se quiere un modelo."
+  - texto: "Varianzas poblacionales iguales (homocedasticidad)"
+    critico: true
+    comprobar: "Comparar las DE de los grupos y mirar cajas o nubes de puntos. La regla práctica: preocupa si el cociente de DE supera 1.5–2 y además los n difieren. No uses un test de Levene como filtro."
+    siFalla: "t de Welch, que no necesita este supuesto y apenas pierde potencia cuando se cumple."
+  - texto: "Distribución normal de la respuesta en cada población (o n suficiente para que la media lo sea)"
+    critico: false
+    comprobar: "Gráficos QQ de los residuos (cada valor menos la media de su grupo), histogramas y cajas. Con n por grupo de 30 o más y sin asimetría fuerte, el teorema central del límite cubre la mayor parte de los casos."
+    siFalla: "t de Yuen si hay colas pesadas o atípicos; test de permutación o bootstrap si hay asimetría y n pequeños; transformación logarítmica si la escala lo justifica."
+  - texto: "Ausencia de atípicos extremos que dominen la media y la DE"
+    critico: false
+    comprobar: "Cajas, nubes de lluvia y examen de los valores extremos; verifica si son errores de registro antes de decidir nada."
+    siFalla: "Medias recortadas (t de Yuen) o métodos basados en rangos. Nunca eliminar atípicos a posteriori para lograr significación."
+  - texto: "Muestreo aleatorio o asignación aleatoria a los grupos"
+    critico: false
+    comprobar: "Por diseño. Sin aleatorización la diferencia puede deberse a variables de confusión, aunque el test sea válido como descripción."
+    siFalla: "ANCOVA o modelos de regresión con covariables; métodos de puntuación de propensión en estudios observacionales."
+efecto: "Diferencia de medias con IC 95 %; d de Cohen y g de Hedges con IC por t no central; Δ de Glass si un grupo es control y las DE difieren"
+alternativas: ["t-welch", "t-yuen", "mann-whitney", "brunner-munzel", "permutacion", "bootstrap"]
+graficas: ["Cajas", "MediasIC", "Histograma", "QQ", "DistribucionNula", "Forest", "Potencia"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import Histograma from "../../components/graficas/Histograma.astro";
+import QQ from "../../components/graficas/QQ.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Potencia from "../../components/graficas/Potencia.astro";
+import Densidades from "../../components/graficas/Densidades.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const everolimus = [71, 68, 77, 74, 63, 80, 72, 69, 75, 66, 78, 71];
+export const estandar = [62, 70, 58, 74, 66, 61, 69, 55, 72, 65];
+export const residuos = [...everolimus.map((v) => v - 72), ...estandar.map((v) => Math.round((v - 65.2) * 10) / 10)];
+
+## Qué pregunta responde
+
+La t de Student para muestras independientes contrasta si dos poblaciones tienen la misma media cuando de cada una se dispone de una muestra distinta, sin ningún emparejamiento entre unidades. Es la herramienta que se usa para preguntas como estas:
+
+- **Psicología experimental:** ¿recuerdan más palabras quienes estudian con práctica de recuperación que quienes releen?
+- **Ensayos clínicos pequeños y estudios piloto:** ¿difiere la presión arterial sistólica a las ocho semanas entre el grupo tratado y el grupo placebo?
+- **Biología y ecología:** ¿es distinto el peso medio de las crías en dos poblaciones de la misma especie?
+- **Educación:** ¿obtienen mejor nota en comprensión lectora los alumnos que siguen un método nuevo?
+- **Ingeniería y control de calidad:** ¿tiene la misma resistencia media el material de dos proveedores?
+
+El test responde a una pregunta sobre **medias**, no sobre medianas ni sobre la forma completa de la distribución. Si lo que interesa es si un grupo tiende a dar valores mayores que el otro, la pregunta es otra y la responden mejor la [U de Mann-Whitney](/tests/mann-whitney/) o el test de [Brunner-Munzel](/tests/brunner-munzel/).
+
+La versión de Student, a diferencia de la de [Welch](/tests/t-welch/), supone que ambas poblaciones tienen la **misma varianza**. Ese supuesto le permite combinar la información de las dos muestras en una única estimación de la varianza, y es a la vez su ventaja teórica y su punto débil práctico.
+
+## Gráficas habituales
+
+Todas las gráficas de esta página usan el mismo caso, que se resuelve paso a paso más abajo: un ensayo piloto con 22 receptores de trasplante hepático asignados al azar a dos pautas de inmunosupresión, tacrolimus a dosis reducida con everolimus (n = 12) o tacrolimus a dosis estándar (n = 10). La respuesta es el filtrado glomerular estimado (FGe) a los 12 meses, en mL/min/1.73 m². Datos ilustrativos.
+
+<Galeria>
+
+<Cajas titulo="FGe a los 12 meses por pauta (nube de lluvia)" grupos={[{ nombre: "Tac. reducido + everolimus", valores: everolimus }, { nombre: "Tac. estándar", valores: estandar }]} modo="nube" etiquetaY="FGe (mL/min/1.73 m²)" simulado={false} pie="Cada punto es un paciente; la nube añade la densidad y la caja, y con n pequeños muestra más que un gráfico de barras con error (Weissgerber et al., 2015). Qué mirar: centro, dispersión y forma de cada grupo. Preocuparía una dispersión muy distinta entre grupos de distinto tamaño, una asimetría marcada o un paciente aislado que arrastre la media." />
+
+<MediasIC titulo="FGe medio con IC 95 % por pauta" grupos={[{ nombre: "Tac. reducido + everolimus", valores: everolimus }, { nombre: "Tac. estándar", valores: estandar }]} etiquetaY="FGe medio (mL/min/1.73 m²)" simulado={false} pie="Cada barra es el IC 95 % de la media de un grupo, no de la diferencia. Que dos IC se solapen no implica que la diferencia no sea significativa: aquí se solapan ligeramente y, aun así, p = .010 (véase el ejemplo resuelto)." />
+
+<Histograma titulo="Distribución del FGe por pauta" grupos={[{ nombre: "Tac. reducido + everolimus", valores: everolimus }, { nombre: "Tac. estándar", valores: estandar }]} clases={6} etiquetaX="FGe (mL/min/1.73 m²)" simulado={false} pie="Con 10–12 pacientes por grupo el histograma es inestable; sirve para detectar asimetrías groseras o bimodalidad, no para juzgar la normalidad fina." />
+
+<QQ titulo="QQ normal de los residuos" valores={residuos} etiquetaY="Residuo (FGe − media del grupo)" simulado={false} pie="Cada residuo es el FGe de un paciente menos la media de su grupo. Puntos dentro de la banda y sin curvatura sistemática: no hay señales de asimetría ni de colas pesadas. Una curva en forma de U o de S indicaría asimetría o colas anómalas." />
+
+<DistribucionNula titulo="Distribución t con 20 gl bajo H₀ y estadístico observado" dist="t" gl={20} observado={2.835} etiquetaX="t" pie="Lo que cabría esperar del estadístico si las dos pautas tuvieran el mismo FGe medio. Las áreas sombreadas son la región de rechazo bilateral al 5 % (más allá de ±2.086). El valor p es el área total más allá de ±2.835, el valor observado: 0.0102." />
+
+<Forest titulo="Diferencia en FGe (reducido + everolimus − estándar) según el método" filas={[{ etiqueta: "Student (varianza combinada)", est: 6.8, li: 1.80, ls: 11.80 }, { etiqueta: "Welch", est: 6.8, li: 1.65, ls: 11.95 }, { etiqueta: "Bootstrap percentil", est: 6.8, li: 2.35, ls: 11.42 }, { etiqueta: "Yuen (medias recortadas 20 %)", est: 6.63, li: 0.51, ls: 12.74 }]} referencia={0} etiquetaX="Diferencia en mL/min/1.73 m² con IC 95 %" pie="La misma diferencia estimada con cuatro métodos. Ningún intervalo incluye el 0. Yuen estima otra cantidad (diferencia de medias recortadas) y es menos preciso con datos sin atípicos, como era de esperar." />
+
+</Galeria>
+
+## Origen e historia
+
+William Sealy Gosset trabajaba como químico y cervecero en la fábrica Guinness de Dublín. Sus experimentos con cebada y lúpulo producían muestras muy pequeñas, y los métodos de la época, que trataban la DE muestral como si fuera la poblacional, daban conclusiones demasiado optimistas. Tras pasar un curso en el laboratorio de Karl Pearson en Londres, publicó en *Biometrika* «The probable error of a mean» (1908) con el seudónimo «Student», porque Guinness no permitía a sus empleados publicar con su nombre. Allí obtuvo la distribución del cociente entre la desviación de la media y la DE muestral en muestras normales, y la comprobó con una simulación hecha a mano: barajó en tarjetas medidas de 3000 delincuentes y formó 750 muestras de 4. La historia completa de esa derivación está en la página de la [t de una muestra](/tests/t-una-muestra/).
+
+El artículo de 1908 trataba una sola muestra (o diferencias pareadas). La extensión a **dos muestras independientes con varianza combinada** se debe sobre todo a Ronald A. Fisher, que en «Applications of Student's distribution» (*Metron*, 1925) y en *Statistical Methods for Research Workers* (1925) redefinió el estadístico como $t$, parametrizó la distribución por sus grados de libertad y mostró que la misma distribución servía para comparar dos medias, para los coeficientes de regresión y para otros problemas.
+
+El supuesto de varianzas iguales fue discutido desde muy pronto. Behrens (1929) y Fisher (1935) abordaron el caso de varianzas distintas desde el argumento fiducial, y el problema pasó a llamarse **problema de Behrens-Fisher**. Bernard L. Welch (1938, 1947) propuso la solución aproximada que hoy usa casi todo el software. Durante décadas la práctica fue aplicar un test de Levene y elegir Student o Welch según su resultado; desde los años noventa la literatura metodológica desaconseja ese procedimiento en dos pasos (Moser y Stevens, 1992; Zimmerman, 2004) y recomienda Welch por defecto (Ruxton, 2006; Delacre, Lakens y Leys, 2017). La t de Student sigue siendo la referencia didáctica y el caso particular de la regresión lineal y el ANOVA con dos grupos.
+
+## Intuición
+
+Una diferencia de 7 mL/min/1.73 m² en el filtrado medio no significa nada por sí sola: si el filtrado de los pacientes varía en ±2 unidades, 7 es una diferencia enorme; si varía en ±40, es ruido. El test convierte la diferencia observada en una medida **relativa a su propia incertidumbre**: cuántos errores típicos separan las dos medias.
+
+El error típico (ET) de la diferencia de dos medias independientes es $\sqrt{\sigma_1^2/n_1 + \sigma_2^2/n_2}$. Si las dos varianzas son iguales a un mismo $\sigma^2$, la fórmula se simplifica a $\sigma\sqrt{1/n_1 + 1/n_2}$ y basta estimar un único $\sigma$. La mejor estimación de ese valor común aprovecha las dos muestras a la vez: es la **varianza combinada**, una media de las dos varianzas muestrales ponderada por sus grados de libertad.
+
+Como $\sigma$ se estima en lugar de conocerse, el cociente no sigue una normal sino una distribución $t$, con colas más gruesas que la normal cuanto menos información hay para estimar $\sigma$. Esa es la aportación de Gosset: la penalización exacta que hay que pagar por no conocer la varianza.
+
+<Densidades titulo="La t de Student frente a la normal" desde={-4.5} hasta={4.5} curvas={[{ nombre: "Normal estándar", dist: "normal" }, { nombre: "t con 4 gl", dist: "t", gl: 4 }, { nombre: "t con 20 gl", dist: "t", gl: 20 }]} etiquetaX="Valor del estadístico" pie="Con pocos grados de libertad la t pone más probabilidad en las colas, así que el valor crítico es mayor: 2.78 con 4 gl, 2.09 con 20 gl y 1.96 en la normal." />
+
+## Hipótesis
+
+Sean $\mu_1$ y $\mu_2$ las medias poblacionales de los grupos 1 y 2, y $\Delta_0$ la diferencia bajo la [hipótesis nula](/conceptos/hipotesis/) (casi siempre $\Delta_0 = 0$).
+
+- **Bilateral:** $H_0: \mu_1 - \mu_2 = \Delta_0$ frente a $H_1: \mu_1 - \mu_2 \neq \Delta_0$.
+- **Unilateral derecha:** $H_0: \mu_1 - \mu_2 \le \Delta_0$ frente a $H_1: \mu_1 - \mu_2 > \Delta_0$.
+- **Unilateral izquierda:** $H_0: \mu_1 - \mu_2 \ge \Delta_0$ frente a $H_1: \mu_1 - \mu_2 < \Delta_0$.
+
+La t de Student añade una condición que forma parte del modelo, no de la hipótesis que se contrasta: $\sigma_1^2 = \sigma_2^2 = \sigma^2$. Si esa condición es falsa, el valor p deja de significar lo que dice, aunque $H_0$ sea cierta.
+
+Un contraste unilateral solo es legítimo si la dirección se fijó antes de ver los datos (idealmente en un prerregistro) y si un efecto en la dirección contraria se trataría igual que la ausencia de efecto. Pasar a unilateral después de ver un $p = .07$ bilateral duplica en la práctica el error tipo I.
+
+## Estadístico de contraste
+
+Con $n_1$ y $n_2$ observaciones, medias muestrales $\bar{x}_1$, $\bar{x}_2$ y varianzas muestrales $s_1^2$, $s_2^2$ (con denominador $n_j - 1$):
+
+$$
+s_p^2 = \frac{(n_1 - 1)\,s_1^2 + (n_2 - 1)\,s_2^2}{n_1 + n_2 - 2}
+$$
+
+$$
+t = \frac{(\bar{x}_1 - \bar{x}_2) - \Delta_0}{s_p\sqrt{\dfrac{1}{n_1} + \dfrac{1}{n_2}}}
+$$
+
+- $s_p^2$ es la **varianza combinada** (*pooled*): suma de las sumas de cuadrados de los dos grupos, $\sum_i (x_{1i} - \bar{x}_1)^2 + \sum_i (x_{2i} - \bar{x}_2)^2$, dividida entre los grados de libertad totales.
+- $s_p\sqrt{1/n_1 + 1/n_2}$ es el **error típico** estimado de $\bar{x}_1 - \bar{x}_2$.
+- $\Delta_0$ es la diferencia que fija $H_0$.
+
+### Distribución bajo H₀ y por qué
+
+Bajo normalidad, homocedasticidad e independencia se cumplen tres hechos:
+
+1. $Z = \dfrac{(\bar{x}_1 - \bar{x}_2) - (\mu_1 - \mu_2)}{\sigma\sqrt{1/n_1 + 1/n_2}} \sim N(0, 1)$, porque la diferencia de dos normales independientes es normal.
+2. $\dfrac{(n_1 + n_2 - 2)\,s_p^2}{\sigma^2} = \dfrac{(n_1 - 1)s_1^2}{\sigma^2} + \dfrac{(n_2 - 1)s_2^2}{\sigma^2} \sim \chi^2_{n_1 + n_2 - 2}$, como suma de dos ji cuadrado independientes con $n_1 - 1$ y $n_2 - 1$ gl.
+3. En muestras normales la media y la varianza muestral son independientes (teorema de Cochran), así que $Z$ y $s_p^2$ también lo son.
+
+El cociente entre una normal estándar y la raíz de una ji cuadrado independiente dividida por sus gl es, por definición, una $t$:
+
+$$
+t = \frac{Z}{\sqrt{\chi^2_{\nu} / \nu}} \sim t_{\nu}, \qquad \nu = n_1 + n_2 - 2
+$$
+
+Si $\sigma_1^2 \neq \sigma_2^2$, el paso 2 falla: $(n_1 - 1)s_1^2 + (n_2 - 1)s_2^2$ ya no es un múltiplo de una ji cuadrado, y además $s_p^2$ estima una mezcla de varianzas ponderada por los $n$ que no coincide con la que necesita el ET verdadero. Ahí nace el problema que resuelve Welch.
+
+### Grados de libertad
+
+Los [grados de libertad](/conceptos/grados-libertad/) (gl) son el número de piezas de información independientes que quedan para estimar la variabilidad. Hay $n_1 + n_2$ observaciones, pero dos se «gastan» en estimar las dos medias, porque las desviaciones respecto a la media de cada grupo suman cero. Por eso $\nu = n_1 + n_2 - 2$.
+
+### Valor p, región de rechazo e intervalo de confianza
+
+El [valor p](/conceptos/valor-p/) es la probabilidad, calculada suponiendo que $H_0$ es cierta, de obtener un estadístico al menos tan extremo como el observado. Para el contraste bilateral, $p = 2\,P(T_\nu \ge \lvert t \rvert)$; para el unilateral derecho, $p = P(T_\nu \ge t)$. Se rechaza $H_0$ al [nivel de significación α](/conceptos/errores/) si $p \le \alpha$, o, equivalentemente, si $\lvert t \rvert \ge t_{1-\alpha/2,\,\nu}$.
+
+El [intervalo de confianza](/conceptos/intervalos-confianza/) para la diferencia de medias es
+
+$$
+(\bar{x}_1 - \bar{x}_2) \pm t_{1-\alpha/2,\,\nu}\; s_p\sqrt{\frac{1}{n_1} + \frac{1}{n_2}}
+$$
+
+y contiene exactamente los valores $\Delta_0$ que el test bilateral no rechazaría al nivel α. Esa dualidad hace que el IC contenga toda la información del test y más: la magnitud y la precisión.
+
+### Equivalencia con la regresión y el ANOVA
+
+La t de Student es el contraste del coeficiente $\beta_1$ en la regresión $y_i = \beta_0 + \beta_1 g_i + \varepsilon_i$, con $g_i$ una variable indicadora del grupo y errores normales de varianza constante. También es el ANOVA de una vía con dos grupos: $F = t^2$ con $(1, n_1 + n_2 - 2)$ gl. Esta equivalencia explica por qué el ANOVA clásico hereda el mismo supuesto de homocedasticidad y por qué el [ANOVA de Welch](/tests/anova-welch/) existe.
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** Es el supuesto que más daño hace si falla, y ningún test sobre los datos lo detecta. Si las observaciones están correlacionadas positivamente dentro de un grupo (alumnos del mismo aula, ratones de la misma camada, medidas repetidas del mismo sujeto), la varianza real de la media es mayor que $\sigma^2/n$ y el test subestima el ET: el error tipo I puede multiplicarse varias veces. Con datos emparejados el problema es el inverso: ignorar el emparejamiento desperdicia la correlación y reduce la potencia (véase la [t pareada](/tests/t-pareada/)).
+
+**Escala de intervalo.** La media solo es un buen resumen si sumar y promediar tiene sentido. Con respuestas ordinales de pocas categorías, la diferencia de medias depende de una asignación numérica arbitraria.
+
+**Homocedasticidad.** Es el supuesto específico de esta versión. Su impacto depende de los tamaños muestrales. Con $n_1 = n_2$ el estadístico de Student y el de Welch coinciden y el test es bastante robusto. Con $n$ desiguales, la varianza combinada pondera más al grupo grande: si ese grupo tiene la varianza pequeña, $s_p^2$ subestima la varianza relevante y el test se vuelve **liberal** (rechaza H₀ cierta más de lo debido); si el grupo grande tiene la varianza grande, se vuelve **conservador** y pierde potencia. La tabla de la sección de robustez da cifras concretas.
+
+**Normalidad.** La distribución exacta $t$ requiere normalidad. Sin ella, el teorema central del límite garantiza que el estadístico tienda a una normal cuando $n_1$ y $n_2$ crecen, y la aproximación suele ser buena antes que en la t de una muestra, porque en dos muestras de igual tamaño y forma la asimetría de una media se compensa con la de la otra. Lo que sí degrada la t son las **colas pesadas**: no tanto el error tipo I como la [potencia](/conceptos/potencia/), porque unos pocos valores extremos inflan $s_p$.
+
+**Atípicos.** La media y la DE tienen un punto de ruptura de cero: un solo valor arbitrariamente grande puede moverlas cuanto quiera. Un atípico en el grupo con la media más alta puede aumentar la diferencia y a la vez inflar $s_p$ lo suficiente para que el test pierda significación.
+
+**Aleatorización.** No es un supuesto matemático del test, pero sí de la interpretación causal. Con asignación aleatoria, la diferencia de medias estima el efecto del tratamiento; en un estudio observacional estima una diferencia entre poblaciones que puede estar confundida.
+
+## Cómo comprobar los supuestos
+
+Antes de nada, revisa el diseño: el test no puede verificar la independencia, solo el protocolo de recogida.
+
+Para la forma y la dispersión, lo más informativo es **mirar los datos**:
+
+- **Cajas o nubes de lluvia por grupo.** Comparan centro, dispersión, asimetría y atípicos en una sola figura.
+- **Gráfico QQ de los residuos** (cada valor menos la media de su grupo). Si las varianzas son parecidas, todos los residuos pueden ir al mismo gráfico; si no, conviene uno por grupo.
+- **Cociente de DE**, $s_{\max}/s_{\min}$, junto con el cociente de tamaños, $n_{\max}/n_{\min}$. El problema aparece cuando ambos se alejan de 1 a la vez.
+
+<Nota tipo="cuidado">
+No uses un test de normalidad (Shapiro-Wilk) ni un test de varianzas ([Levene](/tests/levene/)) como filtro para decidir entre Student y otra prueba. Con n pequeños esos tests tienen poca potencia y no detectan las violaciones que importan; con n grandes detectan desviaciones irrelevantes. Además, el procedimiento en dos pasos altera el error tipo I del test final (Zimmerman, 2004; Rasch, Kubinger y Moder, 2011). Si dudas de la homocedasticidad, usa Welch desde el principio.
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+### Varianzas distintas
+
+La siguiente tabla resume una simulación propia de Significa (100 000 réplicas por fila, datos normales, $H_0$ cierta, α = 0.05 bilateral). La celda indica la proporción de rechazos:
+
+<div className="tabla-desplazable">
+
+| $n_1$ | $n_2$ | $\sigma_1 : \sigma_2$ | Student | Welch | Situación |
+|---|---|---|---|---|---|
+| 10 | 10 | 1 : 1 | 0.051 | 0.050 | todo se cumple |
+| 10 | 10 | 1 : 4 | 0.063 | 0.052 | n iguales, varianzas muy distintas |
+| 30 | 30 | 1 : 4 | 0.054 | 0.050 | n iguales y mayores |
+| 10 | 40 | 1 : 1 | 0.051 | 0.052 | n desiguales, varianzas iguales |
+| 10 | 40 | 4 : 1 | 0.292 | 0.051 | grupo pequeño con varianza grande |
+| 10 | 40 | 1 : 4 | 0.001 | 0.050 | grupo grande con varianza grande |
+| 5 | 25 | 3 : 1 | 0.303 | 0.054 | caso extremo liberal |
+| 20 | 60 | 2 : 1 | 0.151 | 0.049 | DE solo el doble, n triple |
+
+</div>
+
+Las conclusiones coinciden con la literatura clásica (Boneau, 1960; Zimmerman, 2004; Delacre, Lakens y Leys, 2017): con tamaños iguales Student apenas se desvía; con tamaños desiguales, basta un cociente de DE de 2 para que el error tipo I real triplique el nominal. La [t de Welch](/tests/t-welch/) mantiene el 5 % en todos los casos.
+
+### No normalidad
+
+Una segunda simulación propia (20 000 réplicas por fila, mismas distribuciones en ambos grupos, $H_0$ cierta) muestra que el error tipo I de Student apenas se resiente con distribuciones simétricas de colas pesadas (t con 3 gl: 0.044 con 15 por grupo) ni con lognormales de igual forma en ambos grupos (0.038–0.044). El problema es la **potencia**. Con 20 observaciones por grupo y un desplazamiento de 0.8 unidades:
+
+<div className="tabla-desplazable">
+
+| Distribución | Student | Welch | Yuen (20 %) | Mann-Whitney |
+|---|---|---|---|---|
+| Normal | 0.70 | 0.70 | 0.62 | 0.67 |
+| t con 3 gl | 0.38 | 0.38 | 0.49 | 0.49 |
+| Normal contaminada (10 % con DE 10) | 0.20 | 0.19 | 0.51 | 0.50 |
+
+</div>
+
+Con datos normales la t es el test más potente, y Mann-Whitney pierde muy poco: su [eficiencia relativa asintótica](/conceptos/parametrico-no-parametrico/) (el cociente de tamaños muestrales que dos tests necesitan para la misma potencia cuando n crece) frente a la t es $3/\pi \approx 0.955$. Hodges y Lehmann (1956) demostraron que esa eficiencia nunca baja de 0.864 en distribuciones continuas y puede ser arbitrariamente grande con colas pesadas. Con un 10 % de contaminación, la potencia de la t cae a 0.20, menos de la mitad que la de Yuen o Mann-Whitney.
+
+### Qué hacer
+
+- **Varianzas posiblemente distintas** (casi siempre): [t de Welch](/tests/t-welch/).
+- **Colas pesadas o atípicos:** [t de Yuen](/tests/t-yuen/) con medias recortadas al 20 %.
+- **Asimetría fuerte con n pequeños:** [test de permutación](/tests/permutacion/) o [bootstrap](/tests/bootstrap/) de la diferencia de medias; transformación logarítmica si el efecto es multiplicativo, sabiendo que entonces se comparan medias geométricas.
+- **Respuesta ordinal o interés en la dominancia estocástica:** [Mann-Whitney](/tests/mann-whitney/) o [Brunner-Munzel](/tests/brunner-munzel/).
+- **Agrupamiento:** [modelos mixtos](/tests/modelos-mixtos/).
+
+## Tamaño del efecto e intervalos
+
+El [tamaño del efecto](/conceptos/tamano-efecto/) cuantifica cuánto difieren los grupos, con independencia de n. El primero que hay que reportar es la **diferencia de medias en las unidades originales** con su IC, porque es el que entiende quien conoce la escala.
+
+### d de Cohen y g de Hedges
+
+Para comparar estudios con escalas distintas se estandariza con la DE combinada:
+
+$$
+d = \frac{\bar{x}_1 - \bar{x}_2}{s_p} = t\sqrt{\frac{1}{n_1} + \frac{1}{n_2}}
+$$
+
+$d$ es un estimador sesgado al alza de $\delta = (\mu_1 - \mu_2)/\sigma$, sobre todo con muestras pequeñas. Hedges (1981) obtuvo el factor que elimina el sesgo:
+
+$$
+g = J(\nu)\, d, \qquad J(\nu) = \frac{\Gamma(\nu/2)}{\sqrt{\nu/2}\;\Gamma\!\left(\frac{\nu - 1}{2}\right)} \approx 1 - \frac{3}{4\nu - 1}, \qquad \nu = n_1 + n_2 - 2
+$$
+
+Con $\nu = 20$, $J = 0.9619$ (la aproximación da 0.9620); con $\nu = 100$, $J = 0.9925$. La nomenclatura no es uniforme: algunos textos llaman *g de Hedges* a la d sin corregir con DE combinada, así que conviene decir explícitamente si se aplicó la corrección.
+
+### IC exacto mediante la t no central
+
+Si $H_0$ es falsa, el estadístico $t$ sigue una **t no central** con $\nu$ gl y parámetro de no centralidad
+
+$$
+\lambda = \delta\sqrt{\frac{n_1 n_2}{n_1 + n_2}}
+$$
+
+El IC para $\delta$ se obtiene invirtiendo esa distribución (Steiger y Fouladi, 1997; Cumming y Finch, 2001): se buscan los valores $\lambda_L$ y $\lambda_U$ para los que el $t$ observado queda en el percentil 97.5 y 2.5 de $t_\nu(\lambda)$, respectivamente, y se reescalan con $\sqrt{1/n_1 + 1/n_2}$. No hay fórmula cerrada; se resuelve numéricamente, y así lo hacen `effectsize` en R y el código de esta página. La aproximación clásica $\mathrm{ET}(d) \approx \sqrt{\frac{n_1 + n_2}{n_1 n_2} + \frac{d^2}{2(n_1 + n_2)}}$ es aceptable con muestras moderadas.
+
+### Δ de Glass
+
+Cuando un grupo es un control natural y el tratamiento puede alterar la dispersión, Glass (1976) propuso estandarizar solo con la DE del control: $\Delta = (\bar{x}_T - \bar{x}_C)/s_C$. Su corrección de sesgo usa $J(n_C - 1)$. Tiene sentido si la DE del control es la «unidad natural» de la escala; si las DE son parecidas, d o g son más precisos porque usan más información.
+
+### Valores de referencia y sus límites
+
+Cohen (1988) propuso 0.2, 0.5 y 0.8 como efectos «pequeño», «mediano» y «grande», advirtiendo él mismo que eran convenciones para cuando no hay nada mejor. En la práctica conviene comparar con efectos de la misma área. Un $d$ estandarizado también depende de la población: el mismo efecto bruto da una d mayor en una muestra homogénea que en una heterogénea.
+
+## Potencia y tamaño muestral
+
+La [potencia](/conceptos/potencia/) es la probabilidad de rechazar $H_0$ cuando es falsa en una cuantía concreta. Para la t de Student bilateral:
+
+$$
+1 - \beta = P\!\left(T'_{\nu,\lambda} \ge t_{1-\alpha/2,\,\nu}\right) + P\!\left(T'_{\nu,\lambda} \le -t_{1-\alpha/2,\,\nu}\right), \qquad \lambda = \delta\sqrt{\frac{n_1 n_2}{n_1 + n_2}}
+$$
+
+donde $T'_{\nu,\lambda}$ es una t no central. Con grupos iguales de tamaño $n$, la aproximación normal da $n \approx 2\left(\frac{z_{1-\alpha/2} + z_{1-\beta}}{\delta}\right)^2$, y la corrección de Guenther (1981), que suma $z_{1-\alpha/2}^2/4$, deja el resultado a menos de una unidad del exacto.
+
+**Ejemplo numérico.** Para detectar $\delta = 0.5$ con α = 0.05 bilateral y potencia 0.80 hacen falta 64 participantes por grupo (63.77 exactos); para potencia 0.90, 86. Con $\delta = 0.8$ bastan 26 por grupo; con $\delta = 0.2$ hacen falta 394.
+
+<Nota tipo="avanzado">
+Con grupos desiguales la potencia depende de la media armónica de los tamaños, porque $\lambda = \delta\sqrt{n_1 n_2/(n_1 + n_2)}$. Si un grupo debe tener el doble de participantes que el otro, para $\delta = 0.5$ y potencia 0.80 hacen falta 48 y 96: 144 en total, frente a 128 con dos grupos de 64. Si el coste por participante es el mismo, los grupos iguales minimizan el n total.
+</Nota>
+
+<Potencia titulo="Potencia de la t de dos muestras según n por grupo" tipo="t2" efectos={[0.2, 0.5, 0.8]} nMax={200} />
+
+El diseño del ejemplo resuelto (12 y 10 pacientes) tiene una potencia de solo 0.20 para $\delta = 0.5$ y de 0.43 para $\delta = 0.8$. Un resultado significativo con tan poca potencia tiende a **sobrestimar** el efecto, porque solo superan el umbral las muestras en las que el azar inflaba la diferencia (error de tipo M, Gelman y Carlin, 2014).
+
+Software: `pwr.t.test` y `pwr.t2n.test` en R; `TTestIndPower` en `statsmodels`; G*Power; `power.t.test` en R base.
+
+## Ejemplo resuelto
+
+Un ensayo piloto compara dos pautas de inmunosupresión tras el trasplante hepático. Doce receptores se asignan al azar a tacrolimus a dosis reducida con everolimus y diez a tacrolimus a dosis estándar; a los 12 meses se mide el filtrado glomerular estimado (FGe, mL/min/1.73 m²), porque la nefrotoxicidad de los inhibidores de la calcineurina es la motivación de reducir la dosis. Datos ilustrativos:
+
+- **Reducido + everolimus** ($n_1 = 12$): 71, 68, 77, 74, 63, 80, 72, 69, 75, 66, 78, 71
+- **Estándar** ($n_2 = 10$): 62, 70, 58, 74, 66, 61, 69, 55, 72, 65
+
+**Paso 1. Medias.** $\sum x_1 = 864$, $\bar{x}_1 = 864/12 = 72.0$. $\sum x_2 = 652$, $\bar{x}_2 = 652/10 = 65.2$. Diferencia: $\bar{x}_1 - \bar{x}_2 = 6.8$.
+
+**Paso 2. Sumas de cuadrados y varianzas.** $SC_1 = \sum (x_{1i} - 72)^2 = 282.0$, de modo que $s_1^2 = 282/11 = 25.636$ ($s_1 = 5.063$). $SC_2 = \sum (x_{2i} - 65.2)^2 = 345.6$, de modo que $s_2^2 = 345.6/9 = 38.400$ ($s_2 = 6.197$). El cociente de DE es 1.22 y los tamaños son parecidos: no hay motivo para preocuparse por la homocedasticidad.
+
+**Paso 3. Varianza combinada.**
+
+$$
+s_p^2 = \frac{282.0 + 345.6}{12 + 10 - 2} = \frac{627.6}{20} = 31.38, \qquad s_p = 5.602
+$$
+
+**Paso 4. Error típico.** $\sqrt{1/12 + 1/10} = \sqrt{0.18333} = 0.42817$, así que $\mathrm{ET} = 5.602 \times 0.42817 = 2.3985$.
+
+**Paso 5. Estadístico.** $t = 6.8 / 2.3985 = 2.835$, con $\nu = 20$ gl.
+
+**Paso 6. Valor p y decisión.** El valor crítico bilateral es $t_{0.975,\,20} = 2.086$. Como $2.835 > 2.086$, se rechaza $H_0$ al 5 %. El valor p bilateral es $2\,P(T_{20} \ge 2.835) = 0.0102$ (el unilateral derecho, si se hubiera fijado de antemano, sería 0.0051).
+
+**Paso 7. IC 95 % de la diferencia.** $6.8 \pm 2.086 \times 2.3985 = 6.8 \pm 5.003$, es decir, $[1.80,\ 11.80]$ mL/min/1.73 m².
+
+**Paso 8. Tamaño del efecto.** $d = 6.8/5.602 = 1.214$. Con $J(20) = 0.9619$, $g = 1.168$. Invirtiendo la t no central, el IC 95 % de $d$ es $[0.28,\ 2.12]$ y el de $g$, $[0.27,\ 2.04]$. Tomando la pauta estándar como control, $\Delta$ de Glass $= 6.8/6.197 = 1.10$.
+
+**Interpretación.** Los pacientes con dosis reducida y everolimus tuvieron, en promedio, un FGe 6.8 mL/min/1.73 m² mayor a los 12 meses, y los datos son compatibles con diferencias poblacionales de entre 1.8 y 11.8. El efecto estandarizado estimado es grande, pero el IC de g va de 0.27 a 2.04: con 22 pacientes el estudio establece la dirección del efecto, no su magnitud. Como comprobación, la t de Welch da $t(17.39) = 2.78$, $p = .013$, y un test de permutación con 99 999 reordenaciones da $p \approx .013$: con varianzas parecidas y tamaños similares, todas las versiones coinciden.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pingouin statsmodels
+import numpy as np
+from scipy import stats, optimize
+from scipy.special import gammaln
+import pingouin as pg
+from statsmodels.stats.power import TTestIndPower
+
+# FGe a los 12 meses (mL/min/1.73 m²), datos ilustrativos
+everolimus = np.array([71, 68, 77, 74, 63, 80, 72, 69, 75, 66, 78, 71])  # tac. reducido + everolimus
+estandar = np.array([62, 70, 58, 74, 66, 61, 69, 55, 72, 65])            # tac. estándar
+n1, n2 = len(everolimus), len(estandar)
+
+# 1. t de Student (varianzas iguales)
+res = stats.ttest_ind(everolimus, estandar, equal_var=True)
+print(res.statistic, res.pvalue, res.df)       # 2.835  0.0102  20.0
+print(res.confidence_interval(0.95))           # (1.797, 11.803)
+
+# Unilateral (H1: mu_everolimus > mu_estandar), decidido antes de ver los datos
+print(stats.ttest_ind(everolimus, estandar, alternative="greater").pvalue)  # 0.0051
+
+# 2. d de Cohen, g de Hedges (J exacta) e IC por t no central
+gl = n1 + n2 - 2
+sp = np.sqrt(((n1 - 1) * everolimus.var(ddof=1) + (n2 - 1) * estandar.var(ddof=1)) / gl)
+d = (everolimus.mean() - estandar.mean()) / sp
+J = np.exp(gammaln(gl / 2) - np.log(np.sqrt(gl / 2)) - gammaln((gl - 1) / 2))
+f = np.sqrt(1 / n1 + 1 / n2)
+t = res.statistic
+lo = optimize.brentq(lambda nc: stats.nct.sf(t, gl, nc) - 0.025, -20, 20)
+hi = optimize.brentq(lambda nc: stats.nct.cdf(t, gl, nc) - 0.025, -20, 20)
+print(d, J * d)                # 1.214  1.168
+print(lo * f, hi * f)          # IC 95 % de d: 0.283  2.120
+print(J * lo * f, J * hi * f)  # IC 95 % de g: 0.272  2.039
+
+# 3. Delta de Glass (DE del grupo control = pauta estándar)
+print((everolimus.mean() - estandar.mean()) / estandar.std(ddof=1))   # 1.097
+
+# 4. pingouin: todo en una tabla (correction=False fuerza Student)
+print(pg.ttest(everolimus, estandar, correction=False).round(4))
+#              T  dof alternative   p_val         CI95  cohen_d   power   BF10
+# T_test  2.8351   20   two-sided  0.0102  [1.8, 11.8]   1.2139  0.7694  5.082
+# Ojo: "power" es la potencia observada (post hoc); no la reportes.
+
+# 5. Potencia: n por grupo para d = 0.5, alfa = 0.05, potencia 0.80
+print(TTestIndPower().solve_power(effect_size=0.5, alpha=0.05, power=0.80))  # 63.77 -> 64
+
+# 6. Comparación con Welch y con un test de permutación
+print(stats.ttest_ind(everolimus, estandar, equal_var=False))   # t = 2.782, gl = 17.39, p = 0.0126
+perm = stats.permutation_test((everolimus, estandar), lambda a, b: np.mean(a) - np.mean(b),
+                              n_resamples=99_999, random_state=1)
+print(perm.pvalue)                                      # aprox. 0.013
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# FGe a los 12 meses (mL/min/1.73 m²), datos ilustrativos
+everolimus <- c(71, 68, 77, 74, 63, 80, 72, 69, 75, 66, 78, 71)  # tac. reducido + everolimus
+estandar   <- c(62, 70, 58, 74, 66, 61, 69, 55, 72, 65)          # tac. estándar
+
+# t de Student: hay que pedir var.equal = TRUE (R usa Welch por defecto)
+t.test(everolimus, estandar, var.equal = TRUE)
+# t = 2.8351, df = 20, p-value = 0.01023
+# 95 percent confidence interval: 1.796731 11.803269
+
+t.test(everolimus, estandar, var.equal = TRUE, alternative = "greater")  # p = 0.005115
+
+# Formato largo con fórmula (los niveles se ordenan alfabéticamente: estandar, everolimus)
+datos <- data.frame(y = c(everolimus, estandar),
+                    grupo = factor(rep(c("everolimus", "estandar"), c(12, 10))))
+t.test(y ~ grupo, data = datos, var.equal = TRUE)   # estandar - everolimus: t = -2.8351
+summary(lm(y ~ grupo, data = datos))   # coeficiente de grupoeverolimus: 6.8, t = 2.835
+
+# Tamaños del efecto con IC por t no central
+# install.packages(c("effectsize", "pwr"))
+library(effectsize)
+cohens_d(everolimus, estandar)      # d = 1.21, IC 95 % [0.28, 2.12]
+hedges_g(everolimus, estandar)      # g = 1.17, IC 95 % [0.27, 2.04]
+glass_delta(everolimus, estandar)   # usa la DE del segundo grupo (control): 1.10
+
+# Potencia
+library(pwr)
+pwr.t.test(d = 0.5, sig.level = 0.05, power = 0.80, type = "two.sample")  # n = 63.77 por grupo
+pwr.t2n.test(n1 = 12, n2 = 10, d = 0.5)                                    # potencia = 0.20
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+Frase modelo en estilo APA 7:
+
+> A los 12 meses del trasplante, el FGe fue mayor con tacrolimus reducido y everolimus (*M* = 72.0 mL/min/1.73 m², *DE* = 5.06, *n* = 12) que con tacrolimus estándar (*M* = 65.2, *DE* = 6.20, *n* = 10). La diferencia de medias fue de 6.8 mL/min/1.73 m², IC 95 % [1.80, 11.80], *t*(20) = 2.84, *p* = .010, *g* de Hedges = 1.17, IC 95 % [0.27, 2.04] (t de Student con varianza combinada).
+
+Qué no omitir:
+
+- Medias, DE y n de cada grupo.
+- La versión del test (Student o Welch) y, en Welch, los gl con decimales.
+- El valor p exacto con dos o tres decimales (APA lo escribe sin cero inicial, *p* = .010); «*p* menor que .001» solo cuando lo sea.
+- La diferencia de medias con su IC y un tamaño del efecto estandarizado con su IC, indicando si es d o g y qué DE se usó.
+- Si el contraste es unilateral, decirlo y justificar que se fijó de antemano.
+
+Herramientas como `statcheck` recalculan el valor p a partir de $t$ y los gl publicados; Nuijten et al. (2016) encontraron inconsistencias en aproximadamente la mitad de los artículos de psicología con contrastes de hipótesis, y en uno de cada ocho la inconsistencia cambiaba la conclusión.
+
+## Errores frecuentes
+
+1. **Usar Student con varianzas y tamaños desiguales.** Es el error con más consecuencias de esta página: con un grupo pequeño y muy variable, el error tipo I real puede pasar del 5 % al 30 % (véase la tabla de robustez). Usar Welch por defecto lo evita sin coste apreciable.
+2. **Elegir el test según un Levene o un Shapiro-Wilk previo.** Distorsiona el error tipo I y no protege donde hace falta (Zimmerman, 2004).
+3. **Comparar significaciones.** Que el tratamiento sea significativo en mujeres ($p = .01$) y no en hombres ($p = .30$) no demuestra que el efecto difiera por sexo; hay que contrastar la interacción. Gelman y Stern (2006) lo resumieron en el título de su artículo: la diferencia entre «significativo» y «no significativo» no es en sí misma significativa. Nieuwenhuis, Forstmann y Wagenmakers (2011) encontraron este error en aproximadamente la mitad de los artículos de neurociencia que tenían ocasión de cometerlo.
+4. **Interpretar el solapamiento de barras de error.** Dos IC 95 % que se solapan pueden corresponder a una diferencia significativa: con grupos independientes y n de 10 o más, un solapamiento de hasta la mitad del margen medio de error corresponde aproximadamente a $p = .05$ (Cumming y Finch, 2005). Con barras de ET la regla es distinta, y muchos investigadores confunden ambas (Belia et al., 2005). Para inferir sobre la diferencia, muestra el IC de la diferencia.
+5. **Analizar como independientes datos pareados**, o como pareados datos independientes. El primer error malgasta la correlación y reduce la potencia; el segundo es simplemente un análisis inválido.
+6. **Ignorar el agrupamiento.** Comparar dos aulas tratando a cada alumno como independiente infla el error tipo I; la unidad de análisis es el aula.
+7. **Tratar $p > .05$ como prueba de igualdad.** La ausencia de significación no demuestra equivalencia; para eso existe el [TOST](/tests/tost/).
+8. **Reportar la «potencia observada».** Es una función monótona del valor p y no aporta información nueva (Hoenig y Heisey, 2001).
+9. **Contrastes unilaterales decididos a posteriori**, después de ver la dirección de la diferencia.
+10. **Muchas t sobre los mismos datos.** Con tres o más grupos, hacer todas las t por pares sin corrección infla el error de la familia; usa ANOVA y [comparaciones múltiples](/conceptos/comparaciones-multiples/).
+
+## Variantes, extensiones y estado del arte
+
+- **[t de Welch](/tests/t-welch/).** Misma estructura con ET no combinado y gl de Welch-Satterthwaite. Es la recomendación por defecto actual.
+- **[t de Yuen](/tests/t-yuen/).** Medias recortadas y varianzas winsorizadas: robusta ante colas pesadas y atípicos.
+- **[Test de permutación](/tests/permutacion/).** Con la diferencia de medias como estadístico, da un valor p exacto bajo la hipótesis de intercambiabilidad (igual distribución en ambos grupos) sin suponer normalidad. Fisher (1935) y Pitman (1937) lo presentaron como justificación de la t.
+- **[Bootstrap](/tests/bootstrap/).** IC para la diferencia de medias por percentiles, BCa o bootstrap-t; útil con asimetría.
+- **Bayesiano.** El factor de Bayes JZS de Rouder et al. (2009) usa una prior de Cauchy sobre $\delta$ (escala $\sqrt{2}/2$ por defecto en el paquete `BayesFactor`) y compara $H_0: \delta = 0$ frente a $H_1$. En el ejemplo, $BF_{10} \approx 5.1$: los datos son unas cinco veces más probables bajo $H_1$ que bajo $H_0$. Véase [factor de Bayes](/tests/factor-bayes/) y [BEST](/tests/best-rope/).
+- **Equivalencia ([TOST](/tests/tost/)).** Dos contrastes unilaterales frente a unos márgenes $\pm\Delta_E$ fijados de antemano (Schuirmann, 1987; Lakens, 2017); permite concluir que la diferencia es despreciable.
+- **Regresión y ANCOVA.** Si hay covariables pronósticas medidas antes de la intervención (por ejemplo, el FGe previo al trasplante), el [ANCOVA](/tests/ancova/) reduce la varianza residual y aumenta la potencia respecto a la t.
+- **[T² de Hotelling](/tests/hotelling-t2/).** Generalización multivariante: compara vectores de medias.
+
+## Uso en la literatura
+
+La t para muestras independientes aparece en prácticamente todas las disciplinas empíricas; en ciencias biomédicas y psicología es, junto con el ANOVA y la ji cuadrado, uno de los contrastes más frecuentes. Dos tendencias marcan su uso reciente:
+
+- **Desplazamiento hacia Welch.** R aplica Welch por defecto en `t.test` y la literatura metodológica lo recomienda (Ruxton, 2006; Delacre, Lakens y Leys, 2017), pero `scipy.stats.ttest_ind` sigue usando Student por defecto y SPSS muestra ambas filas junto al test de Levene, lo que perpetúa el procedimiento en dos pasos.
+- **Énfasis en estimación.** Las directrices de la APA (Wilkinson y Task Force on Statistical Inference, 1999; Appelbaum et al., 2018), CONSORT 2010 (Schulz, Altman y Moher, 2010) y SAMPL (Lang y Altman, 2013) piden reportar tamaños del efecto con IC además, o en lugar, del valor p, y mostrar datos individuales en lugar de gráficos de barras cuando n es pequeño (Weissgerber et al., 2015).
+
+Las revisiones de práctica muestran que los supuestos rara vez se comprueban o se reportan (Hoekstra, Kiers y Johnson, 2012), y que el d de Cohen sigue siendo el tamaño del efecto más reportado para este diseño (Fritz, Morris y Richler, 2012).
+
+## Referencias
+
+- Appelbaum, M., Cooper, H., Kline, R. B., Mayo-Wilson, E., Nezu, A. M. y Rao, S. M. (2018). Journal article reporting standards for quantitative research in psychology: The APA Publications and Communications Board task force report. *American Psychologist, 73*(1), 3–25.
+- Behrens, W.-U. (1929). Ein Beitrag zur Fehlerberechnung bei wenigen Beobachtungen. *Landwirtschaftliche Jahrbücher, 68*, 807–837.
+- Belia, S., Fidler, F., Williams, J. y Cumming, G. (2005). Researchers misunderstand confidence intervals and standard error bars. *Psychological Methods, 10*(4), 389–396.
+- Boneau, C. A. (1960). The effects of violations of assumptions underlying the t test. *Psychological Bulletin, 57*(1), 49–64.
+- Cohen, J. (1988). *Statistical power analysis for the behavioral sciences* (2.ª ed.). Lawrence Erlbaum.
+- Cumming, G. y Finch, S. (2001). A primer on the understanding, use, and calculation of confidence intervals that are based on central and noncentral distributions. *Educational and Psychological Measurement, 61*(4), 532–574.
+- Cumming, G. y Finch, S. (2005). Inference by eye: Confidence intervals and how to read pictures of data. *American Psychologist, 60*(2), 170–180.
+- Delacre, M., Lakens, D. y Leys, C. (2017). Why psychologists should by default use Welch's t-test instead of Student's t-test. *International Review of Social Psychology, 30*(1), 92–101.
+- Fisher, R. A. (1925). Applications of «Student's» distribution. *Metron, 5*, 90–104.
+- Fisher, R. A. (1925). *Statistical methods for research workers*. Oliver and Boyd.
+- Fisher, R. A. (1935). *The design of experiments*. Oliver and Boyd.
+- Fisher, R. A. (1935). The fiducial argument in statistical inference. *Annals of Eugenics, 6*, 391–398.
+- Fritz, C. O., Morris, P. E. y Richler, J. J. (2012). Effect size estimates: Current use, calculations, and interpretation. *Journal of Experimental Psychology: General, 141*(1), 2–18.
+- Gelman, A. y Carlin, J. (2014). Beyond power calculations: Assessing type S (sign) and type M (magnitude) errors. *Perspectives on Psychological Science, 9*(6), 641–651.
+- Gelman, A. y Stern, H. (2006). The difference between «significant» and «not significant» is not itself statistically significant. *The American Statistician, 60*(4), 328–331.
+- Glass, G. V. (1976). Primary, secondary, and meta-analysis of research. *Educational Researcher, 5*(10), 3–8.
+- Guenther, W. C. (1981). Sample size formulas for normal theory t tests. *The American Statistician, 35*(4), 243–244.
+- Hedges, L. V. (1981). Distribution theory for Glass's estimator of effect size and related estimators. *Journal of Educational Statistics, 6*(2), 107–128.
+- Hodges, J. L. y Lehmann, E. L. (1956). The efficiency of some nonparametric competitors of the t-test. *Annals of Mathematical Statistics, 27*(2), 324–335.
+- Hoekstra, R., Kiers, H. A. L. y Johnson, A. (2012). Are assumptions of well-known statistical techniques checked, and why (not)? *Frontiers in Psychology, 3*, 137.
+- Hoenig, J. M. y Heisey, D. M. (2001). The abuse of power: The pervasive fallacy of power calculations for data analysis. *The American Statistician, 55*(1), 19–24.
+- Lakens, D. (2017). Equivalence tests: A practical primer for t tests, correlations, and meta-analyses. *Social Psychological and Personality Science, 8*(4), 355–362.
+- Lang, T. A. y Altman, D. G. (2013). Basic statistical reporting for articles published in biomedical journals: The SAMPL guidelines. En P. Smart, H. Maisonneuve y A. Polderman (Eds.), *Science Editors' Handbook*. European Association of Science Editors.
+- Moser, B. K. y Stevens, G. R. (1992). Homogeneity of variance in the two-sample means test. *The American Statistician, 46*(1), 19–21.
+- Nieuwenhuis, S., Forstmann, B. U. y Wagenmakers, E.-J. (2011). Erroneous analyses of interactions in neuroscience: A problem of significance. *Nature Neuroscience, 14*(9), 1105–1107.
+- Nuijten, M. B., Hartgerink, C. H. J., van Assen, M. A. L. M., Epskamp, S. y Wicherts, J. M. (2016). The prevalence of statistical reporting errors in psychology (1985–2013). *Behavior Research Methods, 48*(4), 1205–1226.
+- Pitman, E. J. G. (1937). Significance tests which may be applied to samples from any populations. *Supplement to the Journal of the Royal Statistical Society, 4*(1), 119–130.
+- Rasch, D., Kubinger, K. D. y Moder, K. (2011). The two-sample t test: Pre-testing its assumptions does not pay off. *Statistical Papers, 52*(1), 219–231.
+- Rouder, J. N., Speckman, P. L., Sun, D., Morey, R. D. e Iverson, G. (2009). Bayesian t tests for accepting and rejecting the null hypothesis. *Psychonomic Bulletin & Review, 16*(2), 225–237.
+- Ruxton, G. D. (2006). The unequal variance t-test is an underused alternative to Student's t-test and the Mann–Whitney U test. *Behavioral Ecology, 17*(4), 688–690.
+- Schuirmann, D. J. (1987). A comparison of the two one-sided tests procedure and the power approach for assessing the equivalence of average bioavailability. *Journal of Pharmacokinetics and Biopharmaceutics, 15*(6), 657–680.
+- Schulz, K. F., Altman, D. G. y Moher, D. (2010). CONSORT 2010 statement: Updated guidelines for reporting parallel group randomised trials. *BMJ, 340*, c332.
+- Steiger, J. H. y Fouladi, R. T. (1997). Noncentrality interval estimation and the evaluation of statistical models. En L. L. Harlow, S. A. Mulaik y J. H. Steiger (Eds.), *What if there were no significance tests?* Lawrence Erlbaum.
+- Student. (1908). The probable error of a mean. *Biometrika, 6*(1), 1–25.
+- Weissgerber, T. L., Milic, N. M., Winham, S. J. y Garovic, V. D. (2015). Beyond bar and line graphs: Time for a new data presentation paradigm. *PLoS Biology, 13*(4), e1002128.
+- Welch, B. L. (1938). The significance of the difference between two means when the population variances are unequal. *Biometrika, 29*(3–4), 350–362.
+- Welch, B. L. (1947). The generalization of «Student's» problem when several different population variances are involved. *Biometrika, 34*(1–2), 28–35.
+- Wilkinson, L. y Task Force on Statistical Inference. (1999). Statistical methods in psychology journals: Guidelines and explanations. *American Psychologist, 54*(8), 594–604.
+- Zimmerman, D. W. (2004). A note on preliminary tests of equality of variances. *British Journal of Mathematical and Statistical Psychology, 57*(1), 173–181.

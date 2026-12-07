@@ -1,0 +1,59 @@
+---
+// Gráfico de mosaico: el ancho de cada columna es proporcional a su total y la altura
+// de cada celda a la proporción condicional. Opcionalmente colorea por residuo de Pearson.
+import Figura from "./Figura.astro";
+import { serie, fmt } from "../../lib/svg";
+
+interface Props {
+  titulo: string;
+  filas: string[];
+  columnas: string[];
+  tabla: number[][];
+  residuos?: boolean;
+  pie?: string;
+  simulado?: boolean;
+}
+const { titulo, filas, columnas, tabla, residuos = false, pie, simulado = false } = Astro.props;
+const W = 640, H = 340, m = { i: 110, d: 16, a: 16, b: 40 };
+const N = tabla.flat().reduce((s, v) => s + v, 0);
+const totCol = columnas.map((_, j) => tabla.reduce((s, f) => s + f[j], 0));
+const totFil = filas.map((_, i) => tabla[i].reduce((s, v) => s + v, 0));
+const gap = 3;
+const anchoUtil = W - m.i - m.d - gap * (columnas.length - 1);
+const altoUtil = H - m.a - m.b - gap * (filas.length - 1);
+let x = m.i;
+const celdas: { x: number; y: number; w: number; h: number; i: number; j: number; n: number; r: number }[] = [];
+const cabeceras: { x: number; w: number; nombre: string }[] = [];
+columnas.forEach((c, j) => {
+  const w = (totCol[j] / N) * anchoUtil;
+  let y = m.a;
+  filas.forEach((_, i) => {
+    const h = (tabla[i][j] / totCol[j]) * altoUtil;
+    const esp = (totFil[i] * totCol[j]) / N;
+    celdas.push({ x, y, w, h, i, j, n: tabla[i][j], r: (tabla[i][j] - esp) / Math.sqrt(esp) });
+    y += h + gap;
+  });
+  cabeceras.push({ x, w, nombre: c });
+  x += w + gap;
+});
+const color = (c: (typeof celdas)[number]) => {
+  if (!residuos) return serie(c.i);
+  const a = Math.min(1, Math.abs(c.r) / 4);
+  return c.r > 0 ? `color-mix(in oklab, var(--s1) ${Math.round(15 + a * 85)}%, var(--neutro))` : `color-mix(in oklab, var(--rojo) ${Math.round(15 + a * 85)}%, var(--neutro))`;
+};
+---
+<Figura titulo={titulo} pie={pie ?? (residuos ? "Color: residuo de Pearson (azul: más casos de los esperados bajo independencia; rojo: menos; gris: cerca de lo esperado)." : "Ancho: tamaño de cada columna. Alto: proporción de cada fila dentro de la columna.")} simulado={simulado} leyenda={residuos ? [] : filas}>
+  <svg viewBox={`0 0 ${W} ${H}`} role="img" class="grafica" aria-label={`${titulo}. Tabla ${filas.length}×${columnas.length}, N = ${N}.`}>
+    {celdas.map((c) => (
+      <g>
+        <rect x={c.x} y={c.y} width={Math.max(0, c.w)} height={Math.max(0, c.h)} rx="3" fill={color(c)} fill-opacity={residuos ? 1 : 0.8}><title>{`${filas[c.i]} × ${columnas[c.j]}: n = ${c.n}, residuo ${fmt(c.r, 2)}`}</title></rect>
+        {c.h > 18 && c.w > 34 && <text x={c.x + 6} y={c.y + 15} class="anotacion dentro">{c.n}</text>}
+      </g>
+    ))}
+    {cabeceras.map((c) => <text x={c.x + c.w / 2} y={H - 16} text-anchor="middle" class="eje-texto">{c.nombre}</text>)}
+    {filas.map((f, i) => {
+      const c = celdas.find((d) => d.i === i && d.j === 0)!;
+      return <text x={m.i - 8} y={c.y + c.h / 2 + 4} text-anchor="end" class="eje-texto">{f}</text>;
+    })}
+  </svg>
+</Figura>

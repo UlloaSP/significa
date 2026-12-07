@@ -1,0 +1,386 @@
+---
+titulo: "Regresión ordinal: odds proporcionales y modelos afines"
+corto: "Regresión ordinal"
+alias: ["ordinal logistic regression", "proportional odds model", "cumulative logit", "modelo de odds proporcionales", "logit acumulado", "polr", "clm"]
+familia: regresion
+orden: 40
+tipo: modelo
+anio: 1980
+autores: "Peter McCullagh (1980); antecedentes en Strother H. Walker y David B. Duncan (1967); test del supuesto: Rollin Brant (1990)"
+pregunta: "¿Desplazan uno o varios predictores la distribución de una respuesta ordinal hacia categorías más altas o más bajas?"
+resumen: "Modela las probabilidades acumuladas de una respuesta ordinal con un logit (o probit) por punto de corte y un único coeficiente por predictor, bajo el supuesto de odds proporcionales. Respeta el orden sin tratar las categorías como distancias iguales; la OR común resume el desplazamiento de toda la distribución."
+respuesta: "Ordinal con tres o más categorías (escalas Likert, grados de gravedad, estadios)"
+escala: [ordinal]
+predictor: "Uno o varios predictores cuantitativos y/o categóricos"
+diseno: "Observaciones independientes; transversal, experimental o cohorte"
+uso: 3
+usoNota: "Frecuente en medicina (escalas funcionales como la de Rankin modificada), psicología y ciencias sociales, aunque muchas escalas Likert se siguen analizando como si fueran métricas."
+requisitos:
+  - texto: "Respuesta ordinal: categorías con un orden natural pero sin distancias conocidas entre ellas"
+    critico: true
+    comprobar: "Por la definición de la escala. Si las categorías no tienen orden, el modelo es multinomial."
+    siFalla: "Regresión logística multinomial (nominal); si la respuesta es prácticamente continua (muchos valores), regresión lineal o modelos de rangos."
+  - texto: "Observaciones independientes"
+    critico: true
+    comprobar: "Por diseño: sin medidas repetidas ni agrupamiento."
+    siFalla: "Modelos mixtos ordinales (ordinal::clmm, brms) o GEE ordinales (multgee)."
+  - texto: "Odds proporcionales: el efecto de cada predictor es el mismo en todos los puntos de corte"
+    critico: false
+    comprobar: "Comparar logits acumulados empíricos por corte; test de Brant; RV frente a un modelo con efectos nominales (ordinal::nominal_test)."
+    siFalla: "Modelo de odds proporcionales parciales, logit acumulado generalizado, modelos de categorías adyacentes o de razón continua sin restricción; o aceptar la OR común como resumen promedio si la violación es moderada."
+  - texto: "Linealidad en la escala del logit acumulado para predictores continuos"
+    critico: true
+    comprobar: "Comparar con splines restringidos mediante RV."
+    siFalla: "Splines o transformaciones del predictor."
+  - texto: "Información suficiente en cada categoría (sin categorías casi vacías en combinaciones de predictores)"
+    critico: false
+    comprobar: "Tabla de frecuencias de la respuesta por grupos; los umbrales de categorías con muy pocas observaciones se estiman mal."
+    siFalla: "Fusionar categorías adyacentes con criterio sustantivo (no mirando los resultados), métodos bayesianos o penalizados."
+  - texto: "Ausencia de separación"
+    critico: false
+    comprobar: "Coeficientes y ET desmesurados, avisos de no convergencia."
+    siFalla: "Estimación penalizada o priors débilmente informativos."
+efecto: "OR común acumulada con IC 95 %; probabilidades predichas de cada categoría por grupo; probabilidad de superioridad (relacionada con la AUC); diferencias de probabilidades acumuladas"
+alternativas: ["mann-whitney", "kruskal-wallis", "regresion-logistica", "chi-cuadrado-independencia", "cochran-armitage", "wald-rv-score"]
+graficas: ["Barras", "Forest", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+## Qué pregunta responde
+
+Muchas respuestas tienen **orden pero no distancias**: "nada, poco, bastante, mucho"; dolor leve, moderado, grave; estadios tumorales I a IV; la escala de Rankin modificada tras un ictus (0 a 6). Asignar números 1, 2, 3… y calcular medias supone que la distancia de "nada" a "poco" es la misma que de "bastante" a "mucho", algo que nadie ha comprobado. La regresión ordinal pregunta si un predictor **desplaza toda la distribución** hacia categorías más altas, usando solo el orden.
+
+Ejemplos: el efecto de un tratamiento sobre la escala de Rankin en ensayos de ictus (el "análisis de desplazamiento", *shift analysis*); la satisfacción con un servicio en una escala de cinco puntos según el canal de atención; el grado de acuerdo con una afirmación política según la edad y el nivel educativo; la severidad de un daño en ecotoxicología según la dosis.
+
+Con un único predictor binario, el modelo de odds proporcionales es la versión paramétrica de la [U de Mann-Whitney](/tests/mann-whitney/): su test de score es prácticamente equivalente al Wilcoxon (Harrell, 2015). Con un factor de varios niveles, se relaciona con [Kruskal-Wallis](/tests/kruskal-wallis/); a diferencia de ambos, admite covariables e interacciones.
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto (datos ilustrativos): 40 biopsias hepáticas por indicación en receptores de trasplante, clasificadas según el grado Banff de rechazo agudo celular (sin rechazo, indeterminado, leve, moderado, grave). Se comparan 20 receptores cuyo nivel valle medio de tacrolimus en el mes previo fue de 5 ng/mL o más con 20 cuyo nivel quedó por debajo de 5 ng/mL.
+
+<Galeria>
+
+<Barras titulo="Grado Banff según el nivel valle previo" modo="apiladas100" categorias={["Valle de 5 o más", "Valle por debajo de 5"]} series={[{ nombre: "Sin rechazo o indeterminado", valores: [12, 5] }, { nombre: "Leve", valores: [5, 6] }, { nombre: "Moderado", valores: [2, 5] }, { nombre: "Grave", valores: [1, 4] }]} simulado={false} pie="Distribución completa de la respuesta en cada grupo, el gráfico estándar del análisis de desplazamiento. Se busca un desplazamiento global de la masa hacia los grados altos; si un grupo tuviera más casos en ambos extremos, la OR común no bastaría. Aquí toda la distribución del grupo con valle bajo está desplazada hacia rechazos más graves. Sin rechazo e indeterminado se agrupan para respetar el máximo de cuatro series." />
+
+<Barras titulo="Valle por debajo de 5: proporción observada y predicha por grado" categorias={["Sin rechazo", "Indeterminado", "Leve", "Moderado", "Grave"]} series={[{ nombre: "Observada", valores: [0.15, 0.1, 0.3, 0.25, 0.2] }, { nombre: "Predicha (OP)", valores: [0.123, 0.13, 0.303, 0.248, 0.196] }]} etiquetaY="Proporción" etiquetaX="Grado Banff" simulado={false} pie="Compara lo que predice el modelo de odds proporcionales con lo observado en el grupo con valle bajo. El modelo suaviza las fluctuaciones de 20 biopsias; ninguna discrepancia supera 0.03." />
+
+<Forest titulo="OR del valle bajo por punto de corte y OR común" filas={[{ etiqueta: "Indeterminado o más", est: 3.05, li: 0.66, ls: 14.14 }, { etiqueta: "Leve o más", est: 4.5, li: 1.17, ls: 17.37 }, { etiqueta: "Moderado o más", est: 4.64, li: 1.02, ls: 21.0 }, { etiqueta: "Grave", est: 4.75, li: 0.48, ls: 46.91 }, { etiqueta: "Odds proporcionales", est: 4.17, li: 1.28, ls: 13.62, resumen: true }]} referencia={1} log etiquetaX="Odds ratio (valle bajo frente a valle de 5 o más)" pie="Comprobación visual del supuesto central del modelo: cada fila es una logística binaria que parte la escala en un punto distinto. Si sus OR son compatibles con la OR común, el supuesto es razonable. Las cuatro apuntan en la misma dirección, con magnitudes parecidas, y sus IC (de Wald) contienen la OR común; la del grado grave es muy imprecisa." />
+
+<DistribucionNula titulo="χ² con 3 gl y test de Brant" dist="chi2" gl={3} observado={0.43} pie="El test de Brant contrasta si las OR por punto de corte difieren entre sí. El valor observado (0.43) está en la cola izquierda de la distribución: sin evidencia contra las odds proporcionales (p = 0.93)." />
+
+</Galeria>
+
+## Origen e historia
+
+Walker y Duncan (1967) propusieron estimar la probabilidad de un suceso ordinal con varios predictores mediante una logística sobre probabilidades acumuladas. Peter McCullagh (1980), en un artículo leído ante la Royal Statistical Society, formuló la familia de **modelos de enlace acumulado** con un argumento de variable latente, estableció el modelo de odds proporcionales y su relación con los modelos de riesgos proporcionales (con enlace log-log complementario), y lo situó en el marco de los modelos lineales generalizados.
+
+Brant (1990) propuso el test del supuesto de odds proporcionales que hoy lleva su nombre; Peterson y Harrell (1990) introdujeron los modelos de odds proporcionales **parciales**, que relajan el supuesto solo para algunos predictores. Agresti (2010) sistematizó los modelos de categorías adyacentes y de razón continua. En la última década, la crítica al análisis métrico de escalas Likert (Liddell y Kruschke, 2018) y la difusión de herramientas bayesianas (Bürkner y Vuorre, 2019) han impulsado el uso de modelos ordinales en psicología.
+
+## Intuición
+
+Imagina una variable latente continua $Y^*$ (la intensidad "verdadera" del rechazo) que no observas; solo ves en qué intervalo cae, delimitado por umbrales $\theta_1 < \theta_2 < \dots < \theta_{K-1}$. Si los predictores desplazan $Y^*$ en $\mathbf{x}^\top\boldsymbol\beta$ y el error latente sigue una distribución logística, la probabilidad de quedar por debajo de cada umbral es
+
+$$
+\Pr(Y \le j \mid \mathbf{x}) = F(\theta_j - \mathbf{x}^\top\boldsymbol\beta), \qquad j = 1, \dots, K-1,
+$$
+
+con $F$ la función de distribución logística (logit acumulado) o normal (probit ordinal). Un $\beta$ positivo desplaza la distribución hacia categorías más altas: hace menos probable quedarse por debajo de cualquier umbral.
+
+Equivalentemente: hay $K-1$ formas de partir la escala en "bajo" y "alto" (1 frente a 2–5, 1–2 frente a 3–5, etc.). Cada partición define una regresión logística binaria. El modelo de odds proporcionales supone que esas $K-1$ regresiones comparten la pendiente y solo difieren en la constante. Es el supuesto de **odds proporcionales**: la OR de estar por encima de cualquier punto de corte es la misma, $e^{\beta}$.
+
+El signo depende de la parametrización. `MASS::polr`, `ordinal::clm` y `statsmodels.OrderedModel` usan $\theta_j - \mathbf{x}^\top\boldsymbol\beta$, de modo que un $\beta$ positivo indica valores más altos. Otros programas (SAS por defecto) usan $\theta_j + \mathbf{x}^\top\boldsymbol\beta$ y modelan las odds de categorías **bajas**, con el signo opuesto.
+
+## Hipótesis
+
+Para un predictor: $H_0\colon \beta_j = 0$ (la distribución de la respuesta no depende de $x_j$) frente a $H_1\colon \beta_j \neq 0$; unilaterales si están justificadas.
+
+Global o por bloques: $H_0\colon \beta_{j_1} = \dots = \beta_{j_q} = 0$, con RV o Wald.
+
+Supuesto de odds proporcionales: en el modelo generalizado $\Pr(Y \le j) = F(\theta_j - \mathbf{x}^\top\boldsymbol\beta_j)$, $H_0\colon \boldsymbol\beta_1 = \boldsymbol\beta_2 = \dots = \boldsymbol\beta_{K-1}$ frente a $H_1$: al menos un $\boldsymbol\beta_j$ difiere. Para $p$ predictores tiene $p(K-2)$ grados de libertad.
+
+## Estadístico de contraste
+
+### Verosimilitud
+
+Con $\gamma_{ij} = F(\theta_j - \mathbf{x}_i^\top\boldsymbol\beta)$, $\gamma_{i0} = 0$ y $\gamma_{iK} = 1$, la probabilidad de la categoría $j$ es $\pi_{ij} = \gamma_{ij} - \gamma_{i,j-1}$ y
+
+$$
+\ell(\boldsymbol\theta, \boldsymbol\beta) = \sum_{i=1}^n\sum_{j=1}^K y_{ij}\ln\big[F(\theta_j - \mathbf{x}_i^\top\boldsymbol\beta) - F(\theta_{j-1} - \mathbf{x}_i^\top\boldsymbol\beta)\big],
+$$
+
+donde $y_{ij} = 1$ si la observación $i$ está en la categoría $j$. Se maximiza por Newton-Raphson con la restricción de umbrales crecientes (algunos programas reparametrizan los incrementos como exponenciales para garantizarla). Los contrastes sobre $\boldsymbol\beta$ son Wald, RV o score con distribución asintótica $\chi^2$ (o $z$ para un coeficiente).
+
+### Test de Brant
+
+Se ajustan las $K-1$ regresiones logísticas binarias $\mathbb{1}(Y > j)$ por separado, obteniendo $\hat{\boldsymbol\beta}_j$. Brant (1990) derivó la covarianza conjunta de estas estimaciones (que no son independientes porque usan los mismos datos): para $j \le l$,
+
+$$
+\widehat{\mathrm{Cov}}(\hat{\boldsymbol\beta}_j, \hat{\boldsymbol\beta}_l) = (\mathbf{X}^\top\mathbf{W}_{jj}\mathbf{X})^{-1}\,\mathbf{X}^\top\mathbf{W}_{jl}\mathbf{X}\,(\mathbf{X}^\top\mathbf{W}_{ll}\mathbf{X})^{-1}, \qquad w_{jl,i} = \hat\pi_{il} - \hat\pi_{ij}\hat\pi_{il},
+$$
+
+con $\hat\pi_{ij} = \widehat{\Pr}(Y_i > j)$. Después, un Wald sobre las diferencias $\hat{\boldsymbol\beta}_1 - \hat{\boldsymbol\beta}_j$ ($j = 2, \dots, K-1$) da un estadístico $\chi^2$ con $p(K-2)$ gl, global y por predictor.
+
+### RV y score para el supuesto
+
+- **Razón de verosimilitudes** entre el modelo de odds proporcionales y uno en el que el predictor tiene un efecto distinto en cada corte ("efecto nominal"): `ordinal::nominal_test` lo hace término a término. Con un predictor categórico y ningún otro, el modelo nominal es saturado y la RV es la desvianza del modelo ordinal.
+- **Test de score** (el que imprime SAS): evalúa la pendiente de la log-verosimilitud del modelo generalizado en la estimación restringida. Peterson y Harrell (1990) advirtieron que es anticonservador (rechaza demasiado) cuando hay celdas escasas o predictores continuos.
+
+### Modelos alternativos
+
+- **Categorías adyacentes**: $\ln(\pi_{j+1}/\pi_j) = \alpha_j + \mathbf{x}^\top\boldsymbol\beta$. Compara cada categoría con la inmediatamente inferior; $e^{\beta}$ es la OR de "subir un escalón". Es un caso particular del modelo multinomial.
+- **Razón continua** (o de continuación): $\operatorname{logit}\Pr(Y > j \mid Y \ge j) = \alpha_j + \mathbf{x}^\top\boldsymbol\beta$. Modela la probabilidad de pasar de la categoría $j$ dado que se ha llegado a ella; natural para procesos secuenciales (niveles educativos, estadios de una enfermedad). Equivale a un modelo de tiempo discreto y se ajusta como una logística sobre datos expandidos. Con enlace log-log complementario coincide con el modelo acumulado con ese mismo enlace (Läärä y Matthews, 1985).
+- **Logit acumulado generalizado** y **odds proporcionales parciales** (Peterson y Harrell, 1990; Williams, 2006): pendiente distinta por corte para los predictores que la necesiten.
+
+## Requisitos y supuestos en detalle
+
+**Odds proporcionales.** Si falla, la OR común es un promedio ponderado de OR distintas según el corte y puede ocultar efectos que van en direcciones opuestas en extremos distintos de la escala (un tratamiento que reduce la mortalidad pero aumenta la discapacidad moderada). Si las OR por corte son del mismo signo y de magnitud parecida, la OR común sigue siendo un buen resumen del desplazamiento: Harrell (2015) argumenta que el modelo es útil aunque el supuesto no se cumpla exactamente, igual que el test de Wilcoxon es útil sin desplazamiento puro.
+
+**Variable latente.** El argumento latente es una motivación, no un supuesto que haya que creer: el modelo se puede justificar solo por sus probabilidades acumuladas.
+
+**Categorías escasas.** Los umbrales de categorías con muy pocas observaciones tienen ET enormes. No afectan mucho al coeficiente de interés, pero fusionar categorías a la vista de los resultados es una forma de [análisis flexible](/conceptos/crisis-replicacion/) que conviene evitar.
+
+**Linealidad, independencia y separación** se tratan como en la [regresión logística](/tests/regresion-logistica/).
+
+## Cómo comprobar los supuestos
+
+1. **Logits acumulados empíricos por corte.** Para cada predictor categórico, calcula $\operatorname{logit}\widehat{\Pr}(Y > j)$ en cada grupo y su diferencia para cada $j$. Si las diferencias son parecidas, el supuesto es plausible. Para predictores continuos, se hace por intervalos o con logísticas binarias por corte.
+2. **Logísticas binarias por corte con sus IC**, representadas en un forest. Es la versión gráfica del test de Brant y más informativa que su valor p.
+3. **Test de Brant** (`brant::brant`, `gofcat::brant.test`) o **RV frente al modelo con efectos nominales** (`ordinal::nominal_test`).
+4. **Probabilidades predichas frente a observadas** por categoría y grupo.
+5. **Residuos**: los residuos sustitutos (*surrogate residuals*; Liu y Zhang, 2018) y los cuantílicos simulados (`DHARMa` sobre modelos bayesianos o simulados) permiten gráficos diagnósticos con respuestas ordinales.
+
+<Nota tipo="cuidado">
+Con n grande, el test de Brant rechaza violaciones triviales; con n pequeño, no detecta violaciones importantes. Decide mirando la magnitud de las OR por corte y sus IC, no solo el valor p.
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+- **Violación moderada del supuesto, mismo signo**: el modelo de odds proporcionales sigue siendo una buena descripción del desplazamiento medio y suele ser más potente que las alternativas.
+- **Violación importante en un predictor**: modelo de odds proporcionales parciales (`VGAM::vglm` con `cumulative(parallel = FALSE ~ x)`, `ordinal::clm` con `nominal = ~ x`). Con categorías ordenadas pero sin estructura acumulativa clara, modelo de categorías adyacentes o multinomial.
+- **Enlace**: probit, log-log o log-log complementario cuando las colas de la latente lo justifican. La elección del enlace cambia poco los valores p y algo la interpretación.
+- **Dependencia**: modelos mixtos ordinales (`ordinal::clmm`) o bayesianos (`brms` con `family = cumulative()`).
+- **Muestras pequeñas**: IC de perfil; o el test de [Mann-Whitney](/tests/mann-whitney/) si solo hay dos grupos y ninguna covariable.
+
+## Tamaño del efecto e intervalos
+
+- **OR común acumulada** $e^{\hat\beta}$ con IC: las odds de estar por encima de cualquier punto de corte se multiplican por $e^{\hat\beta}$.
+- **Probabilidades predichas** de cada categoría por grupo: la forma más clara de comunicar el efecto.
+- **Probabilidad de superioridad** $\Pr(Y_1 > Y_0) + \tfrac12\Pr(Y_1 = Y_0)$, la misma escala que la AUC y que el estadístico de Mann-Whitney dividido por $n_1n_0$. En el ejemplo de abajo, $284.5/400 = 0.71$: una biopsia del grupo con valle bajo elegida al azar tiene un grado Banff más alto que una del grupo con valle adecuado con probabilidad 0.71 (contando los empates como medio).
+- **Diferencia de probabilidades** de una categoría o grupo de categorías clínicamente relevante (por ejemplo, independencia funcional en la escala de Rankin).
+
+## Potencia y tamaño muestral
+
+Para dos grupos de igual tamaño, Whitehead (1993) dio la aproximación
+
+$$
+N = \frac{12\,(z_{1-\alpha/2} + z_{1-\beta})^2}{(\ln\mathrm{OR})^2\,\big(1 - \sum_{j=1}^K \bar p_j^3\big)},
+$$
+
+donde $N$ es el total y $\bar p_j$ la proporción esperada de la categoría $j$ promediada entre grupos. El factor $1 - \sum\bar p_j^3$ mide la información de la escala: vale $0.75$ para dos categorías equiprobables y se acerca a 1 con muchas categorías equilibradas. Con las proporciones marginales del ejemplo ($0.25, 0.175, 0.275, 0.175, 0.125$; $\sum\bar p_j^3 = 0.049$), para detectar OR = 2.5 con potencia 0.80 y $\alpha = 0.05$: $N = 12 \times 7.85/(0.840 \times 0.951) \approx 118$, es decir 59 por grupo. `Hmisc::posamsize` implementa esta fórmula y `Hmisc::popower` da la potencia.
+
+Una consecuencia práctica: dicotomizar una escala ordinal reduce ese factor y exige más muestra. Con cinco categorías equiprobables el factor es 0.96; con dos, 0.75: se necesita en torno a un 28 % más de participantes.
+
+## Ejemplo resuelto
+
+Cuarenta biopsias hepáticas por indicación en receptores de trasplante (datos ilustrativos), una por receptor, clasificadas según el grado Banff de rechazo agudo celular: 1 = sin rechazo, 2 = indeterminado, 3 = leve, 4 = moderado y 5 = grave. En veinte receptores el nivel valle medio de tacrolimus en el mes previo fue de 5 ng/mL o más (valle adecuado) y en otros veinte, inferior a 5 ng/mL (valle bajo).
+
+<div className="tabla-desplazable">
+
+| Grado Banff | 1 | 2 | 3 | 4 | 5 | Media de los códigos |
+|---|---|---|---|---|---|---|
+| Valle adecuado (n = 20) | 7 | 5 | 5 | 2 | 1 | 2.25 |
+| Valle bajo (n = 20) | 3 | 2 | 6 | 5 | 4 | 3.25 |
+
+</div>
+
+**Paso 1. Proporciones acumuladas y logits empíricos** de estar por encima de cada corte.
+
+<div className="tabla-desplazable">
+
+| Corte | $\hat P(Y > j)$ valle adecuado | $\hat P(Y > j)$ valle bajo | logit adecuado | logit bajo | Diferencia |
+|---|---|---|---|---|---|
+| $Y > 1$ | 0.65 | 0.85 | 0.619 | 1.735 | 1.116 |
+| $Y > 2$ | 0.40 | 0.75 | −0.405 | 1.099 | 1.504 |
+| $Y > 3$ | 0.15 | 0.45 | −1.735 | −0.201 | 1.534 |
+| $Y > 4$ | 0.05 | 0.20 | −2.944 | −1.386 | 1.558 |
+
+</div>
+
+Las cuatro diferencias tienen el mismo signo y una magnitud parecida (1.12 a 1.56). La del último corte se apoya en una sola biopsia con rechazo grave en el grupo de valle adecuado. Las logísticas binarias por corte dan esas mismas pendientes con ET 0.78, 0.69, 0.77 y 1.17: intervalos que se solapan ampliamente.
+
+**Paso 2. Modelo de odds proporcionales** (logit acumulado, $\Pr(Y \le j) = F(\theta_j - \beta\cdot\text{valle bajo})$):
+
+- $\hat\beta = 1.428$ (ET 0.604), $z = 2.37$, $p = 0.018$. OR común $= e^{1.428} = 4.17$ (IC 95 % 1.28 a 13.62).
+- Umbrales: $\hat\theta_1 = -0.535$, $\hat\theta_2 = 0.346$, $\hat\theta_3 = 1.655$, $\hat\theta_4 = 2.842$.
+- $\ell = -59.902$; modelo nulo $\ell_0 = -62.863$; RV $= 2(62.863 - 59.902) = 5.92$, gl = 1, $p = 0.015$.
+
+**Paso 3. Probabilidades predichas.** Para el grupo con valle bajo, $\Pr(Y \le 1) = F(-0.535 - 1.428) = F(-1.963) = 0.123$; $\Pr(Y \le 2) = F(-1.082) = 0.253$; $\Pr(Y \le 3) = F(0.227) = 0.556$; $\Pr(Y \le 4) = F(1.414) = 0.804$. Restando: 0.123, 0.130, 0.303, 0.248 y 0.196 para los grados 1 a 5. Para el grupo con valle adecuado: 0.369, 0.216, 0.254, 0.105 y 0.055. La probabilidad de rechazo moderado o grave pasa del 16 % al 44 %.
+
+**Paso 4. Supuesto de odds proporcionales.**
+
+- Brant: $\chi^2(3) = 0.43$, $p = 0.93$.
+- RV frente al modelo con efectos por corte (aquí el saturado, $\ell = -59.702$): $2(59.902 - 59.702) = 0.40$, gl = 3, $p = 0.94$.
+
+No hay evidencia contra el supuesto, aunque con 40 observaciones la potencia de ambos tests es baja.
+
+**Paso 5. Comparación con otros análisis.** Mann-Whitney: $U = 284.5$, $p = 0.020$. t de Student sobre los códigos 1–5: $t(38) = 2.49$, $p = 0.017$. Modelo de razón continua: OR = 3.02, $p = 0.019$. Categorías adyacentes: OR por escalón = 1.85, $p = 0.024$. Probit ordinal: $\hat\beta = 0.824$, $p = 0.017$.
+
+**Interpretación.** En los receptores con valle bajo, las odds de un grado Banff por encima de cualquier punto de la escala fueron unas cuatro veces mayores (OR 4.2; IC 95 % 1.3 a 13.6). En estos datos todos los análisis coinciden; el ordinal es el que no necesita suponer que los grados están equiespaciados y el único que da probabilidades por grado. Al ser datos observacionales, la asociación no establece que el nivel bajo cause el rechazo: los receptores con valle bajo pueden diferir en otros aspectos.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: odds proporcionales, supuesto y modelos alternativos">
+<Fragment slot="python">
+
+```python
+# pip install numpy pandas statsmodels scipy
+import numpy as np
+import pandas as pd
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+from statsmodels.miscmodels.ordinal_model import OrderedModel
+from scipy import stats
+
+# Grado Banff: 1 sin rechazo, 2 indeterminado, 3 leve, 4 moderado, 5 grave
+adecuado = [1, 2, 3, 3, 3, 3, 2, 3, 1, 1, 1, 2, 1, 4, 1, 5, 4, 1, 2, 2]   # valle de 5 ng/mL o más
+bajo     = [2, 1, 5, 4, 3, 4, 5, 3, 5, 3, 3, 4, 1, 3, 5, 2, 3, 4, 1, 4]   # valle por debajo de 5 ng/mL
+y = np.array(adecuado + bajo)
+grupo = np.repeat([0, 1], 20)             # 1 = valle bajo
+
+# Odds proporcionales: P(Y <= j) = F(theta_j - beta * grupo)
+m = OrderedModel(y, grupo[:, None].astype(float), distr="logit").fit(method="bfgs", disp=0)
+print(m.summary())                        # beta = 1.4282 (0.604), z = 2.366
+print(m.model.transform_threshold_params(m.params)[1:-1])   # -0.535 0.346 1.655 2.842
+print(np.exp(m.params[0]), np.exp(m.conf_int()[0]))   # 4.17 [1.28 13.62]
+
+# Razón de verosimilitudes frente al modelo nulo y frente al saturado
+n_j = np.bincount(y, minlength=6)[1:]
+ll0 = np.sum(n_j * np.log(n_j / 40))
+G2 = 2 * (m.llf - ll0)
+print(m.llf, ll0, G2, stats.chi2.sf(G2, 1))          # -59.902 -62.863 5.92 0.0150
+c0 = np.bincount(y[grupo == 0], minlength=6)[1:]
+c1 = np.bincount(y[grupo == 1], minlength=6)[1:]
+ll_sat = np.sum(c0 * np.log(c0 / 20)) + np.sum(c1 * np.log(c1 / 20))
+print(2 * (ll_sat - m.llf), stats.chi2.sf(2 * (ll_sat - m.llf), 3))   # 0.40 0.940
+
+# Logísticas binarias por corte (comprobación del supuesto)
+X = sm.add_constant(grupo.astype(float))
+ajustes = [sm.Logit((y > j).astype(float), X).fit(disp=0) for j in range(1, 5)]
+for j, r in enumerate(ajustes, 1):
+    print(j, r.params[1].round(3), r.bse[1].round(3))  # 1.116 1.504 1.534 1.558
+
+# Test de Brant con la covarianza conjunta de las logísticas por corte
+K1, k = 4, X.shape[1]
+pis = [r.predict() for r in ajustes]
+V = np.zeros((K1 * k, K1 * k))
+for a in range(K1):
+    for b in range(K1):
+        w = pis[max(a, b)] - pis[a] * pis[b]
+        Ia = np.linalg.inv(X.T @ (X * (pis[a] * (1 - pis[a]))[:, None]))
+        Ib = np.linalg.inv(X.T @ (X * (pis[b] * (1 - pis[b]))[:, None]))
+        V[a*k:(a+1)*k, b*k:(b+1)*k] = Ia @ X.T @ (X * w[:, None]) @ Ib
+pend = np.array([r.params[1] for r in ajustes]); idx = [a * k + 1 for a in range(K1)]
+D = np.hstack([np.ones((K1 - 1, 1)), -np.eye(K1 - 1)])
+dif = D @ pend
+W = dif @ np.linalg.solve(D @ V[np.ix_(idx, idx)] @ D.T, dif)
+print(W, stats.chi2.sf(W, K1 - 1))                   # 0.43 0.93
+
+# Modelo de razón continua: logit P(Y > j | Y >= j), con datos expandidos
+filas = [dict(corte=j, sube=int(yi > j), grupo=gi)
+         for yi, gi in zip(y, grupo) for j in range(1, 5) if yi >= j]
+cr = smf.logit("sube ~ C(corte) + grupo", data=pd.DataFrame(filas)).fit(disp=0)
+print(np.exp(cr.params["grupo"]), cr.pvalues["grupo"])   # 3.02 0.0188
+
+# Comparación con Mann-Whitney y con la t sobre los códigos
+print(stats.mannwhitneyu(bajo, adecuado))            # U = 284.5, p = 0.0198
+print(stats.ttest_ind(bajo, adecuado))               # t = 2.486, p = 0.0174
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("MASS", "ordinal", "brant", "VGAM", "Hmisc"))
+# Grado Banff: 1 sin rechazo, 2 indeterminado, 3 leve, 4 moderado, 5 grave
+adecuado <- c(1, 2, 3, 3, 3, 3, 2, 3, 1, 1, 1, 2, 1, 4, 1, 5, 4, 1, 2, 2)
+bajo     <- c(2, 1, 5, 4, 3, 4, 5, 3, 5, 3, 3, 4, 1, 3, 5, 2, 3, 4, 1, 4)
+d <- data.frame(y = factor(c(adecuado, bajo), levels = 1:5, ordered = TRUE),
+                grupo = rep(0:1, each = 20))   # 1 = valle por debajo de 5 ng/mL
+
+library(MASS)
+m <- polr(y ~ grupo, data = d, Hess = TRUE)
+summary(m)                     # grupo 1.428 (0.604); umbrales -0.535 0.346 1.655 2.842
+exp(cbind(OR = coef(m), confint(m)))      # IC de perfil
+brant::brant(m)                # Brant: X2 = 0.43, df = 3, p = 0.93 (aprox.)
+predict(m, newdata = data.frame(grupo = 0:1), type = "probs")
+
+library(ordinal)
+m2 <- clm(y ~ grupo, data = d, link = "logit")
+summary(m2)
+nominal_test(m2)               # RV frente a efecto nominal: 0.40, df = 3, p = 0.94
+anova(clm(y ~ 1, data = d), m2)           # RV = 5.92, p = 0.015
+
+# Categorías adyacentes y razón continua (VGAM)
+library(VGAM)
+vglm(y ~ grupo, family = acat(parallel = TRUE), data = d)
+vglm(y ~ grupo, family = cratio(parallel = TRUE), data = d)
+# Odds proporcionales parciales: cumulative(parallel = FALSE ~ grupo)
+
+# Tamaño muestral (Whitehead, 1993)
+Hmisc::posamsize(p = c(0.25, 0.175, 0.275, 0.175, 0.125), odds.ratio = 2.5,
+                 alpha = 0.05, power = 0.80)   # total aprox. 118
+```
+
+</Fragment>
+</Codigo>
+
+En VGAM, `cratio` modela $\Pr(Y > j \mid Y \ge j)$ y `acat` el logaritmo del cociente entre categorías consecutivas; revisa el signo de los coeficientes en la salida, porque la orientación por defecto puede ser la contraria a la de este texto.
+
+## Cómo reportarlo
+
+> El grado Banff de rechazo agudo celular (cinco categorías, de sin rechazo a grave) se analizó con una regresión logística ordinal de odds proporcionales. Un nivel valle medio de tacrolimus inferior a 5 ng/mL en el mes previo a la biopsia se asoció con grados más altos (OR común = 4.17, IC 95 % [1.28, 13.62], $z = 2.37$, $p = .018$; RV $\chi^2(1) = 5.92$, $p = .015$). La probabilidad predicha de rechazo moderado o grave fue del 44 % con valle bajo frente al 16 % con valle de 5 ng/mL o más. No hubo evidencia contra el supuesto de odds proporcionales (Brant $\chi^2(3) = 0.43$, $p = .93$), y las OR de las regresiones binarias por punto de corte (3.1 a 4.8) apuntaron en la misma dirección.
+
+No omitas: la parametrización (qué indica un coeficiente positivo); el enlace; la comprobación del supuesto con las OR por corte, no solo un valor p; las probabilidades predichas por categoría; la distribución completa de la respuesta por grupo (tabla o gráfico apilado).
+
+## Errores frecuentes
+
+1. **Analizar ítems Likert sueltos como métricos** (t, ANOVA, regresión lineal). Liddell y Kruschke (2018) mostraron con ejemplos reales y simulaciones que esto produce falsas alarmas, efectos perdidos e incluso **inversiones** del signo del efecto, sobre todo cuando las varianzas latentes difieren entre grupos o la respuesta se concentra en un extremo. Las medias de escalas compuestas por muchos ítems se acercan más a la continuidad, pero el problema no desaparece del todo.
+2. **Dicotomizar la escala** ("rechazo relevante" = moderado o grave) y aplicar una logística: se pierde información y el resultado depende del corte elegido.
+3. **Malinterpretar el signo** al cambiar de programa (R frente a SAS o SPSS).
+4. **Usar el test de score de SAS como juez único** del supuesto con datos dispersos.
+5. **Ignorar una violación grave** con efectos opuestos en extremos de la escala.
+6. **Fusionar categorías tras ver los datos** hasta que el supuesto "se cumple".
+7. **Interpretar la OR como cociente de medias** o como cambio en puntos de la escala.
+
+## Variantes, extensiones y estado del arte
+
+- **Modelos acumulados con otros enlaces**: probit (latente normal), log-log complementario (relacionado con riesgos proporcionales en tiempo agrupado), cauchit (colas pesadas).
+- **Modelos de localización-escala** (`ordinal::clm` con `scale = ~ x`): permiten que un predictor cambie la dispersión de la latente además de su posición, la situación en que Liddell y Kruschke muestran que el análisis métrico falla.
+- **Mixtos y bayesianos**: `ordinal::clmm`, `brms` con `cumulative`, `sratio`, `cratio` y `acat`, con efectos por categoría opcionales (Bürkner y Vuorre, 2019).
+- **Respuestas casi continuas**: Liu, Shepherd, Li y Harrell (2017) propusieron usar modelos de probabilidad acumulada (`rms::orm`) para respuestas continuas, como alternativa semiparamétrica a la regresión lineal que es invariante a transformaciones monótonas de la respuesta.
+- **Ensayos clínicos**: el análisis de desplazamiento sobre la escala de Rankin con odds proporcionales es estándar en ictus; también la "win ratio" y la probabilidad de superioridad como medidas alternativas.
+
+## Uso en la literatura
+
+En los ensayos de ictus, el análisis ordinal de la escala de Rankin modificada es habitual como análisis principal o secundario. En psicología y educación, la mayoría de los análisis de ítems Likert siguen siendo métricos, aunque crece el uso de modelos ordinales, especialmente bayesianos. En ciencias sociales y medicina el modelo de odds proporcionales es el ordinal más usado, y la comprobación del supuesto suele reducirse al test de Brant o al de score.
+
+## Referencias
+
+- Agresti, A. (2010). *Analysis of ordinal categorical data* (2.ª ed.). Wiley.
+- Brant, R. (1990). Assessing proportionality in the proportional odds model for ordinal logistic regression. *Biometrics, 46*(4), 1171–1178.
+- Bürkner, P.-C., & Vuorre, M. (2019). Ordinal regression models in psychology: A tutorial. *Advances in Methods and Practices in Psychological Science, 2*(1), 77–101.
+- Harrell, F. E. (2015). *Regression modeling strategies* (2.ª ed.). Springer.
+- Läärä, E., & Matthews, J. N. S. (1985). The equivalence of two models for ordinal data. *Biometrika, 72*(1), 206–207.
+- Liddell, T. M., & Kruschke, J. K. (2018). Analyzing ordinal data with metric models: What could possibly go wrong? *Journal of Experimental Social Psychology, 79*, 328–348.
+- Liu, D., & Zhang, H. (2018). Residuals and diagnostics for ordinal regression models: A surrogate approach. *Journal of the American Statistical Association, 113*(522), 845–854.
+- Liu, Q., Shepherd, B. E., Li, C., & Harrell, F. E. (2017). Modeling continuous response variables using ordinal regression. *Statistics in Medicine, 36*(27), 4316–4335.
+- McCullagh, P. (1980). Regression models for ordinal data. *Journal of the Royal Statistical Society: Series B, 42*(2), 109–142.
+- Peterson, B., & Harrell, F. E. (1990). Partial proportional odds models for ordinal response variables. *Journal of the Royal Statistical Society: Series C (Applied Statistics), 39*(2), 205–217.
+- Walker, S. H., & Duncan, D. B. (1967). Estimation of the probability of an event as a function of several independent variables. *Biometrika, 54*(1–2), 167–179.
+- Whitehead, J. (1993). Sample size calculations for ordered categorical data. *Statistics in Medicine, 12*(24), 2257–2271.
+- Williams, R. (2006). Generalized ordered logit/partial proportional odds models for ordinal dependent variables. *The Stata Journal, 6*(1), 58–82.

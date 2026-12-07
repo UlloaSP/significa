@@ -1,0 +1,577 @@
+---
+titulo: "ANOVA factorial (dos o más factores entre sujetos)"
+corto: "ANOVA factorial"
+alias: ["two-way ANOVA", "factorial ANOVA", "ANOVA de dos vías", "ANOVA de dos factores", "ANOVA multifactorial"]
+familia: factoriales
+orden: 10
+tipo: paramétrico
+anio: 1923
+autores: "Ronald A. Fisher y Winifred A. Mackenzie (1923); teoría del diseño factorial de Fisher (1926, 1935) y Frank Yates (1933–1937)"
+pregunta: "¿Cómo influyen dos o más factores en la media de una respuesta continua, por separado y en combinación?"
+resumen: "Descompone la variabilidad de una respuesta continua en efectos principales de cada factor y en su interacción. Supone residuos independientes, aproximadamente normales y con la misma varianza en todas las celdas; con datos desequilibrados exige elegir explícitamente el tipo de suma de cuadrados."
+respuesta: "Cuantitativa continua (intervalo o razón)"
+escala: [continua]
+predictor: "Dos o más factores categóricos cruzados, de efectos fijos"
+diseno: "Entre sujetos; todas las combinaciones de niveles (celdas) observadas, idealmente con el mismo n por celda"
+uso: 5
+usoNota: "Es el análisis por defecto de los experimentos con varios factores en psicología, agronomía, biología y ciencias de la salud; los programas estadísticos generalistas lo traen desde sus primeras versiones."
+requisitos:
+  - texto: "Observaciones independientes dentro de cada celda y entre celdas"
+    critico: true
+    comprobar: "Por diseño: aleatorización de las unidades a las celdas, sin medidas repetidas, sin agrupamiento (aulas, camadas, parcelas) que no esté en el modelo."
+    siFalla: "Modelos lineales mixtos con efectos aleatorios para el agrupamiento; ANOVA de medidas repetidas o diseño mixto si hay factores intrasujeto."
+  - texto: "Respuesta cuantitativa medida en escala de intervalo o razón"
+    critico: true
+    comprobar: "Por la naturaleza de la variable. Una escala Likert de un solo ítem no es continua."
+    siFalla: "Regresión ordinal con los mismos factores e interacción; ANOVA de rangos alineados (ART) como alternativa no paramétrica."
+  - texto: "Factores categóricos, cruzados y de efectos fijos (los niveles son los que interesan, no una muestra de niveles)"
+    critico: true
+    comprobar: "Por el diseño: cada nivel de un factor aparece combinado con cada nivel del otro; los niveles no se han muestreado de una población de niveles."
+    siFalla: "Si un factor es aleatorio (centros, lotes), modelo mixto; si los factores están anidados, ANOVA jerárquico o mixto."
+  - texto: "Todas las celdas observadas, con al menos dos observaciones en la mayoría para estimar el error"
+    critico: true
+    comprobar: "Tabla de frecuencias por celda antes de ajustar."
+    siFalla: "Con celdas vacías las hipótesis de tipo III dejan de ser estimables; reformula el modelo (fusiona niveles, modelo de una vía sobre las celdas existentes con contrastes específicos)."
+  - texto: "Residuos con distribución aproximadamente normal"
+    critico: false
+    comprobar: "Gráfico QQ de los residuos del modelo completo (no de la respuesta bruta)."
+    siFalla: "Con n moderado y celdas equilibradas el F es robusto; ante asimetría fuerte o atípicos, transformación, ART, modelos lineales generalizados o regresión robusta."
+  - texto: "Homocedasticidad: misma varianza residual en todas las celdas"
+    critico: true
+    comprobar: "Residuos frente a ajustados, DE por celda, test de Levene o Brown-Forsythe sobre las celdas."
+    siFalla: "Errores típicos robustos a la heterocedasticidad (HC3) en el modelo lineal, mínimos cuadrados ponderados o modelos con varianza por celda (gls); el problema es grave si los n de las celdas son desiguales."
+  - texto: "Sin atípicos influyentes"
+    critico: false
+    comprobar: "Residuos estudentizados y distancia de Cook; inspección de cada celda con cajas o puntos."
+    siFalla: "Verifica si son errores de registro; análisis de sensibilidad con y sin ellos; métodos robustos (medias recortadas de Wilcox) o ART."
+  - texto: "Con celdas de tamaño desigual: tipo de suma de cuadrados y codificación de contrastes elegidos y declarados"
+    critico: true
+    comprobar: "Tabla de n por celda; revisar qué tipo calcula el programa y qué codificación usa para los factores."
+    siFalla: "Tipo II si no hay interacción relevante; tipo III solo con codificación suma-a-cero; o comparar medias marginales estimadas directamente."
+efecto: "η² parcial y η² generalizado; ω² parcial (menos sesgado); f de Cohen; diferencias de medias de efectos simples y contrastes de interacción con IC 95 %"
+alternativas: ["art-anova", "scheirer-ray-hare", "anova-una-via", "anova-welch", "regresion-lineal", "modelos-mixtos", "contrastes-planificados", "tukey-hsd"]
+graficas: ["Interaccion", "Cajas", "MediasIC", "Dispersion", "QQ", "Forest", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Interaccion from "../../components/graficas/Interaccion.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import QQ from "../../components/graficas/QQ.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Potencia from "../../components/graficas/Potencia.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const ajustados = [11.5, 11.5, 11.5, 11.5, 14.5, 14.5, 14.5, 14.5, 15.5, 15.5, 15.5, 15.5, 12.5, 12.5, 12.5, 12.5, 18.5, 18.5, 18.5, 18.5, 23.5, 23.5, 23.5, 23.5];
+export const observados = [10, 12, 11, 13, 12, 15, 14, 17, 15, 16, 15, 16, 11, 14, 12, 13, 17, 21, 18, 18, 22, 25, 24, 23];
+export const residuos = observados.map((y, i) => y - ajustados[i]);
+
+## Qué pregunta responde
+
+Un ANOVA factorial analiza un experimento u observación en el que la respuesta depende de dos o más factores categóricos cruzados: cada nivel de un factor aparece combinado con cada nivel del otro. Con dos factores, A con $a$ niveles y B con $b$ niveles, hay $a \times b$ **celdas**, y el análisis responde a tres preguntas a la vez:
+
+1. ¿Difieren las medias de la respuesta entre los niveles de A, promediando sobre B? (efecto principal de A)
+2. ¿Difieren entre los niveles de B, promediando sobre A? (efecto principal de B)
+3. ¿Depende el efecto de A del nivel de B? (interacción A × B)
+
+La tercera pregunta es la razón de ser del diseño. Un agrónomo quiere saber si el abono nitrogenado rinde más cuando se riega más; un farmacólogo, si un fármaco funciona distinto según el sexo; una psicóloga, si la presión de tiempo empeora la memoria solo en tareas difíciles; un ecólogo, si el efecto de la temperatura sobre el crecimiento de una larva cambia con la disponibilidad de alimento. En todos los casos, la conclusión interesante es del tipo «depende».
+
+Respecto a hacer un experimento por factor, el diseño factorial tiene dos ventajas que Fisher subrayó en 1926 y 1935. Primero, **eficiencia**: cada observación informa sobre todos los factores a la vez, porque cada efecto principal se estima promediando sobre los niveles de los demás. Segundo, **amplitud de inferencia**: el efecto de A se estima en un rango de condiciones (los niveles de B), no en una sola, lo que hace la conclusión más generalizable.
+
+Si solo tienes un factor, la página que necesitas es la de [ANOVA de una vía](/tests/anova-una-via/). Si añades una covariable continua, la de [ANCOVA](/tests/ancova/). Si las mismas unidades se miden en varias condiciones, mira [ANOVA de medidas repetidas](/tests/anova-medidas-repetidas/) o [modelos lineales mixtos](/tests/modelos-mixtos/).
+
+## Gráficas habituales
+
+Todas las gráficas usan el mismo caso, con datos ilustrativos: 24 receptores de trasplante hepático cuyos injertos proceden de tres tipos de donante (muerte encefálica con criterios estándar, muerte encefálica con criterios expandidos y asistolia controlada) y se preservaron con almacenamiento estático en frío o con perfusión hipotérmica oxigenada (HOPE), cuatro receptores por combinación. La respuesta es la estancia hospitalaria tras el trasplante, en días.
+
+<Galeria>
+
+<Interaccion titulo="Estancia media por tipo de donante y técnica de preservación" nivelesA={["ME estándar", "ME expandido", "Asistolia"]} lineas={[{ nombre: "HOPE", medias: [11.5, 14.5, 15.5], ee: [0.73, 0.73, 0.73] }, { nombre: "Frío", medias: [12.5, 18.5, 23.5], ee: [0.73, 0.73, 0.73] }]} etiquetaX="Tipo de donante" etiquetaY="Estancia (días)" pie="Gráfico de interacción: una línea por técnica y el donante, ordenado por riesgo, en el eje horizontal. Las barras son ±1.96 errores típicos calculados con la varianza de error común. Líneas paralelas indicarían que la ventaja de la HOPE es la misma con cualquier donante; aquí divergen, porque la diferencia crece con el riesgo del donante. Como no se cruzan, la interacción es ordinal. Que dos barras se solapen no dice si la interacción es significativa." />
+
+<Cajas titulo="Estancia por celda: injertos con HOPE" grupos={[{ nombre: "HOPE, ME estándar", valores: [10, 12, 11, 13] }, { nombre: "HOPE, ME expandido", valores: [12, 15, 14, 17] }, { nombre: "HOPE, asistolia", valores: [15, 16, 15, 16] }]} etiquetaY="Estancia (días)" pie="Datos crudos de cada combinación. Con cuatro pacientes por celda, una caja es poco más que los puntos y aparenta una precisión que no existe. Sirve para ver que ninguna celda tiene un atípico ni una dispersión desproporcionada." />
+
+<Cajas titulo="Estancia por celda: injertos con frío estático" grupos={[{ nombre: "Frío, ME estándar", valores: [11, 14, 12, 13] }, { nombre: "Frío, ME expandido", valores: [17, 21, 18, 18] }, { nombre: "Frío, asistolia", valores: [22, 25, 24, 23] }]} etiquetaY="Estancia (días)" pie="Las dispersiones son parecidas a las de los injertos con HOPE aunque las medias son mayores: no hay indicios de que la varianza crezca con la media." />
+
+<MediasIC titulo="Medias de celda con IC 95 % (error común)" grupos={[{ nombre: "H-MEe", media: 11.5, li: 9.97, ls: 13.03 }, { nombre: "H-MEx", media: 14.5, li: 12.97, ls: 16.03 }, { nombre: "H-As", media: 15.5, li: 13.97, ls: 17.03 }, { nombre: "F-MEe", media: 12.5, li: 10.97, ls: 14.03 }, { nombre: "F-MEx", media: 18.5, li: 16.97, ls: 20.03 }, { nombre: "F-As", media: 23.5, li: 21.97, ls: 25.03 }]} etiquetaY="Estancia (días)" pie="H: HOPE; F: frío; MEe y MEx: muerte encefálica con criterios estándar o expandidos; As: asistolia. Media ± 1.53 días en cada celda, con la varianza de error común en lugar de la DE de cada celda: supone homocedasticidad, como el propio ANOVA." />
+
+<Dispersion titulo="Residuos frente a valores ajustados" x={ajustados} y={observados} modo="residuos" pie="Cada punto es un paciente: su estancia menos la media de su celda. Los ajustados son las seis medias de celda, de ahí las columnas. Preocuparía una columna mucho más ancha que las demás o un embudo (anchura que crece con la media); aquí las anchuras son parecidas." />
+
+<QQ titulo="Gráfico QQ de los residuos del modelo con interacción" valores={residuos} etiquetaY="Residuos (días)" pie="Si los residuos fueran normales, seguirían la diagonal. Lo hacen dentro de la banda; los escalones se deben a que la estancia se cuenta en días enteros." />
+
+<Forest titulo="Diferencia frío − HOPE por tipo de donante y contraste de interacción" filas={[{ etiqueta: "Frío − HOPE, ME estándar", est: 1, li: -1.16, ls: 3.16 }, { etiqueta: "Frío − HOPE, ME expandido", est: 4, li: 1.84, ls: 6.16 }, { etiqueta: "Frío − HOPE, asistolia", est: 8, li: 5.84, ls: 10.16 }, { etiqueta: "Interacción: asistolia − ME estándar", est: 7, li: 3.95, ls: 10.05, resumen: true }]} etiquetaX="Diferencia de estancia (días) con IC 95 %" pie="Días de estancia de más con frío respecto a HOPE en cada tipo de donante (efectos simples). El rombo es el contraste de interacción, la diferencia entre la primera y la tercera fila: es la prueba correcta de que la diferencia entre técnicas no es la misma con donantes en asistolia que con donantes ME estándar. Muestra magnitudes con su incertidumbre en lugar de una cadena de valores p." />
+
+<DistribucionNula titulo="Distribución F(2, 18) bajo H₀ de no interacción" dist="f" gl={2} gl2={18} observado={11.68} pie="Valores que tomaría el F de la interacción si la diferencia entre técnicas fuera la misma con los tres tipos de donante. El valor crítico al 5 % es 3.55; el F observado, 11.68, deja a su derecha un área de 0.00056, que es el valor p." />
+
+</Galeria>
+
+## Origen e historia
+
+La primera tabla de análisis de la varianza publicada es precisamente de un experimento factorial. Fisher y Mackenzie (1923) analizaron la respuesta de doce variedades de patata a distintos tratamientos de abonado en la estación experimental de Rothamsted. Fisher formalizó después el análisis de la varianza en *Statistical Methods for Research Workers* (1925) y defendió los experimentos factoriales frente a la regla de «una variable cada vez» en «The arrangement of field experiments» (1926) y en *The Design of Experiments* (1935).
+
+Frank Yates, su colaborador en Rothamsted, desarrolló la teoría práctica: el algoritmo para diseños $2^k$, la confusión de interacciones con bloques (1933) y la monografía *The design and analysis of factorial experiments* (1937). Yates (1934) también abordó el problema que más tinta ha hecho correr desde entonces: qué hacer cuando las celdas tienen tamaños distintos. Propuso el «método de los cuadrados ponderados de las medias», que contrasta medias marginales no ponderadas y es el antecedente directo de la suma de cuadrados de tipo III.
+
+Durante décadas, el cálculo con datos desequilibrados fue un asunto de fórmulas especiales. La llegada del modelo lineal general y de programas como SAS (con PROC GLM y su terminología de tipos I a IV) convirtió el problema en una elección entre hipótesis. Herr (1986) relata los primeros treinta años de esa discusión; Nelder (1977) y, después, Langsrud (2003) defendieron el principio de marginalidad y el tipo II frente al tipo III, una controversia que sigue abierta.
+
+## Intuición
+
+Con dos factores, la tabla de medias de las celdas lo resume todo. Imagina injertos hepáticos de tres tipos de donante preservados con dos técnicas, con estas medias de estancia hospitalaria (días):
+
+<div className="tabla-desplazable">
+
+| | ME estándar | ME expandido | Asistolia | Media de fila |
+|---|---|---|---|---|
+| HOPE | 11.5 | 14.5 | 15.5 | 13.83 |
+| Frío | 12.5 | 18.5 | 23.5 | 18.17 |
+| Media de columna | 12.0 | 16.5 | 19.5 | 16.0 |
+
+</div>
+
+Las medias de fila resumen el efecto principal de la preservación: en promedio sobre los tres tipos de donante, la estancia es 4.33 días más larga con frío que con HOPE. Las medias de columna resumen el efecto principal del tipo de donante. Si los dos factores actuaran por separado, sumando su contribución, cada media de celda se predeciría con la media global más el efecto de su fila más el efecto de su columna. Lo que sobra al restar esa predicción aditiva es la **interacción**. Aquí, la diferencia entre frío y HOPE es de 1 día con donantes ME estándar, de 4 con criterios expandidos y de 8 con asistolia: la ventaja de la HOPE crece con el riesgo del donante, y la predicción aditiva falla de forma sistemática.
+
+En un gráfico de interacción, con el tipo de donante en el eje horizontal y una línea por técnica, la ausencia de interacción se ve como líneas paralelas. Aquí las líneas se separan conforme aumenta el riesgo del donante.
+
+El ANOVA convierte esta lectura en contrastes. Cada efecto (A, B, A × B) tiene una suma de cuadrados que mide cuánto se alejan de cero sus estimaciones, y se compara con la variabilidad dentro de las celdas, que es puro ruido si el modelo es correcto. Si un efecto es nulo, su cuadrado medio estima la misma varianza que el error y el cociente F ronda 1; si es real, F crece.
+
+## Hipótesis
+
+El modelo de dos factores con interacción, para la observación $k$ de la celda $(i, j)$, es
+
+$$
+y_{ijk} = \mu + \alpha_i + \beta_j + (\alpha\beta)_{ij} + \varepsilon_{ijk}, \qquad \varepsilon_{ijk} \sim \mathcal{N}(0, \sigma^2) \text{ independientes},
+$$
+
+con $i = 1, \dots, a$; $j = 1, \dots, b$; $k = 1, \dots, n_{ij}$. Los parámetros no están identificados sin restricciones; las habituales son las de **suma cero**: $\sum_i \alpha_i = 0$, $\sum_j \beta_j = 0$, $\sum_i (\alpha\beta)_{ij} = 0$ para cada $j$ y $\sum_j (\alpha\beta)_{ij} = 0$ para cada $i$. Con ellas, $\mu$ es la media no ponderada de las medias de celda $\mu_{ij}$, $\alpha_i = \bar\mu_{i\cdot} - \mu$ es la desviación de la media marginal de la fila $i$ y $(\alpha\beta)_{ij} = \mu_{ij} - \bar\mu_{i\cdot} - \bar\mu_{\cdot j} + \mu$.
+
+Las tres hipótesis nulas son:
+
+$$
+H_0^{A}: \alpha_1 = \dots = \alpha_a = 0 \quad (\bar\mu_{1\cdot} = \dots = \bar\mu_{a\cdot})
+$$
+
+$$
+H_0^{B}: \beta_1 = \dots = \beta_b = 0 \quad (\bar\mu_{\cdot 1} = \dots = \bar\mu_{\cdot b})
+$$
+
+$$
+H_0^{AB}: (\alpha\beta)_{ij} = 0 \ \text{para todo } i, j \quad (\mu_{ij} - \mu_{i'j} = \mu_{ij'} - \mu_{i'j'} \ \text{para todo } i, i', j, j')
+$$
+
+Las alternativas son la negación de cada nula: al menos una media marginal distinta, o al menos un contraste de interacción distinto de cero. Son alternativas **ómnibus** y no direccionales; el F no tiene versión unilateral salvo cuando el efecto tiene 1 gl, en cuyo caso equivale a un $t^2$ y se puede contrastar una dirección concreta con el $t$ correspondiente. Las preguntas direccionales ("la HOPE acorta más la estancia con donantes en asistolia que con donantes ME estándar") se formulan mejor como [contrastes planificados](/tests/contrastes-planificados/).
+
+<Nota tipo="cuidado">
+En un diseño desequilibrado, las hipótesis sobre efectos principales que contrasta el programa dependen del tipo de suma de cuadrados. Las formulaciones de arriba, con medias marginales no ponderadas, corresponden al tipo III con codificación suma-a-cero. El tipo I contrasta medias ponderadas por los tamaños de celda, y el tipo II, una hipótesis que depende de esos tamaños de forma menos transparente.
+</Nota>
+
+## Estadístico de contraste
+
+### Diseño equilibrado
+
+Con $n$ observaciones por celda y $N = abn$, las sumas de cuadrados son ortogonales y suman la total:
+
+$$
+SS_T = \sum_{i,j,k} (y_{ijk} - \bar y_{\cdot\cdot\cdot})^2 = SS_A + SS_B + SS_{AB} + SS_E,
+$$
+
+$$
+SS_A = bn \sum_i (\bar y_{i\cdot\cdot} - \bar y_{\cdot\cdot\cdot})^2, \qquad SS_B = an \sum_j (\bar y_{\cdot j \cdot} - \bar y_{\cdot\cdot\cdot})^2,
+$$
+
+$$
+SS_{AB} = n \sum_{i,j} (\bar y_{ij\cdot} - \bar y_{i\cdot\cdot} - \bar y_{\cdot j\cdot} + \bar y_{\cdot\cdot\cdot})^2, \qquad SS_E = \sum_{i,j,k} (y_{ijk} - \bar y_{ij\cdot})^2.
+$$
+
+Aquí $\bar y_{ij\cdot}$ es la media de la celda, $\bar y_{i\cdot\cdot}$ la de la fila, $\bar y_{\cdot j \cdot}$ la de la columna y $\bar y_{\cdot\cdot\cdot}$ la global. Un atajo útil: $SS_{AB} = SS_{\text{celdas}} - SS_A - SS_B$, con $SS_{\text{celdas}} = n \sum_{i,j} (\bar y_{ij\cdot} - \bar y_{\cdot\cdot\cdot})^2$.
+
+Los [grados de libertad](/conceptos/grados-libertad/) (gl, el número de piezas de información independientes que entran en cada suma) son $a - 1$, $b - 1$, $(a-1)(b-1)$ y $ab(n-1)$. Cada cuadrado medio es $MS = SS/\text{gl}$ y los estadísticos son
+
+$$
+F_A = \frac{MS_A}{MS_E}, \qquad F_B = \frac{MS_B}{MS_E}, \qquad F_{AB} = \frac{MS_{AB}}{MS_E}.
+$$
+
+**Distribución bajo $H_0$.** Si los errores son normales, independientes y homocedásticos, $SS_E/\sigma^2 \sim \chi^2_{ab(n-1)}$, y bajo la nula de un efecto su $SS/\sigma^2 \sim \chi^2_{\text{gl}}$, independiente de $SS_E$ (teorema de Cochran). El cociente de dos ji cuadrado independientes divididas por sus gl es una F de Snedecor, así que $F_{AB} \sim F_{(a-1)(b-1),\, ab(n-1)}$. Bajo la alternativa, el numerador sigue una ji cuadrado no central y F una F no central con parámetro $\lambda = \sum (\text{efectos})^2 \cdot n_{\text{efectivo}}/\sigma^2$. El [valor p](/conceptos/valor-p/), la probabilidad de obtener un F igual o mayor que el observado si $H_0$ fuera cierta, es el área de la cola derecha.
+
+Los cuadrados medios esperados aclaran por qué el denominador es $MS_E$ con factores fijos: $E[MS_E] = \sigma^2$ y $E[MS_{AB}] = \sigma^2 + n \sum_{ij} (\alpha\beta)_{ij}^2/[(a-1)(b-1)]$. Si alguno de los factores fuera aleatorio, el denominador correcto para el efecto principal del factor fijo sería $MS_{AB}$; es la razón de que los modelos con factores aleatorios se traten hoy como [modelos mixtos](/tests/modelos-mixtos/).
+
+### Diseño desequilibrado: tipos de suma de cuadrados
+
+Cuando los $n_{ij}$ difieren, las columnas de la matriz de diseño que representan A, B y A × B dejan de ser ortogonales y las sumas de cuadrados dejan de descomponer la total de forma única. Cada «tipo» es una comparación distinta entre modelos anidados. Con la notación $R(\cdot \mid \cdot)$ para la reducción de la suma de cuadrados residual al añadir unos términos a un modelo que ya contiene otros:
+
+<div className="tabla-desplazable">
+
+| Tipo | SS de A | SS de B | SS de A × B | Qué hipótesis contrasta A |
+|---|---|---|---|---|
+| I (secuencial) | $R(A \mid \mu)$ | $R(B \mid \mu, A)$ | $R(AB \mid \mu, A, B)$ | Medias marginales ponderadas por $n_{ij}$; depende del orden de los términos |
+| II (jerárquico, marginal) | $R(A \mid \mu, B)$ | $R(B \mid \mu, A)$ | $R(AB \mid \mu, A, B)$ | Efecto de A ajustado por B, suponiendo que no hay interacción |
+| III (parcial, «de Yates») | $R(A \mid \mu, B, AB)$ | $R(B \mid \mu, A, AB)$ | $R(AB \mid \mu, A, B)$ | Medias marginales no ponderadas iguales |
+
+</div>
+
+Las tres coinciden en la interacción, que siempre se ajusta por los efectos principales, y las tres coinciden en todo si el diseño está equilibrado (o si los $n_{ij}$ son proporcionales, $n_{ij} = n_{i\cdot} n_{\cdot j}/N$).
+
+**Cuándo usar cada una.**
+
+- **Tipo I** solo tiene sentido cuando el orden de entrada responde a una lógica sustantiva (por ejemplo, una variable de control que debe absorber varianza antes que la de interés). En un experimento con factores simétricos no la uses: cambiar el orden de los factores cambia el resultado.
+- **Tipo II** respeta el **principio de marginalidad** (Nelder, 1977): no se contrasta un efecto principal en presencia de una interacción que lo contiene. Si la interacción es despreciable, el tipo II es el contraste más potente de los efectos principales (Langsrud, 2003). Si la interacción es importante, ningún efecto principal tiene una interpretación simple y conviene pasar a efectos simples.
+- **Tipo III** contrasta la igualdad de medias marginales no ponderadas, una hipótesis bien definida aunque haya interacción, y es el estándar en SPSS, SAS y, por defecto, en `afex`. Es razonable cuando los tamaños desiguales son accidentales (pérdidas aleatorias) y quieres que cada celda pese lo mismo, como en el diseño planificado.
+
+**La trampa de la codificación.** El tipo III solo contrasta la hipótesis de medias no ponderadas si los factores se codifican con contrastes que suman cero (`contr.sum`, `contr.helmert` o `contr.poly` en R; `C(x, Sum)` en statsmodels). Con la codificación de tratamiento, la de defecto en R y en statsmodels, el «efecto principal» de A en tipo III es en realidad el efecto simple de A en el nivel de referencia de B. El programa no avisa: devuelve un número con aspecto de efecto principal. El ejemplo resuelto muestra el tamaño del desastre.
+
+### Más de dos factores
+
+Con tres factores, el modelo añade $\gamma_k$, tres interacciones dobles y la triple $(\alpha\beta\gamma)_{ijk}$. Las fórmulas se generalizan con la misma lógica: cada efecto es una combinación de medias marginales y su gl es el producto de los $(\text{niveles} - 1)$ de los factores implicados. Una interacción triple significa que la interacción entre dos factores cambia con el tercero.
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** Es el supuesto más crítico porque su violación no se arregla con más datos. Si varios pacientes comparten centro o equipo quirúrgico y el centro no está en el modelo, los residuos se correlacionan y $MS_E$ subestima la varianza relevante para comparar tratamientos: los F se inflan y la tasa de errores tipo I puede multiplicarse. La solución es modelar la estructura con efectos aleatorios.
+
+**Normalidad de los residuos.** El F es una razón de varianzas, y su distribución exacta bajo $H_0$ depende de la normalidad. En la práctica, gracias al teorema central del límite aplicado a las medias de celda, el F mantiene bien su nivel con distribuciones moderadamente asimétricas cuando las celdas tienen tamaños parecidos y no muy pequeños. Lo que más daña es la combinación de colas pesadas (atípicos) y celdas pequeñas, que reduce la [potencia](/conceptos/potencia/) (probabilidad de detectar un efecto real) más que inflar el error tipo I.
+
+**Homocedasticidad.** Todos los F comparten el mismo denominador, $MS_E$, que promedia las varianzas de todas las celdas. Si una celda pequeña tiene una varianza mucho mayor que las demás, $MS_E$ subestima la variabilidad de su media y los contrastes que la implican se vuelven liberales; si la celda grande es la más variable, ocurre lo contrario. Es el mismo problema del [ANOVA de una vía](/tests/anova-una-via/), multiplicado por el número de celdas.
+
+**Factores fijos y cruzados.** Las fórmulas suponen que te interesan exactamente los niveles observados. Si los niveles son una muestra (cinco hospitales elegidos entre muchos), el factor es aleatorio y el denominador de los efectos fijos cambia.
+
+**Aditividad en la escala elegida.** El modelo con interacción no exige aditividad, pero la interpretación sí depende de la escala. Una interacción ordinal en la escala original puede desaparecer al tomar logaritmos (Loftus, 1978): si el frío alarga la estancia en una proporción constante, en escala original su efecto absoluto crece con el riesgo del donante, pero en escala logarítmica las líneas son paralelas. Decide la escala por la pregunta científica (¿efectos absolutos o proporcionales?) antes de mirar los datos.
+
+**Celdas completas.** Si una combinación de niveles no se observa, las medias marginales no ponderadas no se pueden calcular y la hipótesis de tipo III no es estimable. El tipo IV de SAS intenta resolverlo, pero la hipótesis que contrasta depende del patrón de celdas vacías y rara vez es interpretable.
+
+## Cómo comprobar los supuestos
+
+Todos los diagnósticos se hacen sobre los **residuos del modelo completo** (con interacción), no sobre la respuesta bruta: la respuesta bruta mezcla las diferencias entre celdas con la forma de la distribución del error.
+
+1. **Residuos frente a ajustados.** En un ANOVA factorial los ajustados son las medias de celda, así que el gráfico muestra $ab$ columnas verticales de puntos. Busca columnas de anchura muy distinta (heterocedasticidad), sobre todo si la anchura crece con la media, señal de que conviene una transformación logarítmica o un modelo con varianza proporcional a la media.
+2. **Gráfico QQ de los residuos.** Desviaciones en las colas indican asimetría o colas pesadas; un punto aislado indica un atípico.
+3. **DE por celda.** Una tabla con media, DE y $n$ por celda. Una regla orientativa: si el cociente entre la mayor y la menor varianza supera 3 o 4 y los $n$ son desiguales, desconfía del F clásico.
+4. **Tests formales**: [Levene](/tests/levene/) o [Brown-Forsythe](/tests/brown-forsythe/) sobre las $ab$ celdas; [Shapiro-Wilk](/tests/shapiro-wilk/) sobre los residuos.
+
+<Nota tipo="cuidado">
+No uses los tests de normalidad u homocedasticidad como filtro automático para decidir qué ANOVA aplicar. Con celdas pequeñas no detectan violaciones relevantes; con celdas grandes detectan desviaciones irrelevantes; y el procedimiento en dos etapas altera la tasa de error del análisis final. Los gráficos y el conocimiento de la variable informan más.
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+**Normalidad.** Las simulaciones clásicas de una vía, resumidas por Glass, Peckham y Sanders (1972), muestran que el F mantiene un nivel cercano al nominal ante asimetría moderada cuando los $n$ son iguales; los resultados se trasladan a los factoriales equilibrados. Con colas pesadas, el F pierde potencia frente a métodos basados en rangos o en estimadores robustos.
+
+**Heterocedasticidad.** Es el supuesto cuya violación más daña, sobre todo con $n$ desiguales. Las opciones concretas, de menor a mayor cambio:
+
+- Errores típicos robustos tipo HC3 en el modelo lineal y contrastes de Wald con ellos (`car::Anova(m, white.adjust = "hc3")` en R).
+- Modelos de mínimos cuadrados generalizados con una varianza por celda (`nlme::gls` con `weights = varIdent(form = ~ 1 | celda)`), comparados mediante [razón de verosimilitudes](/tests/wald-rv-score/).
+- Métodos robustos de Wilcox para diseños factoriales con medias recortadas (funciones `t2way` del paquete `WRS2`).
+
+**Respuesta ordinal o muy asimétrica.** El [ANOVA de rangos alineados (ART)](/tests/art-anova/) mantiene la interpretación factorial y contrasta las interacciones correctamente; el test de [Scheirer-Ray-Hare](/tests/scheirer-ray-hare/) existe, pero es poco potente. Si la respuesta es un recuento o una proporción, la alternativa natural es un modelo lineal generalizado ([Poisson o binomial negativa](/tests/regresion-poisson/), [logística](/tests/regresion-logistica/)) con los mismos factores; para respuestas ordinales, la [regresión ordinal](/tests/regresion-ordinal/).
+
+**Dependencia.** No hay robustez que valga. Modelos mixtos o GEE.
+
+## Tamaño del efecto e intervalos
+
+El [tamaño del efecto](/conceptos/tamano-efecto/) cuantifica cuánto importa un efecto, con independencia de su significación.
+
+**η² parcial.** Es la proporción de la varianza no explicada por los demás efectos que explica este:
+
+$$
+\eta^2_p = \frac{SS_{\text{efecto}}}{SS_{\text{efecto}} + SS_E} = \frac{F \cdot \text{gl}_{\text{efecto}}}{F \cdot \text{gl}_{\text{efecto}} + \text{gl}_E}.
+$$
+
+Es lo que informan SPSS y casi toda la literatura. Dos advertencias. Primera: los $\eta^2_p$ de un mismo modelo **no suman** 1 ni nada interpretable, porque cada uno tiene su propio denominador. Segunda: no son comparables entre diseños, porque añadir un factor que explica varianza reduce $SS_E$ e infla el $\eta^2_p$ de los demás aunque el efecto sea el mismo. Por eso Olejnik y Algina (2003) propusieron el **η² generalizado**, $\eta^2_G$, que solo quita del denominador la varianza de los factores manipulados, no la de los factores medidos (sexo, edad), y Bakeman (2005) recomendó informarlo en diseños con medidas repetidas.
+
+**ω² parcial.** $\eta^2_p$ tiende a sobrestimar el efecto poblacional. Una versión menos sesgada es
+
+$$
+\omega^2_p = \frac{SS_{\text{efecto}} - \text{gl}_{\text{efecto}} \cdot MS_E}{SS_{\text{efecto}} + (N - \text{gl}_{\text{efecto}}) \cdot MS_E}.
+$$
+
+**f de Cohen.** $f = \sqrt{\eta^2_p/(1 - \eta^2_p)}$ es la métrica de entrada del cálculo de potencia. Cohen (1988) sugirió 0.10, 0.25 y 0.40 como efectos pequeño, mediano y grande; son convenciones nacidas en las ciencias del comportamiento y no un baremo universal.
+
+**Lo que conviene informar además.** Las proporciones de varianza no dicen en qué dirección ni cuánto. Lo informativo son las **diferencias de medias con su [intervalo de confianza](/conceptos/intervalos-confianza/)** (el rango de valores del parámetro compatibles con los datos al nivel elegido): los efectos simples de un factor en cada nivel del otro y los contrastes de interacción. El IC de una diferencia de medias de celda usa $MS_E$ del modelo completo:
+
+$$
+(\bar y_{ij} - \bar y_{i'j}) \pm t_{1-\alpha/2,\, \text{gl}_E} \sqrt{MS_E\left(\frac{1}{n_{ij}} + \frac{1}{n_{i'j}}\right)}.
+$$
+
+## Potencia y tamaño muestral
+
+Para un efecto con $\text{gl}_1$ gl en el numerador y un diseño con $c = ab$ celdas, la potencia es la probabilidad de que una F no central con parámetro $\lambda = f^2 N$ supere el valor crítico de $F_{\text{gl}_1,\, N - c}$. Ejemplo con 2 × 3 celdas, $\alpha = 0.05$ y potencia 0.80:
+
+- Para la **interacción** (gl = 2) con $f = 0.25$ hacen falta $N = 158$ (unos 27 por celda); con $f = 0.40$, $N = 64$.
+- Para el efecto principal de A (gl = 1) con $f = 0.25$, $N = 128$.
+
+Son las cifras que da G\*Power en su módulo «ANOVA: fixed effects, special, main effects and interactions».
+
+**Las interacciones exigen muestras mucho mayores.** En un diseño 2 × 2 equilibrado, el contraste de interacción (diferencia de diferencias) tiene un error típico el doble que el del efecto principal, porque combina cuatro medias con coeficientes ±1 en lugar de dos medias de mitades. Si además la interacción que esperas es la mitad del efecto principal (por ejemplo, el efecto se atenúa a la mitad en una condición), el cociente señal/ruido es la cuarta parte y necesitas unas 16 veces más observaciones para la misma potencia. Muchos estudios dimensionados para el efecto principal no tienen potencia real para la interacción.
+
+<Potencia titulo="Potencia del ANOVA según el tamaño del efecto f" tipo="anova" efectos={[0.1, 0.25, 0.4]} pie="Curvas de potencia de un F con α = 0.05 para tres valores de f. Úsalas como orientación general; para un efecto concreto de un factorial, los gl del numerador y el número de celdas cambian la curva." />
+
+Software: G\*Power, `pwr::pwr.f2.test` en R (con $u$ = gl del efecto y $v$ = gl del error), `statsmodels.stats.power.FTestPower` en Python, y simulación cuando el diseño es desequilibrado o se planea un análisis de contrastes concretos (paquetes `Superpower` o `simr` en R).
+
+## Ejemplo resuelto
+
+En 24 trasplantes hepáticos, los injertos de cada tipo de donante (muerte encefálica con criterios estándar, muerte encefálica con criterios expandidos, asistolia controlada) se asignan al azar a almacenamiento estático en frío o a perfusión hipotérmica oxigenada (HOPE), con cuatro receptores por celda. La respuesta es la estancia hospitalaria tras el trasplante, en días (datos ilustrativos). El tipo de donante es un factor observado, no asignado.
+
+<div className="tabla-desplazable">
+
+| | ME estándar | ME expandido | Asistolia |
+|---|---|---|---|
+| HOPE | 10, 12, 11, 13 | 12, 15, 14, 17 | 15, 16, 15, 16 |
+| Frío | 11, 14, 12, 13 | 17, 21, 18, 18 | 22, 25, 24, 23 |
+
+</div>
+
+**Paso 1. Medias.** Las medias de celda, de fila y de columna están en la tabla de la sección de intuición. La media global es $\bar y_{\cdot\cdot\cdot} = 384/24 = 16$.
+
+**Paso 2. Suma de cuadrados del error.** Se suman los cuadrados de las desviaciones de cada dato respecto a la media de su celda:
+
+- HOPE-ME estándar: $(-1.5)^2 + 0.5^2 + (-0.5)^2 + 1.5^2 = 5$
+- HOPE-ME expandido: $6.25 + 0.25 + 0.25 + 6.25 = 13$
+- HOPE-asistolia: $4 \times 0.25 = 1$
+- Frío-ME estándar: $2.25 + 2.25 + 0.25 + 0.25 = 5$
+- Frío-ME expandido: $2.25 + 6.25 + 0.25 + 0.25 = 9$
+- Frío-asistolia: $2.25 + 2.25 + 0.25 + 0.25 = 5$
+
+$SS_E = 38$, con $6 \times 3 = 18$ gl, así que $MS_E = 38/18 = 2.111$.
+
+**Paso 3. Efectos principales.**
+
+$$
+SS_A = 3 \cdot 4 \left[(13.833 - 16)^2 + (18.167 - 16)^2\right] = 12 \times 9.389 = 112.67,
+$$
+
+$$
+SS_B = 2 \cdot 4 \left[(12 - 16)^2 + (16.5 - 16)^2 + (19.5 - 16)^2\right] = 8 \times 28.5 = 228.
+$$
+
+**Paso 4. Interacción.** Las desviaciones de las medias de celda respecto a la global son $-4.5, -1.5, -0.5, -3.5, 2.5, 7.5$; sus cuadrados suman 97.5, así que $SS_{\text{celdas}} = 4 \times 97.5 = 390$ y
+
+$$
+SS_{AB} = 390 - 112.67 - 228 = 49.33.
+$$
+
+Comprobación: $SS_T = 390 + 38 = 428$, que coincide con la suma de cuadrados de todos los datos respecto a 16.
+
+**Paso 5. Tabla de ANOVA.**
+
+<div className="tabla-desplazable">
+
+| Fuente | SS | gl | MS | F | p | $\eta^2_p$ |
+|---|---|---|---|---|---|---|
+| Preservación | 112.67 | 1 | 112.67 | 53.37 | $8.7 \times 10^{-7}$ | 0.748 |
+| Donante | 228.00 | 2 | 114.00 | 54.00 | $2.5 \times 10^{-8}$ | 0.857 |
+| Preservación × Donante | 49.33 | 2 | 24.67 | 11.68 | 0.00056 | 0.565 |
+| Error | 38.00 | 18 | 2.111 | | | |
+
+</div>
+
+El valor crítico de $F_{2,18}$ al 5 % es 3.55; el F de la interacción, 11.68, lo supera con holgura. Los $\omega^2_p$ son 0.686, 0.815 y 0.471, algo menores que los $\eta^2_p$, como corresponde a una muestra pequeña.
+
+**Paso 6. Efectos simples.** Como la interacción es clara, el efecto principal de la preservación (4.33 días de media) no describe bien a ningún tipo de donante. Se estima la diferencia frío − HOPE en cada tipo de donante con el error típico común $\sqrt{2.111 \times (1/4 + 1/4)} = 1.027$ y 18 gl ($t_{0.975,18} = 2.101$):
+
+<div className="tabla-desplazable">
+
+| Donante | Diferencia frío − HOPE (días) | t(18) | p | IC 95 % |
+|---|---|---|---|---|
+| ME estándar | 1.0 | 0.97 | 0.343 | [−1.16, 3.16] |
+| ME expandido | 4.0 | 3.89 | 0.0011 | [1.84, 6.16] |
+| Asistolia | 8.0 | 7.79 | $3.6 \times 10^{-7}$ | [5.84, 10.16] |
+
+</div>
+
+Con tres efectos simples, una corrección de [Holm](/tests/bonferroni-holm/) no cambia ninguna conclusión. El **contraste de interacción** que responde a la pregunta «¿es mayor la diferencia entre técnicas con donantes en asistolia que con donantes ME estándar?» es $8 - 1 = 7$ días, con error típico $\sqrt{2.111 \times 4/4} = 1.453$, $t(18) = 4.82$, $p = 0.00014$.
+
+**Paso 7. Interpretación.** La estancia es más larga con frío que con HOPE, pero la diferencia depende del donante: despreciable con donantes ME estándar (IC compatible con una diferencia nula o pequeña) y grande con donantes en asistolia. La interacción es **ordinal**: el frío nunca da estancias más cortas que la HOPE y las líneas no se cruzan, así que el efecto principal sigue teniendo sentido como resumen promedio, aunque oculte la dependencia. Como el tipo de donante no se asignó al azar, su efecto es una asociación; la comparación entre técnicas dentro de cada tipo sí es aleatorizada.
+
+**Paso 8. Qué cambia si se pierden datos.** Supón que faltan tres registros: uno de HOPE-ME estándar (el de 12 días) y dos de frío-asistolia (los de 22 y 25 días). Las celdas quedan con 3, 4, 4, 4, 4 y 2 observaciones. Las sumas de cuadrados de la preservación según el tipo:
+
+<div className="tabla-desplazable">
+
+| Análisis | SS preservación | F(1, 15) |
+|---|---|---|
+| Tipo I, preservación primero | 50.34 | 22.77 |
+| Tipo I, donante primero (= tipo II) | 84.62 | 38.27 |
+| Tipo III, codificación suma-a-cero | 94.56 | 42.77 |
+| Tipo III, codificación de tratamiento (error) | 2.33 | 1.06 ($p = 0.32$) |
+
+</div>
+
+La interacción es la misma en todos ($SS = 35.05$, $F(2, 15) = 7.93$, $p = 0.0045$). Las tres primeras filas responden a preguntas legítimas y distintas: el tipo I con la preservación primero compara las medias ponderadas de fila (14.00 frente a 17.10), mientras que el tipo III compara las no ponderadas (13.78 frente a 18.17). La última fila es un artefacto: con codificación de tratamiento, el tipo III contrasta la diferencia entre técnicas solo con donantes ME estándar (la referencia), que es casi nula. Si alguien informara ese $p = 0.32$ como «efecto principal de la preservación», estaría informando de otra cosa.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: ANOVA factorial, tipos de SS y efectos simples">
+<Fragment slot="python">
+
+```python
+# pip install numpy pandas scipy statsmodels pingouin
+import numpy as np
+import pandas as pd
+import statsmodels.formula.api as smf
+from statsmodels.stats.anova import anova_lm
+import pingouin as pg
+from scipy import stats
+
+# Estancia hospitalaria (días) por preservación × tipo de donante, n = 4 por celda
+# Datos ilustrativos. ME: muerte encefálica; HOPE: perfusión hipotérmica oxigenada
+datos = {
+    ("HOPE", "ME estándar"): [10, 12, 11, 13], ("HOPE", "ME expandido"): [12, 15, 14, 17],
+    ("HOPE", "Asistolia"): [15, 16, 15, 16], ("Frío", "ME estándar"): [11, 14, 12, 13],
+    ("Frío", "ME expandido"): [17, 21, 18, 18], ("Frío", "Asistolia"): [22, 25, 24, 23],
+}
+d = pd.DataFrame([(f, r, y) for (f, r), v in datos.items() for y in v],
+                 columns=["pres", "donante", "estancia"])
+niveles = ["ME estándar", "ME expandido", "Asistolia"]
+d["donante"] = pd.Categorical(d["donante"], niveles)
+
+# Modelo con codificación suma-a-cero (imprescindible para el tipo III)
+m = smf.ols("estancia ~ C(pres, Sum) * C(donante, Sum)", data=d).fit()
+print(anova_lm(m, typ=2))
+# C(pres, Sum)                  112.67  1  53.37  8.7e-07
+# C(donante, Sum)               228.00  2  54.00  2.5e-08
+# C(pres, Sum):C(donante, Sum)   49.33  2  11.68  0.00056
+# Residual                       38.00 18
+
+# Lo mismo con pingouin, con η² parcial
+print(pg.anova(data=d, dv="estancia", between=["pres", "donante"], effsize="np2").round(3))
+# np2: pres 0.748, donante 0.857, pres * donante 0.565
+
+# Efectos simples: frío − HOPE en cada tipo de donante (MS_error común, 18 gl)
+mse = m.mse_resid
+for r in niveles:
+    dif = np.mean(datos[("Frío", r)]) - np.mean(datos[("HOPE", r)])
+    ee = np.sqrt(mse * (1 / 4 + 1 / 4))
+    t = dif / ee
+    p = 2 * stats.t.sf(abs(t), 18)
+    li, ls = dif + np.array([-1, 1]) * stats.t.ppf(0.975, 18) * ee
+    print(f"{r}: dif = {dif:.1f}, t(18) = {t:.2f}, p = {p:.4f}, IC95 [{li:.2f}, {ls:.2f}]")
+# ME estándar: dif = 1.0, t(18) = 0.97, p = 0.3433, IC95 [-1.16, 3.16]
+# ME expandido: dif = 4.0, t(18) = 3.89, p = 0.0011, IC95 [1.84, 6.16]
+# Asistolia: dif = 8.0, t(18) = 7.79, p = 0.0000, IC95 [5.84, 10.16]
+
+# Contraste de interacción: (frío − HOPE en asistolia) − (frío − HOPE en ME estándar)
+c = 8.0 - 1.0
+ee_c = np.sqrt(mse * 4 / 4)
+print(f"contraste = {c}, t(18) = {c / ee_c:.2f}, p = {2 * stats.t.sf(c / ee_c, 18):.5f}")
+# contraste = 7.0, t(18) = 4.82, p = 0.00014
+
+# Diseño desequilibrado: faltan 3 registros
+du = d.drop(index=[1, 20, 21])
+mu = smf.ols("estancia ~ C(pres, Sum) * C(donante, Sum)", data=du).fit()
+for tipo in (1, 2, 3):
+    print(f"Tipo {tipo}"); print(anova_lm(mu, typ=tipo).round(3))
+# Tipo I (pres primero): pres 50.34; Tipo II: 84.62; Tipo III: 94.56
+# Error frecuente: tipo III con codificación de tratamiento (la de defecto)
+mt = smf.ols("estancia ~ C(pres) * C(donante)", data=du).fit()
+print(anova_lm(mt, typ=3).round(3))   # pres: SS = 2.33, F = 1.06, p = 0.32 (¡sin sentido!)
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("car", "emmeans", "afex", "effectsize"))
+library(car)
+library(emmeans)
+library(afex)
+
+# Estancia hospitalaria (días); datos ilustrativos
+niveles <- c("ME estándar", "ME expandido", "Asistolia")
+d <- data.frame(
+  pres     = rep(c("HOPE", "Frío"), each = 12),
+  donante  = rep(rep(niveles, each = 4), times = 2),
+  estancia = c(10, 12, 11, 13, 12, 15, 14, 17, 15, 16, 15, 16,
+               11, 14, 12, 13, 17, 21, 18, 18, 22, 25, 24, 23)
+)
+d$pres    <- factor(d$pres, levels = c("HOPE", "Frío"))
+d$donante <- factor(d$donante, levels = niveles)
+d$id      <- factor(seq_len(nrow(d)))
+
+# Contrastes suma-a-cero: imprescindibles para el tipo III
+options(contrasts = c("contr.sum", "contr.poly"))
+m <- lm(estancia ~ pres * donante, data = d)
+Anova(m, type = 2)   # pres F = 53.37; donante F = 54.00; pres:donante F = 11.68 (p = 0.00056)
+Anova(m, type = 3)   # idéntico en este diseño equilibrado
+
+effectsize::eta_squared(m, partial = TRUE)    # 0.75, 0.86, 0.56
+effectsize::omega_squared(m, partial = TRUE)  # 0.69, 0.82, 0.47
+
+# afex fija por su cuenta contr.sum y tipo III, y da η² generalizado
+aov_car(estancia ~ pres * donante + Error(id), data = d)
+
+# Efectos simples de la preservación en cada tipo de donante
+emm <- emmeans(m, ~ pres | donante)
+pairs(emm)   # HOPE − Frío: −1 (p = 0.34), −4 (p = 0.0011), −8 (p < 0.0001)
+confint(pairs(emm))
+
+# Contrastes de interacción (diferencia de diferencias)
+contrast(emmeans(m, ~ pres * donante), interaction = c("pairwise", "pairwise"))
+# HOPE − Frío × ME estándar − Asistolia: estimación 7, ET 1.45, t(18) = 4.82
+
+# Diseño desequilibrado
+du <- d[-c(2, 21, 22), ]
+mu <- lm(estancia ~ pres * donante, data = du)
+anova(mu)            # tipo I: depende del orden de los términos
+Anova(mu, type = 2)  # pres SS = 84.62
+Anova(mu, type = 3)  # pres SS = 94.56 (correcto solo con contr.sum)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Se analizó la estancia hospitalaria con un ANOVA factorial 2 (técnica de preservación) × 3 (tipo de donante) entre sujetos, con cuatro receptores por celda. La interacción preservación × donante fue significativa, $F(2, 18) = 11.68$, $p < .001$, $\eta^2_p = .56$. Los efectos simples, con el término de error común, mostraron que la estancia fue más larga con frío que con HOPE en los injertos de donante ME con criterios expandidos, 4.0 días, IC 95 % [1.84, 6.16], $p = .001$, y de donante en asistolia, 8.0 días, IC 95 % [5.84, 10.16], $p < .001$, pero no en los de donante ME estándar, 1.0 día, IC 95 % [−1.16, 3.16], $p = .34$. La diferencia entre técnicas fue 7.0 días mayor con donantes en asistolia que con donantes ME estándar, IC 95 % [3.95, 10.05], $t(18) = 4.82$, $p < .001$. Los efectos principales de la preservación, $F(1, 18) = 53.37$, $p < .001$, $\eta^2_p = .75$, y del tipo de donante, $F(2, 18) = 54.00$, $p < .001$, $\eta^2_p = .86$, se interpretan a la luz de la interacción.
+
+No omitas: el $n$ por celda (y si hubo pérdidas, cuántas y dónde), el tipo de suma de cuadrados y la codificación si el diseño es desequilibrado, la tabla de medias y DE por celda, el gráfico de interacción, qué tamaño del efecto informas (parcial o generalizado) y cómo seguiste la interacción (efectos simples, contrastes, corrección por comparaciones múltiples). Si el diseño fue preregistrado, distingue los contrastes planificados de los exploratorios.
+
+## Errores frecuentes
+
+1. **Concluir una interacción a partir de la «diferencia de significaciones».** «El efecto fue significativo en hombres ($p = .01$) y no en mujeres ($p = .30$), luego el tratamiento funciona distinto según el sexo» es un razonamiento inválido. Gelman y Stern (2006) lo resumieron en el título de su artículo: la diferencia entre «significativo» y «no significativo» no es en sí misma estadísticamente significativa. Dos efectos de 25 ± 10 y 10 ± 10 dan $p \approx 0.01$ y $p \approx 0.32$, pero su diferencia, 15 ± 14, está lejos de ser significativa. Nieuwenhuis, Forstmann y Wagenmakers (2011) revisaron artículos de neurociencia en revistas de primera línea y encontraron que, entre los que tenían ocasión de cometer este error, alrededor de la mitad lo cometía. El ejemplo resuelto lo ilustra: el efecto simple con donantes ME estándar es no significativo y el de donantes en asistolia, significativo, pero la afirmación de que difieren descansa en el contraste de interacción ($t(18) = 4.82$), no en esa comparación de valores p.
+2. **Analizar por separado en lugar de con el modelo completo.** Hacer una t de Student en cada tipo de donante (como haría un investigador que «divide el archivo») desperdicia gl y usa varianzas de cada celda en lugar de la común. En el ejemplo, la t separada con donantes ME de criterios expandidos da $p = 0.025$ con 6 gl, frente a $p = 0.0011$ con el error común.
+3. **Tipo III con codificación de tratamiento.** Es el error silencioso por excelencia en R y Python, porque la codificación por defecto es de tratamiento. El resultado es el efecto simple en el nivel de referencia, no un efecto principal.
+4. **Tipo I en diseños desequilibrados sin darse cuenta.** `anova(lm(...))` en R y `anova_lm` en statsmodels devuelven tipo I por defecto. Cambia el orden de los factores y verás cambiar los resultados.
+5. **Interpretar efectos principales en presencia de una interacción disordinal.** Si el tratamiento mejora en un grupo y empeora en otro, un efecto principal nulo no significa que el tratamiento no haga nada.
+6. **Leer interacciones como psicológicamente profundas cuando son de escala.** Una interacción ordinal puede ser «eliminable» con una transformación monótona (Loftus, 1978). Wagenmakers, Krypotos, Criss e Iverson (2012) encontraron que este punto seguía ignorándose de forma generalizada décadas después.
+7. **Diseños sin potencia para la interacción.** Si la hipótesis es la interacción, dimensiona para la interacción.
+8. **Informar $\eta^2_p$ como si fuera proporción de varianza total** o compararlo entre estudios con distintos factores.
+9. **Ignorar agrupamientos.** Pacientes de varios centros, o varias medidas del mismo paciente, exigen un modelo mixto.
+
+## Variantes, extensiones y estado del arte
+
+- **Modelo lineal general.** El ANOVA factorial es una [regresión lineal](/tests/regresion-lineal/) con predictores codificados. Esta perspectiva permite mezclar factores y covariables ([ANCOVA](/tests/ancova/)), usar errores robustos o pasar a modelos generalizados.
+- **Diseños con factores intrasujeto o mixtos.** ANOVA de medidas repetidas o, preferiblemente, [modelos lineales mixtos](/tests/modelos-mixtos/), que toleran datos faltantes y estructuras de covarianza más realistas.
+- **Medias marginales estimadas (EMM).** El paquete `emmeans` (Lenth) ha cambiado la práctica: en lugar de discutir tipos de SS, se definen las medias de interés (ponderadas o no) y se contrastan directamente, con correcciones por [comparaciones múltiples](/conceptos/comparaciones-multiples/).
+- **Robustos.** Medias recortadas y bootstrap en diseños factoriales (Wilcox, `WRS2::t2way`); errores típicos HC3.
+- **No paramétricos.** [ART](/tests/art-anova/) para interacciones; métodos de efectos relativos de Brunner, Domhof y Langer (2002) con el paquete `rankFD`; [Scheirer-Ray-Hare](/tests/scheirer-ray-hare/) como opción histórica.
+- **Bayesianos.** Factores de Bayes para modelos anidados (paquete `BayesFactor`, implementado también en JASP), que permiten cuantificar la evidencia a favor de la ausencia de interacción. Ver [factor de Bayes](/tests/factor-bayes/).
+- **Diseños fraccionales y de superficie de respuesta.** En ingeniería e industria, los factoriales $2^{k}$ y $2^{k-p}$ (Box, Hunter y Hunter) estudian muchos factores con pocas corridas, a costa de confundir interacciones de orden alto.
+
+## Uso en la literatura
+
+El ANOVA factorial domina en psicología experimental, agronomía, ecología experimental, ciencias de los alimentos y farmacología preclínica. En psicología, el formato «2 × 2 entre sujetos» con una interacción como hipótesis central ha sido durante décadas la estructura típica de un artículo experimental, y por eso las críticas sobre potencia para interacciones y sobre la «diferencia de significaciones» le afectan de lleno. En ensayos clínicos, los factoriales se usan para evaluar dos intervenciones a la vez; la guía CONSORT tiene una extensión específica para ensayos factoriales (Kahan et al., 2023) que pide informar la interacción entre intervenciones y justificar si el análisis supone que no la hay.
+
+Las guías SAMPL (Lang y Altman, 2013) piden describir el modelo, los supuestos verificados y cómo se trataron, y acompañar los contrastes con estimaciones e intervalos. Las normas APA 7 piden F con sus gl, el valor p exacto y un tamaño del efecto, indicando si es parcial o generalizado. La tendencia es pasar del «análisis de tabla de ANOVA» a la estimación de contrastes con `emmeans` y a modelos mixtos cuando hay cualquier forma de agrupamiento.
+
+## Referencias
+
+- Bakeman, R. (2005). Recommended effect size statistics for repeated measures designs. *Behavior Research Methods, 37*(3), 379–384.
+- Brunner, E., Domhof, S., y Langer, F. (2002). *Nonparametric Analysis of Longitudinal Data in Factorial Experiments*. Wiley.
+- Cohen, J. (1988). *Statistical Power Analysis for the Behavioral Sciences* (2.ª ed.). Lawrence Erlbaum.
+- Fisher, R. A. (1925). *Statistical Methods for Research Workers*. Oliver and Boyd.
+- Fisher, R. A. (1926). The arrangement of field experiments. *Journal of the Ministry of Agriculture of Great Britain, 33*, 503–513.
+- Fisher, R. A. (1935). *The Design of Experiments*. Oliver and Boyd.
+- Fisher, R. A., y Mackenzie, W. A. (1923). Studies in crop variation. II. The manurial response of different potato varieties. *Journal of Agricultural Science, 13*(3), 311–320.
+- Fox, J., y Weisberg, S. (2019). *An R Companion to Applied Regression* (3.ª ed.). Sage.
+- Gelman, A., y Stern, H. (2006). The difference between "significant" and "not significant" is not itself statistically significant. *The American Statistician, 60*(4), 328–331.
+- Glass, G. V., Peckham, P. D., y Sanders, J. R. (1972). Consequences of failure to meet assumptions underlying the fixed effects analyses of variance and covariance. *Review of Educational Research, 42*(3), 237–288.
+- Herr, D. G. (1986). On the history of ANOVA in unbalanced, factorial designs: The first 30 years. *The American Statistician, 40*(4), 265–270.
+- Kahan, B. C., et al. (2023). Reporting of factorial randomized trials: Extension of the CONSORT 2010 statement. *JAMA, 330*(21), 2106–2114.
+- Lang, T. A., y Altman, D. G. (2013). Basic statistical reporting for articles published in biomedical journals: The "Statistical Analyses and Methods in the Published Literature" or the SAMPL Guidelines. En *Science Editors' Handbook*. European Association of Science Editors.
+- Langsrud, Ø. (2003). ANOVA for unbalanced data: Use Type II instead of Type III sums of squares. *Statistics and Computing, 13*(2), 163–167.
+- Loftus, G. R. (1978). On interpretation of interactions. *Memory & Cognition, 6*(3), 312–319.
+- Maxwell, S. E., Delaney, H. D., y Kelley, K. (2018). *Designing Experiments and Analyzing Data: A Model Comparison Perspective* (3.ª ed.). Routledge.
+- Nelder, J. A. (1977). A reformulation of linear models. *Journal of the Royal Statistical Society, Series A, 140*(1), 48–77.
+- Nieuwenhuis, S., Forstmann, B. U., y Wagenmakers, E.-J. (2011). Erroneous analyses of interactions in neuroscience: A problem of significance. *Nature Neuroscience, 14*(9), 1105–1107.
+- Olejnik, S., y Algina, J. (2003). Generalized eta and omega squared statistics: Measures of effect size for some common research designs. *Psychological Methods, 8*(4), 434–447.
+- Searle, S. R. (1987). *Linear Models for Unbalanced Data*. Wiley.
+- Shaw, R. G., y Mitchell-Olds, T. (1993). ANOVA for unbalanced data: An overview. *Ecology, 74*(6), 1638–1645.
+- Wagenmakers, E.-J., Krypotos, A.-M., Criss, A. H., y Iverson, G. (2012). On the interpretation of removable interactions: A survey of the field 33 years after Loftus. *Memory & Cognition, 40*(2), 145–160.
+- Yates, F. (1934). The analysis of multiple classifications with unequal numbers in the different classes. *Journal of the American Statistical Association, 29*(185), 51–66.
+- Yates, F. (1937). *The Design and Analysis of Factorial Experiments* (Technical Communication n.º 35). Imperial Bureau of Soil Science.

@@ -1,0 +1,360 @@
+---
+titulo: "Scheffé: todos los contrastes posibles"
+corto: "Scheffé"
+alias: ["Scheffé's method", "prueba de Scheffé", "método S", "contrastes de Scheffé"]
+familia: post-hoc
+orden: 40
+tipo: paramétrico
+anio: 1953
+autores: "Henry Scheffé (1953)"
+pregunta: "¿Qué contrastes entre medias (pares o combinaciones de grupos, planificados o sugeridos por los datos) difieren de cero, con la tasa de error controlada sobre todos los contrastes imaginables?"
+resumen: "Da intervalos simultáneos válidos para la familia infinita de todos los contrastes lineales entre k medias, incluidos los que se eligen después de mirar los datos. Es exactamente coherente con el F del ANOVA. El precio es un umbral alto: para comparaciones por pares es más conservador que Tukey, y para unos pocos contrastes planificados, que Bonferroni."
+respuesta: "Cuantitativa continua (intervalo o razón)"
+escala: [continua]
+predictor: "Factor con k ≥ 3 niveles (o, en general, los parámetros de un modelo lineal)"
+diseno: "k grupos independientes, equilibrados o no; se generaliza a cualquier modelo lineal"
+uso: 2
+usoNota: "Aparece sobre todo en ciencias sociales y educación y en la literatura más antigua, a menudo aplicado solo a pares, donde Tukey es mejor; su uso legítimo (contrastes complejos sugeridos por los datos) es menos frecuente."
+requisitos:
+  - texto: "Respuesta cuantitativa medida en escala de intervalo o razón"
+    critico: true
+    comprobar: "Por la naturaleza de la variable."
+    siFalla: "Contrastes en modelos ordinales o tests de rangos con ajuste."
+  - texto: "Observaciones independientes dentro y entre grupos"
+    critico: true
+    comprobar: "Por diseño: aleatorización, sin medidas repetidas ni agrupamiento."
+    siFalla: "Modelos mixtos; los contrastes de Scheffé se aplican a sus medias marginales con el F correspondiente."
+  - texto: "Errores con distribución normal"
+    critico: false
+    comprobar: "QQ de los residuos; cajas por grupo."
+    siFalla: "Hereda la robustez del F del ANOVA; con asimetría o atípicos fuertes, contrastes con medias recortadas o bootstrap."
+  - texto: "Varianzas iguales en todos los grupos (homocedasticidad)"
+    critico: true
+    comprobar: "Cajas y DE por grupo; Levene como apoyo."
+    siFalla: "Versión de Brown y Forsythe (1974) con varianzas separadas y gl de Satterthwaite para cada contraste."
+  - texto: "La familia de interés incluye contrastes no planificados o complejos (no solo pares)"
+    critico: false
+    comprobar: "Plan de análisis: si solo interesan pares, Scheffé desperdicia potencia; si interesan pocos contrastes fijados de antemano, también."
+    siFalla: "Tukey para pares; Dunnett frente a un control; contrastes planificados con Bonferroni o Holm."
+efecto: "Valor del contraste ψ con IC simultáneo de Scheffé; contraste estandarizado ψ/√MSE; η² del contraste (SC del contraste / SC total)"
+alternativas: ["tukey-hsd", "contrastes-planificados", "bonferroni-holm", "dunnett", "anova-una-via"]
+graficas: ["Forest", "MediasIC", "Barras"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const placebo = [3, 5, 3, 6, 4, 3];
+export const d100 = [6, 9, 5, 8, 10, 4];
+export const d200 = [12, 9, 14, 10, 11, 10];
+export const d300 = [13, 10, 15, 12, 9, 13];
+
+## Qué pregunta responde
+
+Después de un ANOVA, la pregunta interesante no siempre es un par de grupos. Puede ser "¿difieren las dos terapias activas, en promedio, del control?", "¿los tres métodos nuevos frente a los dos tradicionales?" o una combinación que solo se ve al mirar las medias. El método de Scheffé permite contrastar **cualquier combinación lineal de medias cuyos coeficientes sumen cero** (un *contraste*), elegida antes o después de ver los datos, y garantiza que la probabilidad de algún falso positivo en **toda** esa familia infinita no supere α.
+
+Ejemplos:
+
+- **Educación**: tras ver que dos de cinco métodos de enseñanza destacan, comparar la media de esos dos con la media de los otros tres.
+- **Psicología clínica**: comparar el promedio de dos terapias activas con el de dos condiciones de control (lista de espera y placebo psicológico).
+- **Agronomía**: comparar las variedades de un origen frente a las de otro.
+- **Regresión**: bandas de confianza simultáneas para toda la recta de regresión (la banda de Working-Hotelling es un caso de la misma idea).
+
+Es el método adecuado para la **exploración honesta**: se puede mirar las medias, formular el contraste que parece más prometedor y contrastarlo sin trampa, porque el umbral ya está pensado para el peor caso.
+
+## Gráficas habituales
+
+Las gráficas usan los datos ilustrativos del ejemplo resuelto. Veinticuatro receptores de trasplante hepático estables, con una dosis fija de tacrolimus, se asignan al azar a placebo o a una de tres dosis de un antifúngico azólico (100, 200 o 300 mg/día), seis por grupo, y se mide el nivel valle de tacrolimus al séptimo día (ng/mL). Al ver las medias surge una pregunta que no estaba en el protocolo, y Scheffé permite contrastarla sin hacer trampa.
+
+<Galeria>
+
+<MediasIC titulo="Medias por dosis con IC 95 % individuales" grupos={[{ nombre: "Placebo", valores: placebo }, { nombre: "100 mg", valores: d100 }, { nombre: "200 mg", valores: d200 }, { nombre: "300 mg", valores: d300 }]} etiquetaY="Tacrolimus valle (ng/mL)" pie="Sirve para ver qué contrastes sugieren los datos. Aquí las medias forman dos bloques, placebo y 100 mg por un lado y 200 y 300 mg por otro, lo que sugiere comparar la media de las dosis altas con la de las bajas. Con Scheffé se puede contrastar aunque la idea haya surgido al mirar esta figura." />
+
+<Forest titulo="Contrastes con IC 95 % simultáneos de Scheffé" filas={[{ etiqueta: "(200+300)/2 − (P+100)/2", est: 6, li: 3.57, ls: 8.43, resumen: true }, { etiqueta: "100 mg − placebo", est: 3, li: -0.43, ls: 6.43 }, { etiqueta: "200 mg − placebo", est: 7, li: 3.57, ls: 10.43 }, { etiqueta: "300 mg − placebo", est: 8, li: 4.57, ls: 11.43 }, { etiqueta: "200 mg − 100 mg", est: 4, li: 0.57, ls: 7.43 }, { etiqueta: "300 mg − 100 mg", est: 5, li: 1.57, ls: 8.43 }, { etiqueta: "300 mg − 200 mg", est: 1, li: -2.43, ls: 4.43 }]} referencia={0} etiquetaX="Valor del contraste (ng/mL), IC 95 % simultáneo" pie="Pares y contrastes complejos caben en la misma figura porque comparten garantía: todos los intervalos son válidos a la vez, también los que se añadan después. El contraste de bloques (rombo; P es el placebo) tiene un intervalo más estrecho que las parejas porque promedia más pacientes." />
+
+<Barras titulo="Valor crítico en escala t (k = 4, 20 gl, α = 0.05)" categorias={["Bonferroni, 3 contrastes", "Tukey, 6 pares", "Bonferroni, 6 contrastes", "Scheffé, todos", "Bonferroni, 10 contrastes"]} series={[{ nombre: "Valor crítico", valores: [2.613, 2.799, 2.927, 3.049, 3.153] }]} etiquetaY="Umbral para |t|" pie="Cuánto exige cada método a un contraste. Scheffé solo compensa cuando la familia es grande o no está definida: con cuatro grupos es menos exigente que Bonferroni a partir de 8 contrastes, y para pares Tukey siempre exige menos que Scheffé." />
+
+</Galeria>
+
+## Origen e historia
+
+Henry Scheffé publicó el método en *Biometrika* en 1953 ("A method for judging all contrasts in the analysis of variance") y lo integró en su libro *The Analysis of Variance* (1959), durante décadas el tratado de referencia del ANOVA. Ese mismo año, Tukey distribuía su manuscrito sobre la HSD; los dos métodos nacieron casi a la vez como respuestas a familias distintas: todas las parejas (Tukey) y todos los contrastes (Scheffé).
+
+La idea tiene un antecedente en la banda de confianza de Working y Hotelling (1929) para una recta de regresión, que usa el mismo argumento: proyectar un elipsoide de confianza sobre todas las direcciones posibles. Brown y Forsythe (1974) propusieron una versión para varianzas desiguales.
+
+## Intuición
+
+Un contraste es una dirección en el espacio de las medias. El F del ANOVA mide cuánto se alejan las medias observadas de la igualdad en **cualquier** dirección. Scheffé demuestra que el contraste más extremo que se puede construir con unos datos (el que apunta exactamente hacia donde se desvían las medias) tiene un cuadrado que vale $(k-1)$ veces el F. Así que si se fija el umbral para ese contraste máximo, ningún otro contraste puede superarlo por azar con probabilidad mayor que α, por mucho que se busque.
+
+<Nota tipo="idea">
+Scheffé es la versión rigurosa de "mirar los datos y elegir qué comparar". El umbral está calculado para el peor contraste posible, así que buscar el más llamativo no infla el error. El coste es que, para cualquier contraste concreto, el umbral es más alto que el de un método diseñado para esa familia más pequeña.
+</Nota>
+
+## Hipótesis
+
+Un contraste es $\psi = \sum_{i=1}^{k} c_i \mu_i$ con $\sum_i c_i = 0$. Para cada vector de coeficientes $\mathbf c$:
+
+$$
+H_0^{(\mathbf c)}: \psi_{\mathbf c} = 0 \qquad \text{frente a} \qquad H_1^{(\mathbf c)}: \psi_{\mathbf c} \neq 0
+$$
+
+La familia es infinita (todos los $\mathbf c$ con suma cero). Incluye las $k(k-1)/2$ parejas ($c_i = 1$, $c_j = -1$), las comparaciones de un grupo con la media de otros y cualquier combinación ponderada. La intersección de todas las $H_0^{(\mathbf c)}$ es la nula del ANOVA, $\mu_1 = \dots = \mu_k$.
+
+## Estadístico de contraste
+
+El estimador del contraste y su [error típico (ET)](/conceptos/distribuciones-muestrales/) son
+
+$$
+\hat\psi = \sum_{i=1}^{k} c_i \bar y_i, \qquad \text{ET}(\hat\psi) = \sqrt{\text{MSE}\sum_{i=1}^{k}\frac{c_i^2}{n_i}}
+$$
+
+con MSE el cuadrado medio del error del ANOVA, con $\nu = N - k$ [grados de libertad](/conceptos/grados-libertad/). Se rechaza $H_0^{(\mathbf c)}$ si
+
+$$
+\frac{\lvert\hat\psi\rvert}{\text{ET}(\hat\psi)} > S, \qquad S = \sqrt{(k-1)\,F_{\alpha;\,k-1,\,N-k}}
+$$
+
+o, de forma equivalente, si $F_\psi = \dfrac{\hat\psi^2/\text{ET}^2}{k-1} > F_{\alpha;\,k-1,\,N-k}$. El valor p ajustado es $P(F_{k-1,N-k} \ge F_\psi)$ y el intervalo simultáneo,
+
+$$
+\hat\psi \pm S \cdot \text{ET}(\hat\psi)
+$$
+
+### Demostración breve
+
+Sea $\delta_i = \bar y_i - \mu_i$. Para cualquier $\mathbf c$ con suma cero, $\sum c_i \delta_i = \sum c_i(\delta_i - \bar\delta_w)$ con $\bar\delta_w = \sum n_i\delta_i/N$. Por la desigualdad de Cauchy-Schwarz,
+
+$$
+\left(\sum_i c_i(\delta_i - \bar\delta_w)\right)^2 = \left(\sum_i \frac{c_i}{\sqrt{n_i}}\cdot\sqrt{n_i}(\delta_i - \bar\delta_w)\right)^2 \le \sum_i \frac{c_i^2}{n_i}\cdot\sum_i n_i(\delta_i - \bar\delta_w)^2
+$$
+
+con igualdad cuando $c_i \propto n_i(\delta_i - \bar\delta_w)$, que es un contraste válido. Por tanto
+
+$$
+\sup_{\mathbf c}\frac{\left(\hat\psi_{\mathbf c} - \psi_{\mathbf c}\right)^2}{\text{MSE}\sum_i c_i^2/n_i} = \frac{\sum_i n_i(\delta_i - \bar\delta_w)^2}{\text{MSE}} \sim (k-1)\,F_{k-1,\,N-k}
+$$
+
+porque el numerador es $\sigma^2\chi^2_{k-1}$ independiente del MSE. La probabilidad de que **todos** los intervalos cubran su contraste verdadero es exactamente $P(F_{k-1,N-k} \le F_\alpha) = 1 - \alpha$. El control de la FWER es exacto y fuerte para la familia de todos los contrastes, con n iguales o desiguales.
+
+### Coherencia con el F del ANOVA
+
+Tomando $\mu_i$ iguales, el contraste máximo vale $\text{SC}_{\text{entre}}/\text{MSE} = (k-1)F$. De ahí:
+
+- Si el F del ANOVA es significativo, existe **al menos un** contraste significativo con Scheffé (el máximo), aunque puede no ser ninguna pareja.
+- Si el F no es significativo, **ningún** contraste es significativo con Scheffé.
+
+Ningún otro post hoc tiene esta correspondencia exacta. Por eso Scheffé no necesita "protección" previa: el F ya está contenido en él.
+
+### Por qué es conservador para pares
+
+El umbral $S$ protege infinitos contrastes; si solo interesan las parejas, se paga por una familia mucho mayor de la necesaria. Con n = 6 por grupo, N − k gl (15, 20, 25, 30 y 50) y α = 0.05:
+
+<div className="tabla-desplazable">
+
+| k (n = 6 por grupo) | Scheffé $S$ | Tukey $q/\sqrt2$ |
+|---|---|---|
+| 3 | 2.714 | 2.597 |
+| 4 | 3.049 | 2.799 |
+| 5 | 3.322 | 2.937 |
+| 6 | 3.559 | 3.042 |
+| 10 | 4.320 | 3.310 |
+
+</div>
+
+La distancia crece con k. Frente a Bonferroni con m contrastes planificados, Scheffé solo gana cuando m es grande: con k = 4 y 20 gl, Bonferroni exige 2.613 para 3 contrastes, 2.927 para 6 y 3.055 para 8, así que a partir de 8 contrastes Scheffé es menos exigente.
+
+## Requisitos y supuestos en detalle
+
+**Independencia, normalidad y homocedasticidad** cumplen el mismo papel que en el [ANOVA de una vía](/tests/anova-una-via/), del que Scheffé hereda la distribución F. La robustez frente a la no normalidad es la del F: buena con n moderado y distribuciones simétricas. La homocedasticidad importa más para los contrastes que para el F global, porque un contraste puede dar mucho peso a un grupo concreto: si ese grupo tiene una varianza mayor que el resto, el MSE subestima el ET del contraste.
+
+**Equilibrio**: no se necesita; el resultado es exacto con n desiguales.
+
+**Familia**: el supuesto implícito es que interesan contrastes arbitrarios. Si el interés real son pares o pocos contrastes, el método sigue siendo válido pero es innecesariamente conservador.
+
+**Qué test global le precede**: el F del ANOVA, pero no como filtro, sino porque Scheffé y el F son coherentes por construcción.
+
+## Cómo comprobar los supuestos
+
+Igual que para el ANOVA: cajas o nubes por grupo, QQ de los residuos combinados, residuos frente a medias ajustadas y DE por grupo. Para contrastes que pesan mucho sobre uno o dos grupos, conviene mirar en especial la dispersión de esos grupos. [Levene](/tests/levene/) y [Shapiro-Wilk](/tests/shapiro-wilk/) solo como apoyo, sin usarlos como filtro.
+
+## Robustez y qué hacer si fallan
+
+- **Varianzas desiguales**: el procedimiento de Brown y Forsythe (1974) calcula el ET de cada contraste con las varianzas separadas, $\sqrt{\sum c_i^2 s_i^2/n_i}$, y gl de Satterthwaite, manteniendo el multiplicador de Scheffé con esos gl. Alternativamente, contrastes con errores típicos sándwich.
+- **No normalidad**: con asimetría fuerte, contrastes de medias recortadas o bootstrap del máximo estadístico.
+- **Solo interesan pares**: [Tukey](/tests/tukey-hsd/) (varianzas iguales) o [Games-Howell](/tests/games-howell/).
+- **Pocos contrastes planificados**: [contrastes planificados](/tests/contrastes-planificados/) con [Holm](/tests/bonferroni-holm/) o sin ajuste si son ortogonales y pocos, según el criterio que se adopte.
+
+## Tamaño del efecto e intervalos
+
+El valor del contraste $\hat\psi$, con coeficientes escalados para que su interpretación sea directa (por ejemplo, positivos que suman 1 y negativos que suman −1, de modo que $\hat\psi$ sea una diferencia entre dos medias de grupos), es el efecto más interpretable. Su intervalo de Scheffé es simultáneo con cualquier otro contraste que se calcule.
+
+Otras medidas:
+
+- **Contraste estandarizado**: $\hat\psi/\sqrt{\text{MSE}}$, análogo a una d de Cohen.
+- **Proporción de varianza**: $\eta^2_\psi = \text{SC}_\psi/\text{SC}_{\text{total}}$, con $\text{SC}_\psi = \hat\psi^2\big/\sum_i (c_i^2/n_i)$; o la proporción de la SC entre grupos que explica el contraste, $\text{SC}_\psi/\text{SC}_{\text{entre}}$.
+
+Más en [tamaños del efecto](/conceptos/tamano-efecto/).
+
+## Potencia y tamaño muestral
+
+La potencia para un contraste concreto se calcula con la t no central con parámetro $\psi/(\sigma\sqrt{\sum c_i^2/n_i})$, pero con el umbral $S$ en lugar de $t_{1-\alpha/2}$. Para pares, la penalización frente a Tukey es notable: en una simulación con las medias del ejemplo (4, 7, 11 y 12 ng/mL; σ = 2 ng/mL; diferencia de 3 entre 100 mg y placebo), la potencia de Scheffé para esa pareja fue 0.36 con n = 6, 0.52 con n = 8, 0.66 con n = 10 y 0.77 con n = 12, frente a 0.44, 0.61, 0.74 y 0.84 de Tukey. Para un contraste que coincide con la dirección real de las medias, en cambio, Scheffé tiene la potencia del F global, que puede ser alta.
+
+## Ejemplo resuelto
+
+Son los datos ilustrativos de [Tukey HSD](/tests/tukey-hsd/): nivel valle de tacrolimus (ng/mL) al séptimo día en receptores de trasplante hepático asignados a placebo o a tres dosis diarias de un antifúngico azólico, seis por grupo; medias 4 (placebo), 7 (100 mg), 11 (200 mg) y 12 (300 mg); $\text{MSE} = 3.8$ con 20 gl; $F(3, 20) = 21.58$, $p \lt 0.001$.
+
+Al ver las medias, el equipo observa que parecen formar dos bloques (placebo y 100 mg por un lado, 200 y 300 mg por otro) y quiere contrastar esa idea, que no estaba en el protocolo.
+
+**Paso 1. Umbral.** $F_{0.05;\,3,\,20} = 3.098$, así que $S = \sqrt{3 \times 3.098} = 3.049$.
+
+**Paso 2. Contraste sugerido por los datos.** Coeficientes $\mathbf c = (-\tfrac12, -\tfrac12, \tfrac12, \tfrac12)$:
+
+$$
+\hat\psi = \frac{11 + 12}{2} - \frac{4 + 7}{2} = 6.0, \qquad \text{ET} = \sqrt{3.8 \times \frac{4 \times 0.25}{6}} = 0.7958
+$$
+
+$\hat\psi/\text{ET} = 7.54 > 3.049$; $F_\psi = 7.54^2/3 = 18.95$, $p = 4.6 \times 10^{-6}$. IC simultáneo: $6.0 \pm 3.049 \times 0.7958 = [3.57,\ 8.43]$ ng/mL. Con las dosis altas, el nivel valle medio es entre 3.6 y 8.4 ng/mL más alto que en el bloque placebo-100 mg, con una garantía que cubre el hecho de haber elegido este contraste tras ver los datos. Si se hubiera tratado como planificado (t sin ajuste), su valor p sería $2.9 \times 10^{-7}$: más pequeño, pero ilegítimo.
+
+**Paso 3. Contraste máximo.** Con $c_i \propto n_i(\bar y_i - \bar y)$, es decir, proporcional a $(-4.5, -1.5, 2.5, 3.5)$, se obtiene $(\hat\psi/\text{ET})^2 = 64.74 = 3 \times 21.58$. Ese es el contraste que "explica" todo el F; cualquier otro, como el del paso 2 (56.8), queda por debajo.
+
+**Paso 4. Las parejas.** Para las seis parejas, $\text{ET} = 1.1255$ y la semianchura es $3.049 \times 1.1255 = 3.43$:
+
+<div className="tabla-desplazable">
+
+| Pareja | Diferencia | $t$ | $p$ Scheffé | IC 95 % Scheffé | $p$ Tukey |
+|---|---|---|---|---|---|
+| 100 mg − placebo | 3.0 | 2.666 | 0.1012 | [−0.43, 6.43] | 0.0654 |
+| 200 mg − placebo | 7.0 | 6.220 | 0.00006 | [3.57, 10.43] | 0.00002 |
+| 300 mg − placebo | 8.0 | 7.108 | 0.00001 | [4.57, 11.43] | 0.000004 |
+| 200 mg − 100 mg | 4.0 | 3.554 | 0.0184 | [0.57, 7.43] | 0.0099 |
+| 300 mg − 100 mg | 5.0 | 4.443 | 0.0028 | [1.57, 8.43] | 0.0013 |
+| 300 mg − 200 mg | 1.0 | 0.889 | 0.8511 | [−2.43, 4.43] | 0.8108 |
+
+</div>
+
+Las conclusiones sobre las parejas coinciden con las de Tukey, pero todos los valores p son mayores y los intervalos más anchos (±3.43 frente a ±3.15). Si solo interesaran las parejas, Tukey sería la elección correcta.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: Scheffé">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pandas scikit-posthocs
+import numpy as np
+import pandas as pd
+from scipy import stats
+import scikit_posthocs as sp
+
+placebo = [3, 5, 3, 6, 4, 3]
+d100 = [6, 9, 5, 8, 10, 4]
+d200 = [12, 9, 14, 10, 11, 10]
+d300 = [13, 10, 15, 12, 9, 13]
+grupos = [placebo, d100, d200, d300]
+df = pd.DataFrame({
+    "dosis": ["Placebo"] * 6 + ["100 mg"] * 6 + ["200 mg"] * 6 + ["300 mg"] * 6,
+    "valle": placebo + d100 + d200 + d300,
+})
+
+# 1) scikit-posthocs: Scheffé para todos los pares
+print(sp.posthoc_scheffe(df, val_col="valle", group_col="dosis").round(4))
+# Placebo–100 mg: 0.1012; 100–200 mg: 0.0184; 100–300 mg: 0.0028; 200–300 mg: 0.8511
+
+# 2) Función general para cualquier contraste (coeficientes que suman 0)
+medias = np.array([np.mean(g) for g in grupos])
+n = np.array([len(g) for g in grupos])
+k, N = len(grupos), n.sum()
+mse = sum(((np.array(g) - np.mean(g)) ** 2).sum() for g in grupos) / (N - k)
+S = np.sqrt((k - 1) * stats.f.ppf(0.95, k - 1, N - k))
+print(round(mse, 2), round(S, 4))   # 3.8 3.0488
+
+def scheffe(c):
+    c = np.asarray(c, float)
+    psi = c @ medias
+    se = np.sqrt(mse * np.sum(c ** 2 / n))
+    F = (psi / se) ** 2 / (k - 1)
+    p = stats.f.sf(F, k - 1, N - k)
+    return round(psi, 3), round(se, 4), round(F, 3), p, (round(psi - S * se, 2), round(psi + S * se, 2))
+
+# Contraste sugerido por los datos: dosis altas frente a placebo y 100 mg
+print(scheffe([-0.5, -0.5, 0.5, 0.5]))
+# (6.0, 0.7958, 18.947, 4.6e-06, (3.57, 8.43))
+print(scheffe([-1, 1, 0, 0]))
+# (3.0, 1.1255, 2.368, 0.1012, (-0.43, 6.43))
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("DescTools", "emmeans"))
+valle <- c(3, 5, 3, 6, 4, 3,  6, 9, 5, 8, 10, 4,
+           12, 9, 14, 10, 11, 10,  13, 10, 15, 12, 9, 13)
+dosis <- factor(rep(c("Placebo", "100 mg", "200 mg", "300 mg"), each = 6),
+                levels = c("Placebo", "100 mg", "200 mg", "300 mg"))
+fit <- aov(valle ~ dosis)
+
+# 1) DescTools: pares y contrastes con Scheffé
+library(DescTools)
+ScheffeTest(fit)                                   # todos los pares
+ScheffeTest(fit, contrasts = matrix(c(-0.5, -0.5, 0.5, 0.5), ncol = 1))
+# diff 6.0, IC [3.57, 8.43]
+
+# 2) emmeans: cualquier contraste con ajuste de Scheffé
+library(emmeans)
+emm <- emmeans(fit, ~ dosis)
+con <- contrast(emm, method = list("altas - bajas" = c(-0.5, -0.5, 0.5, 0.5),
+                                   "100 - placebo" = c(-1, 1, 0, 0)),
+                adjust = "scheffe")
+summary(con, infer = TRUE)
+# Nota: emmeans toma por defecto el rango de la familia de contrastes indicada;
+# para proteger TODOS los contrastes entre 4 medias, indica scheffe.rank = 3
+summary(con, infer = TRUE, adjust = "scheffe", scheffe.rank = 3)
+
+# 3) A mano
+S <- sqrt(3 * qf(0.95, 3, 20))                     # 3.049
+pf((6 / sqrt(3.8 * 1 / 6))^2 / 3, 3, 20, lower.tail = FALSE)  # 4.6e-06
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Tras observar que las medias formaban dos bloques, se contrastó, como análisis no planificado con el método de Scheffé, la diferencia en el nivel valle de tacrolimus entre la media de las dosis de 200 y 300 mg/día del azol y la de placebo y 100 mg/día: 6.0 ng/mL, IC 95 % simultáneo [3.57, 8.43], *F*(3, 20) = 18.95, *p* < .001.
+
+No omitas que el contraste fue sugerido por los datos (es la razón de usar Scheffé), los coeficientes, el MSE y sus gl, y los IC simultáneos. Si también se reportan parejas, indica si se usó Scheffé o Tukey para ellas.
+
+## Errores frecuentes
+
+- **Usar Scheffé solo para pares.** Es válido, pero Tukey controla el mismo error con más potencia. Es el mal uso más común.
+- **Usarlo para unos pocos contrastes planificados**, donde Bonferroni o Holm son menos exigentes.
+- **Calcular el F del contraste con 1 gl** en el numerador y compararlo con $F_{1,\nu}$: eso es un contraste planificado sin ajuste, no Scheffé. El F de Scheffé divide por $k - 1$ (o compara $t^2$ con $(k-1)F_{k-1,\nu}$).
+- **Pensar que un F significativo garantiza alguna pareja significativa.** Solo garantiza algún contraste; puede ser uno complejo.
+- **Olvidar el rango correcto en software.** Algunos programas, al ajustar por Scheffé una lista de contrastes, usan como $k - 1$ el rango de esa lista; si se quiere la protección de todos los contrastes posibles, hay que indicarlo (en emmeans, `scheffe.rank`).
+
+## Variantes, extensiones y estado del arte
+
+- **Modelos lineales generales**: el mismo argumento da intervalos simultáneos para todas las combinaciones lineales de un vector de parámetros con $S = \sqrt{r F_{\alpha;\,r,\,\nu}}$, donde $r$ es el rango del espacio de combinaciones. Incluye la banda de Working-Hotelling para la recta de regresión ($r = 2$).
+- **Varianzas desiguales**: Brown y Forsythe (1974).
+- **Familias restringidas**: si la familia de interés es un subespacio (por ejemplo, solo contrastes entre tratamientos activos), $r$ es su dimensión y el umbral baja.
+- **Inferencia selectiva**: la literatura reciente sobre inferencia tras la selección de modelos (Berk et al., 2013, "PoSI") retoma la lógica de Scheffé como cota universal para cualquier selección y busca umbrales menores aprovechando la estructura de la selección.
+- **Bayesiano**: los modelos jerárquicos ofrecen una alternativa a la protección del peor caso (Gelman, Hill y Yajima, 2012).
+
+## Uso en la literatura
+
+Scheffé aparece sobre todo en educación, psicología y ciencias sociales, y con mayor frecuencia en la literatura anterior a los años 2000; en muchos casos se aplica únicamente a pares, donde no es la mejor opción. Las revisiones metodológicas (Day y Quinn, 1989, para ecología; Hsu, 1996) lo recomiendan solo cuando interesan contrastes complejos no planificados. Su influencia teórica es mayor que su uso: la idea de proyectar una región de confianza sobre todas las direcciones está en la base de los intervalos simultáneos en modelos lineales.
+
+## Referencias
+
+- Berk, R., Brown, L., Buja, A., Zhang, K., y Zhao, L. (2013). Valid post-selection inference. *The Annals of Statistics*, 41(2), 802–837.
+- Brown, M. B., y Forsythe, A. B. (1974). The ANOVA and multiple comparisons for data with heterogeneous variances. *Biometrics*, 30(4), 719–724.
+- Day, R. W., y Quinn, G. P. (1989). Comparisons of treatments after an analysis of variance in ecology. *Ecological Monographs*, 59(4), 433–463.
+- Gelman, A., Hill, J., y Yajima, M. (2012). Why we (usually) don't have to worry about multiple comparisons. *Journal of Research on Educational Effectiveness*, 5(2), 189–211.
+- Hsu, J. C. (1996). *Multiple Comparisons: Theory and Methods*. Chapman & Hall.
+- Scheffé, H. (1953). A method for judging all contrasts in the analysis of variance. *Biometrika*, 40(1/2), 87–104.
+- Scheffé, H. (1959). *The Analysis of Variance*. Wiley.
+- Working, H., y Hotelling, H. (1929). Applications of the theory of error to the interpretation of trends. *Journal of the American Statistical Association*, 24(165A), 73–85.

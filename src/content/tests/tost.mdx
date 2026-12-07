@@ -1,0 +1,436 @@
+---
+titulo: "TOST: dos tests unilaterales para demostrar equivalencia"
+corto: "TOST (equivalencia)"
+alias: ["Two One-Sided Tests", "test de equivalencia de Schuirmann", "prueba de equivalencia", "test de no inferioridad", "equivalence testing"]
+familia: equivalencia-bayes
+orden: 10
+tipo: paramétrico
+anio: 1987
+autores: "Donald J. Schuirmann (1987); antecedentes en los intervalos de bioequivalencia de Wilfred J. Westlake (1972, 1976)"
+pregunta: "¿Es la diferencia entre dos condiciones lo bastante pequeña como para considerarlas equivalentes en la práctica?"
+resumen: "Invierte la lógica del contraste clásico: la hipótesis nula es que el efecto es al menos tan grande como un margen relevante, y rechazarla permite afirmar equivalencia. Se aplica como dos tests t unilaterales y equivale a comprobar que el IC al 90 % cae dentro de los márgenes."
+respuesta: "Cuantitativa continua (intervalo o razón); en bioequivalencia, el logaritmo de AUC o Cmax"
+escala: [continua]
+predictor: "Factor con dos niveles (independientes, pareados o cruzados), o una muestra frente a un valor"
+diseno: "Dos grupos independientes, medidas pareadas o ensayo cruzado 2×2"
+uso: 3
+usoNota: "Obligatorio en los estudios de bioequivalencia que exigen la FDA y la EMA; en psicología y biomedicina básica sigue siendo minoritario, aunque se difunde desde los tutoriales de Lakens (2017) y Lakens, Scheel e Isager (2018)."
+requisitos:
+  - texto: "Márgenes de equivalencia fijados antes de ver los datos y justificados sustantivamente"
+    critico: true
+    comprobar: "Preregistro, protocolo o plan de análisis estadístico con los márgenes y su justificación (SESOI, criterio clínico, norma regulatoria)."
+    siFalla: "Si los márgenes se eligieron a posteriori, el resultado es exploratorio: informa del IC al 90 % y deja que el lector juzgue qué márgenes excluye."
+  - texto: "Observaciones independientes dentro de cada grupo y entre grupos (salvo el emparejamiento previsto)"
+    critico: true
+    comprobar: "Por diseño: asignación aleatoria, ausencia de agrupamiento (clases, centros, camadas) no modelado."
+    siFalla: "TOST sobre las estimaciones de un modelo mixto o GEE, con sus ET y gl correspondientes."
+  - texto: "Variable respuesta cuantitativa en escala de intervalo o razón"
+    critico: true
+    comprobar: "Por la naturaleza de la medida; en farmacocinética se analiza el logaritmo de AUC y Cmax."
+    siFalla: "Con ordinales, TOST basado en rangos (Wilcoxon-Mann-Whitney) o en el tamaño del efecto de probabilidad de superioridad."
+  - texto: "Distribución muestral de la diferencia de medias aproximadamente normal"
+    critico: false
+    comprobar: "Gráficos de cajas o QQ de cada grupo; con n moderado el teorema central del límite suele bastar si no hay asimetría extrema."
+    siFalla: "TOST con bootstrap, con medias recortadas (Yuen) o con un test de rangos."
+  - texto: "Varianzas iguales si se usa la versión de Student"
+    critico: false
+    comprobar: "Comparar las DE; si los tamaños de grupo difieren, la desigualdad de varianzas sesga el nivel real."
+    siFalla: "Usar la versión de Welch (recomendable por defecto)."
+  - texto: "Tamaño muestral suficiente para que el IC al 90 % pueda caber dentro de los márgenes"
+    critico: true
+    comprobar: "Análisis de potencia específico para equivalencia antes de recoger datos."
+    siFalla: "Con muestras pequeñas el TOST casi nunca declara equivalencia aunque la diferencia real sea cero; el resultado será no concluyente."
+efecto: "Diferencia de medias (o razón de medias geométricas) con IC al 90 %; d de Cohen o g de Hedges como información complementaria"
+alternativas: ["factor-bayes", "best-rope", "t-welch", "t-student", "bootstrap"]
+graficas: ["Forest", "DistribucionNula", "Cajas"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const generico = [6.0, 6.9, 6.6, 8.7, 7.8, 8.4, 9.6, 9.6, 9.0, 7.2, 6.6, 6.6, 7.5, 8.1, 6.3, 6.0];
+export const referencia = [8.4, 4.5, 7.5, 8.7, 6.0, 5.7, 6.3, 9.0, 7.5, 4.5, 6.9, 9.6, 9.6, 9.0, 7.5, 4.5];
+
+## Qué pregunta responde
+
+Un test t clásico no significativo no demuestra que dos tratamientos sean iguales. Solo dice que los datos no bastan para descartar una diferencia nula, y eso puede deberse a que la diferencia es pequeña o a que la muestra es pequeña. El test de equivalencia TOST (*two one-sided tests*) responde a otra pregunta: **¿podemos descartar diferencias lo bastante grandes como para importar?** Para formularla hace falta fijar un intervalo de equivalencia $(-\Delta_L, \Delta_U)$, los márgenes dentro de los cuales una diferencia se considera prácticamente irrelevante.
+
+Situaciones típicas:
+
+- **Farmacología regulatoria.** Un genérico debe demostrar que su biodisponibilidad (área bajo la curva de concentración, AUC, y concentración máxima, Cmax) es equivalente a la del fármaco de referencia. Es el uso fundacional y el más estandarizado.
+- **Ensayos clínicos de no inferioridad.** Un tratamiento más barato, más seguro o más cómodo se acepta si no es peor que el estándar en más de un margen clínicamente tolerable.
+- **Psicología y ciencias sociales.** Demostrar que una manipulación no tuvo efecto relevante sobre una variable de control, que una réplica no encuentra un efecto de la magnitud original o que dos versiones de un cuestionario (en papel y en línea) dan puntuaciones intercambiables.
+- **Química analítica y metrología.** Validar que un método nuevo mide lo mismo que el de referencia dentro de una tolerancia (complementa el análisis de [Bland-Altman](/tests/bland-altman/)).
+- **Ecología y ciencias ambientales.** Mostrar que un sitio restaurado no difiere de un sitio de referencia más allá de una tolerancia ecológica, en lugar de declarar "sin diferencias" a partir de un valor p alto.
+
+La misma maquinaria cubre tres preguntas emparentadas: equivalencia (la diferencia está dentro de ambos márgenes), **no inferioridad** (no es peor que un margen) y **superioridad por un margen** (es mejor que un mínimo relevante).
+
+## Gráficas habituales
+
+El caso de las gráficas (datos ilustrativos) es un estudio de conversión a un tacrolimus genérico: 32 receptores de trasplante hepático estables, con más de un año desde el trasplante y tratados con el tacrolimus de referencia, se asignan al azar a pasar al genérico a la misma dosis o a seguir con la referencia (16 por brazo). Se mide el nivel valle de tacrolimus (ng/mL) a las 4 semanas. El protocolo fijó como irrelevantes las diferencias medias menores de ±1.5 ng/mL.
+
+<Galeria>
+
+<Cajas titulo="Nivel valle de tacrolimus por formulación" grupos={[{ nombre: "Genérico", valores: generico }, { nombre: "Referencia", valores: referencia }]} modo="nube" mostrarMedia etiquetaY="Nivel valle (ng/mL)" pie="Cada punto es un receptor; la caja resume la distribución y el marcador, la media. La referencia es más dispersa (DE 1.80 frente a 1.23 ng/mL), pero con grupos iguales eso apenas altera el ET. Lo que debe preocupar es una asimetría fuerte o atípicos que muevan la media." />
+
+<Forest titulo="IC de la diferencia frente al intervalo de equivalencia" filas={[{ etiqueta: "Intervalo de equivalencia (±1.5)", est: 0, li: -1.5, ls: 1.5 }, { etiqueta: "Diferencia, IC 90 % (TOST)", est: 0.356, li: -0.567, ls: 1.279 }, { etiqueta: "Diferencia, IC 95 % (t clásico)", est: 0.356, li: -0.754, ls: 1.467 }]} referencia={0} etiquetaX="Diferencia genérico − referencia (ng/mL)" pie="La primera fila no es una estimación: representa los márgenes de ±1.5 ng/mL fijados de antemano. Se declara equivalencia porque el IC al 90 % de la diferencia de medias (segunda fila) cae entero dentro de ellos. La línea discontinua marca la diferencia nula del test clásico; que el IC la cruce solo indica que no hay diferencia significativa, lo cual no basta para afirmar equivalencia." />
+
+<Forest titulo="Las cuatro lecturas posibles de un IC al 90 % con márgenes ±1.5" filas={[{ etiqueta: "A: equivalente, no significativo", est: 0.24, li: -0.75, ls: 1.23 }, { etiqueta: "B: equivalente y significativo", est: 0.66, li: 0.18, ls: 1.14 }, { etiqueta: "C: no concluyente", est: 0.45, li: -1.05, ls: 1.95 }, { etiqueta: "D: diferencia relevante", est: 2.4, li: 1.68, ls: 3.12 }]} referencia={0} etiquetaX="Diferencia (ng/mL); márgenes en −1.5 y 1.5" pie="Escenarios hipotéticos. A y B caen dentro de ±1.5 y son equivalentes; B además excluye el cero, así que la diferencia es estadísticamente significativa pero irrelevante. C cruza el margen superior: ni equivalencia ni diferencia. D queda fuera de los márgenes. El patrón preocupante es leer C como si fuera A por fijarse solo en el cero." />
+
+<DistribucionNula titulo="Test superior del TOST: t con 30 gl en la frontera δ = 1.5" dist="t" gl={30} observado={-2.103} colas="izquierda" etiquetaX="t_U = (d − 1.5) / ET" pie="Distribución del estadístico t_U si la diferencia verdadera estuviera justo en el margen superior. El valor observado (−2.10) cae en la región de rechazo unilateral (por debajo de −1.70). El test inferior, con t_L = 3.41, es aún más extremo; el valor p del TOST es el mayor de los dos, 0.022." />
+
+</Galeria>
+
+## Origen e historia
+
+La necesidad surgió en la evaluación de genéricos a comienzos de los años setenta. Westlake (1972) propuso decidir la bioequivalencia examinando si un intervalo de confianza para la diferencia de biodisponibilidad caía dentro de límites aceptables, y en 1976 defendió intervalos simétricos en torno a la ausencia de diferencia. Hasta entonces se usaba con frecuencia el llamado *power approach*: aceptar la equivalencia si un test t clásico no era significativo y la potencia para detectar una diferencia del 20 % era alta. Ese criterio premia la imprecisión: cuanto más ruidosos son los datos, más fácil es no rechazar.
+
+Anderson y Hauck (1983) propusieron un test con la nula de no equivalencia, y Schuirmann (1987) formalizó el procedimiento que hoy domina: descomponer la nula compuesta en dos nulas unilaterales y rechazar ambas, cada una con un test t de nivel α. Schuirmann mostró que este procedimiento tiene nivel α y que es operativamente idéntico a comprobar si el IC al $1-2\alpha$ cae dentro de los márgenes, lo que lo hizo fácil de adoptar. Berger y Hsu (1996) dieron el marco teórico general: el TOST es un caso del principio de **intersección-unión** (Berger, 1982).
+
+La FDA adoptó la regla del IC al 90 % dentro de 80–125 % para la razón de medias geométricas en su guía de 1992, revisada en 2001 (*Statistical Approaches to Establishing Bioequivalence*); la EMA la mantiene en su guía de bioequivalencia de 2010. En los ensayos clínicos, las guías ICH E9 (1998) y E10 (2000) establecieron el marco de la no inferioridad y la elección del margen.
+
+Fuera de la farmacología, el TOST permaneció casi desconocido hasta que Lakens (2017) publicó un tutorial con software (el paquete de R TOSTER y una hoja de cálculo) dirigido a psicólogos, seguido del tutorial de Lakens, Scheel e Isager (2018) centrado en cómo justificar los márgenes. Wellek (2010) es el tratado de referencia sobre tests de equivalencia y no inferioridad.
+
+## Intuición
+
+En el test clásico la nula es un punto (diferencia cero) y la alternativa es todo lo demás. Nunca se puede "aceptar" un punto: siempre hay diferencias minúsculas compatibles con los datos. El TOST cambia los papeles. La afirmación que quieres demostrar, "la diferencia es pequeña", pasa a la hipótesis alternativa, que es la que un test puede respaldar con un error controlado.
+
+Para que la diferencia esté dentro de $(-\Delta_L, \Delta_U)$ tienen que cumplirse dos cosas a la vez: que no esté por debajo de $-\Delta_L$ y que no esté por encima de $\Delta_U$. Cada una se contrasta con un test unilateral. Si ambos rechazan, se declara equivalencia. Como hay que superar los dos, el error tipo I global no se suma: para afirmar equivalencia por error, la verdadera diferencia tendría que estar fuera de los márgenes, y entonces solo uno de los dos tests puede equivocarse a la vez.
+
+La traducción gráfica es inmediata: se calcula el IC al 90 % de la diferencia y se mira si cabe entero dentro de los márgenes. El 90 % (y no el 95 %) aparece porque cada test unilateral al 5 % corresponde a un extremo de un intervalo bilateral al 90 %.
+
+<Nota tipo="idea">
+"Ausencia de evidencia no es evidencia de ausencia" (Altman y Bland, 1995). Un valor p alto en el test clásico es ausencia de evidencia de diferencia. El TOST, cuando rechaza, aporta evidencia de ausencia de diferencias **relevantes**, que es lo máximo que un procedimiento frecuentista puede afirmar.
+</Nota>
+
+## Hipótesis
+
+Sea $\delta = \mu_1 - \mu_2$ la diferencia de medias poblacionales y $(-\Delta_L, \Delta_U)$ el intervalo de equivalencia, con $\Delta_L, \Delta_U > 0$ (a menudo simétrico, $\Delta_L = \Delta_U = \Delta$).
+
+**Equivalencia (TOST):**
+
+$$
+H_0:\ \delta \le -\Delta_L \ \text{ o } \ \delta \ge \Delta_U
+\qquad\text{frente a}\qquad
+H_1:\ -\Delta_L < \delta < \Delta_U
+$$
+
+que se descompone en dos pares unilaterales:
+
+$$
+H_{01}:\ \delta \le -\Delta_L \ \text{ frente a } \ H_{11}:\ \delta > -\Delta_L,
+\qquad
+H_{02}:\ \delta \ge \Delta_U \ \text{ frente a } \ H_{12}:\ \delta < \Delta_U .
+$$
+
+**No inferioridad** (si valores altos son mejores y el grupo 1 es el nuevo tratamiento): $H_0: \delta \le -\Delta$ frente a $H_1: \delta > -\Delta$. Es una sola mitad del TOST.
+
+**Superioridad por un margen** o *minimal effect test*: $H_0: \delta \le \Delta$ frente a $H_1: \delta > \Delta$. Demuestra que el efecto supera el mínimo relevante, no solo que es distinto de cero.
+
+**Superioridad clásica**: $H_0: \delta \le 0$ frente a $H_1: \delta > 0$.
+
+Las cinco preguntas forman una familia ordenada por la posición del valor nulo; lo que cambia es dónde colocas la frontera y qué lado quieres demostrar.
+
+## Estadístico de contraste
+
+Con dos muestras independientes de tamaños $n_1, n_2$, medias $\bar x_1, \bar x_2$ y DE $s_1, s_2$, la diferencia observada es $d = \bar x_1 - \bar x_2$ y su error típico (ET) en la versión de Student es
+
+$$
+\mathrm{ET} = s_p\sqrt{\frac{1}{n_1}+\frac{1}{n_2}},
+\qquad
+s_p^2 = \frac{(n_1-1)s_1^2 + (n_2-1)s_2^2}{n_1+n_2-2},
+$$
+
+con $\nu = n_1+n_2-2$ grados de libertad ([gl](/conceptos/grados-libertad/)). Los dos estadísticos son
+
+$$
+t_L = \frac{d - (-\Delta_L)}{\mathrm{ET}},
+\qquad
+t_U = \frac{d - \Delta_U}{\mathrm{ET}} .
+$$
+
+En la frontera de cada nula ($\delta = -\Delta_L$ para $t_L$, $\delta = \Delta_U$ para $t_U$), cada estadístico sigue una distribución $t$ central con $\nu$ gl, por el mismo argumento que el [t de Student](/tests/t-student/): numerador normal, denominador proporcional a la raíz de una $\chi^2$ independiente. Los valores p unilaterales son
+
+$$
+p_L = P(T_\nu \ge t_L), \qquad p_U = P(T_\nu \le t_U),
+$$
+
+y el valor p del TOST es
+
+$$
+p_{\text{TOST}} = \max(p_L,\, p_U).
+$$
+
+Se declara equivalencia si $p_{\text{TOST}} \le \alpha$, es decir, si $t_L \ge t_{1-\alpha,\nu}$ y $t_U \le -t_{1-\alpha,\nu}$. Esta condición es algebraicamente idéntica a
+
+$$
+-\Delta_L < d - t_{1-\alpha,\nu}\,\mathrm{ET}
+\quad\text{y}\quad
+d + t_{1-\alpha,\nu}\,\mathrm{ET} < \Delta_U ,
+$$
+
+o sea, a que el IC al $100(1-2\alpha)\,\%$ esté contenido en $(-\Delta_L, \Delta_U)$.
+
+**Versión de Welch.** Con varianzas distintas se usa $\mathrm{ET} = \sqrt{s_1^2/n_1 + s_2^2/n_2}$ y los gl de Welch-Satterthwaite (véase [t de Welch](/tests/t-welch/)). Es la opción por defecto de TOSTER.
+
+**Una muestra o datos pareados.** Se sustituye $d$ por la media de las diferencias $\bar D$, $\mathrm{ET} = s_D/\sqrt{n}$ y $\nu = n-1$.
+
+**Por qué el nivel es α y no 2α.** El TOST es un test de intersección-unión: la alternativa de equivalencia es la intersección de $H_{11}$ y $H_{12}$, y se rechaza la unión de nulas solo si se rechazan ambas. Berger (1982) demostró que si cada test tiene nivel α, el test conjunto también lo tiene. Además, el TOST es conservador cerca de la frontera cuando el ET es grande: el tamaño real puede quedar muy por debajo de α, y si $t_{1-\alpha,\nu}\,\mathrm{ET} \ge \Delta$ (IC más ancho que el intervalo de equivalencia) la potencia es exactamente cero.
+
+**Bioequivalencia.** Con $Y = \ln(\text{AUC})$ o $\ln(C_{\max})$ en un ensayo cruzado 2×2, la diferencia de medias en escala logarítmica es el logaritmo de la razón de medias geométricas (RMG). La regla es que el IC al 90 % de la RMG esté dentro de $[0.80, 1.25]$, que en escala log es simétrico: $\ln 0.80 = -0.2231$ y $\ln 1.25 = 0.2231$. El ET se obtiene del ANOVA del diseño cruzado (secuencia, periodo, formulación y sujeto dentro de secuencia).
+
+## Requisitos y supuestos en detalle
+
+**Márgenes previos y justificados.** Es el supuesto del que depende todo. El TOST controla el error tipo I *para unos márgenes dados*; si los márgenes se eligen después de ver el IC, siempre habrá unos márgenes que lo contengan y la conclusión es vacía. Lakens, Scheel e Isager (2018) proponen tres vías para justificarlos, todas basadas en el **tamaño del efecto mínimo de interés** (SESOI, *smallest effect size of interest*):
+
+1. **Criterio sustantivo.** La diferencia mínima clínicamente importante (MCID) en una escala de síntomas, el umbral a partir del cual un cambio en la presión arterial altera el riesgo, la tolerancia de un método de medida. Los métodos *anchor-based* anclan la escala a juicios de los pacientes sobre si notaron un cambio (Anvari y Lakens, 2021).
+2. **Criterio teórico.** El efecto más pequeño que una teoría predice o que podría tener consecuencias acumuladas relevantes.
+3. **Criterio de recursos.** Cuando no hay criterio sustantivo, el efecto que el estudio puede detectar con una potencia razonable. Para réplicas, Simonsohn (2015) propone el efecto que el estudio original tenía un 33 % de potencia para detectar ("*small telescopes*").
+
+Usar márgenes estandarizados (por ejemplo, $d = \pm 0.5$) es cómodo pero arbitrario, y convertirlos a escala bruta con la DE observada hace que el margen dependa de los datos.
+
+**Independencia.** Igual que en cualquier test t: la dependencia no modelada infravalora el ET, el IC al 90 % sale demasiado estrecho y el TOST declara equivalencia con demasiada facilidad. Es el mismo defecto que en un test de diferencia infla los falsos positivos; aquí infla las falsas declaraciones de equivalencia.
+
+**Normalidad de la diferencia de medias.** El estadístico es un t, así que hereda la robustez del t: con muestras moderadas y simétricas el nivel es aceptable. La asimetría fuerte con n pequeño desplaza el IC; en farmacocinética por eso se trabaja en escala logarítmica.
+
+**Homocedasticidad.** En la versión de Student, varianzas distintas con tamaños distintos alteran el ET real. La versión de Welch elimina el problema a un coste mínimo de potencia.
+
+**Potencia suficiente.** Es un requisito práctico, no matemático, pero decisivo. En el test clásico una muestra pequeña produce "no significativo"; en el TOST produce "no equivalente". Ninguno de los dos resultados permite concluir nada sobre la igualdad, y un TOST mal dimensionado solo genera resultados no concluyentes.
+
+## Cómo comprobar los supuestos
+
+- **Márgenes:** comprobar que figuran en el protocolo, el preregistro o la guía regulatoria aplicable antes de la recogida de datos.
+- **Distribución:** diagramas de cajas o de nube de cada grupo y gráficos QQ. Interesa la forma de la distribución muestral de la media, no la normalidad perfecta de los datos; con n mayor que 20–30 por grupo y sin asimetría extrema, el t es fiable.
+- **Varianzas:** comparar las DE. No uses un test de [Levene](/tests/levene/) como filtro para decidir entre Student y Welch; usa Welch directamente.
+- **Diseño cruzado:** en bioequivalencia, revisar el efecto de periodo y de secuencia (arrastre) en el ANOVA del cruzado.
+
+## Robustez y qué hacer si fallan
+
+- **Asimetría o atípicos:** TOST con medias recortadas de Yuen, TOST por bootstrap (TOSTER incluye `boot_t_TOST`) o TOST basado en Wilcoxon-Mann-Whitney (`wilcox_TOST`), que contrasta la equivalencia de un parámetro de localización o de la probabilidad de superioridad.
+- **Datos multiplicativos:** transformar a logaritmo y fijar márgenes como razones, como en bioequivalencia.
+- **Agrupamiento:** obtener la estimación y el ET de un modelo mixto o de GEE y aplicar el TOST sobre ellos (es decir, comprobar si el IC al 90 % del coeficiente cae dentro de los márgenes).
+- **Potencia baja:** no hay arreglo a posteriori. Informar del IC al 90 % y declarar el resultado no concluyente.
+
+Sobre eficiencia: el TOST basado en t es el test insesgado uniformemente más potente solo en circunstancias especiales; Wellek (2010) describe un test t de equivalencia "óptimo" cuyo valor crítico procede de una distribución t no central plegada y que es algo más potente cuando el ET es grande. En la práctica la diferencia es pequeña con muestras de tamaño razonable, y el TOST conserva la ventaja de su equivalencia exacta con el IC.
+
+## Tamaño del efecto e intervalos
+
+La medida principal es la **diferencia bruta con su IC al 90 %**, porque es la que se compara con los márgenes y la que tiene significado sustantivo. Junto a ella conviene dar el IC al 95 % si también se informa del test de diferencia, y explicar por qué aparecen dos niveles.
+
+Un [tamaño del efecto](/conceptos/tamano-efecto/) estandarizado ($d = d_{\text{bruta}}/s_p$, o $g$ de Hedges con la corrección $1 - 3/(4\nu - 1)$) es útil para metaanálisis, pero no sustituye a los márgenes en escala original.
+
+En bioequivalencia el resultado se expresa como RMG con IC al 90 %, obtenidos al exponenciar los límites del IC de la diferencia en escala log: $\mathrm{RMG} = e^{d}$, IC $= (e^{d - t\,\mathrm{ET}},\, e^{d + t\,\mathrm{ET}})$.
+
+El IC permite leer cuatro situaciones (véase la tercera figura de «Gráficas habituales»): IC dentro de los márgenes y cruzando el cero (equivalente y sin diferencia significativa); IC dentro de los márgenes sin cruzar el cero (diferencia estadísticamente significativa pero irrelevante: equivalente *y* diferente, algo frecuente con muestras grandes); IC que cruza un margen y el cero (no concluyente); IC fuera de los márgenes (diferencia relevante).
+
+## Potencia y tamaño muestral
+
+Si la diferencia verdadera es $\delta$ y los márgenes son simétricos $\pm\Delta$, la aproximación normal para la [potencia](/conceptos/potencia/) $1-\beta$ con $n$ por grupo y DE común $\sigma$ es
+
+$$
+n \approx \frac{2\sigma^2\,(z_{1-\alpha} + z_{1-\beta/2})^2}{\Delta^2}\quad\text{si } \delta = 0,
+\qquad
+n \approx \frac{2\sigma^2\,(z_{1-\alpha} + z_{1-\beta})^2}{(\Delta - \lvert\delta\rvert)^2}\quad\text{si } \lvert\delta\rvert \text{ es apreciable}.
+$$
+
+Con $\delta = 0$ aparece $\beta/2$ porque el error tipo II se reparte entre las dos colas. **Ejemplo:** valles de tacrolimus con $\sigma = 1.8$ ng/mL, $\Delta = 1.5$ ng/mL, $\alpha = 0.05$, potencia 0.80: $z_{0.95} = 1.645$, $z_{0.90} = 1.282$, $n \approx 2 \cdot 3.24 \cdot (2.926)^2 / 2.25 = 24.7$, es decir, 25 por grupo. La aproximación normal es algo optimista: una simulación con el test t da una potencia de 0.79 con 25 por grupo y de 0.81 con 26. Para una potencia de 0.90 hacen falta unos 32 por grupo.
+
+Lo crucial es que el tamaño muestral depende de $\Delta - \lvert\delta\rvert$: si se espera una pequeña diferencia real, el tamaño necesario crece deprisa. Asumir $\delta = 0$ por comodidad es un error frecuente en la planificación de ensayos de equivalencia.
+
+Software: `TOSTER::power_t_TOST` en R; `PowerTOST::sampleN.TOST` para bioequivalencia (trabaja con el coeficiente de variación intrasujeto y la RMG esperada); en Python, simulación directa (véase el código) o las funciones de potencia de `statsmodels` para la mitad de no inferioridad.
+
+## Ejemplo resuelto
+
+Un servicio de trasplante quiere saber si convertir a los receptores estables a un tacrolimus genérico, a la misma dosis, deja el nivel valle en el mismo sitio que el tacrolimus de referencia (datos ilustrativos). Se asignan al azar 32 receptores de trasplante hepático con más de un año de evolución (16 por brazo) y se mide el valle a las 4 semanas. Antes de recoger datos, el protocolo fija como irrelevantes las diferencias medias menores de **1.5 ng/mL**: es el 20 % de un valle medio esperado de 7.5 ng/mL, la misma tolerancia relativa que el intervalo clásico de bioequivalencia (80–125 %), y queda muy por debajo de la anchura del intervalo objetivo de 5 a 10 ng/mL. No es un estudio regulatorio: para el AUC de un fármaco de estrecho margen terapéutico como el tacrolimus, la EMA exigiría 90.00–111.11 %, y un margen así pediría muchos más receptores.
+
+Genérico (ng/mL): 6.0, 6.9, 6.6, 8.7, 7.8, 8.4, 9.6, 9.6, 9.0, 7.2, 6.6, 6.6, 7.5, 8.1, 6.3, 6.0
+Referencia (ng/mL): 8.4, 4.5, 7.5, 8.7, 6.0, 5.7, 6.3, 9.0, 7.5, 4.5, 6.9, 9.6, 9.6, 9.0, 7.5, 4.5
+
+**1. Descriptivos.** $\bar x_1 = 7.5563$, $s_1 = 1.2258$ ($s_1^2 = 1.5026$); $\bar x_2 = 7.2000$, $s_2 = 1.7967$ ($s_2^2 = 3.2280$). Diferencia $d = 0.35625$ ng/mL.
+
+**2. Varianza combinada y ET.**
+
+$$
+s_p^2 = \frac{15 \cdot 1.5026 + 15 \cdot 3.2280}{30} = 2.3653,\qquad s_p = 1.5380,
+$$
+
+$$
+\mathrm{ET} = 1.5380\sqrt{\tfrac{1}{16}+\tfrac{1}{16}} = 1.5380 \cdot 0.35355 = 0.54375,\qquad \nu = 30 .
+$$
+
+**3. Test inferior** ($H_{01}: \delta \le -1.5$):
+
+$$
+t_L = \frac{0.35625 + 1.5}{0.54375} = 3.414,\qquad p_L = P(T_{30} \ge 3.414) = 0.00093 .
+$$
+
+**4. Test superior** ($H_{02}: \delta \ge 1.5$):
+
+$$
+t_U = \frac{0.35625 - 1.5}{0.54375} = -2.103,\qquad p_U = P(T_{30} \le -2.103) = 0.0220 .
+$$
+
+**5. Decisión.** $p_{\text{TOST}} = \max(0.00093, 0.0220) = 0.0220 \le 0.05$: se rechazan ambas nulas y se declara equivalencia con márgenes de ±1.5 ng/mL.
+
+**6. Comprobación con el IC al 90 %.** $t_{0.95, 30} = 1.6973$; $1.6973 \cdot 0.54375 = 0.9229$; IC 90 % $= [0.35625 - 0.9229,\ 0.35625 + 0.9229] = [-0.567,\ 1.279]$, contenido en $(-1.5, 1.5)$.
+
+**7. Test clásico de diferencia.** $t = 0.35625/0.54375 = 0.655$, $p = 0.517$; IC 95 % $= [-0.754,\ 1.467]$. El IC al 95 % también queda dentro de ±1.5, pero por poco en el lado superior.
+
+**8. Tamaño del efecto.** $d = 0.35625/1.5380 = 0.23$; $g = 0.23 \cdot (1 - 3/119) = 0.23$.
+
+**9. Versión de Welch.** Con $\mathrm{ET}$ no combinado (que coincide aquí porque $n_1 = n_2$) y $\nu = 26.48$, $p_{\text{TOST}} = 0.0225$; la conclusión no cambia.
+
+**Interpretación.** Los datos excluyen, con α = 0.05, diferencias medias de 1.5 ng/mL o más en cualquiera de las dos direcciones. No demuestran que las dos formulaciones den valles idénticos: valles medios hasta unos 1.3 ng/mL más altos con el genérico siguen siendo compatibles con los datos. Que el t clásico no sea significativo es irrelevante para la conclusión; lo que la sostiene es el TOST.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo resuelto">
+<Fragment slot="python">
+
+```python
+# uv run --with numpy --with scipy --with statsmodels --with pingouin python tost.py
+import numpy as np
+from scipy import stats
+from statsmodels.stats.weightstats import ttost_ind
+import pingouin as pg
+
+# Nivel valle de tacrolimus (ng/mL) a las 4 semanas
+generico = np.array([6.0, 6.9, 6.6, 8.7, 7.8, 8.4, 9.6, 9.6, 9.0, 7.2, 6.6, 6.6, 7.5, 8.1, 6.3, 6.0])
+referencia = np.array([8.4, 4.5, 7.5, 8.7, 6.0, 5.7, 6.3, 9.0, 7.5, 4.5, 6.9, 9.6, 9.6, 9.0, 7.5, 4.5])
+margen = 1.5
+
+# TOST de Student con statsmodels: devuelve (p_TOST, (t_L, p_L, gl), (t_U, p_U, gl))
+p, inferior, superior = ttost_ind(generico, referencia, -margen, margen, usevar="pooled")
+print(p, inferior, superior)
+# 0.02196  (3.414, 0.00093, 30.0)  (-2.103, 0.02196, 30.0)
+
+# Versión de Welch
+print(ttost_ind(generico, referencia, -margen, margen, usevar="unequal")[0])   # 0.02254
+
+# pingouin (correction=False: Student; True: Welch)
+print(pg.tost(generico, referencia, bound=margen, paired=False, correction=False))
+#       bound  dof      pval
+# TOST    1.5   30  0.021959
+
+# IC al 90 % de la diferencia
+n1, n2 = len(generico), len(referencia)
+d = generico.mean() - referencia.mean()
+sp = np.sqrt(((n1 - 1) * generico.var(ddof=1) + (n2 - 1) * referencia.var(ddof=1)) / (n1 + n2 - 2))
+et = sp * np.sqrt(1 / n1 + 1 / n2)
+tc = stats.t.ppf(0.95, n1 + n2 - 2)
+print(d, et, (d - tc * et, d + tc * et))   # 0.35625 0.54375 (-0.567, 1.279)
+
+# Potencia del TOST por simulación (sigma = 1.8 ng/mL, margen 1.5, diferencia real 0)
+def potencia_tost(n, sigma, margen, dif=0.0, alfa=0.05, rep=200_000, semilla=1):
+    rng = np.random.default_rng(semilla)
+    gl = 2 * n - 2
+    d_hat = rng.normal(dif, sigma * np.sqrt(2 / n), rep)
+    s = sigma * np.sqrt(rng.chisquare(gl, rep) / gl)
+    et = s * np.sqrt(2 / n)
+    tc = stats.t.ppf(1 - alfa, gl)
+    return np.mean(((d_hat + margen) / et > tc) & ((d_hat - margen) / et < -tc))
+
+for n in (25, 26, 32):
+    print(n, round(potencia_tost(n, 1.8, 1.5), 3))   # 25 0.794 · 26 0.815 · 32 0.902
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages("TOSTER")
+library(TOSTER)
+
+# Nivel valle de tacrolimus (ng/mL) a las 4 semanas
+generico   <- c(6.0, 6.9, 6.6, 8.7, 7.8, 8.4, 9.6, 9.6, 9.0, 7.2, 6.6, 6.6, 7.5, 8.1, 6.3, 6.0)
+referencia <- c(8.4, 4.5, 7.5, 8.7, 6.0, 5.7, 6.3, 9.0, 7.5, 4.5, 6.9, 9.6, 9.6, 9.0, 7.5, 4.5)
+
+# TOST con R base: dos t.test unilaterales con mu desplazado
+t.test(generico, referencia, mu = -1.5, alternative = "greater", var.equal = TRUE)
+# t = 3.4138, df = 30, p-value = 0.0009275
+t.test(generico, referencia, mu =  1.5, alternative = "less",    var.equal = TRUE)
+# t = -2.1034, df = 30, p-value = 0.02196
+
+# IC al 90 % (bilateral) de la diferencia
+t.test(generico, referencia, var.equal = TRUE, conf.level = 0.90)$conf.int
+# -0.5666356  1.2791356
+
+# TOSTER (versión >= 0.4): Student con var.equal = TRUE; Welch por defecto
+t_TOST(x = generico, y = referencia, eqb = 1.5, var.equal = TRUE)
+t_TOST(x = generico, y = referencia, eqb = 1.5)          # Welch: p = 0.0225
+
+# Variantes robustas incluidas en TOSTER
+wilcox_TOST(x = generico, y = referencia, eqb = 1.5)
+boot_t_TOST(x = generico, y = referencia, eqb = 1.5, R = 2000)
+
+# Potencia y tamaño muestral
+power_t_TOST(delta = 0, sd = 1.8, eqb = 1.5, alpha = 0.05, power = 0.80,
+             type = "two.sample")
+
+# Bioequivalencia en escala log: install.packages("PowerTOST")
+# PowerTOST::sampleN.TOST(CV = 0.25, theta0 = 0.95, targetpower = 0.80)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+Modelo en estilo APA 7 (que omite el cero inicial en los valores p):
+
+> Para evaluar la equivalencia del nivel valle de tacrolimus entre el genérico y la referencia se aplicó un TOST con márgenes de ±1.5 ng/mL, fijados en el protocolo como el 20 % de un valle medio esperado de 7.5 ng/mL. La diferencia de medias (genérico − referencia) fue de 0.36 ng/mL, IC 90 % [−0.57, 1.28]. La diferencia fue significativamente mayor que −1.5, *t*(30) = 3.41, *p* < .001, y menor que 1.5, *t*(30) = −2.10, *p* = .022, por lo que se concluye que los valles medios de ambas formulaciones son equivalentes dentro de los márgenes establecidos. El test *t* de diferencia no fue significativo, *t*(30) = 0.66, *p* = .517, *d* = 0.23.
+
+No omitas: los márgenes, cuándo se fijaron y por qué; la versión (Student o Welch); los dos estadísticos con sus gl y valores p, o al menos el valor p del TOST; el IC al 90 %; el nivel α; y, en un ensayo clínico, el análisis por intención de tratar *y* por protocolo. La extensión de [CONSORT](/conceptos/como-reportar/) para ensayos de no inferioridad y equivalencia (Piaggio et al., 2006; actualizada en 2012) exige además justificar el margen y mostrar el IC frente a él en una figura.
+
+## Errores frecuentes
+
+1. **Concluir igualdad a partir de un valor p alto.** Es el error que el TOST existe para evitar (Altman y Bland, 1995). Un estudio pequeño "sin diferencias significativas" no dice nada sobre la equivalencia.
+2. **Usar la potencia observada para respaldar la ausencia de efecto.** La potencia calculada con el efecto observado es una función monótona del valor p y no aporta información nueva (Hoenig y Heisey, 2001). Lo que procede es un test de equivalencia o un IC.
+3. **Fijar los márgenes después de ver los datos**, o elegir márgenes tan amplios que cualquier resultado sea "equivalente".
+4. **Comparar el IC al 95 % con los márgenes y llamarlo TOST al 5 %.** No es incorrecto, pero corresponde a α = 0.025 por cola: es más conservador de lo anunciado. Las guías de no inferioridad (ICH E9) usan precisamente el límite de un IC bilateral al 95 %, así que conviene decir qué criterio se aplica.
+5. **Leer un TOST no significativo como prueba de una diferencia relevante.** Si no se rechaza, el resultado es no concluyente; para afirmar una diferencia relevante hace falta un *minimal effect test* o un IC que quede fuera de los márgenes.
+6. **Analizar solo por intención de tratar en no inferioridad.** En superioridad el ITT es conservador; en no inferioridad la falta de adherencia acerca los grupos y favorece la conclusión de no inferioridad. Por eso las guías piden ambos análisis.
+7. **Definir los márgenes en unidades de d y convertirlos con la DE observada**, lo que convierte un margen fijo en uno aleatorio y altera el nivel.
+8. **Planificar el tamaño muestral suponiendo diferencia verdadera cero** cuando hay razones para esperar una diferencia pequeña.
+
+## Variantes, extensiones y estado del arte
+
+- **No inferioridad y *biocreep*.** Encadenar ensayos de no inferioridad, cada uno frente al anterior, puede llevar a aceptar tratamientos progresivamente peores que el placebo; por eso ICH E10 exige que el margen preserve una fracción del efecto del control activo frente a placebo establecido en ensayos históricos.
+- **Cambio de no inferioridad a superioridad.** Si se demuestra no inferioridad, puede contrastarse superioridad sin penalización por multiplicidad, porque las hipótesis están anidadas (guía de la EMA *Points to consider on switching between superiority and non-inferiority*, 2000). El paso inverso exige un margen preespecificado.
+- **Bioequivalencia avanzada.** Fármacos de estrecho margen terapéutico (la EMA exige 90.00–111.11 % para AUC), fármacos muy variables (bioequivalencia promedio escalada por la variabilidad de la referencia, con diseños replicados), bioequivalencia poblacional e individual.
+- **Test de tres caras** (Goeman, Solari y Stijnen, 2010): contrasta simultáneamente inferioridad, equivalencia y superioridad sin corrección por multiplicidad.
+- **TOST para otros parámetros:** correlaciones, proporciones (`statsmodels.stats.proportion.tost_proportions_2indep`), coeficientes de regresión, efectos metaanalíticos (Lakens, 2017) y modelos mixtos.
+- **Equivalencia condicional** (Campbell y Gustafson, 2018): aplicar un test de equivalencia cuando el test de diferencia no es significativo, para que un estudio "nulo" tenga una conclusión publicable.
+- **Alternativas bayesianas:** el [factor de Bayes](/tests/factor-bayes/) con nula de intervalo (Morey y Rouder, 2011) y la regla HDI+ROPE de [BEST](/tests/best-rope/), que cuantifican la evidencia o la probabilidad posterior de que el efecto esté dentro de la región de equivalencia.
+
+## Uso en la literatura
+
+En farmacología es omnipresente porque es un requisito regulatorio: cualquier solicitud de genérico en Estados Unidos o la Unión Europea incluye un TOST sobre AUC y Cmax en escala logarítmica. Los ensayos de no inferioridad son habituales en enfermedades infecciosas, cardiología y oncología cuando el nuevo tratamiento ofrece ventajas de coste, toxicidad o comodidad, y su notificación sigue la extensión de CONSORT para no inferioridad y equivalencia.
+
+En psicología, ciencias sociales y biomedicina básica el uso es todavía escaso en comparación con la frecuencia con que se interpretan los resultados no significativos como ausencia de efecto. Los tutoriales de Lakens (2017) y Lakens, Scheel e Isager (2018), el paquete TOSTER y su integración en jamovi han hecho que los proyectos de replicación y los *Registered Reports* incluyan cada vez más tests de equivalencia y SESOI explícitos. Las guías de la APA (JARS) piden informar de intervalos de confianza y tamaños del efecto, lo que facilita la lectura en clave de equivalencia aunque el autor no aplique el TOST.
+
+## Referencias
+
+- Altman, D. G. y Bland, J. M. (1995). Absence of evidence is not evidence of absence. *BMJ*, 311, 485.
+- Anderson, S. y Hauck, W. W. (1983). A new procedure for testing equivalence in comparative bioavailability and other clinical trials. *Communications in Statistics: Theory and Methods*, 12(23).
+- Anvari, F. y Lakens, D. (2021). Using anchor-based methods to determine the smallest effect size of interest. *Journal of Experimental Social Psychology*, 96.
+- Berger, R. L. (1982). Multiparameter hypothesis testing and acceptance sampling. *Technometrics*, 24(4), 295–300.
+- Berger, R. L. y Hsu, J. C. (1996). Bioequivalence trials, intersection-union tests and equivalence confidence sets. *Statistical Science*, 11(4), 283–319.
+- Campbell, H. y Gustafson, P. (2018). Conditional equivalence testing: An alternative remedy for publication bias. *PLoS ONE*, 13(4).
+- European Medicines Agency (2010). *Guideline on the investigation of bioequivalence* (CPMP/EWP/QWP/1401/98 Rev. 1).
+- Food and Drug Administration (2001). *Guidance for industry: Statistical approaches to establishing bioequivalence*.
+- Goeman, J. J., Solari, A. y Stijnen, T. (2010). Three-sided hypothesis testing: Simultaneous testing of superiority, equivalence and inferiority. *Statistics in Medicine*, 29.
+- Hoenig, J. M. y Heisey, D. M. (2001). The abuse of power: The pervasive fallacy of power calculations for data analysis. *The American Statistician*, 55(1), 19–24.
+- ICH (1998). *E9: Statistical principles for clinical trials*. ICH (2000). *E10: Choice of control group and related issues in clinical trials*.
+- Lakens, D. (2017). Equivalence tests: A practical primer for t tests, correlations, and meta-analyses. *Social Psychological and Personality Science*, 8(4), 355–362.
+- Lakens, D., Scheel, A. M. e Isager, P. M. (2018). Equivalence testing for psychological research: A tutorial. *Advances in Methods and Practices in Psychological Science*, 1(2), 259–269.
+- Morey, R. D. y Rouder, J. N. (2011). Bayes factor approaches for testing interval null hypotheses. *Psychological Methods*, 16(4), 406–419.
+- Piaggio, G., Elbourne, D. R., Altman, D. G., Pocock, S. J. y Evans, S. J. W. (2006). Reporting of noninferiority and equivalence randomized trials: An extension of the CONSORT statement. *JAMA*, 295(10), 1152–1160.
+- Schuirmann, D. J. (1987). A comparison of the two one-sided tests procedure and the power approach for assessing the equivalence of average bioavailability. *Journal of Pharmacokinetics and Biopharmaceutics*, 15(6), 657–680.
+- Simonsohn, U. (2015). Small telescopes: Detectability and the evaluation of replication results. *Psychological Science*, 26(5), 559–569.
+- Wellek, S. (2010). *Testing statistical hypotheses of equivalence and noninferiority* (2.ª ed.). Chapman & Hall/CRC.
+- Westlake, W. J. (1972). Use of confidence intervals in analysis of comparative bioavailability trials. *Journal of Pharmaceutical Sciences*, 61(8), 1340–1341.
+- Westlake, W. J. (1976). Symmetrical confidence intervals for bioequivalence trials. *Biometrics*, 32(4), 741–744.

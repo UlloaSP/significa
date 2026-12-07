@@ -1,0 +1,43 @@
+---
+// Peso en la literatura: cinco rayos, coloreados hasta el nivel del test.
+import { USO, USO_DESC } from "../lib/catalogo";
+
+interface Props {
+  nivel: number;
+  tamano?: number;
+}
+const { nivel, tamano = 16 } = Astro.props;
+---
+<span class="uso" role="img" aria-label={`Peso en la literatura: ${USO[nivel]}, ${nivel} de 5`} title={`${USO[nivel]}: ${USO_DESC[nivel]}`}>
+  {[1, 2, 3, 4, 5].map((i) => (
+    <svg viewBox="0 0 12 18" width={tamano * (12 / 18)} height={tamano} class={i <= nivel ? "lleno" : "vacio"} aria-hidden="true">
+      <path d="M7.6 1 1.6 10.2h4L4.4 17l6-9.4h-4L7.6 1Z" />
+    </svg>
+  ))}
+</span>
+
+<style>
+  .uso {
+    display: inline-flex;
+    gap: 1px;
+    vertical-align: -0.18em;
+    white-space: nowrap;
+  }
+  svg {
+    max-width: none;
+    flex-shrink: 0;
+  }
+  path {
+    stroke-linejoin: round;
+    stroke-width: 1;
+  }
+  .lleno path {
+    fill: var(--rayo);
+    stroke: var(--rayo-borde);
+  }
+  .vacio path {
+    fill: none;
+    stroke: var(--tinta-suave);
+    stroke-opacity: 0.4;
+  }
+</style>

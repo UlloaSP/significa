@@ -1,0 +1,369 @@
+---
+titulo: "Test de Levene (homogeneidad de varianzas)"
+corto: "Levene"
+alias: ["Levene's test", "Levene basado en la media", "prueba de homocedasticidad de Levene"]
+familia: supuestos
+orden: 70
+tipo: diagnóstico
+anio: 1960
+autores: "Howard Levene (1960)"
+pregunta: "¿Tienen la misma varianza las poblaciones de las que proceden dos o más grupos independientes?"
+resumen: "Aplica un ANOVA de una vía a las desviaciones absolutas de cada dato respecto a la media de su grupo. Es menos sensible a la no normalidad que Bartlett o la F, pero con distribuciones asimétricas su versión original con medias rechaza de más; la versión con medianas (Brown-Forsythe) es la recomendada."
+respuesta: "Cuantitativa continua"
+escala: [continua]
+predictor: "Factor con dos o más niveles independientes"
+diseno: "k grupos independientes, entre sujetos"
+uso: 5
+usoNota: "El test de homocedasticidad más reportado: SPSS lo muestra automáticamente en la t de muestras independientes y en el ANOVA de un factor. Ojo: car::leveneTest en R y scipy.stats.levene usan por defecto la mediana, es decir, calculan el test de Brown-Forsythe."
+requisitos:
+  - texto: "Observaciones independientes dentro de cada grupo y entre grupos"
+    critico: true
+    comprobar: "Por diseño: grupos distintos de sujetos, sin medidas repetidas ni agrupamiento."
+    siFalla: "Para medidas repetidas, la condición análoga es la esfericidad (Mauchly); con agrupamiento, modelos mixtos con varianzas por grupo."
+  - texto: "Variable cuantitativa continua"
+    critico: true
+    comprobar: "Escala de intervalo o razón, sin muchos empates."
+    siFalla: "Con datos ordinales o muy discretos, la varianza no es una buena medida de dispersión; compara distribuciones con otros métodos."
+  - texto: "Distribución aproximadamente simétrica dentro de cada grupo (para la versión con medias)"
+    critico: true
+    comprobar: "Gráfico de cajas o QQ por grupo; asimetría por grupo."
+    siFalla: "Con asimetría, la versión con medias tiene error tipo I inflado: usa Brown-Forsythe (mediana) o Fligner-Killeen."
+  - texto: "Grupos de tamaño no muy pequeño (orientativamente, 10 o más por grupo)"
+    critico: false
+    comprobar: "Cuenta las observaciones por grupo."
+    siFalla: "Con grupos muy pequeños la potencia es mínima: no concluyas homocedasticidad por no rechazar; usa métodos que no la requieran (Welch)."
+efecto: "Cociente de varianzas o de DE entre grupos (máxima/mínima) con IC; razón de variabilidad logarítmica (lnVR) o de coeficientes de variación (lnCVR) en metaanálisis."
+alternativas: ["brown-forsythe", "fligner-killeen", "bartlett", "anova-welch", "t-welch"]
+graficas: ["Cajas", "Dispersion", "Histograma"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const gA = [5, 5.5, 6, 6, 6.5, 7];
+export const gB = [4, 5, 5.5, 6, 7, 11.5];
+export const gC = [2.5, 4.5, 5.5, 7, 10, 15.5];
+export const ajustados = [...gA.map(() => 6), ...gB.map(() => 6.5), ...gC.map(() => 7.5)];
+export const todos = [...gA, ...gB, ...gC];
+export const grupoIdx = [...gA.map(() => 0), ...gB.map(() => 1), ...gC.map(() => 2)];
+
+## Qué pregunta responde
+
+El test de Levene contrasta si varios grupos independientes tienen la misma varianza poblacional. Se usa sobre todo para comprobar la **homocedasticidad** (igualdad de varianzas), un supuesto de la [t de Student](/tests/t-student/), del [ANOVA de una vía](/tests/anova-una-via/) y de los post hoc como [Tukey HSD](/tests/tukey-hsd/).
+
+También interesa por sí mismo cuando la variabilidad es el objeto de estudio:
+
+- **Farmacología y medicina**: ¿produce un tratamiento respuestas más heterogéneas que otro, aunque la media sea parecida?
+- **Control de calidad**: ¿es más variable la producción de una línea que la de otra?
+- **Psicología y educación**: ¿aumenta una intervención las diferencias entre estudiantes?
+- **Ecología y evolución**: ¿cambia la variabilidad de un rasgo entre poblaciones o ambientes?
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto (datos ilustrativos): el nivel valle de tacrolimus en sangre total (ng/mL) a las 4 semanas del trasplante hepático en 18 receptores, 6 por formulación: liberación inmediata en dos tomas diarias (LI), liberación prolongada en una toma (LP) y un genérico de liberación inmediata. La pregunta no es si difieren los niveles medios, sino si alguna formulación da niveles más dispersos de un paciente a otro.
+
+<Galeria>
+
+<Cajas titulo="Nivel valle de tacrolimus por formulación" grupos={[{ nombre: "LI", valores: gA }, { nombre: "LP", valores: gB }, { nombre: "Genérico", valores: gC }]} modo="nube" etiquetaY="Nivel valle (ng/mL)" simulado={false} pie="Cada punto es un paciente. Qué mirar: la longitud de las cajas y de los bigotes. LI es muy compacto (de 5 a 7 ng/mL); el genérico va de 2.5 a 15.5 ng/mL. Los dos valores altos, 11.5 (LP) y 15.5 (genérico), son los que hacen que las versiones del test discrepen (véase el ejemplo resuelto)." />
+
+<Dispersion titulo="Residuos frente a valores ajustados del ANOVA" x={ajustados} y={todos} modo="residuos" grupos={grupoIdx} nombresGrupos={["LI", "LP", "Genérico"]} simulado={false} pie="Cada columna es una formulación; su valor ajustado es el nivel medio del grupo y el residuo, la distancia de cada paciente a esa media. Un embudo, con la dispersión creciendo de izquierda a derecha, es la señal gráfica de heterocedasticidad, y es la gráfica que se recomienda mirar en lugar de decidir por un test." />
+
+<Barras titulo="Desviación media absoluta por formulación (las Z del test)" categorias={["LI", "LP", "Genérico"]} series={[{ nombre: "Media de |nivel − media del grupo|", valores: [0.5, 1.833, 3.5] }]} etiquetaY="ng/mL" simulado={false} pie="Lo que el test de Levene compara realmente: a qué distancia media de la media de su grupo queda cada paciente. Con varianzas iguales, las tres barras tendrían una altura parecida." />
+
+</Galeria>
+
+## Origen e historia
+
+Howard Levene, de la Universidad de Columbia, publicó el test en 1960 en el volumen de homenaje a Harold Hotelling. Su motivación era la falta de robustez del test de [Bartlett](/tests/bartlett/) (1937), el estándar de la época: George Box (1953) había mostrado que Bartlett es tan sensible a la no normalidad que detecta la curtosis tanto como las diferencias de varianza.
+
+La idea de Levene fue transformar el problema de varianzas en uno de medias: calcular la desviación absoluta de cada dato respecto a la media de su grupo y comparar esas desviaciones con un ANOVA, que es robusto. Propuso también variantes con desviaciones al cuadrado y con logaritmos.
+
+Brown y Forsythe (1974a) estudiaron por simulación otras medidas de centro y mostraron que **la mediana** da un test mucho mejor calibrado con distribuciones asimétricas; esa variante se conoce como test de [Brown-Forsythe](/tests/brown-forsythe/) o de Levene con medianas. Conover, Johnson y Johnson (1981) compararon 56 tests de homogeneidad de varianzas y recomendaron, por robustez y potencia, el de Brown-Forsythe y el de [Fligner-Killeen](/tests/fligner-killeen/). Gastwirth, Gel y Miao (2009) repasan la historia y el impacto del test.
+
+## Intuición
+
+En un grupo con más varianza, los datos están, en promedio, más lejos del centro de su grupo. Si se calcula para cada dato su distancia absoluta a la media de su grupo,
+
+$$
+Z_{ij} = \lvert Y_{ij} - \bar{Y}_{i} \rvert ,
+$$
+
+la media de esas distancias por grupo es una medida de dispersión (la desviación media absoluta). Comparar las medias de las $Z_{ij}$ entre grupos con un ANOVA equivale a comparar dispersiones. El ANOVA es robusto frente a la no normalidad de las $Z$, mucho más que los tests basados directamente en varianzas, que dependen de la curtosis.
+
+## Hipótesis
+
+Para $k$ grupos con varianzas $\sigma_1^2, \dots, \sigma_k^2$:
+
+$$
+H_0:\ \sigma_1^2 = \sigma_2^2 = \dots = \sigma_k^2 \qquad H_1:\ \sigma_i^2 \ne \sigma_j^2 \text{ para algún par } i, j .
+$$
+
+En rigor, el test con desviaciones absolutas contrasta la igualdad de las **desviaciones medias absolutas** poblacionales, $E\lvert Y - \mu_i \rvert$. Si las distribuciones de los grupos tienen la misma forma y difieren solo en escala, eso equivale a la igualdad de varianzas.
+
+Con dos grupos se puede plantear una alternativa unilateral ($\sigma_1^2 > \sigma_2^2$) usando la t de las desviaciones absolutas en lugar de la F, aunque el software rara vez la ofrece.
+
+## Estadístico de contraste
+
+Con $Z_{ij} = \lvert Y_{ij} - \bar Y_i \rvert$, $\bar Z_i$ la media de las $Z$ del grupo $i$, $\bar Z$ la media global, $n_i$ el tamaño del grupo y $N = \sum n_i$:
+
+$$
+W = \frac{N - k}{k - 1}\cdot\frac{\sum_{i=1}^{k} n_i\left(\bar{Z}_{i} - \bar{Z}\right)^2}{\sum_{i=1}^{k}\sum_{j=1}^{n_i}\left(Z_{ij} - \bar{Z}_{i}\right)^2}
+$$
+
+Es exactamente el estadístico F del ANOVA de una vía aplicado a las $Z_{ij}$. Bajo $H_0$ se compara con una distribución $F$ con $k - 1$ y $N - k$ [grados de libertad](/conceptos/grados-libertad/), y se rechaza para valores grandes.
+
+**Por qué la F es solo aproximada.** Las $Z_{ij}$ no son normales (son valores absolutos, con asimetría positiva), no son independientes dentro de un grupo (todas dependen de la misma $\bar Y_i$) y su varianza depende de la varianza del grupo, que bajo $H_1$ difiere. El ANOVA es robusto a esas condiciones con tamaños moderados, pero no del todo: con grupos pequeños y distribuciones asimétricas la calibración se resiente.
+
+**Variantes del centro y de la transformación.**
+
+- Centro: media (Levene, 1960), mediana (Brown y Forsythe, 1974a), media recortada al 10 % (Brown y Forsythe, 1974a).
+- Transformación: valor absoluto (la estándar), cuadrado (más sensible a la curtosis, similar a Bartlett) o logaritmo del valor absoluto.
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** El ANOVA de las $Z$ hereda el supuesto: observaciones independientes y grupos independientes.
+
+**Simetría (versión con medias).** Si la distribución es asimétrica, la media del grupo se desplaza hacia la cola larga y las desviaciones absolutas desde la media resultan sesgadas de una forma que depende de la asimetría y de $n_i$. El resultado es un error tipo I inflado. En la simulación propia de Significa (10 000 réplicas, 3 grupos de 10, varianzas iguales, $\alpha = 0.05$), la tasa de rechazo de Levene con medias fue:
+
+<div className="tabla-desplazable">
+
+| Distribución de los datos | Bartlett | Levene (media) | Brown-Forsythe (mediana) | Fligner-Killeen |
+|---|---|---|---|---|
+| Normal | 0.054 | 0.064 | 0.034 | 0.031 |
+| t con 4 gl (colas pesadas) | 0.218 | 0.075 | 0.034 | 0.036 |
+| Exponencial (asimétrica) | 0.336 | 0.196 | 0.048 | 0.076 |
+| Lognormal, σ = 1 (muy asimétrica) | 0.591 | 0.264 | 0.042 | 0.097 |
+
+</div>
+
+Con datos exponenciales, Levene con medias rechaza falsamente uno de cada cinco casos; Bartlett, uno de cada tres. Brown-Forsythe mantiene el nivel nominal (es algo conservador con datos normales).
+
+**Tamaño de los grupos.** Con grupos pequeños, el test tiene muy poca potencia (ver más abajo). Esto, unido al punto anterior, hace que la versión con medias sea mala opción justo en los casos (grupos pequeños) en que más se usa.
+
+## Cómo comprobar los supuestos
+
+La independencia se garantiza por diseño. La simetría se valora con cajas o gráficos QQ por grupo; si hay asimetría apreciable, usa la mediana como centro.
+
+### El test previo de homocedasticidad como filtro
+
+El uso más común de Levene es el procedimiento en dos etapas: "si Levene no rechaza, t de Student o ANOVA clásico; si rechaza, Welch". Es la práctica que más se ha criticado en esta familia de tests, por tres razones:
+
+1. **Potencia insuficiente cuando importa.** La t de Student y el ANOVA clásico son más vulnerables a la heterocedasticidad cuando los grupos son pequeños y desiguales, que es cuando Levene tiene menos potencia para detectarla.
+2. **El procedimiento completo no controla el error tipo I.** La decisión final depende de un test previo sobre los mismos datos. Zimmerman (2004) mostró que la secuencia "test de varianzas → t de Student o Welch" no controla α mejor que usar siempre Welch, y a menudo peor.
+3. **Usar Welch siempre cuesta muy poco.** Si las varianzas son iguales, la t de Welch pierde una cantidad mínima de potencia frente a Student; si son distintas, la protege. Ruxton (2006) y Delacre, Lakens y Leys (2017) recomiendan usar Welch por defecto.
+
+La simulación propia de Significa (10 000 réplicas, medias iguales, $\alpha = 0.05$; el test previo es Brown-Forsythe) ilustra el problema con dos grupos:
+
+<div className="tabla-desplazable">
+
+| Grupo 1 (n, DE) | Grupo 2 (n, DE) | t de Student | t de Welch | Dos etapas | El test previo rechaza |
+|---|---|---|---|---|---|
+| 20, 1 | 20, 1 | 0.052 | 0.052 | 0.052 | 0.041 |
+| 10, 2 | 40, 1 | 0.178 | 0.048 | 0.087 | 0.647 |
+| 10, 1.5 | 30, 1 | 0.108 | 0.053 | 0.090 | 0.249 |
+| 40, 2 | 10, 1 | 0.005 | 0.048 | 0.033 | 0.544 |
+
+</div>
+
+Cuando la varianza mayor está en el grupo pequeño, el procedimiento en dos etapas reduce el error tipo I de Student, pero no lo devuelve al 5 %: el test previo no detecta la diferencia en una parte importante de las muestras, y en esas muestras se usa la t de Student, que falla. Welch solo mantiene el 5 % en todos los escenarios.
+
+**Recomendación actual:** usar [Welch](/tests/t-welch/) (dos grupos) o el [ANOVA de Welch](/tests/anova-welch/) (k grupos) por defecto, con post hoc que no supongan homocedasticidad ([Games-Howell](/tests/games-howell/)); mirar las cajas y la gráfica de residuos frente a ajustados; y reservar Levene o Brown-Forsythe para cuando la diferencia de dispersión sea una pregunta de interés. Ver [supuestos y diagnóstico](/conceptos/supuestos/).
+
+<Nota tipo="literatura">
+Box (1953) comparó el test previo de varianzas con salir al mar en un bote de remos para averiguar si las condiciones permiten zarpar a un transatlántico: el test previo (Bartlett, en su caso) es más frágil que el ANOVA que pretende proteger.
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+- **Datos asimétricos**: usa [Brown-Forsythe](/tests/brown-forsythe/) (mediana) o [Fligner-Killeen](/tests/fligner-killeen/).
+- **Datos normales y grupos grandes**: [Bartlett](/tests/bartlett/) es más potente, pero solo si la normalidad es fiable.
+- **Si el objetivo es comparar medias**: no hace falta un test previo; usa Welch o métodos robustos.
+- **Si las varianzas difieren de forma sistemática con la media** (por ejemplo, la DE crece con la media): suele indicar que la escala adecuada es la logarítmica o que conviene un modelo lineal generalizado (gamma, Poisson).
+- **Modelos más generales**: mínimos cuadrados generalizados con varianza por grupo (`nlme::gls` con `varIdent` en R) o errores típicos robustos a la heterocedasticidad (HC3) en regresión.
+
+## Tamaño del efecto e intervalos
+
+El tamaño del efecto natural es el **cociente de varianzas** o de DE entre grupos. Con varios grupos, el cociente entre la mayor y la menor varianza (el $F_{\max}$ de Hartley) resume la heterogeneidad, aunque es muy sensible a valores extremos. En el ejemplo, $21.7/0.5 = 43.4$ (cociente de DE: 6.6).
+
+Para dos grupos, el IC del cociente de varianzas se obtiene con la distribución F (ver [F de razón de varianzas](/tests/f-varianzas/)), pero ese intervalo depende críticamente de la normalidad; con datos no normales, el bootstrap es más fiable.
+
+En metaanálisis se usan el logaritmo del cociente de DE, $\ln VR = \ln(s_1/s_2)$, y el del cociente de coeficientes de variación, $\ln CVR$, que corrige la relación habitual entre media y varianza (Nakagawa et al., 2015).
+
+Como medida descriptiva derivada del propio test, puede calcularse la proporción de variabilidad de las $Z_{ij}$ explicada por el grupo, $\eta^2_Z = SC_{\text{entre}}/SC_{\text{total}}$; en el ejemplo, $27.11/77.94 = 0.35$.
+
+## Potencia y tamaño muestral
+
+No hay una fórmula cerrada sencilla: la potencia depende del cociente de varianzas, del tamaño de los grupos y de la forma de la distribución. En la simulación propia de Significa, con 3 grupos normales de 10 observaciones y DE de 1, 1 y 2 (cociente de varianzas 4), las potencias fueron: Bartlett 0.56, Levene con medias 0.48, Brown-Forsythe 0.36, Fligner-Killeen 0.30. Es decir, aun con una varianza cuatro veces mayor, los tests robustos la detectan en menos de la mitad de las muestras.
+
+Para dos grupos y datos normales, la potencia del test F da una cota superior orientativa: con un cociente de varianzas de 4 hacen falta unos 19 sujetos por grupo para una potencia del 80 %; con un cociente de 2, unos 68; con 1.5, unos 193 (ver [F de razón de varianzas](/tests/f-varianzas/#potencia-y-tamaño-muestral)). Levene necesita algo más. Para planificar un estudio sobre diferencias de variabilidad, simula con la distribución que esperas.
+
+## Ejemplo resuelto
+
+Nivel valle de tacrolimus en sangre total (ng/mL) a las 4 semanas del trasplante hepático en 18 receptores, 6 por formulación (datos ilustrativos):
+
+- LI (liberación inmediata, dos tomas): 5, 5.5, 6, 6, 6.5, 7 (media 6.0, varianza 0.5)
+- LP (liberación prolongada, una toma): 4, 5, 5.5, 6, 7, 11.5 (media 6.5, varianza 7.0)
+- Genérico: 2.5, 4.5, 5.5, 7, 10, 15.5 (media 7.5, varianza 21.7)
+
+**Paso 1. Desviaciones absolutas respecto a la media de cada grupo.**
+
+<div className="tabla-desplazable">
+
+| Grupo | $Z_{ij} = \lvert Y_{ij} - \bar Y_i \rvert$ | $\bar Z_i$ |
+|---|---|---|
+| LI ($\bar Y = 6$) | 1, 0.5, 0, 0, 0.5, 1 | 0.500 |
+| LP ($\bar Y = 6.5$) | 2.5, 1.5, 1, 0.5, 0.5, 5 | 1.833 |
+| Genérico ($\bar Y = 7.5$) | 5, 3, 2, 0.5, 2.5, 8 | 3.500 |
+
+</div>
+
+Media global de las $Z$: $\bar Z = 1.944$.
+
+**Paso 2. Sumas de cuadrados del ANOVA sobre las $Z$.**
+
+$$
+SC_{\text{entre}} = 6\left[(0.5 - 1.944)^2 + (1.833 - 1.944)^2 + (3.5 - 1.944)^2\right] = 27.11
+$$
+
+$$
+SC_{\text{dentro}} = 1 + 14.83 + 35 = 50.83
+$$
+
+(Las sumas de cuadrados dentro de cada grupo: LI, $0.25+0+0.25+0.25+0+0.25 = 1$; LP, 14.83; genérico, $2.25+0.25+2.25+9+1+20.25 = 35$.)
+
+**Paso 3. Estadístico.**
+
+$$
+W = \frac{27.11/2}{50.83/15} = \frac{13.56}{3.389} = 4.00, \qquad p = P\left(F_{2,15} \ge 4.00\right) = 0.041 .
+$$
+
+**Decisión.** Con $\alpha = 0.05$, Levene con medias rechaza la igualdad de varianzas.
+
+**Interpretación y comparación.** El resultado está en el límite, y otros tests sobre los mismos datos no coinciden:
+
+<div className="tabla-desplazable">
+
+| Test | Estadístico | Valor p |
+|---|---|---|
+| Levene (media) | W = 4.00 | 0.041 |
+| [Brown-Forsythe](/tests/brown-forsythe/) (mediana) | W = 2.47 | 0.118 |
+| [Bartlett](/tests/bartlett/) | T = 11.46 | 0.003 |
+| [Fligner-Killeen](/tests/fligner-killeen/) | X² = 5.43 | 0.066 |
+
+</div>
+
+Las formulaciones LP y genérica tienen cada una un paciente con un nivel alto (11.5 y 15.5 ng/mL) que tira de la media y de la varianza. Bartlett, muy sensible a esas colas, da un valor p minúsculo; Brown-Forsythe, que usa la mediana, no rechaza. Con 6 pacientes por grupo, ningún test puede separar bien "varianzas distintas" de "colas largas".
+
+La conclusión práctica no depende de qué test de varianzas se crea: los cocientes de varianzas (hasta 43) son enormes, y para comparar los niveles medios debería usarse un método que no suponga homocedasticidad. El [ANOVA de Welch](/tests/anova-welch/) da $F(2, 7.25) = 0.36$, $p = 0.71$.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pandas pingouin
+import numpy as np
+from scipy import stats
+
+# Nivel valle de tacrolimus (ng/mL) a las 4 semanas, por formulación
+li = np.array([5, 5.5, 6, 6, 6.5, 7])
+lp = np.array([4, 5, 5.5, 6, 7, 11.5])
+gen = np.array([2.5, 4.5, 5.5, 7, 10, 15.5])
+
+# Levene original (centro = media). OJO: el valor por defecto de SciPy es la mediana.
+print(stats.levene(li, lp, gen, center="mean"))     # W = 4.000, p = 0.0405
+print(stats.levene(li, lp, gen, center="median"))   # Brown-Forsythe: W = 2.469, p = 0.1183
+
+# A mano: ANOVA de una vía sobre las desviaciones absolutas
+z = [np.abs(g - g.mean()) for g in (li, lp, gen)]
+print(stats.f_oneway(*z))                           # F = 4.000, p = 0.0405
+
+# Otros tests y la alternativa recomendada para comparar medias
+print(stats.bartlett(li, lp, gen))                  # T = 11.46, p = 0.0032
+print(stats.fligner(li, lp, gen))                   # X2 = 5.434, p = 0.0661
+
+import pandas as pd, pingouin as pg
+d = pd.DataFrame({"nivel": np.r_[li, lp, gen], "form": np.repeat(["LI", "LP", "Gen"], 6)})
+print(pg.welch_anova(d, dv="nivel", between="form"))   # F = 0.358, gl 2 y 7.25, p = 0.711
+print(pg.homoscedasticity(d, dv="nivel", group="form", center="mean"))  # Levene con medias
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages("car")
+library(car)
+d <- data.frame(
+  nivel = c(5, 5.5, 6, 6, 6.5, 7,  4, 5, 5.5, 6, 7, 11.5,  2.5, 4.5, 5.5, 7, 10, 15.5),
+  form = factor(rep(c("LI", "LP", "Gen"), each = 6))
+)
+
+# Levene original: hay que pedir center = mean (el defecto de car es la mediana)
+leveneTest(nivel ~ form, data = d, center = mean)
+#       Df F value  Pr(>F)
+# group  2       4 0.04053
+
+# A mano
+d$z <- abs(d$nivel - ave(d$nivel, d$form))
+anova(lm(z ~ form, data = d))    # F = 4, p = 0.04053
+
+# Alternativa recomendada para comparar medias
+oneway.test(nivel ~ form, data = d, var.equal = FALSE)   # Welch: F = 0.358, p = 0.7107
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Las varianzas del nivel valle de tacrolimus a las 4 semanas difirieron entre formulaciones (DE: liberación inmediata = 0.71, liberación prolongada = 2.65, genérico = 4.66 ng/mL; test de Levene basado en la media, F(2, 15) = 4.00, p = .041; la versión basada en la mediana no fue significativa, F(2, 15) = 2.47, p = .12). Los niveles medios se compararon con el ANOVA de Welch, que no supone homocedasticidad.
+
+Qué no omitir:
+
+- **qué versión** se usó (media, mediana o media recortada), porque el software difiere;
+- las **DE por grupo** (el tamaño del efecto), no solo el valor p;
+- los gl de la F.
+
+## Errores frecuentes
+
+- **No saber qué versión calcula el software.** SPSS usa la media por defecto; `car::leveneTest` (R), `scipy.stats.levene` y `pingouin.homoscedasticity` usan la mediana. Dos artículos que dicen "test de Levene" pueden haber hecho tests distintos.
+- **Concluir que las varianzas son iguales porque $p > 0.05$** con grupos pequeños.
+- **Usar Levene como filtro para elegir entre Student y Welch** (ver arriba).
+- **Aplicar Levene a medidas repetidas.** El supuesto relevante allí es la esfericidad ([Mauchly](/tests/mauchly/)).
+- **Ignorar que la heterocedasticidad suele ser informativa**: una formulación que da niveles más dispersos puede dejar a más pacientes fuera del rango objetivo, aunque el nivel medio sea el mismo.
+
+## Variantes, extensiones y estado del arte
+
+- **[Brown-Forsythe](/tests/brown-forsythe/)** (mediana o media recortada): la versión recomendada para uso general.
+- **Variantes en SPSS**: el procedimiento Explorar muestra cuatro versiones (basada en la media, en la mediana, en la mediana con gl ajustados y en la media recortada), lo que permite ver si la conclusión depende de la elección.
+- **Corrección de los ceros estructurales**: con $n_i$ impar, la desviación de la mediana es 0 para un dato de cada grupo; Hines y O'Hara Hines (2000) propusieron eliminarlos, lo que mejora la potencia.
+- **Levene con bootstrap**: Lim y Loh (1996) compararon muchos tests de igualdad de varianzas e incluyeron versiones bootstrap, que mejoran la calibración con grupos pequeños.
+- **Contrastes no paramétricos de escala**: [Fligner-Killeen](/tests/fligner-killeen/), Ansari-Bradley, Mood, Siegel-Tukey (dos grupos).
+- **Diseños factoriales y regresión**: el test de Levene se extiende aplicando el modelo factorial a las desviaciones absolutas; en regresión, los análogos son [Breusch-Pagan y White](/tests/breusch-pagan/).
+- **Modelado directo de la varianza**: modelos de localización y escala (GAMLSS, modelos mixtos con varianza heterogénea) permiten estimar y contrastar efectos sobre la dispersión con covariables.
+
+## Uso en la literatura
+
+Levene es el test de homocedasticidad más usado en psicología, educación y ciencias de la salud, en gran medida porque SPSS lo calcula automáticamente con la t y el ANOVA. Keselman et al. (1998), al revisar los análisis de investigaciones educativas, encontraron que los autores rara vez comprobaban o informaban de los supuestos y casi nunca usaban procedimientos robustos a la heterocedasticidad.
+
+La tendencia metodológica es clara: dejar de usar Levene como filtro y adoptar Welch por defecto. Algunas herramientas ya lo reflejan: `t.test` de R usa Welch por defecto, y jamovi y JASP ofrecen Welch junto a Student.
+
+## Referencias
+
+- Box, G. E. P. (1953). Non-normality and tests on variances. *Biometrika, 40*(3/4), 318–335.
+- Brown, M. B., y Forsythe, A. B. (1974a). Robust tests for the equality of variances. *Journal of the American Statistical Association, 69*(346), 364–367.
+- Conover, W. J., Johnson, M. E., y Johnson, M. M. (1981). A comparative study of tests for homogeneity of variances, with applications to the outer continental shelf bidding data. *Technometrics, 23*(4), 351–361.
+- Delacre, M., Lakens, D., y Leys, C. (2017). Why psychologists should by default use Welch's t-test instead of Student's t-test. *International Review of Social Psychology, 30*(1), 92–101.
+- Gastwirth, J. L., Gel, Y. R., y Miao, W. (2009). The impact of Levene's test of equality of variances on statistical theory and practice. *Statistical Science, 24*(3), 343–360.
+- Hines, W. G. S., y O'Hara Hines, R. J. (2000). Increased power with modified forms of the Levene (Med) test for heterogeneity of variance. *Biometrics, 56*(2), 451–454.
+- Keselman, H. J., Huberty, C. J., Lix, L. M., Olejnik, S., Cribbie, R. A., Donahue, B., Kowalchuk, R. K., Lowman, L. L., Petoskey, M. D., Keselman, J. C., y Levin, J. R. (1998). Statistical practices of educational researchers: An analysis of their ANOVA, MANOVA, and ANCOVA analyses. *Review of Educational Research, 68*(3), 350–386.
+- Levene, H. (1960). Robust tests for equality of variances. En I. Olkin et al. (Eds.), *Contributions to Probability and Statistics: Essays in Honor of Harold Hotelling* (pp. 278–292). Stanford University Press.
+- Lim, T.-S., y Loh, W.-Y. (1996). A comparison of tests of equality of variances. *Computational Statistics & Data Analysis, 22*(3), 287–301.
+- Nakagawa, S., Poulin, R., Mengersen, K., Reinhold, K., Engqvist, L., Lagisz, M., y Senior, A. M. (2015). Meta-analysis of variation: Ecological and evolutionary applications and beyond. *Methods in Ecology and Evolution, 6*(2), 143–152.
+- Ruxton, G. D. (2006). The unequal variance t-test is an underused alternative to Student's t-test and the Mann-Whitney U test. *Behavioral Ecology, 17*(4), 688–690.
+- Zimmerman, D. W. (2004). A note on preliminary tests of equality of variances. *British Journal of Mathematical and Statistical Psychology, 57*(1), 173–181.

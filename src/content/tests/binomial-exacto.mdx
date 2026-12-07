@@ -1,0 +1,399 @@
+---
+titulo: "Test binomial exacto e intervalos de confianza para una proporción"
+corto: "Binomial exacto"
+alias: ["exact binomial test", "test binomial", "IC de Wilson", "IC de Clopper-Pearson", "IC de Agresti-Coull", "IC de Jeffreys"]
+familia: categoricos
+orden: 60
+tipo: exacto
+anio: 1710
+autores: "John Arbuthnot (1710) como primer antecedente; IC exacto de C. J. Clopper y Egon S. Pearson (1934); IC de Edwin B. Wilson (1927); comparación moderna de Brown, Cai y DasGupta (2001)"
+pregunta: "¿Es la proporción de éxitos en una población igual a un valor de referencia, y con qué precisión se estima?"
+resumen: "Contrasta si una proporción binomial es igual a un valor π₀ con la distribución binomial exacta, sin aproximaciones. Su compañero imprescindible es un buen IC de la proporción: Wilson o Jeffreys para uso general, Clopper-Pearson si se exige cobertura garantizada, y nunca el de Wald con muestras pequeñas o proporciones extremas."
+respuesta: "Binaria (éxito/fracaso)"
+escala: [binaria]
+predictor: "Ninguno: una sola muestra frente a un valor teórico π₀"
+diseno: "n ensayos independientes con la misma probabilidad de éxito (n fijado de antemano)"
+uso: 4
+usoNota: "El test se usa en ensayos de fase II de un brazo, pruebas sensoriales, control de calidad y como prueba del signo; los IC de una proporción son omnipresentes (prevalencias, sensibilidad, tasas de respuesta) y el de Wald sigue siendo, por desgracia, muy común."
+requisitos:
+  - texto: "Ensayos independientes"
+    critico: true
+    comprobar: "Por diseño: cada unidad aporta un único resultado; sin agrupamiento (pacientes de un mismo centro, alumnos de una misma clase)."
+    siFalla: "Con conglomerados, IC con efecto de diseño o modelos beta-binomiales; con secuencias temporales, comprobar dependencia (test de rachas)."
+  - texto: "Probabilidad de éxito constante en todos los ensayos"
+    critico: true
+    comprobar: "Que la muestra no mezcle subpoblaciones con probabilidades muy distintas, y que el proceso no cambie durante la recogida."
+    siFalla: "Estratificar y estimar por subgrupo; modelos con sobredispersión (beta-binomial)."
+  - texto: "Respuesta binaria con categorías definidas de antemano"
+    critico: true
+    comprobar: "Criterio de éxito establecido antes de ver los datos; si viene de dicotomizar una variable continua, punto de corte prefijado."
+    siFalla: "Si el corte se eligió a posteriori, el valor p no es válido; analizar la variable continua."
+  - texto: "Número de ensayos n fijado de antemano"
+    critico: false
+    comprobar: "Que no se haya parado de recoger datos según los resultados."
+    siFalla: "Con paradas por resultados (diseños secuenciales, Simon en dos etapas), usar el análisis propio del diseño."
+  - texto: "Valor de referencia π₀ justificado externamente"
+    critico: false
+    comprobar: "Que π₀ proceda de la teoría, de un control histórico documentado o de un requisito regulatorio."
+    siFalla: "Si π₀ es incierto, un ensayo con grupo control y comparación de dos proporciones."
+efecto: "Proporción observada con IC 95 % (Wilson, Jeffreys, Agresti-Coull o Clopper-Pearson); diferencia frente a π₀; h de Cohen frente a π₀"
+alternativas: ["z-una-muestra", "chi-cuadrado-bondad", "prueba-signo", "z-proporciones", "factor-bayes"]
+graficas: ["Barras", "MediasIC"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import Galeria from "../../components/Galeria.astro";
+
+## Qué pregunta responde
+
+El test binomial exacto contrasta si la probabilidad de éxito $\pi$ de un proceso binario es igual a un valor de referencia $\pi_0$. Se observa el número de éxitos $x$ en $n$ ensayos y se calcula, con la distribución binomial, cuán probable sería un resultado tan extremo si $\pi = \pi_0$.
+
+Usos típicos:
+
+- **Ensayos clínicos de fase II con un solo brazo:** ¿supera la tasa de respuesta a un nuevo fármaco la tasa histórica del tratamiento estándar?
+- **Análisis sensorial:** en una prueba de preferencia entre dos productos, ¿prefieren los catadores uno de ellos más de lo que haría el azar ($\pi_0 = 0.5$)? En una prueba triangular, ¿aciertan la muestra distinta más que el tercio esperado por azar ($\pi_0 = 1/3$)?
+- **Control de calidad y validación:** ¿es la tasa de defectos de un lote compatible con la especificada? ¿Alcanza una prueba diagnóstica la sensibilidad requerida?
+- **Genética:** proporciones de segregación 1:1 o 3:1 con dos clases.
+- **Prueba del signo:** con datos pareados, el número de diferencias positivas sigue una binomial con $\pi_0 = 0.5$ bajo $H_0$ (véase [Prueba del signo](/tests/prueba-signo/)). McNemar exacto también es un test binomial (véase [McNemar](/tests/mcnemar/)).
+
+Con frecuencia, la pregunta más útil no es si $\pi = \pi_0$, sino cuánto vale $\pi$. Por eso esta página trata con el mismo detalle los **intervalos de confianza para una proporción**, un problema aparentemente trivial en el que el método más enseñado, el de Wald, funciona sorprendentemente mal.
+
+## Gráficas habituales
+
+Caso de esta página (datos ilustrativos): un programa de trasplante hepático revisa 40 receptores consecutivos de injertos de donante en asistolia controlada y cuenta cuántos presentan disfunción precoz del injerto (EAD, del inglés *early allograft dysfunction*) según los criterios de Olthoff, una variable sí/no a partir de la bilirrubina y el INR del día 7 y del pico de transaminasas. La presentan 16 de los 40 (40 %). El protocolo había fijado de antemano una tasa de referencia del 25 % ($\pi_0 = 0.25$).
+
+<Galeria>
+
+<Barras titulo="Distribución Bin(40, 0.25) bajo H₀" categorias={["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20"]} series={[{ nombre: "P(X = k)", valores: [0.00001, 0.000134, 0.000872, 0.00368, 0.011347, 0.027232, 0.052951, 0.08573, 0.117878, 0.139707, 0.144364, 0.13124, 0.105721, 0.075903, 0.048794, 0.028192, 0.014684, 0.00691, 0.002943, 0.001136, 0.000398] }]} etiquetaX="Receptores con EAD de 40 (k)" etiquetaY="Probabilidad" pie="Cuántos receptores con EAD cabría ver entre 40 si la tasa real fuera del 25 %; lo más probable es 10. Se observaron 16. Las barras de k ≥ 16 suman 0.0262. La distribución es asimétrica, así que la cola izquierda no es un espejo de la derecha (véase el ejemplo resuelto). Los valores por encima de 20 tienen probabilidad despreciable y no se dibujan." />
+
+<MediasIC titulo="IC 95 % para la proporción 16/40 según el método" grupos={[{ nombre: "Wald", media: 0.4, li: 0.248, ls: 0.552 }, { nombre: "Wilson", media: 0.4, li: 0.264, ls: 0.554 }, { nombre: "Agresti-Coull", media: 0.4, li: 0.263, ls: 0.554 }, { nombre: "Clopper-Pearson", media: 0.4, li: 0.249, ls: 0.567 }, { nombre: "Jeffreys", media: 0.4, li: 0.260, ls: 0.554 }]} referencia={0.25} etiquetaY="Proporción de receptores con EAD" pie="Punto: proporción observada (0.40); línea: tasa de referencia (0.25). Con los mismos datos, unos métodos dejan fuera el 0.25 y otros lo incluyen por muy poco. Wald es simétrico alrededor de 0.40; los demás se desplazan hacia 0.5." />
+
+<Barras titulo="Cobertura real de IC al 95 % con n = 40" categorias={["π = 0.05", "π = 0.1", "π = 0.2", "π = 0.3", "π = 0.4", "π = 0.5"]} series={[{ nombre: "Wald", valores: [0.868, 0.914, 0.905, 0.93, 0.946, 0.919] }, { nombre: "Wilson", valores: [0.952, 0.943, 0.928, 0.944, 0.966, 0.962] }, { nombre: "Agresti-Coull", valores: [0.986, 0.958, 0.949, 0.944, 0.966, 0.962] }, { nombre: "Clopper-Pearson", valores: [0.986, 0.97, 0.973, 0.961, 0.966, 0.962] }]} etiquetaY="Probabilidad de cobertura" pie="Con 40 receptores, qué fracción de los IC al 95 % contendría la tasa verdadera de EAD si fuera π. Cálculo exacto, sin simulación. Lo preocupante es caer muy por debajo de 0.95: Wald cubre solo el 87 % con π = 0.05; Clopper-Pearson nunca baja del 95 %, pero a menudo lo excede." />
+
+</Galeria>
+
+## Origen e historia
+
+El primer contraste de significación documentado es un test binomial. John Arbuthnot (1710) observó que en Londres habían nacido más niños que niñas en cada uno de los 82 años registrados. Si la probabilidad de que un año tuviera más varones fuera 1/2, la probabilidad de 82 años seguidos sería $(1/2)^{82}$, un número ínfimo, y concluyó que el exceso no podía deberse al azar (él lo atribuyó a la Providencia).
+
+La teoría de los intervalos de confianza tiene su propia historia. Laplace ya usaba la aproximación normal para la proporción, de la que procede el intervalo de Wald. Wilson (1927) propuso invertir el test score en lugar del test de Wald, con un intervalo que se mantiene dentro de [0, 1] y tiene buena cobertura. Clopper y Pearson (1934) construyeron el intervalo "exacto" invirtiendo dos tests binomiales unilaterales, lo que garantiza una cobertura de al menos el nivel nominal.
+
+Durante décadas, los manuales recomendaron Wald para muestras grandes y Clopper-Pearson para las pequeñas. Agresti y Coull (1998) y Newcombe (1998) mostraron que esa recomendación era mala, y el artículo de Brown, Cai y DasGupta (2001) en *Statistical Science* lo dejó claro: la cobertura del intervalo de Wald es errática incluso con $n$ grande y no mejora de forma monótona al aumentar la muestra. Su recomendación (Wilson o Jeffreys para $n$ pequeño; Agresti-Coull también para $n$ grande) es hoy el consenso.
+
+## Intuición
+
+Si cada ensayo tiene probabilidad $\pi_0$ de éxito y los ensayos son independientes, el número de éxitos sigue una binomial $\text{Bin}(n, \pi_0)$, que se puede calcular exactamente. El test mira dónde cae el resultado observado en esa distribución. Si está en una cola extrema, el resultado es poco compatible con $\pi_0$.
+
+Para el IC, la idea es invertir el test: el IC al 95 % contiene todos los valores $\pi_0$ que el test no rechazaría al 5 %. Distintos tests (Wald, score, exacto) dan distintos intervalos. El de Wald estima el error típico en $\hat p$, y cuando $\hat p$ está cerca de 0 o de 1, o $n$ es pequeño, esa estimación es mala; el de Wilson lo evalúa en cada $\pi_0$ candidato, que es lo coherente con el test.
+
+## Hipótesis
+
+$$
+H_0:\ \pi = \pi_0
+$$
+
+frente a
+
+$$
+H_1:\ \pi \neq \pi_0\ \text{(bilateral)}, \qquad H_1:\ \pi > \pi_0, \qquad H_1:\ \pi < \pi_0\ \text{(unilaterales)}.
+$$
+
+Las alternativas unilaterales son habituales aquí: en un ensayo de fase II solo interesa si la tasa de respuesta **supera** la histórica, y en un programa de trasplante puede interesar solo si la tasa de disfunción del injerto **supera** la de referencia. La dirección debe fijarse antes de ver los datos.
+
+## Estadístico de contraste
+
+### Distribución exacta
+
+El estadístico es el número de éxitos $X$. Bajo $H_0$,
+
+$$
+P(X = k) = \binom{n}{k}\pi_0^{k}(1 - \pi_0)^{n-k}, \qquad k = 0, 1, \dots, n.
+$$
+
+**Valores p unilaterales:** $p = P(X \ge x)$ para $H_1: \pi > \pi_0$ y $p = P(X \le x)$ para $H_1: \pi < \pi_0$.
+
+**Valor p bilateral.** Con $\pi_0 = 0.5$ la binomial es simétrica y basta con duplicar la cola. Con $\pi_0 \neq 0.5$ es asimétrica y, como en el test de Fisher, hay dos convenciones:
+
+- **probabilidad mínima** (Sterne; la de `binom.test` en R y `scipy.stats.binomtest`): sumar las probabilidades de todos los $k$ con $P(X = k) \le P(X = x)$;
+- **duplicar la cola menor**: $p = \min\{1, 2\min[P(X \le x), P(X \ge x)]\}$, coherente con el IC de Clopper-Pearson.
+
+**Mid-p:** $P(X > x) + \tfrac{1}{2}P(X = x)$ en la versión unilateral. Reduce el conservadurismo propio de la discreción.
+
+### Aproximación normal
+
+Con $n$ grande, $Z = (\hat p - \pi_0)/\sqrt{\pi_0(1-\pi_0)/n} \ \dot\sim\ N(0, 1)$ (test score, con el error típico evaluado en $\pi_0$). Su cuadrado es la [χ² de bondad de ajuste](/tests/chi-cuadrado-bondad/) con dos categorías. Hoy no hay razón para usarla en lugar del test exacto, salvo con $n$ muy grande.
+
+### Intervalos de confianza
+
+Con $\hat p = x/n$, $z = z_{1-\alpha/2}$ (1.96 al 95 %):
+
+**Wald.**
+
+$$
+\hat p \pm z\sqrt{\frac{\hat p(1 - \hat p)}{n}}.
+$$
+
+**Wilson (score).** Contiene los $\pi_0$ que el test score no rechaza; resolviendo la ecuación cuadrática:
+
+$$
+\frac{\hat p + \dfrac{z^2}{2n}}{1 + \dfrac{z^2}{n}} \ \pm\ \frac{z}{1 + \dfrac{z^2}{n}}\sqrt{\frac{\hat p(1 - \hat p)}{n} + \frac{z^2}{4n^2}}.
+$$
+
+El centro se desplaza desde $\hat p$ hacia 1/2, y el intervalo nunca se sale de [0, 1].
+
+**Agresti-Coull.** Es un Wald aplicado a una proporción ajustada: con $\tilde n = n + z^2$ y $\tilde p = (x + z^2/2)/\tilde n$,
+
+$$
+\tilde p \pm z\sqrt{\frac{\tilde p(1 - \tilde p)}{\tilde n}}.
+$$
+
+Al 95 %, equivale aproximadamente a "sumar dos éxitos y dos fracasos". Tiene el mismo centro que Wilson y es algo más ancho; su cobertura es buena y a veces conservadora.
+
+**Clopper-Pearson ("exacto").** Invierte dos tests binomiales unilaterales al nivel $\alpha/2$. Sus límites son cuantiles de distribuciones beta:
+
+$$
+\pi_L = B\!\left(\tfrac{\alpha}{2};\ x,\ n - x + 1\right), \qquad \pi_U = B\!\left(1 - \tfrac{\alpha}{2};\ x + 1,\ n - x\right),
+$$
+
+con $\pi_L = 0$ si $x = 0$ y $\pi_U = 1$ si $x = n$. Garantiza una cobertura mayor o igual que $1 - \alpha$ para todo $\pi$, pero a costa de ser conservador: su cobertura real suele rondar el 97-99 % al 95 % nominal.
+
+**Jeffreys.** Es el intervalo de credibilidad bayesiano de colas iguales con la distribución a priori de Jeffreys, $\text{Beta}(1/2, 1/2)$:
+
+$$
+\left[B\!\left(\tfrac{\alpha}{2};\ x + \tfrac12,\ n - x + \tfrac12\right),\ B\!\left(1 - \tfrac{\alpha}{2};\ x + \tfrac12,\ n - x + \tfrac12\right)\right],
+$$
+
+con los ajustes $\pi_L = 0$ si $x = 0$ y $\pi_U = 1$ si $x = n$. Tiene muy buenas propiedades frecuentistas: cobertura media muy cercana al nominal.
+
+### Por qué el intervalo de Wald es malo
+
+Brown, Cai y DasGupta (2001) documentaron tres defectos:
+
+1. **Cobertura baja y errática.** Con $n = 20$ y $\pi = 0.05$, la cobertura real del Wald al 95 % es del 64 %. Con $\pi = 0.2$ oscila entre el 85 % y el 95 % según $n$, sin tendencia clara entre $n = 10$ y $n = 40$.
+2. **"Muestras afortunadas y desafortunadas".** La cobertura no crece de forma monótona con $n$. Con $\pi = 0.005$, la cobertura es del 94.5 % con $n = 591$ y cae al 79.2 % con $n = 592$.
+3. **Degeneración en los extremos.** Con $x = 0$ o $x = n$ el intervalo tiene anchura cero, y con $\hat p$ cerca de 0 o 1 puede salirse de [0, 1].
+
+La regla clásica "usar Wald si $n\hat p \ge 5$ y $n(1 - \hat p) \ge 5$" no resuelve el problema: Brown et al. mostraron que la cobertura puede ser mala incluso cuando se cumple.
+
+<Nota tipo="cuidado">
+El intervalo de Wald es lo que devuelven por defecto muchas calculadoras y algunas funciones (por ejemplo, `proportion_confint` de statsmodels con `method="normal"`, su valor por defecto). Hay que pedir otro método de forma explícita.
+</Nota>
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** Si los ensayos están agrupados (pacientes de unos pocos hospitales, piezas de unos pocos lotes), la varianza real supera a la binomial y tanto el test como los IC son demasiado optimistas. Se corrige con el efecto de diseño o con un modelo beta-binomial.
+
+**Probabilidad constante.** La binomial supone la misma $\pi$ en todos los ensayos. Si se mezclan subpoblaciones con probabilidades distintas, la estimación de la proporción global sigue siendo válida, pero la varianza cambia, y la interpretación de "la" proporción puede ser engañosa.
+
+**$n$ fijado de antemano.** Si se detiene el muestreo al alcanzar un número de éxitos (muestreo binomial negativo) o según resultados intermedios, el espacio muestral cambia y el valor p binomial deja de ser correcto. Los diseños de fase II en dos etapas (Simon, 1989) tienen su propio análisis.
+
+**$\pi_0$ externo.** El test compara con un valor fijo, no con otra muestra. Si $\pi_0$ procede de una cohorte histórica con su propia incertidumbre, el test ignora esa incertidumbre y es anticonservador. En ese caso, lo correcto es comparar las dos proporciones (véase [z de dos proporciones](/tests/z-proporciones/)).
+
+## Cómo comprobar los supuestos
+
+Los supuestos son de diseño. Con datos ordenados en el tiempo (producción, secuencias de ensayos), el [test de rachas](/tests/rachas/) o un gráfico de la proporción acumulada permiten detectar dependencia o deriva. Si los datos proceden de varios centros o lotes, comparar las proporciones entre ellos (con una [χ² de homogeneidad](/tests/chi-cuadrado-independencia/)) indica si hay heterogeneidad.
+
+## Robustez y qué hacer si fallan
+
+El test binomial no tiene problemas de aproximación: es exacto por construcción. Su debilidad es la discreción, que lo hace conservador; el mid-p es la corrección habitual.
+
+En cuanto a los IC:
+
+- **Recomendación general** (Brown et al., 2001): Wilson o Jeffreys con $n \le 40$; Wilson, Jeffreys o Agresti-Coull con $n$ mayor.
+- **Cobertura garantizada** (requisito regulatorio, control de calidad): Clopper-Pearson, sabiendo que es conservador. El intervalo de Blaker (2000) también garantiza la cobertura y es más estrecho.
+- **Proporciones muy pequeñas** (eventos raros): Wilson o Jeffreys; con $x = 0$, el límite superior de Clopper-Pearson al 95 % es aproximadamente $3/n$ ("regla del tres").
+- **Dependencia:** IC ajustados por efecto de diseño, o bootstrap por conglomerados.
+
+## Tamaño del efecto e intervalos
+
+El tamaño del efecto natural es la propia proporción $\hat p$ con su IC, y la diferencia $\hat p - \pi_0$. Para comparar con convenciones, la **h de Cohen** frente a $\pi_0$ es
+
+$$
+h = 2\arcsin\sqrt{\hat p} - 2\arcsin\sqrt{\pi_0},
+$$
+
+con 0.2, 0.5 y 0.8 como referencias de efecto pequeño, mediano y grande (Cohen, 1988). La transformación arcoseno estabiliza la varianza: una diferencia de 0.1 cerca de 0.5 pesa menos que cerca de 0 o de 1.
+
+## Potencia y tamaño muestral
+
+**Para el test.** La potencia exacta se calcula sumando las probabilidades bajo $\pi_1$ de los $k$ que caen en la región de rechazo. Por la discreción, la potencia **no crece monótonamente con $n$**. Por ejemplo, para detectar una tasa de EAD de $\pi_1 = 0.45$ frente a la referencia $\pi_0 = 0.25$, bilateral al 5 %: la potencia es 0.786 con $n = 40$ y 0.823 con $n = 41$, pero baja a 0.771 con $n = 42$ y a 0.756 con $n = 44$; solo desde $n = 46$ se mantiene por encima de 0.80 (comprobado hasta $n = 60$). La aproximación normal,
+
+$$
+n = \left(\frac{z_{1-\alpha/2}\sqrt{\pi_0(1-\pi_0)} + z_{1-\beta}\sqrt{\pi_1(1-\pi_1)}}{\pi_1 - \pi_0}\right)^2,
+$$
+
+da $n = 40.2$, es decir, 41: coincide con el primer $n$ exacto que supera 0.80, pero no avisa de que algunos tamaños mayores vuelven a quedar por debajo.
+
+**Para la precisión.** Si el objetivo es estimar $\pi$ con un margen de error $E$ al 95 %, $n \approx z^2\pi(1-\pi)/E^2$; con $\pi = 0.5$ y $E = 0.05$, $n = 384.1$, es decir, 385. Para IC de Wilson o Clopper-Pearson con $n$ pequeño, mejor calcularlo con software específico (por ejemplo, el paquete `presize` de R).
+
+**Fase II.** Los diseños de Simon (1989) en dos etapas, óptimos o minimax, son el estándar para ensayos de un brazo con desenlace binario.
+
+## Ejemplo resuelto
+
+Un programa de trasplante hepático revisa 40 receptores consecutivos de injertos de donante en asistolia controlada (datos ilustrativos). Dieciséis presentan EAD según los criterios de Olthoff. El protocolo fijó antes de recoger los datos una tasa de referencia del 25 % y una pregunta bilateral: ¿es la tasa observada compatible con $\pi_0 = 0.25$?
+
+**Paso 1. Distribución bajo H₀.** $X \sim \text{Bin}(40, 0.25)$, asimétrica, con $P(X = k) = \binom{40}{k}0.25^{k}\,0.75^{40-k}$. Para el valor observado, $P(X = 16) = 0.01468$.
+
+**Paso 2. Cola superior.**
+
+$$
+P(X \ge 16) = 1 - P(X \le 15) = 0.02624.
+$$
+
+**Paso 3. Valor p bilateral.** Con $\pi_0 \neq 0.5$ hay que elegir convención:
+
+- **probabilidad mínima:** en la cola inferior, los valores con $P(X = k) \le 0.01468$ son $k = 0, \dots, 4$ ($P(X = 4) = 0.01135$, pero $P(X = 5) = 0.02723$), que suman 0.01604; $p = 0.02624 + 0.01604 = 0.0423$;
+- **duplicar la cola:** $p = 2 \times 0.02624 = 0.0525$.
+
+Mid-p, duplicando la cola: $2 \times [P(X \geq 17) + 0.5\,P(X = 16)] = 2 \times (0.01156 + 0.00734) = 0.0378$. Con la aproximación normal, $z = (0.40 - 0.25)/\sqrt{0.25 \times 0.75/40} = 0.15/0.0685 = 2.191$ y $p = 0.028$, más pequeño que el exacto.
+
+**Paso 4. IC al 95 %** con $\hat p = 0.40$ y $z = 1.960$:
+
+- **Wald:** $0.40 \pm 1.96\sqrt{0.40 \times 0.60/40} = 0.40 \pm 0.152 = [0.248, 0.552]$.
+- **Wilson:** centro $(0.40 + 1.9208/40)/(1 + 3.8415/40) = 0.4480/1.0960 = 0.4088$; semiamplitud $1.96\sqrt{0.0060 + 0.0006}/1.0960 = 0.145$; IC $[0.264, 0.554]$.
+- **Agresti-Coull:** $\tilde n = 43.84$, $\tilde p = 17.92/43.84 = 0.4088$; $0.4088 \pm 1.96\sqrt{0.4088 \times 0.5912/43.84} = 0.4088 \pm 0.146 = [0.263, 0.554]$.
+- **Clopper-Pearson:** $[B(0.025; 16, 25),\ B(0.975; 17, 24)] = [0.249, 0.567]$.
+- **Jeffreys:** $[B(0.025; 16.5, 24.5),\ B(0.975; 16.5, 24.5)] = [0.260, 0.554]$.
+
+**Paso 5. Tamaño del efecto.** $h = 2\arcsin\sqrt{0.40} - 2\arcsin\sqrt{0.25} = 1.369 - 1.047 = 0.32$, entre pequeño y mediano según Cohen.
+
+**Interpretación.** El 40 % de los receptores presentó EAD (IC 95 % de Wilson [26 %, 55 %]). La conclusión frente a la referencia depende de la convención: con la de probabilidad mínima (la de R y SciPy), $p = 0.042$ y se rechaza $\pi = 0.25$ al 5 %; duplicando la cola, $p = 0.052$ y no. Lo mismo ocurre con los IC: Wilson, Agresti-Coull y Jeffreys dejan fuera el 0.25, y Clopper-Pearson, que es coherente con duplicar la cola, lo incluye por muy poco. Con 40 receptores, la evidencia de una tasa de EAD superior a la de referencia es moderada, y la convención tiene que estar fijada en el protocolo. Si el 25 % procede de otra cohorte con su propia incertidumbre, el test es además anticonservador (véase «Requisitos y supuestos en detalle»).
+
+### Variante unilateral
+
+Si el protocolo hubiera planteado de antemano que solo interesa detectar un exceso de EAD ($H_1: \pi > 0.25$), el valor p sería la cola superior, $P(X \geq 16) = 0.026$ (mid-p: 0.019), sin ambigüedad de convención. La dirección se fija en el diseño, no después de ver que la proporción observada supera la referencia.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# Requisitos: pip install numpy scipy statsmodels
+import numpy as np
+from scipy import stats
+from statsmodels.stats.proportion import proportion_confint, proportion_effectsize
+
+x, n, p0 = 16, 40, 0.25                          # receptores con EAD, total, referencia
+res = stats.binomtest(x, n, p=p0, alternative="two-sided")
+print(res.pvalue)                                # probabilidad mínima: 0.0423
+cola = stats.binom.sf(x - 1, n, p0)
+print(cola)                                      # P(X >= 16) = 0.0262
+print(min(1, 2 * cola))                          # duplicar la cola: 0.0525
+
+# Mid-p (duplicando la cola)
+print(2 * (stats.binom.sf(x, n, p0) + 0.5 * stats.binom.pmf(x, n, p0)))  # 0.0378
+
+# IC con SciPy: "exact" = Clopper-Pearson; "wilson"; "wilsoncc"
+print(res.proportion_ci(method="exact"))         # (0.249, 0.567)
+print(res.proportion_ci(method="wilson"))        # (0.264, 0.554)
+
+# IC con statsmodels (¡el valor por defecto, "normal", es Wald!)
+for m in ["normal", "wilson", "agresti_coull", "beta", "jeffreys"]:
+    print(m, proportion_confint(x, n, alpha=0.05, method=m))
+# normal (0.248, 0.552); wilson (0.264, 0.554); agresti_coull (0.263, 0.554)
+# beta = Clopper-Pearson (0.249, 0.567); jeffreys (0.260, 0.554)
+
+# h de Cohen frente a 0.25
+print(proportion_effectsize(0.40, p0))           # 0.322
+
+# Variante unilateral: H1: pi > 0.25
+print(stats.binomtest(x, n, p=p0, alternative="greater").pvalue)  # 0.0262
+
+# Potencia exacta para pi1 = 0.45 (bilateral, alfa = 0.05)
+def potencia(n, p1, p0=0.25, alfa=0.05):
+    k = np.arange(n + 1)
+    rechaza = np.array([stats.binomtest(int(i), n, p0).pvalue <= alfa for i in k])
+    return stats.binom.pmf(k, n, p1)[rechaza].sum()
+print([round(potencia(m, 0.45), 3) for m in (40, 41, 42, 44)])  # 0.786 0.823 0.771 0.756
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+binom.test(16, 40, p = 0.25)
+# p-value = 0.04229; IC 95 % (Clopper-Pearson): 0.2486500 0.5667329
+
+# Duplicar la cola
+2 * pbinom(15, 40, 0.25, lower.tail = FALSE)            # 0.0525
+
+# Wilson: es el IC de prop.test sin corrección de continuidad
+prop.test(16, 40, p = 0.25, correct = FALSE)$conf.int   # 0.264 0.554
+
+# Varios métodos a la vez
+# install.packages("DescTools")
+library(DescTools)
+BinomCI(16, 40, conf.level = 0.95,
+        method = c("wald", "wilson", "agresti-coull", "clopper-pearson", "jeffreys"))
+
+# Jeffreys a mano
+qbeta(c(0.025, 0.975), 16 + 0.5, 40 - 16 + 0.5)        # 0.260 0.554
+
+# Mid-p, duplicando la cola
+2 * (pbinom(16, 40, 0.25, lower.tail = FALSE) + 0.5 * dbinom(16, 40, 0.25))  # 0.0378
+
+# Variante unilateral
+binom.test(16, 40, p = 0.25, alternative = "greater")$p.value   # 0.0262
+
+# Potencia exacta
+potencia <- function(n, p1, p0 = 0.25, alfa = 0.05) {
+  k <- 0:n
+  rechaza <- sapply(k, function(i) binom.test(i, n, p0)$p.value <= alfa)
+  sum(dbinom(k[rechaza], n, p1))
+}
+sapply(c(40, 41, 42, 44), potencia, p1 = 0.45)   # 0.786 0.823 0.771 0.756
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Dieciséis de los 40 receptores de injertos de donante en asistolia controlada (40 %; IC 95 % de Wilson [26 %, 55 %]) presentaron disfunción precoz del injerto según los criterios de Olthoff. Frente a la tasa de referencia prefijada ($\pi_0 = .25$), el test binomial exacto bilateral (criterio de probabilidad mínima) dio $p = .042$, $h = 0.32$; duplicando la cola, $p = .052$.
+
+No omitas: $x$ y $n$ (no solo el porcentaje), $\pi_0$ y su justificación, si el test es uni o bilateral y por qué, y el **método del IC**. "IC 95 %" sin método es ambiguo; si es Wald, conviene cambiarlo.
+
+## Errores frecuentes
+
+1. **Usar el IC de Wald** con $n$ pequeño o proporciones extremas, o creer que la regla $n\hat p \geq 5$ lo protege.
+2. **Informar de un IC de anchura cero** cuando $x = 0$ o $x = n$, consecuencia directa de usar Wald.
+3. **No declarar el método del IC** ni el criterio bilateral del valor p.
+4. **Elegir la dirección del test después de ver los datos**.
+5. **Tratar un control histórico como un valor fijo conocido**, sin su incertidumbre.
+6. **Ignorar el agrupamiento**, por ejemplo, con pacientes de pocos centros o piezas de pocos lotes.
+7. **Usar la aproximación normal cuando el exacto es trivial de calcular.**
+8. **Suponer que la potencia crece siempre con $n$** al planificar con un test discreto.
+
+## Variantes, extensiones y estado del arte
+
+**IC mejorados.** Blaker (2000) propuso un IC exacto (cobertura garantizada) más estrecho que Clopper-Pearson y anidado; el mid-p de Clopper-Pearson tiene cobertura media cercana a la nominal. Newcombe (1998) comparó siete métodos y recomendó Wilson. Brown et al. (2001) añadieron Jeffreys y Agresti-Coull.
+
+**Bayes.** Con una a priori $\text{Beta}(a, b)$, la posterior es $\text{Beta}(a + x, b + n - x)$, y los intervalos de credibilidad son inmediatos. El factor de Bayes para $H_0: \pi = \pi_0$ frente a $\pi \sim \text{Beta}(1, 1)$ es un cálculo cerrado (véase [Factor de Bayes](/tests/factor-bayes/)).
+
+**Diseños adaptativos.** En ensayos de fase II, los diseños de Simon en dos etapas y los bayesianos con monitorización continua (probabilidades predictivas) sustituyen al test binomial de una sola etapa.
+
+**Equivalencia y no inferioridad.** Con $H_0: \lvert \pi - \pi_0\rvert \geq \delta$, se aplica la lógica de [TOST](/tests/tost/) con dos tests binomiales unilaterales.
+
+**Sobredispersión.** El modelo beta-binomial y los IC con efecto de diseño corrigen la falta de independencia.
+
+## Uso en la literatura
+
+Los IC de una proporción aparecen en casi cualquier estudio que estime una prevalencia, una tasa de respuesta, una sensibilidad o una especificidad. Las guías STARD (precisión diagnóstica) piden IC para la sensibilidad y la especificidad, y las revisiones metodológicas siguen encontrando un uso extendido del Wald, a pesar de las advertencias publicadas desde 1998.
+
+El test binomial exacto es estándar en ensayos de fase II de un brazo (a menudo dentro de diseños de Simon), en análisis sensorial (normas ISO para pruebas triangulares y de comparación por pares) y en control de calidad. En aprendizaje automático, se usa para comparar la precisión de un clasificador con la de un clasificador trivial (la clase mayoritaria).
+
+## Referencias
+
+- Agresti, A., y Coull, B. A. (1998). Approximate is better than "exact" for interval estimation of binomial proportions. *The American Statistician*, 52(2), 119–126.
+- Arbuthnot, J. (1710). An argument for Divine Providence, taken from the constant regularity observ'd in the births of both sexes. *Philosophical Transactions of the Royal Society of London*, 27, 186–190.
+- Blaker, H. (2000). Confidence curves and improved exact confidence intervals for discrete distributions. *Canadian Journal of Statistics*, 28(4), 783–798.
+- Brown, L. D., Cai, T. T., y DasGupta, A. (2001). Interval estimation for a binomial proportion. *Statistical Science*, 16(2), 101–133.
+- Clopper, C. J., y Pearson, E. S. (1934). The use of confidence or fiducial limits illustrated in the case of the binomial. *Biometrika*, 26(4), 404–413.
+- Cohen, J. (1988). *Statistical power analysis for the behavioral sciences* (2.ª ed.). Lawrence Erlbaum.
+- Jeffreys, H. (1946). An invariant form for the prior probability in estimation problems. *Proceedings of the Royal Society of London: Series A*, 186(1007), 453–461.
+- Newcombe, R. G. (1998). Two-sided confidence intervals for the single proportion: Comparison of seven methods. *Statistics in Medicine*, 17(8), 857–872.
+- Simon, R. (1989). Optimal two-stage designs for phase II clinical trials. *Controlled Clinical Trials*, 10(1), 1–10.
+- Wilson, E. B. (1927). Probable inference, the law of succession, and statistical inference. *Journal of the American Statistical Association*, 22(158), 209–212.

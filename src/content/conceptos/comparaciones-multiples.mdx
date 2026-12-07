@@ -1,0 +1,389 @@
+---
+titulo: "Comparaciones múltiples"
+corto: "Comparaciones múltiples"
+seccion: decisiones
+orden: 20
+resumen: "Por qué hacer muchos contrastes multiplica los falsos positivos, qué tasas de error se pueden controlar (FWER, FDR), cómo funcionan Bonferroni, Holm, Hochberg, Benjamini-Hochberg y el principio de cierre, y cómo elegir el procedimiento adecuado para cada diseño."
+---
+import Nota from "../../components/Nota.astro";
+import Codigo from "../../components/Codigo.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Forest from "../../components/graficas/Forest.astro";
+
+## El problema
+
+Un test con nivel de significación α = 0.05 tiene, por construcción, una probabilidad del 5 % de rechazar una [hipótesis nula H₀](/conceptos/hipotesis/) cierta: es su tasa de [error tipo I](/conceptos/errores/). Si se hacen $m$ tests independientes y todas las hipótesis nulas son ciertas, la probabilidad de no cometer ningún error es $(1 - \alpha)^m$, y la de cometer al menos uno es
+
+$$
+\text{FWER} = 1 - (1 - \alpha)^m .
+$$
+
+Esa cantidad crece deprisa:
+
+<div className="tabla-desplazable">
+
+| Número de tests $m$ | Probabilidad de al menos un falso positivo | Umbral de Bonferroni $\alpha/m$ | Umbral de Šidák $1 - (1-\alpha)^{1/m}$ |
+|---|---|---|---|
+| 1 | 0.050 | 0.05 | 0.05 |
+| 2 | 0.098 | 0.025 | 0.0253 |
+| 3 | 0.143 | 0.0167 | 0.0170 |
+| 5 | 0.226 | 0.01 | 0.0102 |
+| 10 | 0.401 | 0.005 | 0.0051 |
+| 15 | 0.537 | 0.0033 | 0.0034 |
+| 20 | 0.642 | 0.0025 | 0.0026 |
+| 50 | 0.923 | 0.001 | 0.0010 |
+| 100 | 0.994 | 0.0005 | 0.0005 |
+
+</div>
+
+<Barras titulo="Probabilidad de al menos un falso positivo con m tests independientes (α = 0.05)" categorias={["1", "2", "3", "5", "10", "20", "50", "100"]} series={[{ nombre: "1 − (1 − 0.05)^m", valores: [0.05, 0.098, 0.143, 0.226, 0.401, 0.642, 0.923, 0.994] }]} etiquetaX="Número de tests (m)" etiquetaY="Probabilidad" pie="Con 20 tests sin efecto real, lo esperable es encontrar al menos un resultado significativo (probabilidad 0.64). Con 100, es casi seguro. El número esperado de falsos positivos es m·α: 1 de cada 20 tests nulos." />
+
+Las comparaciones dos a dos entre $k$ grupos son $k(k-1)/2$: 3 con tres grupos, 6 con cuatro, 10 con cinco, 45 con diez. Un estudio con cinco grupos que compara todas las parejas sin corrección tiene una probabilidad de 0.40 de declarar al menos una diferencia inexistente si en realidad todos los grupos son iguales (con la aproximación de independencia; las comparaciones por pares están correlacionadas y la cifra real es algo menor, pero del mismo orden).
+
+<Nota tipo="idea">
+El problema no es que cada test individual esté mal. Cada uno controla su error al 5 %. El problema aparece cuando la conclusión se apoya en el conjunto ("hay al menos un efecto", "estas son las diferencias"), porque la probabilidad de error de esa conclusión conjunta ya no es 0.05.
+</Nota>
+
+Sin independencia, la desigualdad de Boole da una cota que vale siempre: $\text{FWER} \le m\alpha$. Es la base del procedimiento de Bonferroni.
+
+## Qué cuenta como familia
+
+Una **familia** es el conjunto de hipótesis cuya conclusión conjunta se quiere proteger. Decidir qué entra en la familia es una decisión sustantiva, no técnica, y tiene que tomarse antes de ver los datos.
+
+- Las comparaciones por pares tras un ANOVA forman una familia natural: la conclusión es "qué grupos difieren".
+- Los criterios de valoración secundarios de un ensayo clínico suelen formar una familia distinta de la del criterio principal.
+- Las miles de expresiones génicas de un experimento de micromatrices, o los vóxeles de una resonancia funcional, son una familia enorme donde se busca una lista de candidatos.
+- Dos preguntas científicamente independientes publicadas en el mismo artículo no tienen por qué formar familia.
+
+La regla práctica es preguntarse qué afirmación quedaría en el resumen del artículo. Si la afirmación depende de que **alguna** de las hipótesis resulte significativa ("el tratamiento mejora al menos uno de los cinco síntomas"), todas ellas forman familia y hay que controlar su error conjunto.
+
+## Tasas de error
+
+Con $m$ hipótesis, de las que $m_0$ son ciertas, el resultado de un procedimiento se resume en una tabla:
+
+<div className="tabla-desplazable">
+
+| | No rechazadas | Rechazadas | Total |
+|---|---|---|---|
+| H₀ ciertas | $U$ | $V$ (falsos positivos) | $m_0$ |
+| H₀ falsas | $T$ (falsos negativos) | $S$ (verdaderos positivos) | $m - m_0$ |
+| Total | $m - R$ | $R$ | $m$ |
+
+</div>
+
+Solo $R$ es observable. Las tasas de error se definen sobre las variables ocultas:
+
+<Nota tipo="definicion">
+- **Tasa por comparación (PCER)**: $E(V)/m$. Es lo que controla cada test sin corregir.
+- **Tasa de error por familia (FWER)**: $P(V \ge 1)$, probabilidad de al menos un falso positivo.
+- **Tasa de falsos descubrimientos (FDR)**: $E\big(V / \max(R, 1)\big)$, proporción esperada de falsos positivos entre los rechazos.
+- **k-FWER**: $P(V \ge k)$, una generalización que tolera unos pocos errores.
+</Nota>
+
+El control de la FWER puede ser **débil** (solo cuando todas las H₀ son ciertas, $m_0 = m$) o **fuerte** (para cualquier configuración de hipótesis ciertas y falsas). El control débil es insuficiente para concluir sobre hipótesis concretas: un procedimiento que solo controla la FWER débilmente puede, con una hipótesis claramente falsa, rechazar además con probabilidad alta otras que son ciertas. Todos los procedimientos recomendados abajo para FWER controlan en sentido fuerte.
+
+Cuando $m_0 = m$, la FDR y la FWER coinciden: si todas las nulas son ciertas, cualquier rechazo es falso y $V/R = 1$. Cuando hay efectos reales, $\text{FDR} \le \text{FWER}$, de modo que controlar la FDR es menos exigente y da más potencia. La elección entre ambas depende del coste de un error:
+
+- **FWER** cuando un solo falso positivo es grave: la afirmación de eficacia de un fármaco, una conclusión confirmatoria, un número pequeño de hipótesis clave.
+- **FDR** cuando se busca una lista de candidatos que luego se validarán, y se acepta que una fracción controlada sea falsa: genómica, proteómica, neuroimagen, cribado de compuestos.
+
+## Procedimientos que controlan la FWER
+
+Los procedimientos se ilustran con diez valores p ordenados, como los de diez criterios de valoración secundarios de un ensayo de inmunosupresión en trasplante hepático (rechazo agudo, FGe, infección por CMV, diabetes de novo, entre otros; datos ilustrativos): 0.001, 0.004, 0.009, 0.012, 0.021, 0.035, 0.048, 0.090, 0.21 y 0.62. Sin corrección, siete son menores que 0.05.
+
+### Bonferroni y Šidák
+
+Bonferroni rechaza $H_i$ si $p_i \le \alpha/m$. Equivale a multiplicar cada valor p por $m$ (truncando en 1) y compararlo con α. Controla la FWER bajo cualquier estructura de dependencia, por la desigualdad de Boole.
+
+Šidák (1967) usa el umbral $1 - (1 - \alpha)^{1/m}$, que es exacto con tests independientes y algo menos estricto que $\alpha/m$. La diferencia es mínima (0.00512 frente a 0.005 con $m = 10$) y Šidák requiere independencia o ciertas formas de dependencia positiva, por lo que en la práctica casi siempre se usa Bonferroni.
+
+En el ejemplo, $\alpha/m = 0.005$: se rechazan las dos primeras hipótesis (0.001 y 0.004).
+
+### Holm: Bonferroni secuencial
+
+Holm (1979) ordena los valores p de menor a mayor, $p_{(1)} \le \dots \le p_{(m)}$, y los compara con umbrales crecientes:
+
+$$
+p_{(i)} \le \frac{\alpha}{m - i + 1}.
+$$
+
+Empieza por el menor y rechaza mientras se cumpla la desigualdad; en cuanto falla una, para y no rechaza ninguna más (procedimiento descendente, *step-down*). Controla la FWER fuerte sin ningún supuesto de dependencia y rechaza siempre al menos lo mismo que Bonferroni. No hay ninguna razón para usar Bonferroni en lugar de Holm cuando el objetivo es contrastar, no construir intervalos simultáneos.
+
+<div className="tabla-desplazable">
+
+| $i$ | $p_{(i)}$ | Umbral de Holm $\alpha/(m-i+1)$ | Umbral de BH $i\alpha/m$ | Holm | BH |
+|---|---|---|---|---|---|
+| 1 | 0.001 | 0.0050 | 0.005 | rechaza | rechaza |
+| 2 | 0.004 | 0.0056 | 0.010 | rechaza | rechaza |
+| 3 | 0.009 | 0.0063 | 0.015 | para aquí | rechaza |
+| 4 | 0.012 | 0.0071 | 0.020 | — | rechaza |
+| 5 | 0.021 | 0.0083 | 0.025 | — | rechaza |
+| 6 | 0.035 | 0.0100 | 0.030 | — | no |
+| 7 | 0.048 | 0.0125 | 0.035 | — | no |
+| 8 | 0.090 | 0.0167 | 0.040 | — | no |
+| 9 | 0.21 | 0.0250 | 0.045 | — | no |
+| 10 | 0.62 | 0.0500 | 0.050 | — | no |
+
+</div>
+
+Holm rechaza dos hipótesis, las mismas que Bonferroni en este caso.
+
+### Hochberg y Hommel
+
+Hochberg (1988) usa los mismos umbrales que Holm pero recorre la lista al revés, desde el mayor valor p (procedimiento ascendente, *step-up*): busca el mayor $i$ con $p_{(i)} \le \alpha/(m - i + 1)$ y rechaza esa hipótesis y todas las de menor valor p. Es más potente que Holm, pero su validez descansa en la desigualdad de Simes, que requiere independencia o dependencia positiva de cierto tipo (PRDS). Hommel (1988) es aún algo más potente con el mismo requisito. En el ejemplo de diez valores p, ambos rechazan las mismas dos hipótesis que Holm; las diferencias aparecen cuando varios valores p se acumulan cerca de α (véase el ejemplo del principio de cierre más abajo).
+
+### Intervalos simultáneos
+
+Bonferroni y Šidák tienen una ventaja que los procedimientos secuenciales no tienen: se traducen directamente en **intervalos de confianza simultáneos**. Un [IC](/conceptos/intervalos-confianza/) de nivel $1 - \alpha/m$ para cada parámetro garantiza que los $m$ intervalos cubren a la vez sus valores verdaderos con probabilidad al menos $1 - \alpha$. Holm y Hochberg no tienen intervalos compatibles sencillos, y por eso muchas guías reportan valores p ajustados por Holm junto con IC no ajustados, indicando que estos últimos no están corregidos.
+
+### Valores p ajustados
+
+En lugar de cambiar el umbral, se puede ajustar cada valor p para compararlo con α. Para Bonferroni, $\tilde p_i = \min(m p_i, 1)$. Para Holm,
+
+$$
+\tilde p_{(i)} = \max_{j \le i}\ \min\big\{(m - j + 1)\, p_{(j)},\ 1\big\}.
+$$
+
+El máximo acumulado garantiza que los valores ajustados respetan el orden de los originales. Un valor p ajustado es el menor nivel de FWER al que esa hipótesis se rechazaría con el procedimiento elegido. En el ejemplo, los valores de Holm son 0.010, 0.036, 0.072, 0.084, 0.126, 0.175, 0.192, 0.270, 0.420 y 0.620.
+
+## El principio de cierre
+
+Marcus, Peritz y Gabriel (1976) dieron una receta general para construir procedimientos con control fuerte de la FWER. Para cada subconjunto no vacío $I$ de las hipótesis se define la **hipótesis intersección** $H_I = \bigcap_{i \in I} H_i$ ("todas las de $I$ son ciertas"). El procedimiento cerrado rechaza $H_i$ si y solo si se rechaza, con un test local de nivel α, **toda** hipótesis intersección que contenga a $H_i$.
+
+<Nota tipo="avanzado">
+La demostración cabe en una línea. Sea $I_0$ el conjunto de hipótesis ciertas. Para cometer cualquier falso positivo hay que rechazar alguna $H_i$ con $i \in I_0$, lo que exige haber rechazado $H_{I_0}$, que es cierta. Eso ocurre con probabilidad α como mucho. Luego $\text{FWER} \le \alpha$ para cualquier $I_0$: control fuerte.
+</Nota>
+
+Con tres hipótesis y valores p 0.01, 0.03 y 0.04, hay siete intersecciones: $H_{123}$, $H_{12}$, $H_{13}$, $H_{23}$ y las tres elementales. Si cada intersección de tamaño $\lvert I \rvert$ se contrasta con Bonferroni local (rechazar si $\min_{i \in I} p_i \le \alpha/\lvert I \rvert$):
+
+- $H_{123}$: $0.01 \le 0.0167$, se rechaza.
+- $H_{12}$ y $H_{13}$: $0.01 \le 0.025$, se rechazan.
+- $H_{23}$: $\min(0.03, 0.04) = 0.03 \gt 0.025$, **no** se rechaza.
+
+Se rechaza $H_1$, porque todas las intersecciones que la contienen han caído; $H_2$ y $H_3$ no, porque $H_{23}$ sigue en pie. El resultado coincide con Holm, que es exactamente el procedimiento cerrado con Bonferroni local. Si los tests locales usan la desigualdad de Simes, el procedimiento cerrado es el de Hommel: aquí $H_{23}$ sí se rechaza (el mayor valor p, 0.04, es menor que 0.05), y se rechazan las tres hipótesis. Hochberg también rechaza las tres. El ejemplo muestra el precio de no suponer nada sobre la dependencia.
+
+El principio de cierre explica también por qué la **LSD de Fisher** protegida (F global significativa, luego comparaciones sin corregir) controla la FWER fuerte con tres grupos y no con cuatro o más: con tres grupos, cualquier pareja de medias iguales con la tercera distinta ya rompe la hipótesis global, de modo que el test F hace las veces de test de todas las intersecciones; con cuatro o más grupos, la F puede rechazar por culpa de un grupo muy distinto mientras otras parejas iguales se comparan sin protección. Véase [LSD de Fisher](/tests/lsd-fisher/).
+
+Los procedimientos jerárquicos o de *gatekeeping* que se usan en ensayos clínicos (contrastar el criterio principal; solo si es significativo, pasar a los secundarios en un orden fijado de antemano) y los procedimientos gráficos de Bretz et al. (2009), que redistribuyen el α de las hipótesis rechazadas a las demás según un grafo predefinido, son también casos del principio de cierre.
+
+## Procedimientos que controlan la FDR
+
+### Benjamini-Hochberg
+
+Benjamini y Hochberg (1995) propusieron controlar la FDR con un procedimiento ascendente muy simple: buscar el mayor $i$ tal que
+
+$$
+p_{(i)} \le \frac{i}{m}\,\alpha
+$$
+
+y rechazar las hipótesis $H_{(1)}, \dots, H_{(i)}$. Con tests independientes o con dependencia positiva (PRDS, Benjamini y Yekutieli, 2001), garantiza $\text{FDR} \le (m_0/m)\,\alpha \le \alpha$.
+
+En el ejemplo, el mayor $i$ que cumple la condición es 5 ($0.021 \le 0.025$); el sexto falla ($0.035 \gt 0.030$) y los siguientes también. BH rechaza cinco hipótesis frente a las dos de Holm. Ese es el intercambio: más descubrimientos a cambio de aceptar que, en promedio, hasta un 5 % de ellos pueden ser falsos. Los valores p ajustados de BH (llamados a menudo valores q) son 0.010, 0.020, 0.030, 0.030, 0.042, 0.058, 0.069, 0.112, 0.233 y 0.620. Ver [Benjamini-Hochberg](/tests/benjamini-hochberg/).
+
+<Barras titulo="Valores p ordenados frente a los umbrales de Holm y de Benjamini-Hochberg" categorias={["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]} series={[{ nombre: "Valor p observado", valores: [0.001, 0.004, 0.009, 0.012, 0.021, 0.035, 0.048, 0.09, 0.21, 0.62] }, { nombre: "Umbral de Holm", valores: [0.005, 0.0056, 0.0063, 0.0071, 0.0083, 0.01, 0.0125, 0.0167, 0.025, 0.05] }, { nombre: "Umbral de BH", valores: [0.005, 0.01, 0.015, 0.02, 0.025, 0.03, 0.035, 0.04, 0.045, 0.05] }]} etiquetaX="Rango del valor p (i)" etiquetaY="Valor" pie="Holm compara desde el menor y se detiene en el primer valor p que supera su umbral (i = 3). BH busca el último valor p que queda por debajo de la recta iα/m (i = 5) y rechaza todos los anteriores. Los valores 9 y 10 se salen de la escala relevante." />
+
+### Variantes
+
+- **Benjamini-Yekutieli** (2001): divide α por $c(m) = \sum_{i=1}^{m} 1/i$ y controla la FDR con cualquier dependencia. Con $m = 10$, $c(m) = 2.93$, y en el ejemplo solo rechaza una hipótesis. Es muy conservador; se reserva para dependencias negativas plausibles.
+- **Storey** (2002): estima la proporción de nulas ciertas $\pi_0 = m_0/m$ a partir de la distribución de los valores p grandes y la usa para ganar potencia. El **valor q** de una hipótesis es la menor FDR a la que se declararía significativa. Es el estándar en genómica (paquete `qvalue`).
+- **FDR local** (Efron, 2010): probabilidad posterior de que una hipótesis concreta sea nula dado su estadístico; útil cuando $m$ es de miles.
+
+<Nota tipo="cuidado">
+Controlar la FDR al 5 % no significa que cada hipótesis rechazada tenga una probabilidad del 5 % de ser falsa. Es una garantía sobre la **proporción media** de falsos en la lista, promediando sobre repeticiones del experimento. Los descubrimientos con valores p cercanos al umbral tienen bastante más probabilidad de ser falsos que los del principio de la lista.
+</Nota>
+
+## Comparaciones tras un ANOVA
+
+### Test global frente a comparaciones directas
+
+La secuencia de manual ("primero el F del [ANOVA](/tests/anova-una-via/); si es significativo, post hoc") mezcla dos preguntas distintas. El F contrasta la hipótesis global de que **todas** las medias son iguales. Los procedimientos post hoc modernos (Tukey, Dunnett, Games-Howell, Holm sobre los pares) controlan la FWER por sí mismos y **no necesitan** un F significativo previo. Exigirlo añade una etapa que vuelve el conjunto más conservador de lo nominal y que puede dar resultados incoherentes: un F significativo sin ningún par significativo (la diferencia está en un contraste que no es por pares, por ejemplo la media de dos grupos frente a un tercero) o un F no significativo con un par que sí lo sería (el F reparte su potencia entre todas las direcciones posibles).
+
+<Nota tipo="idea">
+Si la pregunta científica es sobre pares concretos, el test global sobra: se va directamente al procedimiento por pares. Si la pregunta es "¿difieren los grupos en algo?", el F responde y los post hoc describen. Lo que no tiene sentido es usar el F como puerta de entrada obligatoria.
+</Nota>
+
+### Procedimientos específicos
+
+**[Tukey HSD](/tests/tukey-hsd/)** (Tukey, 1953; Kramer, 1956 para tamaños desiguales) compara todas las parejas usando la distribución del **rango studentizado**: el máximo de las diferencias estandarizadas entre $k$ medias. La diferencia entre las medias $i$ y $j$ es significativa si
+
+$$
+\frac{\lvert \bar y_i - \bar y_j \rvert}{\sqrt{\dfrac{\text{MSE}}{2}\left(\dfrac{1}{n_i} + \dfrac{1}{n_j}\right)}} \gt q_{1-\alpha;\,k,\,\nu},
+$$
+
+con $\nu = N - k$ [grados de libertad](/conceptos/grados-libertad/) del error. Como usa la distribución exacta del máximo, es menos conservador que Bonferroni para todos los pares.
+
+Para $k = 4$ grupos y $\nu = 36$, los valores críticos en la escala de la t son:
+
+<div className="tabla-desplazable">
+
+| Procedimiento | Valor crítico (escala t) |
+|---|---|
+| Sin corrección | 2.03 |
+| Tukey ($q_{0.95;4,36}/\sqrt 2$) | 2.69 |
+| Šidák, 6 comparaciones | 2.78 |
+| Bonferroni, 6 comparaciones | 2.79 |
+| Scheffé ($\sqrt{3\,F_{0.95;3,36}}$) | 2.93 |
+
+</div>
+
+**[Dunnett](/tests/dunnett/)** (1955) compara cada tratamiento con un control común. Solo hay $k - 1$ comparaciones y su distribución conjunta (correlación 0.5 con tamaños iguales) se usa exactamente, así que gana potencia frente a Tukey. Es el procedimiento natural en diseños de dosis-respuesta o de varios tratamientos frente a placebo.
+
+**[Games-Howell](/tests/games-howell/)** (1976) es la versión de Tukey que no supone varianzas iguales: usa ET de Welch y grados de libertad de Welch-Satterthwaite para cada par. Es la elección por defecto tras un [ANOVA de Welch](/tests/anova-welch/).
+
+**[Scheffé](/tests/scheffe/)** (1953) protege **todos** los contrastes lineales posibles, incluidos los sugeridos por los datos. Por eso es el más conservador para pares; tiene sentido cuando se exploran contrastes complejos a posteriori.
+
+**[Contrastes planificados](/tests/contrastes-planificados/)**: si antes de recoger los datos se especifican pocos contrastes con justificación teórica, se pueden contrastar con poca o ninguna corrección (según la convención del campo; con varios, Holm es la opción segura). Es la forma más potente de usar un diseño de $k$ grupos.
+
+Para datos no paramétricos, los equivalentes son [Dunn](/tests/dunn/) y [Conover-Iman](/tests/conover-iman/) tras [Kruskal-Wallis](/tests/kruskal-wallis/), con un ajuste de Holm, y [Nemenyi](/tests/nemenyi/) tras [Friedman](/tests/friedman/).
+
+<Forest titulo="Diferencias de FGe entre cuatro pautas con IC simultáneos de Tukey (ejemplo esquemático)" filas={[{ etiqueta: "B − A", est: 4.1, li: 0.3, ls: 7.9 }, { etiqueta: "C − A", est: 6.0, li: 2.2, ls: 9.8 }, { etiqueta: "D − A", est: 1.2, li: -2.6, ls: 5.0 }, { etiqueta: "C − B", est: 1.9, li: -1.9, ls: 5.7 }, { etiqueta: "D − B", est: -2.9, li: -6.7, ls: 0.9 }, { etiqueta: "D − C", est: -4.8, li: -8.6, ls: -1.0 }]} referencia={0} etiquetaX="Diferencia de FGe (mL/min/1.73 m²)" simulado={false} pie="Filtrado glomerular estimado a los 12 meses del trasplante hepático con cuatro pautas de inmunosupresión: A, estándar; B, C y D, tres pautas con reducción de tacrolimus. Forma habitual de presentar un post hoc: cada comparación con su IC simultáneo. Los intervalos que no cruzan el cero corresponden a pares significativos con FWER = 0.05. Los valores son ilustrativos (ET común de 1.4 y valor crítico de Tukey 2.69)." />
+
+## Cuándo no corregir, o corregir de otra forma
+
+La corrección por multiplicidad no es un ritual que se aplica siempre. Hay posiciones razonadas en contra de su uso automático.
+
+- **Rothman (1990)** argumentó en epidemiología que la corrección castiga a quien hace más preguntas y que, si cada hipótesis tiene interés propio y se reporta como tal, no hay conclusión conjunta que proteger.
+- **Bender y Lange (2001)** proponen una distinción operativa: en estudios **confirmatorios** con varias hipótesis primarias la corrección es obligatoria; en estudios **exploratorios** puede omitirse si se declara así y los resultados se presentan como generadores de hipótesis.
+- **Gelman, Hill y Yajima (2012)** sostienen que el enfoque multinivel resuelve el problema de otra forma: al estimar todos los efectos a la vez con un modelo jerárquico, las estimaciones extremas se contraen hacia la media general (*partial pooling*) y los intervalos se vuelven más prudentes donde hay poca información, sin necesidad de ajustar valores p.
+
+Las agencias reguladoras exigen control de la FWER en sentido fuerte para las afirmaciones de eficacia en ensayos confirmatorios (ICH E9; la guía de la FDA sobre criterios de valoración múltiples de 2022 describe con detalle Holm, Hochberg, gatekeeping y procedimientos gráficos).
+
+<Nota tipo="cuidado">
+"Estudio exploratorio" no es un salvoconducto. Si el resumen del artículo destaca el único resultado significativo de veinte, la afirmación es conjunta aunque el texto diga que no se corrigió porque era exploratorio. La transparencia exige al menos reportar cuántos tests se hicieron.
+</Nota>
+
+## El jardín de los senderos que se bifurcan
+
+La multiplicidad no requiere que el investigador haga muchos tests. Gelman y Loken (2013) llamaron **jardín de los senderos que se bifurcan** (por el cuento de Borges) a la situación en la que se hace un solo análisis, pero cuál se hace depende de los datos: qué variable dependiente se elige entre varias razonables, qué covariables se incluyen, cómo se definen los atípicos, si se analiza el total o un subgrupo, qué transformación se aplica. Ninguna de esas decisiones tiene por qué ser deshonesta; cada una parece natural a la vista de los datos. Pero si con otros datos se habría tomado otro camino, el valor p del camino elegido ya no tiene su distribución nominal, porque la H₀ ha tenido varias oportunidades de producir un resultado llamativo.
+
+La diferencia con el *p-hacking* deliberado es de intención, no de consecuencia. Simmons, Nelson y Simonsohn (2011) mostraron por simulación que combinar unas pocas de estas decisiones lleva la tasa de falsos positivos de un 5 % nominal a más del 60 %. Los detalles y los remedios (preregistro, análisis multiverso) están en [crisis de replicación](/conceptos/crisis-replicacion/).
+
+<Nota tipo="idea">
+Ningún procedimiento de corrección puede ajustar por comparaciones que no se registraron. Bonferroni necesita conocer $m$. El jardín de los senderos es multiplicidad con $m$ desconocido, y su único remedio es fijar el camino antes de ver los datos o mostrar todos los caminos.
+</Nota>
+
+## El coste en potencia
+
+Corregir reduce la [potencia](/conceptos/potencia/) de cada comparación. Una t de dos muestras con [tamaño del efecto](/conceptos/tamano-efecto/) $d = 0.5$ y 64 sujetos por grupo tiene una potencia de 0.80 con α = 0.05; con el umbral de Bonferroni para diez comparaciones (0.005), la potencia baja a 0.49. Recuperar el 80 % exige 109 sujetos por grupo, un 70 % más. Por eso la multiplicidad debe planificarse en el cálculo del tamaño muestral y no descubrirse en el análisis. Reducir el número de hipótesis confirmatorias a las que importan es casi siempre mejor que corregir muchas.
+
+## Guía para elegir procedimiento
+
+<div className="tabla-desplazable">
+
+| Situación | Procedimiento recomendado | Controla | Página |
+|---|---|---|---|
+| Todas las parejas tras ANOVA, varianzas iguales | Tukey HSD (Tukey-Kramer si tamaños desiguales) | FWER | [Tukey HSD](/tests/tukey-hsd/) |
+| Todas las parejas, varianzas distintas | Games-Howell | FWER (aprox.) | [Games-Howell](/tests/games-howell/) |
+| Cada tratamiento frente a un control | Dunnett | FWER | [Dunnett](/tests/dunnett/) |
+| Pocos contrastes definidos a priori | Contrastes planificados, con Holm si son varios | FWER | [Contrastes planificados](/tests/contrastes-planificados/) |
+| Cualquier contraste, incluidos los sugeridos por los datos | Scheffé | FWER | [Scheffé](/tests/scheffe/) |
+| Tres grupos exactamente | LSD de Fisher protegida | FWER | [LSD de Fisher](/tests/lsd-fisher/) |
+| Conjunto heterogéneo de tests (varios criterios, varios modelos) | Holm; Hochberg o Hommel si la dependencia es positiva | FWER | [Bonferroni, Holm y afines](/tests/bonferroni-holm/) |
+| IC simultáneos para pocos parámetros | Bonferroni o Šidák | FWER | [Bonferroni, Holm y afines](/tests/bonferroni-holm/) |
+| Hipótesis jerárquicas en un ensayo | Gatekeeping o procedimiento gráfico | FWER | [Bonferroni, Holm y afines](/tests/bonferroni-holm/) |
+| Cientos o miles de tests, se busca una lista de candidatos | Benjamini-Hochberg; Storey si $\pi_0$ es pequeño | FDR | [Benjamini-Hochberg](/tests/benjamini-hochberg/) |
+| Miles de tests con dependencia arbitraria | Benjamini-Yekutieli | FDR | [Benjamini-Hochberg](/tests/benjamini-hochberg/) |
+| Post hoc tras Kruskal-Wallis | Dunn o Conover-Iman con Holm | FWER | [Dunn](/tests/dunn/), [Conover-Iman](/tests/conover-iman/) |
+| Post hoc tras Friedman | Nemenyi, o Wilcoxon por pares con Holm | FWER | [Nemenyi](/tests/nemenyi/) |
+| Dependencia fuerte y conocida entre estadísticos | Westfall-Young (remuestreo, máximo de $T$) | FWER | [Test de permutación](/tests/permutacion/) |
+
+</div>
+
+Westfall y Young (1993) propusieron obtener la distribución del mínimo valor p (o del máximo estadístico) por permutación, lo que incorpora automáticamente la correlación entre tests y es mucho menos conservador que Bonferroni cuando los tests están muy correlacionados, como en neuroimagen o genética.
+
+## Código
+
+<Codigo titulo="Ajustes por multiplicidad con los valores p del ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy statsmodels
+import numpy as np
+from scipy import stats
+from statsmodels.stats.multitest import multipletests
+
+# Probabilidad de al menos un falso positivo
+for m in [1, 2, 3, 5, 10, 20, 50, 100]:
+    print(m, round(1 - 0.95**m, 3))     # 0.05, 0.098, 0.143, 0.226, 0.401, 0.642, 0.923, 0.994
+
+p = np.array([0.001, 0.004, 0.009, 0.012, 0.021, 0.035, 0.048, 0.090, 0.21, 0.62])
+for metodo in ["bonferroni", "holm", "simes-hochberg", "hommel", "fdr_bh", "fdr_by"]:
+    rechaza, p_aj, _, _ = multipletests(p, alpha=0.05, method=metodo)
+    print(f"{metodo:15s}", np.round(p_aj, 3), "rechazos:", rechaza.sum())
+# bonferroni      rechazos: 2
+# holm            [0.01 0.036 0.072 0.084 0.126 0.175 0.192 0.27 0.42 0.62]  rechazos: 2
+# simes-hochberg  rechazos: 2
+# hommel          rechazos: 2
+# fdr_bh          [0.01 0.02 0.03 0.03 0.042 0.058 0.069 0.112 0.233 0.62]  rechazos: 5
+# fdr_by          rechazos: 1
+
+# Ejemplo del principio de cierre: Holm frente a Hochberg
+print(multipletests([0.01, 0.03, 0.04], method="holm")[0])            # [ True False False]
+print(multipletests([0.01, 0.03, 0.04], method="simes-hochberg")[0])  # [ True  True  True]
+
+# Valores críticos en escala t para k = 4 grupos y 36 gl
+q = stats.studentized_range.ppf(0.95, 4, 36)
+print(round(q / np.sqrt(2), 2),                       # Tukey 2.69
+      round(stats.t.ppf(1 - 0.05 / 12, 36), 2),      # Bonferroni 2.79
+      round(np.sqrt(3 * stats.f.ppf(0.95, 3, 36)), 2))  # Scheffé 2.93
+
+# Tukey HSD con datos (statsmodels)
+# from statsmodels.stats.multicomp import pairwise_tukeyhsd
+# pairwise_tukeyhsd(endog=y, groups=grupo, alpha=0.05).summary()
+# Games-Howell: pingouin.pairwise_gameshowell(data=df, dv="y", between="grupo")
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# Base R: p.adjust implementa Bonferroni, Holm, Hochberg, Hommel, BH y BY
+p <- c(0.001, 0.004, 0.009, 0.012, 0.021, 0.035, 0.048, 0.090, 0.21, 0.62)
+sapply(c("bonferroni", "holm", "hochberg", "hommel", "BH", "BY"),
+       function(m) sum(p.adjust(p, method = m) <= 0.05))
+# bonferroni 2, holm 2, hochberg 2, hommel 2, BH 5, BY 1
+round(p.adjust(p, "holm"), 3)
+round(p.adjust(p, "BH"), 3)
+
+# Valores críticos para k = 4 y 36 gl
+qtukey(0.95, 4, 36) / sqrt(2)       # 2.69
+qt(1 - 0.05 / 12, 36)               # 2.79
+sqrt(3 * qf(0.95, 3, 36))           # 2.93
+
+# Con un modelo ajustado:
+# TukeyHSD(aov(y ~ grupo, data = d))
+# library(emmeans); emmeans(modelo, pairwise ~ grupo, adjust = "tukey")
+# emmeans(modelo, trt.vs.ctrl ~ grupo)          # Dunnett
+# library(multcomp); glht(modelo, linfct = mcp(grupo = "Dunnett"))
+# rstatix::games_howell_test(d, y ~ grupo)
+```
+
+</Fragment>
+</Codigo>
+
+## Referencias
+
+- Bender, R. y Lange, S. (2001). Adjusting for multiple testing: When and how? *Journal of Clinical Epidemiology*, 54(4), 343–349.
+- Benjamini, Y. y Hochberg, Y. (1995). Controlling the false discovery rate: A practical and powerful approach to multiple testing. *Journal of the Royal Statistical Society, Series B*, 57(1), 289–300.
+- Benjamini, Y. y Yekutieli, D. (2001). The control of the false discovery rate in multiple testing under dependency. *The Annals of Statistics*, 29(4), 1165–1188.
+- Bretz, F., Maurer, W., Brannath, W. y Posch, M. (2009). A graphical approach to sequentially rejective multiple test procedures. *Statistics in Medicine*, 28(4), 586–604.
+- Bretz, F., Hothorn, T. y Westfall, P. (2010). *Multiple Comparisons Using R*. Chapman & Hall/CRC.
+- Dunnett, C. W. (1955). A multiple comparison procedure for comparing several treatments with a control. *Journal of the American Statistical Association*, 50(272), 1096–1121.
+- Efron, B. (2010). *Large-Scale Inference: Empirical Bayes Methods for Estimation, Testing, and Prediction*. Cambridge University Press.
+- Games, P. A. y Howell, J. F. (1976). Pairwise multiple comparison procedures with unequal n's and/or variances: A Monte Carlo study. *Journal of Educational Statistics*, 1(2), 113–125.
+- Gelman, A., Hill, J. y Yajima, M. (2012). Why we (usually) don't have to worry about multiple comparisons. *Journal of Research on Educational Effectiveness*, 5(2), 189–211.
+- Gelman, A. y Loken, E. (2013). The garden of forking paths: Why multiple comparisons can be a problem, even when there is no "fishing expedition" or "p-hacking" and the research hypothesis was posited ahead of time. Manuscrito, Departamento de Estadística, Columbia University.
+- Hochberg, Y. (1988). A sharper Bonferroni procedure for multiple tests of significance. *Biometrika*, 75(4), 800–802.
+- Holm, S. (1979). A simple sequentially rejective multiple test procedure. *Scandinavian Journal of Statistics*, 6(2), 65–70.
+- Hommel, G. (1988). A stagewise rejective multiple test procedure based on a modified Bonferroni test. *Biometrika*, 75(2), 383–386.
+- Hsu, J. C. (1996). *Multiple Comparisons: Theory and Methods*. Chapman & Hall.
+- Kramer, C. Y. (1956). Extension of multiple range tests to group means with unequal numbers of replications. *Biometrics*, 12(3), 307–310.
+- Marcus, R., Peritz, E. y Gabriel, K. R. (1976). On closed testing procedures with special reference to ordered analysis of variance. *Biometrika*, 63(3), 655–660.
+- Rothman, K. J. (1990). No adjustments are needed for multiple comparisons. *Epidemiology*, 1(1), 43–46.
+- Scheffé, H. (1953). A method for judging all contrasts in the analysis of variance. *Biometrika*, 40(1/2), 87–104.
+- Šidák, Z. (1967). Rectangular confidence regions for the means of multivariate normal distributions. *Journal of the American Statistical Association*, 62(318), 626–633.
+- Simmons, J. P., Nelson, L. D. y Simonsohn, U. (2011). False-positive psychology: Undisclosed flexibility in data collection and analysis allows presenting anything as significant. *Psychological Science*, 22(11), 1359–1366.
+- Storey, J. D. (2002). A direct approach to false discovery rates. *Journal of the Royal Statistical Society, Series B*, 64(3), 479–498.
+- Tukey, J. W. (1953). *The Problem of Multiple Comparisons*. Manuscrito mimeografiado, Princeton University. Reimpreso en *The Collected Works of John W. Tukey*, vol. VIII (1994), Chapman & Hall.
+- U.S. Food and Drug Administration (2022). *Multiple Endpoints in Clinical Trials: Guidance for Industry*.
+- Westfall, P. H. y Young, S. S. (1993). *Resampling-Based Multiple Testing: Examples and Methods for p-Value Adjustment*. Wiley.

@@ -1,0 +1,408 @@
+---
+titulo: "Sensibilidad, especificidad y curvas ROC"
+corto: "Sensibilidad y especificidad"
+seccion: decisiones
+orden: 30
+resumen: "Cómo se evalúa una prueba diagnóstica o un clasificador: la tabla 2×2, sensibilidad, especificidad, valores predictivos y su dependencia de la prevalencia, razones de verosimilitud, curva ROC y AUC, elección de umbral, precisión y recall, y calibración."
+---
+import Nota from "../../components/Nota.astro";
+import Codigo from "../../components/Codigo.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Histograma from "../../components/graficas/Histograma.astro";
+import ROC from "../../components/graficas/ROC.astro";
+import { clasificador } from "../../lib/estadistica";
+
+export const cl = clasificador(100, 300, 1.5, 7);
+export const puntPos = cl.puntajes.filter((p, i) => cl.clases[i] === 1);
+export const puntNeg = cl.puntajes.filter((p, i) => cl.clases[i] === 0);
+export const cl2 = clasificador(100, 300, 0.8, 8);
+
+## La tabla 2×2
+
+Una prueba diagnóstica clasifica a cada persona como positiva o negativa. Un **estándar de referencia** (biopsia, seguimiento clínico, cultivo) dice quién tiene realmente la condición. El cruce de ambas clasificaciones da cuatro casillas:
+
+<div className="tabla-desplazable">
+
+| | Con la condición ($D^+$) | Sin la condición ($D^-$) | Total |
+|---|---|---|---|
+| Prueba positiva ($T^+$) | Verdaderos positivos (VP) | Falsos positivos (FP) | VP + FP |
+| Prueba negativa ($T^-$) | Falsos negativos (FN) | Verdaderos negativos (VN) | FN + VN |
+| Total | VP + FN | FP + VN | $N$ |
+
+</div>
+
+Todas las medidas de esta página son cocientes entre estas cuatro casillas. Lo que cambia es el denominador, y con él la pregunta que responde cada medida. Se leen **por columnas** (dado el estado real, ¿qué dice la prueba?) o **por filas** (dado lo que dice la prueba, ¿cuál es el estado real?).
+
+**Ejemplo.** En una consulta de trasplante hepático se mide el ADN libre circulante derivado del donante (dd-cfDNA) a 1000 receptores con alteración de las pruebas hepáticas, de los que el 10 % tiene un rechazo agudo confirmado por biopsia (datos ilustrativos). Con un umbral fijado de antemano: VP = 90, FN = 10, FP = 45, VN = 855.
+
+## Sensibilidad y especificidad
+
+<Nota tipo="definicion">
+- **Sensibilidad (Se)**: proporción de enfermos con prueba positiva, $\text{Se} = P(T^+ \mid D^+) = \dfrac{\text{VP}}{\text{VP} + \text{FN}}$. También se llama tasa de verdaderos positivos o, en aprendizaje automático, *recall*.
+- **Especificidad (Es)**: proporción de sanos con prueba negativa, $\text{Es} = P(T^- \mid D^-) = \dfrac{\text{VN}}{\text{VN} + \text{FP}}$. Su complemento, $1 - \text{Es}$, es la tasa de falsos positivos.
+</Nota>
+
+En el ejemplo, $\text{Se} = 90/100 = 0.90$ (IC 95 % de Wilson: 0.83 a 0.94) y $\text{Es} = 855/900 = 0.95$ (0.93 a 0.96). Los términos los introdujo Yerushalmy (1947) al evaluar la lectura de radiografías de tórax para cribar la tuberculosis.
+
+Como se calculan dentro de cada columna, la sensibilidad y la especificidad no dependen de la prevalencia. Por eso se presentan a menudo como propiedades "intrínsecas" de la prueba. La afirmación es solo aproximada: ambas dependen del **espectro** de pacientes. Una prueba evaluada en enfermos graves y voluntarios sanos (diseño caso-control) muestra una sensibilidad y una especificidad mayores que en la consulta real, donde aparecen casos leves y sanos con síntomas parecidos. Ransohoff y Feinstein (1978) llamaron a esto **sesgo de espectro**.
+
+<Nota tipo="idea">
+Una prueba muy sensible sirve para **descartar**: si da negativo, la enfermedad es improbable, porque casi ningún enfermo da negativo. Una prueba muy específica sirve para **confirmar**. Las reglas mnemotécnicas inglesas SnNout y SpPin (de Sackett y colaboradores) resumen la idea, aunque la decisión real depende también de la probabilidad previa.
+</Nota>
+
+## Valores predictivos y prevalencia
+
+A quien recibe un resultado le interesa la pregunta inversa: dado que la prueba dio positivo, ¿qué probabilidad hay de que tenga la enfermedad?
+
+<Nota tipo="definicion">
+- **Valor predictivo positivo (VPP)**: $P(D^+ \mid T^+) = \dfrac{\text{VP}}{\text{VP} + \text{FP}}$.
+- **Valor predictivo negativo (VPN)**: $P(D^- \mid T^-) = \dfrac{\text{VN}}{\text{VN} + \text{FN}}$.
+</Nota>
+
+En el ejemplo, $\text{VPP} = 90/135 = 0.667$ y $\text{VPN} = 855/865 = 0.988$. Un tercio de los positivos son falsos, pese a que la especificidad es del 95 %.
+
+Los valores predictivos se calculan por filas, así que mezclan enfermos y sanos en la proporción en que aparecen en la muestra: dependen de la **prevalencia** $\pi$. El teorema de Bayes da la relación exacta:
+
+$$
+\text{VPP} = \frac{\text{Se}\cdot\pi}{\text{Se}\cdot\pi + (1 - \text{Es})(1 - \pi)}, \qquad
+\text{VPN} = \frac{\text{Es}\,(1 - \pi)}{\text{Es}\,(1 - \pi) + (1 - \text{Se})\,\pi}.
+$$
+
+Con la misma prueba (Se = 0.90, Es = 0.95) en poblaciones con distinta prevalencia:
+
+<div className="tabla-desplazable">
+
+| Prevalencia | VPP | VPN |
+|---|---|---|
+| 0.1 % | 0.018 | 0.9999 |
+| 1 % | 0.154 | 0.9989 |
+| 5 % | 0.486 | 0.9945 |
+| 10 % | 0.667 | 0.9884 |
+| 20 % | 0.818 | 0.9744 |
+| 50 % | 0.947 | 0.9048 |
+
+</div>
+
+<Barras titulo="Valores predictivos del dd-cfDNA (Se = 0.90, Es = 0.95) según la prevalencia de rechazo" categorias={["0.1 %", "1 %", "5 %", "10 %", "20 %", "50 %"]} series={[{ nombre: "VPP", valores: [0.018, 0.154, 0.486, 0.667, 0.818, 0.947] }, { nombre: "VPN", valores: [0.9999, 0.9989, 0.9945, 0.9884, 0.9744, 0.9048] }]} etiquetaX="Prevalencia de rechazo" etiquetaY="Probabilidad" pie="La prueba es la misma en todas las columnas. El VPP pasa de menos del 2 % a casi el 95 % solo porque cambia la población. El VPN se mueve en sentido contrario, mucho menos." />
+
+### Un ejemplo de cribado
+
+La misma prueba se usa para cribar de forma protocolizada a 10 000 receptores estables, con una prevalencia de rechazo del 1 %. De los 100 con rechazo, 90 dan positivo y 10 negativo. De los 9900 sin rechazo, el 5 % (495) da positivo y 9405 negativo. Hay 585 positivos, de los cuales solo 90 tienen rechazo: $\text{VPP} = 90/585 = 0.154$. **Seis de cada siete positivos son falsos.** El VPN es $9405/9415 = 0.9989$.
+
+<Barras titulo="Composición de los resultados en el cribado de 10 000 receptores estables (prevalencia de rechazo 1 %)" modo="apiladas100" categorias={["Prueba positiva (585)", "Prueba negativa (9415)"]} series={[{ nombre: "Con rechazo", valores: [90, 10] }, { nombre: "Sin rechazo", valores: [495, 9405] }]} etiquetaY="Porcentaje dentro de cada resultado" pie="Entre los positivos dominan los receptores sin rechazo porque, aunque solo el 5 % de ellos da positivo, hay 99 sin rechazo por cada uno con rechazo. Es la razón por la que un cribado positivo se confirma siempre con una segunda prueba más específica." />
+
+Este es el fenómeno que hace contraintuitivos tantos resultados de cribado, y el mismo razonamiento que muestra por qué un resultado "significativo" en un campo con pocas hipótesis verdaderas tiene una probabilidad alta de ser falso (véase [crisis de replicación](/conceptos/crisis-replicacion/)).
+
+<Nota tipo="cuidado">
+Los valores predictivos de un estudio de precisión diagnóstica solo valen para poblaciones con la misma prevalencia. En un diseño caso-control (por ejemplo, 100 enfermos y 100 sanos), la prevalencia del 50 % es artificial y los valores predictivos calculados directamente de la tabla no tienen interpretación clínica.
+</Nota>
+
+## La exactitud y su engaño
+
+La **exactitud** (*accuracy*) es la proporción de aciertos: $(\text{VP} + \text{VN})/N$. En el ejemplo de la consulta vale $945/1000 = 0.945$. Es un promedio de sensibilidad y especificidad ponderado por la prevalencia:
+
+$$
+\text{Exactitud} = \pi\,\text{Se} + (1 - \pi)\,\text{Es}.
+$$
+
+Con clases desbalanceadas, la exactitud la domina la clase mayoritaria. Con una prevalencia del 1 %, un "clasificador" que declara negativo a todo el mundo tiene una exactitud del 99 % y una sensibilidad de 0. En el cribado anterior, la prueba real tiene una exactitud de 0.9495, **inferior** a la del clasificador trivial. La exactitud no sirve para comparar clasificadores cuando las clases están desbalanceadas, que es el caso habitual en diagnóstico, fraude, detección de fallos o eventos raros.
+
+Alternativas que no sufren ese problema:
+
+- **Exactitud equilibrada**: $(\text{Se} + \text{Es})/2$. Vale 0.925 en el ejemplo y 0.5 en el clasificador trivial.
+- **Índice de Youden**: $J = \text{Se} + \text{Es} - 1$ (Youden, 1950). Vale 0 para una prueba que no discrimina y 1 para una perfecta; en el ejemplo, 0.85.
+- **Coeficiente de correlación de Matthews (MCC)**: la correlación de Pearson entre las dos variables binarias,
+
+$$
+\text{MCC} = \frac{\text{VP}\cdot\text{VN} - \text{FP}\cdot\text{FN}}{\sqrt{(\text{VP}+\text{FP})(\text{VP}+\text{FN})(\text{VN}+\text{FP})(\text{VN}+\text{FN})}},
+$$
+
+que en el ejemplo vale 0.746 y usa las cuatro casillas. Chicco y Jurman (2020) defienden su uso frente a la exactitud y al F1 en clasificación binaria.
+
+## Razones de verosimilitud
+
+La **razón de verosimilitud** de un resultado es cuánto más probable es ese resultado en un enfermo que en un sano:
+
+$$
+\text{RV}^+ = \frac{P(T^+ \mid D^+)}{P(T^+ \mid D^-)} = \frac{\text{Se}}{1 - \text{Es}}, \qquad
+\text{RV}^- = \frac{P(T^- \mid D^+)}{P(T^- \mid D^-)} = \frac{1 - \text{Se}}{\text{Es}}.
+$$
+
+En el ejemplo, $\text{RV}^+ = 0.90/0.05 = 18$ (IC 95 % por el método logarítmico: 13.4 a 24.1) y $\text{RV}^- = 0.10/0.95 = 0.105$ (0.058 a 0.190). Su cociente es la **odds ratio diagnóstica**, $\text{RV}^+/\text{RV}^- = (\text{VP}\cdot\text{VN})/(\text{FP}\cdot\text{FN}) = 171$, un resumen único de la capacidad discriminante que se usa en metaanálisis de pruebas diagnósticas.
+
+Las razones de verosimilitud combinan las ventajas de las dos familias anteriores: como la sensibilidad y la especificidad, no dependen de la prevalencia; como los valores predictivos, se pueden aplicar a un paciente concreto. Además se generalizan a resultados con más de dos categorías (una RV por intervalo de la puntuación), algo que la sensibilidad y la especificidad no permiten sin dicotomizar.
+
+<Nota tipo="literatura">
+Jaeschke, Guyatt y Sackett (1994) propusieron una guía de lectura que se sigue usando en medicina basada en la evidencia: RV mayores que 10 o menores que 0.1 producen cambios grandes y a menudo concluyentes en la probabilidad; entre 5 y 10 o entre 0.1 y 0.2, cambios moderados; entre 2 y 5 o entre 0.2 y 0.5, cambios pequeños; entre 0.5 y 2, cambios que rara vez importan.
+</Nota>
+
+## Odds antes y después de la prueba
+
+El teorema de Bayes tiene una forma especialmente simple en la escala de las *odds* (razón de probabilidades, $o = p/(1-p)$):
+
+$$
+\underbrace{\frac{P(D^+ \mid T)}{P(D^- \mid T)}}_{\text{odds posprueba}}
+= \underbrace{\frac{P(D^+)}{P(D^-)}}_{\text{odds preprueba}} \times
+\underbrace{\frac{P(T \mid D^+)}{P(T \mid D^-)}}_{\text{RV del resultado}} .
+$$
+
+El procedimiento tiene tres pasos: convertir la probabilidad previa en odds, multiplicar por la RV del resultado obtenido y devolver el resultado a la escala de probabilidad con $p = o/(1 + o)$.
+
+- **Cribado de receptores estables (probabilidad previa 1 %), prueba positiva.** Odds previas $0.01/0.99 = 0.0101$; odds posteriores $0.0101 \times 18 = 0.182$; probabilidad posterior $0.182/1.182 = 0.154$. Es el VPP calculado antes.
+- **Receptor con elevación de transaminasas (probabilidad previa 20 %), prueba positiva.** Odds $0.25 \times 18 = 4.5$; probabilidad $4.5/5.5 = 0.818$.
+- **El mismo receptor, prueba negativa.** Odds $0.25 \times 0.105 = 0.0263$; probabilidad $0.026$. La prueba negativa casi descarta el rechazo.
+
+El **nomograma de Fagan** (1975) hace este cálculo sin aritmética. Tiene tres escalas verticales: probabilidad previa a la izquierda, RV en el centro y probabilidad posterior a la derecha. Como la relación es multiplicativa en odds, es aditiva en logaritmos: una recta que une la probabilidad previa con la RV corta la tercera escala en la probabilidad posterior.
+
+<Nota tipo="avanzado">
+Si se aplican varias pruebas en serie, las odds se multiplican por la RV de cada resultado solo si las pruebas son **condicionalmente independientes** dado el estado de enfermedad. Dos pruebas que miden el mismo marcador (o que fallan en los mismos pacientes) no aportan evidencia independiente, y multiplicar sus RV sobrestima la certeza.
+</Nota>
+
+## Relación con los errores tipo I y II
+
+La tabla 2×2 de una prueba diagnóstica tiene la misma estructura que la de un contraste de hipótesis, con H₀ en el papel de "no enfermo":
+
+<div className="tabla-desplazable">
+
+| Prueba diagnóstica | Contraste de hipótesis |
+|---|---|
+| Falso positivo, tasa $1 - \text{Es}$ | Error tipo I, tasa $\alpha$ |
+| Falso negativo, tasa $1 - \text{Se}$ | Error tipo II, tasa $\beta$ |
+| Sensibilidad | [Potencia](/conceptos/potencia/), $1 - \beta$ |
+| Especificidad | $1 - \alpha$ |
+| Prevalencia | Proporción de hipótesis estudiadas que son ciertas |
+| VPP | Probabilidad de que un resultado significativo corresponda a un efecto real |
+
+</div>
+
+La analogía es literal y tiene consecuencias. El nivel de significación α y la potencia, como la especificidad y la sensibilidad, se definen condicionando al estado real. Lo que el investigador quiere saber, la probabilidad de que un resultado significativo sea verdadero, es un VPP, y depende de cuántas de las hipótesis que se ponen a prueba son ciertas. Ioannidis (2005) usó exactamente esta aritmética para argumentar que en campos con hipótesis previas poco plausibles y [potencia](/conceptos/potencia/) baja la mayoría de los hallazgos publicados son falsos. Ver [errores tipo I y II](/conceptos/errores/) y [valor p](/conceptos/valor-p/).
+
+## Puntuaciones continuas y umbrales
+
+Muchas pruebas no dan un resultado binario sino una puntuación continua (una concentración, una probabilidad estimada por un modelo) que se dicotomiza con un **umbral**. Cada umbral produce una tabla 2×2 diferente. Subir el umbral aumenta la especificidad y reduce la sensibilidad; bajarlo hace lo contrario.
+
+<Histograma titulo="dd-cfDNA en receptores con y sin rechazo" grupos={[{ nombre: "Con rechazo (n = 100)", valores: puntPos }, { nombre: "Sin rechazo (n = 300)", valores: puntNeg }]} lineas={[{ valor: 0.75, etiqueta: "umbral 0.75" }]} etiquetaX="log dd-cfDNA estandarizado" pie="Datos simulados de 400 receptores de trasplante hepático; el dd-cfDNA, en escala logarítmica, está estandarizado para que los receptores sin rechazo tengan media 0 y DE 1. Las distribuciones se solapan: ningún umbral separa perfectamente. A la derecha del umbral quedan los positivos (con rechazo: verdaderos positivos; sin rechazo: falsos positivos). Mover la línea cambia el reparto de errores, no su existencia." />
+
+En el modelo **binormal**, las puntuaciones de los sanos siguen una $N(0, 1)$ y las de los enfermos una $N(\delta, 1)$. Con un umbral $c$:
+
+$$
+\text{Se}(c) = 1 - \Phi(c - \delta), \qquad \text{Es}(c) = \Phi(c).
+$$
+
+Con $\delta = 1.5$, como en la figura:
+
+<div className="tabla-desplazable">
+
+| Umbral $c$ | Sensibilidad | Especificidad | Youden $J$ |
+|---|---|---|---|
+| 0 | 0.933 | 0.500 | 0.433 |
+| 0.5 | 0.841 | 0.691 | 0.533 |
+| 0.75 | 0.773 | 0.773 | 0.547 |
+| 1 | 0.691 | 0.841 | 0.533 |
+| 1.5 | 0.500 | 0.933 | 0.433 |
+
+</div>
+
+Con varianzas iguales, el índice de Youden es máximo en el punto medio $c = \delta/2 = 0.75$, donde Se = Es = 0.773.
+
+## La curva ROC
+
+La **curva ROC** (*receiver operating characteristic*, nombre heredado de la teoría de detección de señales en radar) representa la sensibilidad frente a $1 - \text{Es}$ para todos los umbrales posibles. Un clasificador que no discrimina produce la diagonal; uno perfecto pasa por la esquina superior izquierda (Se = 1, Es = 1). La curva es invariante a cualquier transformación monótona de la puntuación: solo importa el orden.
+
+<ROC titulo="Curvas ROC del dd-cfDNA y de la ALT para detectar rechazo, con el umbral 0.75 del dd-cfDNA" curvas={[{ nombre: "dd-cfDNA (δ = 1.5)", ...cl }, { nombre: "ALT (δ = 0.8)", ...cl2 }]} umbral={0.75} pie="Datos simulados de 100 receptores con rechazo y 300 sin rechazo. Cada punto de la curva es un umbral. El punto rojo corresponde al umbral 0.75 del dd-cfDNA, el que maximiza el índice de Youden en el modelo teórico: su distancia vertical a la diagonal es J. La ALT, con menos separación entre grupos, queda por debajo en todo el recorrido." />
+
+### El área bajo la curva
+
+El **área bajo la curva ROC (AUC)** resume la curva en un número entre 0.5 (azar) y 1 (perfección). Su interpretación más útil es probabilística: es la probabilidad de que un enfermo elegido al azar tenga una puntuación mayor que un sano elegido al azar,
+
+$$
+\text{AUC} = P(S^+ \gt S^-) + \tfrac{1}{2}\,P(S^+ = S^-).
+$$
+
+Esa probabilidad es la misma que estima el estadístico de la [U de Mann-Whitney](/tests/mann-whitney/) dividido por el número de pares: $\widehat{\text{AUC}} = U/(n_1 n_0)$ (Bamber, 1975; Hanley y McNeil, 1982). En el modelo binormal con varianzas iguales, $\text{AUC} = \Phi(\delta/\sqrt 2)$; con $\delta = 1.5$, 0.856.
+
+**Ejemplo a mano.** Un modelo asigna una probabilidad de rechazo a 14 receptores biopsiados. Los seis con rechazo puntúan 0.91, 0.85, 0.77, 0.64, 0.58 y 0.42; los ocho sin rechazo, 0.70, 0.51, 0.39, 0.33, 0.25, 0.18, 0.12 y 0.08. Hay $6 \times 8 = 48$ pares con rechazo-sin rechazo. Se cuentan los pares en que el receptor con rechazo puntúa más: 0.91, 0.85 y 0.77 superan a los ocho sin rechazo (24 pares); 0.64 y 0.58 superan a siete cada uno (14 pares); 0.42 supera a seis. Total $U = 44$ y $\widehat{\text{AUC}} = 44/48 = 0.917$.
+
+El IC del AUC se obtiene con el método de DeLong, DeLong y Clarke-Pearson (1988), basado en la teoría de estadísticos U, o por bootstrap. Para **comparar** dos AUC medidas en los mismos pacientes, las estimaciones están correlacionadas y hay que usar el [test de DeLong](/tests/delong/), que tiene en cuenta esa correlación.
+
+<Nota tipo="cuidado">
+El AUC promedia el rendimiento sobre todos los umbrales, incluidos los que nunca se usarían en la práctica (por ejemplo, umbrales con especificidad del 30 % en un cribado). Dos pruebas con la misma AUC pueden tener curvas que se cruzan y comportamientos muy distintos en la región relevante. El AUC parcial, restringido a un rango de especificidades, o la sensibilidad a una especificidad fijada responden mejor a la pregunta clínica. Hand (2009) argumentó además que el AUC equivale a promediar sobre distribuciones de costes que dependen del propio clasificador.
+</Nota>
+
+## Elegir el umbral
+
+El índice de Youden elige el umbral que maximiza $\text{Se} + \text{Es} - 1$. Gráficamente, es el punto de la curva ROC más alejado verticalmente de la diagonal. En el ejemplo de 14 pacientes, el umbral 0.42 (positivo si la puntuación es mayor o igual que 0.42) da Se = 6/6 = 1 y Es = 6/8 = 0.75, con $J = 0.75$, el máximo. El umbral 0.58, en cambio, da Se = 0.833 y Es = 0.875 ($J = 0.708$): con tan pocos datos, el umbral "óptimo" es muy inestable.
+
+Youden pondera igual un falso positivo que un falso negativo y no tiene en cuenta la prevalencia. Si los costes son $C_{\text{FP}}$ y $C_{\text{FN}}$ y la prevalencia es $\pi$, el umbral que minimiza el coste esperado es el punto de la curva ROC donde la pendiente vale
+
+$$
+m = \frac{1 - \pi}{\pi} \cdot \frac{C_{\text{FP}}}{C_{\text{FN}}}
+$$
+
+(Metz, 1978; Zweig y Campbell, 1993). Con prevalencias bajas, la pendiente óptima es grande y el umbral se desplaza hacia la zona de alta especificidad, salvo que los falsos negativos sean mucho más costosos.
+
+El **análisis de curvas de decisión** (Vickers y Elkin, 2006) traslada esa idea a una medida de **beneficio neto** para cada probabilidad umbral que el clínico considere razonable, y compara la prueba con las estrategias de "tratar a todos" y "no tratar a nadie". Hoy es la forma recomendada de mostrar la utilidad clínica de un modelo predictivo.
+
+<Nota tipo="cuidado">
+Elegir el umbral óptimo en los mismos datos con los que se estiman la sensibilidad y la especificidad produce estimaciones optimistas, con el mismo mecanismo que el sobreajuste. El umbral se valida en datos independientes o con validación cruzada.
+</Nota>
+
+## Precisión, recall, F1 y curvas PR
+
+En aprendizaje automático y recuperación de información se usan otros nombres para algunas de las mismas cantidades:
+
+<div className="tabla-desplazable">
+
+| Aprendizaje automático | Epidemiología |
+|---|---|
+| *Recall*, exhaustividad, TPR | Sensibilidad |
+| *Precision*, precisión | VPP |
+| *Specificity*, TNR | Especificidad |
+| FPR | $1 - $ especificidad |
+
+</div>
+
+El **F1** es la media armónica de precisión y *recall*:
+
+$$
+F_1 = \frac{2\,\text{Precisión}\cdot\text{Recall}}{\text{Precisión} + \text{Recall}} = \frac{2\,\text{VP}}{2\,\text{VP} + \text{FP} + \text{FN}}.
+$$
+
+En el ejemplo de la consulta, con precisión 0.667 y *recall* 0.90, $F_1 = 0.766$. La familia $F_\beta$ (van Rijsbergen, 1979) pondera el *recall* $\beta$ veces más que la precisión. El F1 no usa los verdaderos negativos, lo que es una virtud cuando la clase negativa es enorme y poco interesante (documentos irrelevantes) y un defecto cuando los negativos importan.
+
+La **curva precisión-recall (PR)** representa la precisión frente al *recall* para todos los umbrales. A diferencia de la ROC, depende de la prevalencia: la línea de base de un clasificador aleatorio es una recta horizontal a la altura de la prevalencia, no la diagonal. Con clases muy desbalanceadas, una ROC puede parecer excelente (porque la tasa de falsos positivos se diluye entre muchísimos negativos) mientras la precisión es pobre. Saito y Rehmsmeier (2015) mostraron que en esos casos la curva PR es más informativa. Su resumen es la **precisión media** (*average precision*, AP); en el ejemplo de 14 pacientes vale 0.897, frente a una línea de base de $6/14 = 0.43$.
+
+## Calibración
+
+La discriminación (AUC) mide si el modelo **ordena** bien. La **calibración** mide si las probabilidades que predice son **correctas**: entre los pacientes a los que el modelo asigna un riesgo del 20 %, ¿enferma realmente el 20 %? Un modelo puede discriminar perfectamente y estar mal calibrado (si multiplica por dos todas las probabilidades, el AUC no cambia). Cuando las probabilidades se usan para tomar decisiones o informar a pacientes, la calibración es tan importante como la discriminación. Van Calster et al. (2019) la llamaron "el talón de Aquiles de la analítica predictiva".
+
+Herramientas de calibración:
+
+- **Gráfico de calibración**: riesgo observado (suavizado o por deciles) frente a riesgo predicho. La diagonal es la calibración perfecta.
+- **Intercepto de calibración** (calibración en promedio): cero si el riesgo medio predicho coincide con el observado.
+- **Pendiente de calibración**: 1 si las predicciones no son demasiado extremas. Una pendiente menor que 1 en validación externa es la marca del sobreajuste.
+- **Puntuación de Brier** (Brier, 1950): error cuadrático medio entre probabilidad predicha y resultado 0/1. Mezcla discriminación y calibración.
+
+El test de Hosmer-Lemeshow, muy usado para la calibración de la regresión logística, depende del número de grupos elegido y tiene poca potencia con muestras pequeñas y demasiada con muestras grandes; las guías actuales prefieren los gráficos y las medidas anteriores (Steyerberg, 2019).
+
+## Comparar pruebas diagnósticas
+
+Cuando dos pruebas se aplican a los mismos pacientes, las comparaciones son pareadas:
+
+- **Sensibilidades** (entre los enfermos) o **especificidades** (entre los sanos): [test de McNemar](/tests/mcnemar/) sobre los pares discordantes, es decir, los pacientes en que una prueba acierta y la otra no.
+- **AUC**: [test de DeLong](/tests/delong/).
+- **Concordancia** entre las dos pruebas, sin estándar de referencia: [kappa de Cohen](/tests/kappa/).
+
+Si las pruebas se aplican a pacientes distintos, la comparación de proporciones es la de grupos independientes ([z de dos proporciones](/tests/z-proporciones/), [exacto de Fisher](/tests/fisher-exacto/)). La guía STARD 2015 (Bossuyt et al., 2015) especifica qué debe reportar un estudio de precisión diagnóstica, incluido el flujo de pacientes y los IC de cada medida (ver [cómo reportar](/conceptos/como-reportar/)).
+
+## Código
+
+<Codigo titulo="Medidas de la tabla 2×2, ROC, AUC, Youden y curva PR">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy statsmodels scikit-learn
+import numpy as np
+from scipy import stats
+from statsmodels.stats.proportion import proportion_confint
+from sklearn.metrics import roc_auc_score, roc_curve, average_precision_score
+
+# Tabla 2x2 del ejemplo de la consulta
+VP, FN, FP, VN = 90, 10, 45, 855
+se, es = VP / (VP + FN), VN / (VN + FP)
+vpp, vpn = VP / (VP + FP), VN / (VN + FN)
+print(se, proportion_confint(VP, VP + FN, method="wilson"))   # 0.90 (0.826, 0.945)
+print(es, proportion_confint(VN, VN + FP, method="wilson"))   # 0.95 (0.934, 0.962)
+print(round(vpp, 3), round(vpn, 3), (VP + VN) / 1000)          # 0.667 0.988 0.945
+
+rv_pos, rv_neg = se / (1 - es), (1 - se) / es
+ee = np.sqrt(1/VP - 1/(VP + FN) + 1/FP - 1/(FP + VN))
+print(rv_pos, np.exp(np.log(rv_pos) + np.array([-1, 1]) * 1.96 * ee))  # 18 [13.4 24.1]
+print(round(rv_neg, 3))                                                  # 0.105
+mcc = (VP*VN - FP*FN) / np.sqrt((VP+FP)*(VP+FN)*(VN+FP)*(VN+FN))
+f1 = 2 * VP / (2 * VP + FP + FN)
+print(round(mcc, 3), round(f1, 3))                                       # 0.746 0.766
+
+# VPP y VPN según la prevalencia (Bayes)
+for prev in [0.001, 0.01, 0.05, 0.10, 0.20, 0.50]:
+    vpp = se * prev / (se * prev + (1 - es) * (1 - prev))
+    vpn = es * (1 - prev) / (es * (1 - prev) + (1 - se) * prev)
+    print(prev, round(vpp, 3), round(vpn, 4))
+
+# Odds pre y posprueba
+odds_pre = 0.20 / 0.80
+for rv in (rv_pos, rv_neg):
+    o = odds_pre * rv
+    print(round(o / (1 + o), 3))      # 0.818 y 0.026
+
+# AUC = U / (n1 * n0) con el ejemplo de 14 pacientes
+pos = np.array([0.91, 0.85, 0.77, 0.64, 0.58, 0.42])
+neg = np.array([0.70, 0.51, 0.39, 0.33, 0.25, 0.18, 0.12, 0.08])
+U = stats.mannwhitneyu(pos, neg).statistic
+y = np.r_[np.ones(6), np.zeros(8)]; s = np.r_[pos, neg]
+print(U, U / 48, roc_auc_score(y, s))   # 44.0 0.9167 0.9167
+
+# Umbral de Youden
+fpr, tpr, umbrales = roc_curve(y, s)
+j = tpr - fpr
+print(umbrales[j.argmax()], j.max())     # 0.42 0.75
+print(round(average_precision_score(y, s), 3))   # 0.897
+
+# AUC teórica del modelo binormal con delta = 1.5
+print(stats.norm.cdf(1.5 / np.sqrt(2)))  # 0.856
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("epiR", "pROC"))
+library(epiR)
+# Filas: prueba +/-; columnas: enfermedad +/-
+tab <- as.table(matrix(c(90, 45,
+                         10, 855), nrow = 2, byrow = TRUE))
+epi.tests(tab, conf.level = 0.95)   # Se, Es, VPP, VPN, RV+, RV-, exactitud con IC
+
+library(pROC)
+pos <- c(0.91, 0.85, 0.77, 0.64, 0.58, 0.42)
+neg <- c(0.70, 0.51, 0.39, 0.33, 0.25, 0.18, 0.12, 0.08)
+y <- c(rep(1, 6), rep(0, 8)); s <- c(pos, neg)
+r <- roc(y, s, direction = "<")
+auc(r)                                    # 0.9167
+ci.auc(r, method = "delong")              # IC de DeLong
+coords(r, "best", best.method = "youden") # pROC da el punto medio entre 0.39 y 0.42
+
+wilcox.test(pos, neg)$statistic / (6 * 8)  # W = 44 -> 0.9167
+
+# Comparar dos AUC medidas en los mismos pacientes:
+# roc.test(roc1, roc2, method = "delong", paired = TRUE)
+# Comparar sensibilidades pareadas: mcnemar.test(tabla_de_discordantes)
+```
+
+</Fragment>
+</Codigo>
+
+## Referencias
+
+- Bamber, D. (1975). The area above the ordinal dominance graph and the area below the receiver operating characteristic graph. *Journal of Mathematical Psychology*, 12(4), 387–415.
+- Bossuyt, P. M., Reitsma, J. B., Bruns, D. E., et al. (2015). STARD 2015: An updated list of essential items for reporting diagnostic accuracy studies. *BMJ*, 351, h5527.
+- Brier, G. W. (1950). Verification of forecasts expressed in terms of probability. *Monthly Weather Review*, 78(1), 1–3.
+- Chicco, D. y Jurman, G. (2020). The advantages of the Matthews correlation coefficient (MCC) over F1 score and accuracy in binary classification evaluation. *BMC Genomics*, 21, 6.
+- DeLong, E. R., DeLong, D. M. y Clarke-Pearson, D. L. (1988). Comparing the areas under two or more correlated receiver operating characteristic curves: A nonparametric approach. *Biometrics*, 44(3), 837–845.
+- Fagan, T. J. (1975). Nomogram for Bayes's theorem. *New England Journal of Medicine*, 293(5), 257.
+- Fawcett, T. (2006). An introduction to ROC analysis. *Pattern Recognition Letters*, 27(8), 861–874.
+- Hand, D. J. (2009). Measuring classifier performance: A coherent alternative to the area under the ROC curve. *Machine Learning*, 77(1), 103–123.
+- Hanley, J. A. y McNeil, B. J. (1982). The meaning and use of the area under a receiver operating characteristic (ROC) curve. *Radiology*, 143(1), 29–36.
+- Ioannidis, J. P. A. (2005). Why most published research findings are false. *PLoS Medicine*, 2(8), e124.
+- Jaeschke, R., Guyatt, G. H. y Sackett, D. L. (1994). Users' guides to the medical literature. III. How to use an article about a diagnostic test. B. What are the results and will they help me in caring for my patients? *JAMA*, 271(9), 703–707.
+- Metz, C. E. (1978). Basic principles of ROC analysis. *Seminars in Nuclear Medicine*, 8(4), 283–298.
+- Pepe, M. S. (2003). *The Statistical Evaluation of Medical Tests for Classification and Prediction*. Oxford University Press.
+- Ransohoff, D. F. y Feinstein, A. R. (1978). Problems of spectrum and bias in evaluating the efficacy of diagnostic tests. *New England Journal of Medicine*, 299(17), 926–930.
+- Saito, T. y Rehmsmeier, M. (2015). The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets. *PLoS ONE*, 10(3), e0118432.
+- Steyerberg, E. W. (2019). *Clinical Prediction Models: A Practical Approach to Development, Validation, and Updating* (2.ª ed.). Springer.
+- Van Calster, B., McLernon, D. J., van Smeden, M., Wynants, L. y Steyerberg, E. W. (2019). Calibration: The Achilles heel of predictive analytics. *BMC Medicine*, 17, 230.
+- van Rijsbergen, C. J. (1979). *Information Retrieval* (2.ª ed.). Butterworths.
+- Vickers, A. J. y Elkin, E. B. (2006). Decision curve analysis: A novel method for evaluating prediction models. *Medical Decision Making*, 26(6), 565–574.
+- Yerushalmy, J. (1947). Statistical problems in assessing methods of medical diagnosis, with special reference to X-ray techniques. *Public Health Reports*, 62(40), 1432–1449.
+- Youden, W. J. (1950). Index for rating diagnostic tests. *Cancer*, 3(1), 32–35.
+- Zweig, M. H. y Campbell, G. (1993). Receiver-operating characteristic (ROC) plots: A fundamental evaluation tool in clinical medicine. *Clinical Chemistry*, 39(4), 561–577.

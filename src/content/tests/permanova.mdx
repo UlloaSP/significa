@@ -1,0 +1,403 @@
+---
+titulo: "PERMANOVA: análisis multivariante de la varianza por permutaciones"
+corto: "PERMANOVA"
+alias: ["permutational multivariate analysis of variance", "NPMANOVA", "adonis", "adonis2", "MANOVA no paramétrico basado en distancias"]
+familia: factoriales
+orden: 70
+tipo: remuestreo
+anio: 2001
+autores: "Marti J. Anderson (2001); formulación como regresión sobre distancias de Brian H. McArdle y Anderson (2001)"
+pregunta: "¿Difieren los grupos en la composición multivariante (el centroide) medida con una distancia o disimilitud cualquiera?"
+resumen: "Reparte la variabilidad de una matriz de distancias entre grupos en una parte entre grupos y otra dentro de grupos, calcula un pseudo-F y obtiene su distribución bajo H₀ permutando las etiquetas. Admite cualquier distancia y diseños factoriales; es sensible tanto a diferencias de localización como de dispersión, por lo que se acompaña de PERMDISP."
+respuesta: "Matriz de distancias o disimilitudes entre unidades (habitualmente, composición de comunidades o perfiles multivariantes)"
+escala: [multivariante]
+predictor: "Uno o más factores categóricos, también covariables continuas"
+diseno: "Grupos independientes; diseños factoriales, anidados o con bloques mediante permutaciones restringidas"
+uso: 4
+usoNota: "Es el contraste de referencia en ecología de comunidades y en estudios de microbioma para comparar diversidad beta entre grupos, con la función adonis2 de vegan como implementación más usada."
+requisitos:
+  - texto: "Unidades intercambiables bajo H₀ (independencia entre observaciones)"
+    critico: true
+    comprobar: "Por diseño: sin pseudorréplicas, sin estructura espacial o temporal no modelada; bloques y anidamientos declarados."
+    siFalla: "Permutaciones restringidas (dentro de bloques, de parcelas completas en diseños anidados o de parcela dividida) con el argumento strata o el paquete permute."
+  - texto: "Dispersión multivariante homogénea entre grupos, si se quiere interpretar un resultado significativo como diferencia de centroides"
+    critico: true
+    comprobar: "PERMDISP (betadisper en vegan) y gráficos de ordenación con elipses o envolventes por grupo."
+    siFalla: "Si las dispersiones difieren, informa ambas cosas y no atribuyas el resultado solo a la localización; con tamaños desiguales, usa versiones robustas a la heterocedasticidad (W*d, Welch sobre distancias)."
+  - texto: "Distancia adecuada a los datos y a la pregunta"
+    critico: true
+    comprobar: "Justificación ecológica o biológica: Bray-Curtis para abundancias, Jaccard para presencia-ausencia, UniFrac para microbioma con filogenia, euclídea para variables estandarizadas, Aitchison para datos composicionales."
+    siFalla: "Repetir con otra distancia justificada y discutir; transformar las abundancias (raíz, Hellinger) para reducir el peso de las especies dominantes."
+  - texto: "Diseño razonablemente equilibrado"
+    critico: false
+    comprobar: "Tamaños de grupo; con desequilibrio y dispersiones distintas el pseudo-F se vuelve liberal o conservador."
+    siFalla: "Equilibrar por diseño; usar estadísticos robustos a la heterocedasticidad; interpretar con PERMDISP."
+  - texto: "Suficientes permutaciones distintas"
+    critico: true
+    comprobar: "Número de reordenamientos posibles del diseño; con muy pocas muestras el valor p mínimo alcanzable puede ser mayor que α."
+    siFalla: "Enumerar todas las permutaciones (p exacto) o, si son demasiado pocas, reconocer que el diseño no permite el contraste."
+  - texto: "Profundidad de muestreo comparable (en datos de recuentos y secuenciación)"
+    critico: true
+    comprobar: "Tamaños de librería o esfuerzo de muestreo por muestra; su relación con el agrupamiento."
+    siFalla: "Normalización o rarefacción justificada, transformaciones composicionales (Aitchison) o incluir la profundidad como covariable."
+efecto: "R² (proporción de la variabilidad de las distancias explicada por el factor); ω² basado en distancias; distancias entre centroides; descomposición de la varianza en diseños con varios factores"
+alternativas: ["manova", "hotelling-t2", "permutacion", "kruskal-wallis", "anova-una-via"]
+graficas: ["Dispersion", "Cajas", "Barras", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const nulos = [0.04, 0.05, 0.05, 0.05, 0.06, 0.07, 0.09, 0.10, 0.11, 0.11, 0.12, 0.13, 0.13, 0.13, 0.13, 0.14, 0.14, 0.16, 0.16, 0.17, 0.17, 0.17, 0.18, 0.18, 0.19, 0.20, 0.21, 0.22, 0.22, 0.24, 0.24, 0.24, 0.25, 0.25, 0.26, 0.26, 0.27, 0.28, 0.29, 0.30, 0.30, 0.31, 0.33, 0.33, 0.34, 0.34, 0.36, 0.37, 0.37, 0.38, 0.39, 0.39, 0.41, 0.42, 0.42, 0.42, 0.42, 0.42, 0.43, 0.43, 0.43, 0.44, 0.45, 0.45, 0.46, 0.47, 0.47, 0.47, 0.47, 0.47, 0.48, 0.50, 0.50, 0.50, 0.51, 0.52, 0.52, 0.52, 0.52, 0.53, 0.54, 0.54, 0.55, 0.55, 0.55, 0.55, 0.57, 0.58, 0.58, 0.58, 0.61, 0.61, 0.61, 0.61, 0.62, 0.63, 0.63, 0.63, 0.65, 0.66, 0.66, 0.66, 0.66, 0.67, 0.67, 0.67, 0.68, 0.70, 0.70, 0.70, 0.71, 0.71, 0.72, 0.72, 0.73, 0.73, 0.74, 0.74, 0.75, 0.75, 0.75, 0.76, 0.76, 0.76, 0.76, 0.76, 0.77, 0.77, 0.77, 0.79, 0.80, 0.80, 0.80, 0.80, 0.81, 0.82, 0.83, 0.84, 0.84, 0.86, 0.87, 0.88, 0.88, 0.90, 0.91, 0.91, 0.92, 0.94, 0.94, 0.94, 0.95, 0.95, 0.97, 0.97, 0.98, 1.00, 1.00, 1.01, 1.01, 1.04, 1.06, 1.08, 1.08, 1.08, 1.10, 1.11, 1.12, 1.13, 1.14, 1.15, 1.15, 1.16, 1.16, 1.18, 1.18, 1.20, 1.20, 1.21, 1.22, 1.23, 1.23, 1.24, 1.25, 1.26, 1.26, 1.26, 1.27, 1.28, 1.29, 1.30, 1.31, 1.31, 1.32, 1.34, 1.34, 1.37, 1.37, 1.39, 1.41, 1.41, 1.42, 1.42, 1.42, 1.46, 1.48, 1.48, 1.49, 1.50, 1.50, 1.50, 1.51, 1.56, 1.57, 1.58, 1.58, 1.59, 1.60, 1.61, 1.64, 1.65, 1.66, 1.66, 1.67, 1.68, 1.68, 1.68, 1.68, 1.69, 1.71, 1.71, 1.74, 1.74, 1.79, 1.80, 1.85, 1.86, 1.89, 1.89, 1.90, 1.91, 1.92, 1.95, 1.96, 1.98, 1.99, 2.02, 2.03, 2.08, 2.18, 2.19, 2.19, 2.29, 2.36, 2.37, 2.41, 2.47, 2.59, 2.64, 2.76, 2.90, 2.93, 3.99, 4.24, 4.24, 4.42, 4.49, 4.52, 4.54, 4.61, 4.70, 4.75, 4.88, 4.98, 5.07, 5.17, 5.40, 5.44, 5.90, 7.88, 16.65];
+
+## Qué pregunta responde
+
+PERMANOVA contrasta si varios grupos de unidades difieren en su posición en un espacio multivariante definido por una **distancia** (o disimilitud) elegida por el investigador. La pregunta típica es ecológica: ¿difiere la composición de especies de las comunidades entre hábitats, tratamientos, estaciones o zonas con y sin protección? Pero el método sirve para cualquier respuesta multivariante en la que tenga sentido medir lo distinta que es una unidad de otra:
+
+- **Ecología de comunidades.** Abundancias de decenas o cientos de especies en parcelas, muestras de sedimento o transectos.
+- **Microbioma.** Composición de taxones bacterianos (a partir de secuenciación de 16S o metagenómica) entre pacientes y controles, dietas o tratamientos antibióticos, con distancias como Bray-Curtis o UniFrac.
+- **Metabolómica, proteómica, transcriptómica.** Perfiles de cientos de variables con más variables que muestras.
+- **Morfometría geométrica, genética de poblaciones, ciencias sociales** con distancias entre perfiles.
+
+Lo que hace a PERMANOVA tan útil en estas áreas es que no necesita normalidad multivariante, admite más variables que unidades y deja elegir una distancia que tenga sentido para los datos, por ejemplo una que ignore los dobles ceros (dos muestras no se parecen por compartir la ausencia de una especie). El precio es que el contraste es sensible a dos cosas a la vez: diferencias de **localización** (centroides) y diferencias de **dispersión** (lo variables que son los grupos).
+
+## Gráficas habituales
+
+Todas las gráficas usan el mismo caso, con datos ilustrativos: muestras de heces de nueve personas distintas, tres voluntarios sanos, tres receptores de trasplante hepático a los 12 meses del trasplante y tres pacientes con cirrosis en lista de espera. De cada muestra se cuentan las lecturas de secuenciación (en miles) de cuatro taxones bacterianos, y la composición se compara con la disimilitud de Bray-Curtis, que vale 0 entre muestras de composición idéntica y 1 entre muestras sin taxones en común.
+
+<Galeria>
+
+<DistribucionNula titulo="Distribución de permutación exacta del pseudo-F (280 particiones)" dist="empirica" valores={nulos} observado={16.65} etiquetaX="Pseudo-F" pie="Pseudo-F de cada una de las 280 formas de repartir las nueve muestras en tres grupos de tres: lo que cabría esperar si la composición no dependiera del grupo. Solo el reparto observado alcanza 16.65, así que p = 1/280 = 0.0036. Es la forma más directa de comunicar el contraste. Obsérvese la asimetría: la referencia F(2, 6) no serviría." />
+
+<Dispersion titulo="Enterobacteriaceae frente a Faecalibacterium, por grupo" x={[30, 25, 35, 15, 10, 18, 5, 2, 8]} y={[5, 8, 4, 10, 12, 6, 20, 25, 18]} grupos={[0, 0, 0, 1, 1, 1, 2, 2, 2]} nombresGrupos={["Sanos", "Trasplante, 12 meses", "Cirrosis"]} ajuste={false} etiquetaX="Faecalibacterium (miles de lecturas)" etiquetaY="Enterobacteriaceae (miles de lecturas)" pie="Cada punto es una persona. Dos de los cuatro taxones bastan para ver el gradiente: Faecalibacterium abunda en los sanos y Enterobacteriaceae en la cirrosis, con los trasplantados en medio. En un análisis real se representa una ordenación (PCoA o NMDS) de la matriz de distancias completa, con una elipse por grupo. Preocuparía un grupo mucho más disperso que los demás, o grupos que solo se distinguen por su dispersión." />
+
+<Cajas titulo="Distancia de cada muestra al centroide de su grupo (PERMDISP)" grupos={[{ nombre: "Sanos", valores: [0.0376, 0.1078, 0.0953] }, { nombre: "Trasplante, 12 meses", valores: [0.0067, 0.1333, 0.1267] }, { nombre: "Cirrosis", valores: [0.0204, 0.1652, 0.1557] }]} etiquetaY="Distancia al centroide (Bray-Curtis)" pie="Cuánto se aleja cada muestra de la composición media de su grupo. Si un grupo tuviera distancias mucho mayores, PERMANOVA podría estar detectando diferencias de dispersión y no de composición media. Aquí son parecidas: PERMDISP da F(2, 6) = 0.21, p = 0.82." />
+
+<Barras titulo="Partición de la variabilidad de las distancias" categorias={["Grupo", "Residual"]} series={[{ nombre: "Suma de cuadrados", valores: [0.599, 0.108] }]} etiquetaY="Suma de cuadrados (Bray-Curtis²)" pie="Parte de la variabilidad total de las distancias que separa a los grupos (SS_A = 0.599) y parte que queda dentro de ellos (SS_W = 0.108): el grupo explica R² = 0.847. Con varios factores, este gráfico compara la contribución de cada término." />
+
+</Galeria>
+
+## Origen e historia
+
+Los ecólogos de los años noventa tenían un problema: los datos de comunidades (muchas especies, muchos ceros, distribuciones muy asimétricas) no cumplían ningún supuesto del [MANOVA](/tests/manova/), y las técnicas basadas en distancias que se usaban para ordenar las comunidades no tenían un contraste formal de las diferencias entre grupos más allá del ANOSIM de Clarke (1993), que trabaja con rangos de distancias y no se extiende bien a diseños factoriales.
+
+Marti Anderson, en la Universidad de Auckland, publicó en 2001 en *Austral Ecology* «A new method for non-parametric multivariate analysis of variance». Partía de una observación de geometría: en el espacio euclídeo, la suma de cuadrados de las distancias de los puntos a su centroide puede calcularse **sin conocer el centroide**, solo a partir de las distancias entre pares de puntos. Si se aplica esa identidad a cualquier medida de distancia, se obtiene una partición de la variabilidad al estilo del ANOVA para distancias no euclídeas. La distribución bajo $H_0$ se obtiene permutando. El mismo año, McArdle y Anderson (2001) mostraron que el método es un caso de regresión múltiple sobre la matriz de distancias (emparentado con el análisis de redundancia basado en distancias de Legendre y Anderson, 1999), lo que permite covariables y diseños complejos.
+
+En 2006, Anderson propuso PERMDISP, el contraste de homogeneidad de dispersiones basado en distancias, y Anderson, Ellingsen y McArdle (2006) lo vincularon a la diversidad beta. Warton, Wright y Wang (2012) y Anderson y Walsh (2013) estudiaron con detalle cómo PERMANOVA confunde localización y dispersión. El método se implementó en el programa PRIMER-e con el complemento PERMANOVA+ y en R como `adonis` (y después `adonis2`) del paquete `vegan` de Oksanen y colaboradores, que lo llevó a la genómica microbiana a través de QIIME y `phyloseq`.
+
+## Intuición
+
+En un ANOVA de una vía, la suma de cuadrados dentro de grupos mide lo dispersos que están los puntos alrededor de la media de su grupo, y la total, alrededor de la media global. Con una sola variable, hay una identidad clásica: la suma de cuadrados de las desviaciones respecto a la media es igual a la suma de los cuadrados de todas las diferencias entre pares dividida por el número de puntos:
+
+$$
+\sum_{i=1}^{n} (x_i - \bar x)^2 = \frac{1}{n} \sum_{i \lt j} (x_i - x_j)^2.
+$$
+
+La identidad también vale en varias dimensiones con distancias euclídeas. Anderson la usó para **definir** las sumas de cuadrados a partir de cualquier matriz de distancias: la suma de cuadrados dentro de un grupo es la suma de las distancias al cuadrado entre los miembros del grupo, dividida por su tamaño. Si los grupos ocupan zonas distintas del espacio, las distancias dentro de cada grupo son pequeñas en comparación con las distancias entre todas las muestras, y el cociente entre la variabilidad entre grupos y la variabilidad dentro de grupos (el pseudo-F) es grande.
+
+¿Por qué «pseudo»? Porque con distancias no euclídeas y datos no normales el cociente no sigue una distribución F. La solución es la de cualquier [test de permutación](/tests/permutacion/): si $H_0$ es cierta, las etiquetas de grupo son intercambiables; se barajan muchas veces, se recalcula el pseudo-F cada vez y se ve dónde cae el observado.
+
+## Hipótesis
+
+Sea $\mathbf{D}$ una matriz de distancias entre $N$ unidades repartidas en $a$ grupos. La hipótesis nula, en su forma estricta, es que **las unidades son intercambiables entre grupos**: las distribuciones multivariantes de todos los grupos son idénticas.
+
+$$
+H_0: F_1 = F_2 = \dots = F_a \quad \text{(en el espacio definido por la distancia)},
+$$
+
+frente a $H_1$: las distribuciones difieren. Esa es la hipótesis bajo la que el contraste de permutación es exacto.
+
+La hipótesis que el investigador suele querer contrastar es más estrecha: que los **centroides** (en el espacio de la distancia elegida) coinciden,
+
+$$
+H_0^{\text{loc}}: \mathbf{c}_1 = \mathbf{c}_2 = \dots = \mathbf{c}_a.
+$$
+
+Las dos solo coinciden si los grupos tienen la misma dispersión. Si un grupo es mucho más variable que otro pero sus centroides coinciden, PERMANOVA puede rechazar igualmente. No hay alternativas unilaterales.
+
+## Estadístico de contraste
+
+Con $d_{ij}$ la distancia entre las unidades $i$ y $j$, $n$ unidades por grupo en el caso equilibrado y $\varepsilon_{ij} = 1$ si $i$ y $j$ pertenecen al mismo grupo (0 en otro caso):
+
+$$
+SS_T = \frac{1}{N} \sum_{i=1}^{N-1} \sum_{j=i+1}^{N} d_{ij}^2, \qquad SS_W = \frac{1}{n} \sum_{i=1}^{N-1} \sum_{j=i+1}^{N} d_{ij}^2\, \varepsilon_{ij}, \qquad SS_A = SS_T - SS_W.
+$$
+
+Con tamaños desiguales, $SS_W = \sum_{g} \frac{1}{n_g} \sum_{i \lt j \in g} d_{ij}^2$. El pseudo-F es
+
+$$
+F = \frac{SS_A/(a - 1)}{SS_W/(N - a)},
+$$
+
+y la proporción de variabilidad explicada, $R^2 = SS_A/SS_T$.
+
+**Distribución bajo $H_0$ por permutación.** Se reasignan al azar las $N$ unidades a los grupos (respetando sus tamaños), se recalcula $F^{(\pi)}$ y se repite $B$ veces. El [valor p](/conceptos/valor-p/) es
+
+$$
+p = \frac{1 + \#\lbrace F^{(\pi)} \geq F_{\text{obs}} \rbrace}{1 + B}.
+$$
+
+El «+1» incluye la disposición observada, que es una de las permutaciones posibles, y garantiza que el contraste no sea liberal. Si el número total de reordenamientos distintos es pequeño, se enumeran todos y el valor p es exacto. Con $N$ unidades en $a$ grupos de tamaño $n$, hay $N!/(n!)^a$ asignaciones con etiqueta; como las etiquetas de los grupos son intercambiables entre sí cuando los tamaños son iguales, solo $N!/[(n!)^a\, a!]$ particiones dan valores de $F$ distintos. El valor p mínimo alcanzable es el inverso de ese número.
+
+**Relación con el MANOVA y el ANOVA.** Con distancia euclídea sobre una sola variable, el pseudo-F es exactamente el F del ANOVA de una vía. Con distancia euclídea sobre varias variables, es $\operatorname{tr}(\mathbf{H})/(a - 1)$ dividido por $\operatorname{tr}(\mathbf{E})/(N - a)$, una versión del MANOVA que ignora las correlaciones entre variables y da a cada una un peso proporcional a su varianza.
+
+**Diseños factoriales.** McArdle y Anderson (2001) mostraron que el pseudo-F de cualquier término puede calcularse con la matriz de Gower centrada $\mathbf{G} = (\mathbf{I} - \frac{1}{N}\mathbf{1}\mathbf{1}^\top)\, \mathbf{A}\, (\mathbf{I} - \frac{1}{N}\mathbf{1}\mathbf{1}^\top)$, con $a_{ij} = -\frac{1}{2} d_{ij}^2$, y las matrices sombrero de los modelos de diseño: $SS_{\text{término}} = \operatorname{tr}(\mathbf{H}_{\text{término}} \mathbf{G} \mathbf{H}_{\text{término}})$. Así se obtienen efectos principales, interacciones y covariables, con sumas de cuadrados secuenciales o marginales como en el [ANOVA factorial](/tests/anova-factorial/). Para las permutaciones en diseños con varios factores hay varias estrategias (permutar los datos brutos, o los residuos de un modelo reducido), con propiedades estudiadas por Anderson y ter Braak (2003).
+
+## Requisitos y supuestos en detalle
+
+**Intercambiabilidad.** Es el único supuesto del contraste de permutación. Implica independencia entre unidades: si las muestras de un mismo sitio se tratan como réplicas independientes de un hábitat (pseudorreplicación), la permutación libre mezcla unidades que no son intercambiables y el valor p es demasiado pequeño. Con bloques, sitios anidados o medidas repetidas, las permutaciones deben restringirse a lo que el diseño permite intercambiar.
+
+**Homogeneidad de dispersiones.** No es un supuesto del contraste (bajo la nula estricta de distribuciones iguales, las dispersiones también son iguales), pero sí de la interpretación. Si los grupos difieren en dispersión, un pseudo-F grande puede deberse solo a eso. Anderson y Walsh (2013) mostraron que, con diseños equilibrados, PERMANOVA es bastante robusto a la heterogeneidad de dispersiones cuando se contrasta la nula de igualdad de centroides, mientras que con diseños desequilibrados se vuelve liberal (si el grupo pequeño es el más disperso) o conservador (si lo es el grande), como el ANOVA clásico.
+
+**Elección de la distancia.** El resultado depende de la distancia, que codifica qué se considera «diferente». Bray-Curtis da más peso a las especies abundantes; Jaccard solo mira presencias; la distancia euclídea sobre abundancias brutas es mala para comunidades porque trata los dobles ceros como similitud y está dominada por las especies más abundantes. Las transformaciones previas (raíz cuadrada, raíz cuarta, Hellinger, logaritmo) cambian el peso relativo de especies raras y comunes. La distancia y la transformación deben elegirse antes de mirar los resultados y declararse.
+
+**Datos composicionales.** En microbioma, los recuentos reflejan proporciones dentro de cada muestra, condicionadas por la profundidad de secuenciación. Diferencias sistemáticas de profundidad entre grupos pueden producir diferencias espurias. Gloor et al. (2017) defienden la distancia de Aitchison (euclídea tras la transformación log-cociente centrada) para respetar la naturaleza composicional.
+
+**Número de permutaciones posibles.** Con muy pocas unidades, el número de reordenamientos distintos limita el valor p mínimo. Con dos grupos de tres, solo hay 10 particiones distintas y el valor p mínimo es 0.1: el contraste no puede rechazar al 5 % por grandes que sean las diferencias.
+
+## Cómo comprobar los supuestos
+
+1. **Ordenación (PCoA o NMDS) con los grupos coloreados.** Se ven la separación de centroides, la dispersión de cada grupo y los atípicos. Recuerda que una ordenación en dos dimensiones solo muestra parte de la información de la matriz de distancias.
+2. **PERMDISP.** Calcula la distancia de cada unidad al centroide de su grupo en el espacio de coordenadas principales (incluidos los ejes imaginarios que generan las distancias no euclídeas, como hace `betadisper` de `vegan`) y aplica un ANOVA, o una versión de permutación, a esas distancias. Un resultado significativo indica dispersiones distintas.
+3. **Diseño.** Revisa la estructura de dependencia: bloques, parcelas, sujetos con varias muestras, autocorrelación espacial.
+4. **Profundidad de muestreo** frente a grupo, en datos de recuentos.
+
+<Nota tipo="cuidado" titulo="PERMANOVA significativo y PERMDISP significativo">
+Si ambos son significativos, no puedes atribuir el resultado de PERMANOVA a una diferencia de centroides. Puede haber diferencias de localización, de dispersión o de ambas. Mira la ordenación: si los centroides están claramente separados y un grupo es además más disperso, informa las dos cosas. Si los centroides coinciden y solo cambia la dispersión, el hallazgo es de dispersión (que en ecología puede ser interesante en sí mismo: diversidad beta). Un PERMDISP no significativo con pocas réplicas tampoco garantiza homogeneidad.
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+- **Dispersiones distintas con tamaños desiguales.** Estadísticos tipo Welch sobre distancias: el test $T_w^2$ de Alekseyenko (2016) para dos grupos y su generalización $W_d^*$ (Hamidi et al., 2019), que no suponen dispersiones iguales.
+- **Confusión localización-dispersión.** Warton, Wright y Wang (2012) muestran que, con datos de abundancia con relación media-varianza fuerte (más varianza donde hay más abundancia), los métodos basados en distancias confunden efectos de localización con efectos de dispersión, y proponen modelos lineales generalizados multivariantes (paquete `mvabund`), que modelan cada especie con su distribución (binomial negativa) y contrastan con remuestreo.
+- **Dependencia.** Permutaciones restringidas (`strata` o `permute::how()` en R): dentro de bloques, de sitios completos en diseños anidados, en series temporales cíclicas.
+- **Pocas unidades.** Enumera todas las permutaciones; si el valor p mínimo alcanzable supera α, el diseño no permite el contraste y conviene describir en lugar de contrastar.
+
+## Tamaño del efecto e intervalos
+
+El tamaño del efecto habitual es $R^2 = SS_A/SS_T$, la proporción de la variabilidad de las distancias explicada por el factor. Como el $\eta^2$ del ANOVA, está sesgado al alza con muestras pequeñas y muchos grupos; una versión ajustada es el $\omega^2$ basado en distancias,
+
+$$
+\omega^2 = \frac{SS_A - (a - 1)\, MS_W}{SS_T + MS_W}, \qquad MS_W = \frac{SS_W}{N - a}.
+$$
+
+$R^2$ depende de la distancia elegida y de la transformación, así que no es comparable entre estudios que usen distancias distintas. En diseños con varios factores, $R^2$ por término (con sumas de cuadrados marginales o secuenciales, según se declare) permite comparar la importancia relativa de cada factor sobre la composición, uno de los usos más habituales en microbioma («el tratamiento explica el 8 % de la variación de la composición»). Las distancias entre centroides y su IC bootstrap son una descripción complementaria de la magnitud.
+
+## Potencia y tamaño muestral
+
+No hay fórmulas cerradas. La potencia depende de la distancia, del número de variables y de su estructura, de la dispersión de cada grupo y del número de permutaciones distintas. El enfoque práctico es la simulación a partir de datos piloto: Kelly et al. (2015) propusieron un método para microbioma (paquete `micropower`) que simula matrices de distancias con un tamaño del efecto $\omega^2$ fijado. Dos reglas generales: asegúrate de que el diseño tiene suficientes permutaciones distintas para alcanzar α (con tres grupos de tres, 280; con dos grupos de cuatro, 35), y piensa en réplicas independientes (sitios, sujetos), no en muestras dentro de ellos.
+
+## Ejemplo resuelto
+
+Se analizan muestras de heces de nueve personas distintas: tres voluntarios sanos, tres receptores de trasplante hepático a los 12 meses del trasplante y tres pacientes con cirrosis en lista de espera. Para poder seguir el cálculo a mano, la composición se resume en cuatro taxones, con los recuentos de lecturas de secuenciación en miles y profundidades de secuenciación parecidas entre muestras (datos ilustrativos); un estudio real tendría cientos de taxones.
+
+<div className="tabla-desplazable">
+
+| Muestra | Grupo | *Faecalibacterium* | *Bacteroides* | Enterobacteriaceae | *Enterococcus* |
+|---|---|---|---|---|---|
+| 1 | Sano | 30 | 10 | 5 | 0 |
+| 2 | Sano | 25 | 12 | 8 | 2 |
+| 3 | Sano | 35 | 8 | 4 | 1 |
+| 4 | Trasplante | 15 | 20 | 10 | 5 |
+| 5 | Trasplante | 10 | 25 | 12 | 3 |
+| 6 | Trasplante | 18 | 18 | 6 | 8 |
+| 7 | Cirrosis | 5 | 10 | 20 | 15 |
+| 8 | Cirrosis | 2 | 15 | 25 | 10 |
+| 9 | Cirrosis | 8 | 5 | 18 | 20 |
+
+</div>
+
+**Paso 1. Distancias de Bray-Curtis.** Para dos muestras con abundancias $x_k$ e $y_k$,
+
+$$
+d_{BC} = \frac{\sum_k \lvert x_k - y_k \rvert}{\sum_k (x_k + y_k)}.
+$$
+
+Entre las muestras 1 y 2: $(5 + 2 + 3 + 2)/(45 + 47) = 12/92 = 0.130$. La matriz completa:
+
+<div className="tabla-desplazable">
+
+| | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 0 | 0.130 | 0.097 | 0.368 | 0.474 | 0.305 | 0.579 | 0.649 | 0.625 |
+| 2 | | 0 | 0.200 | 0.237 | 0.340 | 0.216 | 0.485 | 0.515 | 0.531 |
+| 3 | | | 0 | 0.429 | 0.531 | 0.367 | 0.633 | 0.700 | 0.636 |
+| 4 | | | | 0 | 0.140 | 0.120 | 0.400 | 0.373 | 0.446 |
+| 5 | | | | | 0 | 0.260 | 0.400 | 0.373 | 0.446 |
+| 6 | | | | | | 0 | 0.420 | 0.392 | 0.465 |
+| 7 | | | | | | | 0 | 0.176 | 0.149 |
+| 8 | | | | | | | | 0 | 0.320 |
+| 9 | | | | | | | | | 0 |
+
+</div>
+
+Las distancias dentro de cada grupo (bloques de la diagonal) son pequeñas; entre sanos y pacientes con cirrosis, grandes.
+
+**Paso 2. Suma de cuadrados total.** La suma de las 36 distancias al cuadrado es 6.362, así que $SS_T = 6.362/9 = 0.7069$.
+
+**Paso 3. Suma de cuadrados dentro de grupos.** Para cada grupo se suman las tres distancias internas al cuadrado y se divide por 3:
+
+- Sanos: $(0.130^2 + 0.097^2 + 0.200^2)/3 = 0.0664/3 = 0.0221$
+- Trasplante: $(0.140^2 + 0.120^2 + 0.260^2)/3 = 0.1016/3 = 0.0339$
+- Cirrosis: $(0.176^2 + 0.149^2 + 0.320^2)/3 = 0.1558/3 = 0.0519$
+
+$SS_W = 0.1079$ y $SS_A = 0.7069 - 0.1079 = 0.5989$.
+
+**Paso 4. Pseudo-F y R².**
+
+$$
+F = \frac{0.5989/2}{0.1079/6} = \frac{0.2995}{0.01799} = 16.65, \qquad R^2 = \frac{0.5989}{0.7069} = 0.847.
+$$
+
+**Paso 5. Distribución de permutación exacta.** Hay $9!/(3!)^3 = 1680$ formas de repartir las nueve muestras en tres grupos etiquetados de tres, que corresponden a $1680/3! = 280$ particiones distintas. Calculando el pseudo-F en todas, solo la partición observada alcanza 16.65; la siguiente mayor da 7.88. El valor p exacto es $1/280 = 0.0036$. Con 9999 permutaciones aleatorias, `scikit-bio` da valores en torno a 0.004, y `adonis2` con 999, en torno a 0.005; en ambos casos varían entre ejecuciones.
+
+**Paso 6. PERMDISP.** Las distancias de cada muestra al centroide de su grupo en el espacio de coordenadas principales (con los ejes imaginarios que genera Bray-Curtis, como en `betadisper`) promedian 0.080 en los sanos, 0.089 en los trasplantados y 0.114 en la cirrosis. El ANOVA sobre esas distancias da $F(2, 6) = 0.21$, $p = 0.82$. No hay indicios de dispersiones distintas, aunque con tres muestras por grupo el contraste tiene muy poca potencia.
+
+**Interpretación.** La composición de la microbiota difiere entre grupos: el grupo explica el 85 % de la variación de Bray-Curtis entre muestras. La ordenación muestra un gradiente de los sanos a la cirrosis, con los trasplantados en posición intermedia: *Faecalibacterium* domina en los sanos y Enterobacteriaceae y *Enterococcus*, en la cirrosis. Como las dispersiones son parecidas, la diferencia puede atribuirse a la localización de los grupos. Al ser una comparación transversal entre personas distintas, no muestra cómo cambia la microbiota de un mismo paciente tras el trasplante.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: PERMANOVA, permutación exacta y PERMDISP">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy scikit-bio
+import itertools
+import numpy as np
+from scipy.spatial.distance import pdist, squareform
+from skbio import DistanceMatrix
+from skbio.stats.distance import permanova, permdisp
+
+# Lecturas (miles) de 4 taxones en 9 muestras de heces (3 por grupo); datos ilustrativos
+# Columnas: Faecalibacterium, Bacteroides, Enterobacteriaceae, Enterococcus
+X = np.array([[30, 10, 5, 0], [25, 12, 8, 2], [35, 8, 4, 1],      # Sanos
+              [15, 20, 10, 5], [10, 25, 12, 3], [18, 18, 6, 8],   # Trasplante, 12 meses
+              [5, 10, 20, 15], [2, 15, 25, 10], [8, 5, 18, 20]])  # Cirrosis
+grupo = np.repeat(["Sano", "Trasplante", "Cirrosis"], 3)
+D = squareform(pdist(X, "braycurtis"))
+print(D.round(3))                              # p. ej., d(1, 2) = 0.130
+
+def pseudo_F(D, g):
+    N, a = len(g), len(np.unique(g))
+    iu = np.triu_indices(N, 1)
+    SS_T = (D[iu] ** 2).sum() / N
+    SS_W = sum((D[np.ix_(g == k, g == k)][np.triu_indices((g == k).sum(), 1)] ** 2).sum() / (g == k).sum()
+               for k in np.unique(g))
+    SS_A = SS_T - SS_W
+    return (SS_A / (a - 1)) / (SS_W / (N - a)), SS_T, SS_W, SS_A
+
+F, SS_T, SS_W, SS_A = pseudo_F(D, grupo)
+print(f"SS_T = {SS_T:.4f}, SS_W = {SS_W:.4f}, SS_A = {SS_A:.4f}, R2 = {SS_A / SS_T:.3f}, F = {F:.2f}")
+# SS_T = 0.7069, SS_W = 0.1079, SS_A = 0.5989, R2 = 0.847, F = 16.65
+
+# Distribución de permutación exacta: las 1680 asignaciones de 9 muestras a 3 grupos de 3
+nulos = []
+for g1 in itertools.combinations(range(9), 3):
+    resto = [i for i in range(9) if i not in g1]
+    for g2 in itertools.combinations(resto, 3):
+        g = np.array(["C"] * 9); g[list(g1)] = "A"; g[list(g2)] = "B"
+        nulos.append(pseudo_F(D, g)[0])
+nulos = np.array(nulos)
+print(len(nulos), np.mean(nulos >= F - 1e-12))   # 1680, p exacto = 0.0036 (= 6/1680 = 1/280)
+
+# Con scikit-bio (permutaciones aleatorias: el valor p varía ligeramente)
+dm = DistanceMatrix(D, ids=[f"m{i}" for i in range(1, 10)])
+print(permanova(dm, grupo, permutations=9999))   # pseudo-F = 16.646, p ≈ 0.004 (varía entre ejecuciones)
+
+# PERMDISP: dispersión multivariante por grupo (distancia al centroide en el espacio PCoA)
+print(permdisp(dm, grupo, test="centroid", permutations=9999, dimensions=8))
+# F = 0.506 (scikit-bio descarta los ejes con autovalor negativo; vegan da F = 0.209)
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages("vegan")
+library(vegan)
+
+# Lecturas (miles) de 4 taxones en 9 muestras de heces; datos ilustrativos
+X <- matrix(c(30, 10, 5, 0,   25, 12, 8, 2,   35, 8, 4, 1,
+              15, 20, 10, 5,  10, 25, 12, 3,  18, 18, 6, 8,
+              5, 10, 20, 15,  2, 15, 25, 10,  8, 5, 18, 20),
+            ncol = 4, byrow = TRUE,
+            dimnames = list(paste0("m", 1:9),
+                            c("Faecalibacterium", "Bacteroides", "Enterobacteriaceae", "Enterococcus")))
+amb <- data.frame(grupo = factor(rep(c("Sano", "Trasplante", "Cirrosis"), each = 3)))
+
+D <- vegdist(X, method = "bray")
+round(as.matrix(D), 3)
+
+# PERMANOVA (adonis2 sustituye a adonis, ya retirado)
+set.seed(1)
+adonis2(D ~ grupo, data = amb, permutations = 999, by = "terms")
+# grupo  Df 2  SumOfSqs 0.5989  R2 0.8473  F 16.646  Pr(>F) ≈ 0.005 (varía con la semilla)
+
+# Con bloques: permutaciones restringidas
+# adonis2(D ~ tratamiento, data = amb, strata = amb$centro)
+# Varios factores, sumas de cuadrados marginales:
+# adonis2(D ~ A * B, data = amb, by = "margin")
+
+# PERMDISP: homogeneidad de dispersiones
+bd <- betadisper(D, amb$grupo, type = "centroid")
+anova(bd)                         # F(2, 6) = 0.209, p = 0.817
+permutest(bd, permutations = 999)
+plot(bd)                          # ordenación PCoA con centroides y distancias
+boxplot(bd)                       # distancias al centroide por grupo
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Se comparó la composición de la microbiota intestinal entre voluntarios sanos, receptores de trasplante hepático a los 12 meses y pacientes con cirrosis en lista de espera mediante PERMANOVA sobre distancias de Bray-Curtis calculadas con los recuentos sin transformar. Con nueve muestras, se enumeraron las 280 particiones posibles para obtener un valor p exacto. La composición difirió entre grupos, pseudo-$F(2, 6) = 16.65$, $R^2 = .85$, $p = .0036$. Las dispersiones multivariantes no difirieron entre grupos (PERMDISP con distancias al centroide: $F(2, 6) = 0.21$, $p = .82$), aunque con tres muestras por grupo este contraste tiene poca potencia.
+
+No omitas: la distancia y cualquier transformación previa, el número de permutaciones (o si se enumeraron todas), el esquema de permutación en diseños con bloques o anidamiento, el tipo de suma de cuadrados con varios factores (secuencial o marginal), $R^2$ de cada término, el resultado de PERMDISP y una ordenación con los grupos.
+
+## Errores frecuentes
+
+1. **Atribuir un resultado significativo a diferencias de composición sin comprobar la dispersión.** Es el error más señalado en la literatura metodológica (Warton et al., 2012; Anderson y Walsh, 2013).
+2. **Pseudorreplicación.** Tratar varias muestras de un mismo sitio, animal o paciente como réplicas independientes. Las permutaciones deben respetar la estructura.
+3. **Distancia euclídea sobre abundancias brutas.** Trata los dobles ceros como similitud y deja que manden las especies dominantes.
+4. **Elegir la distancia o la transformación según el resultado.** Probar varias y quedarse con la significativa infla el error tipo I.
+5. **Olvidar que `adonis2` usa sumas de cuadrados secuenciales por defecto en algunas versiones** cuando hay varios factores o covariables. Declara `by = "terms"` o `by = "margin"` y elige según la pregunta, como con los tipos de SS del ANOVA factorial.
+6. **Diseños con muy pocas permutaciones distintas.** Con dos grupos de tres, el valor p mínimo es 0.1.
+7. **No fijar la semilla ni informar el número de permutaciones,** lo que impide reproducir el valor p.
+8. **Ignorar la profundidad de secuenciación en microbioma.** Diferencias técnicas entre grupos pueden aparecer como diferencias de composición.
+
+## Variantes, extensiones y estado del arte
+
+- **Diseños complejos.** Factores cruzados, anidados, aleatorios y covariables con PERMANOVA+ (PRIMER-e) o `adonis2` con `strata` y el paquete `permute`; Anderson y ter Braak (2003) comparan estrategias de permutación de residuos.
+- **Comparaciones por pares.** PERMANOVA entre cada par de grupos con corrección de [Holm](/tests/bonferroni-holm/) o FDR ([Benjamini-Hochberg](/tests/benjamini-hochberg/)); hay funciones de terceros (`pairwiseAdonis`) que no forman parte de `vegan`.
+- **Robustos a la heterocedasticidad.** $T_w^2$ (Alekseyenko, 2016) y $W_d^*$ (Hamidi et al., 2019).
+- **Modelos basados en distribuciones.** Modelos lineales generalizados multivariantes (`mvabund`; Warton et al., 2012) y modelos de distribución conjunta de especies (`HMSC`, `gllvm`), que separan efectos de localización de la relación media-varianza y permiten inferencias por especie.
+- **ANOSIM y test de Mantel.** Alternativas más antiguas basadas en rangos de distancias o en correlación entre matrices; ANOSIM es aún más sensible a la dispersión que PERMANOVA (Anderson y Walsh, 2013).
+- **Análisis de redundancia basado en distancias (db-RDA)** y `capscale`/`dbrda` en `vegan`, que añaden la ordenación restringida al contraste.
+
+## Uso en la literatura
+
+PERMANOVA es el contraste multivariante dominante en ecología de comunidades (marina, terrestre y de agua dulce) desde mediados de la década de 2000, y en estudios de microbioma humano y ambiental desde la década de 2010, donde «PERMANOVA sobre Bray-Curtis o UniFrac» es la forma estándar de informar de diferencias en diversidad beta. Anderson (2001) está entre los artículos más citados de *Austral Ecology*. Las guías metodológicas para microbioma insisten en acompañarlo de PERMDISP, en declarar la distancia y la normalización, y en tener en cuenta la naturaleza composicional de los datos. En ecología, el debate abierto por Warton et al. (2012) ha impulsado el uso de modelos basados en distribuciones como alternativa o complemento.
+
+## Referencias
+
+- Alekseyenko, A. V. (2016). Multivariate Welch t-test on distances. *Bioinformatics, 32*(23), 3552–3558.
+- Anderson, M. J. (2001). A new method for non-parametric multivariate analysis of variance. *Austral Ecology, 26*(1), 32–46.
+- Anderson, M. J. (2006). Distance-based tests for homogeneity of multivariate dispersions. *Biometrics, 62*(1), 245–253.
+- Anderson, M. J., Ellingsen, K. E., y McArdle, B. H. (2006). Multivariate dispersion as a measure of beta diversity. *Ecology Letters, 9*(6), 683–693.
+- Anderson, M. J., y ter Braak, C. J. F. (2003). Permutation tests for multi-factorial analysis of variance. *Journal of Statistical Computation and Simulation, 73*(2), 85–113.
+- Anderson, M. J., y Walsh, D. C. I. (2013). PERMANOVA, ANOSIM, and the Mantel test in the face of heterogeneous dispersions: What null hypothesis are you testing? *Ecological Monographs, 83*(4), 557–574.
+- Bray, J. R., y Curtis, J. T. (1957). An ordination of the upland forest communities of southern Wisconsin. *Ecological Monographs, 27*(4), 325–349.
+- Clarke, K. R. (1993). Non-parametric multivariate analyses of changes in community structure. *Australian Journal of Ecology, 18*(1), 117–143.
+- Gloor, G. B., Macklaim, J. M., Pawlowsky-Glahn, V., y Egozcue, J. J. (2017). Microbiome datasets are compositional: And this is not optional. *Frontiers in Microbiology, 8*, 2224.
+- Gower, J. C. (1966). Some distance properties of latent root and vector methods used in multivariate analysis. *Biometrika, 53*(3–4), 325–338.
+- Hamidi, B., Wallace, K., Vasu, C., y Alekseyenko, A. V. (2019). W∗d-test: Robust distance-based multivariate analysis of variance. *Microbiome, 7*, 51.
+- Kelly, B. J., et al. (2015). Power and sample-size estimation for microbiome studies using pairwise distances and PERMANOVA. *Bioinformatics, 31*(15), 2461–2468.
+- Legendre, P., y Anderson, M. J. (1999). Distance-based redundancy analysis: Testing multispecies responses in multifactorial ecological experiments. *Ecological Monographs, 69*(1), 1–24.
+- McArdle, B. H., y Anderson, M. J. (2001). Fitting multivariate models to community data: A comment on distance-based redundancy analysis. *Ecology, 82*(1), 290–297.
+- Oksanen, J., et al. *vegan: Community Ecology Package* [paquete de R].
+- Warton, D. I., Wright, S. T., y Wang, Y. (2012). Distance-based multivariate analyses confound location and dispersion effects. *Methods in Ecology and Evolution, 3*(1), 89–101.

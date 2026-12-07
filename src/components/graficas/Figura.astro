@@ -1,0 +1,36 @@
+---
+import { rico } from "../../lib/texto";
+// Envoltorio de cada gráfica: título, leyenda, nota de datos simulados y pie explicativo.
+import { serie } from "../../lib/svg";
+
+interface Props {
+  titulo: string;
+  pie?: string;
+  leyenda?: string[];
+  simulado?: boolean;
+  colores?: string[];
+}
+const { titulo, pie, leyenda = [], simulado = true, colores } = Astro.props;
+---
+<figure class="figura">
+  <figcaption class="figura-titulo" set:html={rico(titulo)} />
+  {
+    leyenda.length > 1 && (
+      <ul class="leyenda">
+        {leyenda.map((l, i) => (
+          <li>
+            <span class="muestra" style={`background:${colores?.[i] ?? serie(i)}`} />
+            <span set:html={rico(l)} />
+          </li>
+        ))}
+      </ul>
+    )
+  }
+  <div class="lienzo"><slot /></div>
+  {(pie || simulado) && (
+    <p class="figura-pie">
+      {pie && <Fragment set:html={rico(pie)} />}
+      {simulado && <span class="simulado"> Datos simulados con semilla fija.</span>}
+    </p>
+  )}
+</figure>

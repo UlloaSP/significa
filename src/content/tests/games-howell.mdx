@@ -1,0 +1,362 @@
+---
+titulo: "Games-Howell: comparaciones por pares con varianzas desiguales"
+corto: "Games-Howell"
+alias: ["Games-Howell test", "prueba de Games-Howell", "Tukey con gl de Welch"]
+familia: post-hoc
+orden: 20
+tipo: paramétrico
+anio: 1976
+autores: "Paul A. Games y John F. Howell (1976), a partir de Welch (1938, 1947) y Satterthwaite (1946)"
+pregunta: "Tras comparar k medias cuyas varianzas pueden ser distintas, ¿qué pares de grupos difieren, controlando la tasa de error por familia?"
+resumen: "Versión de Tukey para varianzas desiguales: cada pareja usa su propio error típico (el de la t de Welch) y sus propios grados de libertad de Welch-Satterthwaite, y se compara con el rango studentizado. Es el post hoc natural tras un ANOVA de Welch y tiene poca pérdida de potencia cuando las varianzas resultan iguales."
+respuesta: "Cuantitativa continua (intervalo o razón)"
+escala: [continua]
+predictor: "Factor con k ≥ 3 niveles"
+diseno: "k grupos independientes, entre sujetos, con varianzas y tamaños posiblemente distintos"
+uso: 3
+usoNota: "Muy usado en psicología, educación y ciencias de la salud desde que SPSS y jamovi lo ofrecen; es la recomendación habitual cuando Levene es significativo o los grupos son de naturaleza distinta."
+requisitos:
+  - texto: "Respuesta cuantitativa medida en escala de intervalo o razón"
+    critico: true
+    comprobar: "Por la naturaleza de la variable."
+    siFalla: "Dunn, Conover-Iman o comparaciones de Brunner-Munzel por pares con ajuste de Holm."
+  - texto: "Observaciones independientes dentro y entre grupos"
+    critico: true
+    comprobar: "Por diseño: aleatorización, sin medidas repetidas ni agrupamiento."
+    siFalla: "Modelos mixtos con varianzas por grupo y comparaciones de medias marginales ajustadas."
+  - texto: "Normalidad dentro de cada grupo"
+    critico: false
+    comprobar: "Cajas o nubes por grupo; QQ por grupo si n lo permite. Cada pareja depende solo de dos grupos, así que un grupo muy asimétrico afecta a sus comparaciones."
+    siFalla: "Con asimetría fuerte y n pequeño, comparaciones de medias recortadas (Yuen por pares) o bootstrap; con colas pesadas, métodos robustos."
+  - texto: "No exige homocedasticidad: cada pareja usa sus propias varianzas"
+    critico: false
+    comprobar: "No hace falta; conviene describir las DE por grupo para justificar su uso."
+    siFalla: "No aplica. Si las varianzas son iguales, Tukey es algo más potente, pero la diferencia suele ser pequeña."
+  - texto: "Tamaños de grupo no demasiado pequeños (orientativamente, seis o más por grupo)"
+    critico: false
+    comprobar: "Contando n por grupo; con muy pocos datos la varianza de cada grupo se estima mal y el procedimiento tiende a ser algo liberal."
+    siFalla: "Dunnett T3 o C, o Tamhane T2, que son más conservadores; o aumentar n."
+  - texto: "La familia de interés son todas las comparaciones por pares"
+    critico: false
+    comprobar: "Plan de análisis."
+    siFalla: "Para comparaciones frente a un control con varianzas desiguales, t de Welch por pares con Holm o multcomp con estimador sándwich."
+efecto: "Diferencia de medias con IC simultáneo; d con la media de las dos varianzas (no con el MSE combinado); ω² de Welch para el efecto global"
+alternativas: ["tukey-hsd", "anova-welch", "t-welch", "bonferroni-holm", "dunn"]
+graficas: ["Cajas", "MediasIC", "Forest"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const lcms = [8.2, 8.6, 8.0, 8.8, 8.4, 9.0, 8.2, 8.6, 8.4, 8.8];
+export const ia1 = [9.2, 10.0, 8.6, 10.4, 9.4, 9.8, 8.8, 10.6];
+export const ia2 = [7.6, 11.0, 9.4, 12.4, 8.2, 11.4];
+
+## Qué pregunta responde
+
+La misma que [Tukey HSD](/tests/tukey-hsd/) (¿qué parejas de medias difieren, con la tasa de error por familia controlada?), pero sin suponer que todos los grupos tienen la misma varianza. Esa situación es corriente:
+
+- **Ciencias de la salud**: un biomarcador en sanos, pacientes leves y pacientes graves; la dispersión suele crecer con la gravedad.
+- **Educación**: rendimiento en escuelas o programas de tamaños muy distintos, con heterogeneidad interna distinta.
+- **Ingeniería y usabilidad**: tiempos de tarea con varias interfaces, donde una interfaz confusa produce a la vez tiempos más largos y más variables.
+- **Ecología**: abundancias en hábitats donde la varianza crece con la media.
+
+En todos estos casos, combinar las varianzas en un único cuadrado medio del error (MSE), como hacen el ANOVA clásico y Tukey, da a cada comparación un error típico que no es el suyo.
+
+## Gráficas habituales
+
+Las gráficas usan los datos ilustrativos del ejemplo resuelto. El laboratorio de farmacocinética de un programa de trasplante hepático compara tres métodos para medir tacrolimus en sangre total: la cromatografía líquida con espectrometría de masas en tándem (LC-MS/MS), que es la referencia, y dos inmunoensayos (IA-1 e IA-2). Alícuotas de una misma mezcla de sangre de receptores tratados con tacrolimus se analizan en series distintas: 10 con LC-MS/MS, 8 con IA-1 y 6 con IA-2. Cada dato es la concentración medida (ng/mL); como la muestra es la misma, las diferencias entre medias son sesgos entre métodos y la dispersión dentro de cada método es su imprecisión.
+
+<Galeria>
+
+<Cajas titulo="Tacrolimus medido en la misma mezcla según el método" grupos={[{ nombre: "LC-MS/MS (n = 10)", valores: lcms }, { nombre: "IA-1 (n = 8)", valores: ia1 }, { nombre: "IA-2 (n = 6)", valores: ia2 }]} modo="nube" etiquetaY="Tacrolimus (ng/mL)" pie="La gráfica que justifica el método: dispersiones muy distintas, y el grupo más disperso (IA-2) es el más pequeño. Cada punto es una serie analítica. Si IA-2 fuera además muy asimétrico (un par de series con interferencias), convendría una comparación robusta o una escala logarítmica." />
+
+<MediasIC titulo="Media por método con IC 95 % individual" grupos={[{ nombre: "LC-MS/MS", valores: lcms }, { nombre: "IA-1", valores: ia1 }, { nombre: "IA-2", valores: ia2 }]} etiquetaY="Tacrolimus (ng/mL)" pie="Cada IC se calcula con la DE de su propio grupo, y el de IA-2 es mucho más ancho que el de LC-MS/MS: su media está mucho peor estimada. Un único error común para todas las comparaciones, como en Tukey, ignora esta diferencia." />
+
+<Forest titulo="Diferencias por pares: IC 95 % simultáneos de Games-Howell y de Tukey" filas={[{ etiqueta: "IA-1 − LC-MS/MS (Games-Howell)", est: 1.1, li: 0.33, ls: 1.87 }, { etiqueta: "IA-1 − LC-MS/MS (Tukey)", est: 1.1, li: -0.14, ls: 2.34 }, { etiqueta: "IA-2 − LC-MS/MS (Games-Howell)", est: 1.5, li: -1.02, ls: 4.02 }, { etiqueta: "IA-2 − LC-MS/MS (Tukey)", est: 1.5, li: 0.15, ls: 2.85 }, { etiqueta: "IA-2 − IA-1 (Games-Howell)", est: 0.4, li: -2.10, ls: 2.90 }, { etiqueta: "IA-2 − IA-1 (Tukey)", est: 0.4, li: -1.01, ls: 1.81 }]} referencia={0} etiquetaX="Diferencia de medias (ng/mL), IC 95 % simultáneo" pie="Tukey da a todas las parejas una precisión parecida; Games-Howell asigna a cada una la que le corresponde. Con Tukey, el intervalo de IA-2 − LC-MS/MS es demasiado estrecho (excluye el cero) y el de IA-1 − LC-MS/MS demasiado ancho (incluye el cero). Games-Howell corrige ambas cosas." />
+
+</Galeria>
+
+## Origen e historia
+
+Welch (1938, 1947) y Satterthwaite (1946) resolvieron el caso de dos grupos con varianzas distintas: la [t de Welch](/tests/t-welch/) usa el error típico sin combinar y unos grados de libertad aproximados. A finales de los setenta se propusieron varias formas de llevar esa idea a k grupos con control de la tasa de error por familia (FWER):
+
+- **Games y Howell (1976)** combinaron el error típico y los gl de Welch de cada pareja con el valor crítico del rango studentizado de Tukey, y estudiaron por simulación su comportamiento con n y varianzas desiguales.
+- **Tamhane (1979)** propuso T2, que usa la desigualdad de Šidák en lugar del rango studentizado, y comparó varios procedimientos.
+- **Dunnett (1980b)** propuso T3 (con el máximo módulo studentizado) y C (con un valor crítico ponderado del rango studentizado), y concluyó que Games-Howell es el más potente aunque, con grupos muy pequeños, puede superar ligeramente α; T3 y C son más conservadores.
+
+Games-Howell se impuso por potencia y sencillez, y hoy es el procedimiento para varianzas desiguales que ofrecen SPSS, jamovi, JASP y pingouin.
+
+## Intuición
+
+Tukey usa un mismo error típico para todas las parejas, calculado con el MSE: un promedio de las varianzas de todos los grupos. Si un grupo es mucho más ruidoso que los demás, ese promedio queda demasiado alto para las parejas de grupos tranquilos (que pierden potencia) y demasiado bajo para las parejas que incluyen al grupo ruidoso (que ganan falsos positivos).
+
+Games-Howell trata cada pareja como un problema de Welch aislado: su error típico usa solo las dos varianzas implicadas y sus grados de libertad reflejan cuánta información hay sobre ellas. Lo único que toma de Tukey es el umbral, el rango studentizado para k grupos, que reparte la protección entre todas las parejas.
+
+<Nota tipo="idea">
+Games-Howell es a Tukey lo que la t de Welch es a la t de Student. Igual que la t de Welch se recomienda hoy por defecto para dos grupos, Games-Howell es una opción razonable por defecto para todas las parejas cuando no hay motivo sólido para suponer varianzas iguales.
+</Nota>
+
+## Hipótesis
+
+Para cada pareja $(i, j)$ con $1 \le i < j \le k$:
+
+$$
+H_0^{(ij)}: \mu_i = \mu_j \qquad \text{frente a} \qquad H_1^{(ij)}: \mu_i \neq \mu_j
+$$
+
+sin suponer $\sigma_i^2 = \sigma_j^2$. La familia tiene $k(k-1)/2$ hipótesis y se busca $\text{FWER} \le \alpha$ (de forma aproximada, como se explica abajo).
+
+## Estadístico de contraste
+
+Para la pareja $(i, j)$, con medias $\bar y_i$, varianzas muestrales $s_i^2$ y tamaños $n_i$:
+
+$$
+t_{ij} = \frac{\bar y_i - \bar y_j}{\sqrt{\dfrac{s_i^2}{n_i} + \dfrac{s_j^2}{n_j}}}
+$$
+
+es la t de Welch de esa pareja. Sus grados de libertad, por la aproximación de Welch-Satterthwaite, son
+
+$$
+\nu_{ij} = \frac{\left(\dfrac{s_i^2}{n_i} + \dfrac{s_j^2}{n_j}\right)^2}{\dfrac{(s_i^2/n_i)^2}{n_i - 1} + \dfrac{(s_j^2/n_j)^2}{n_j - 1}}
+$$
+
+La aproximación consiste en tratar la suma de varianzas estimadas como si fuera proporcional a una $\chi^2$ con $\nu_{ij}$ gl, igualando sus dos primeros momentos. $\nu_{ij}$ queda entre $\min(n_i, n_j) - 1$ y $n_i + n_j - 2$: se acerca al mínimo cuando la varianza de la media de un grupo domina a la del otro. Los [grados de libertad](/conceptos/grados-libertad/) expresan aquí cuánta información hay sobre el error típico de esa pareja.
+
+Se rechaza $H_0^{(ij)}$ si
+
+$$
+\lvert t_{ij} \rvert > \frac{q_{\alpha;\,k,\,\nu_{ij}}}{\sqrt 2}
+$$
+
+donde $q_{\alpha;\,k,\,\nu}$ es el cuantil $1 - \alpha$ del rango studentizado para k medias. El valor p ajustado es $P\left(Q_{k,\nu_{ij}} \ge \sqrt2\,\lvert t_{ij} \rvert\right)$ y el intervalo simultáneo,
+
+$$
+(\bar y_i - \bar y_j) \pm \frac{q_{\alpha;\,k,\,\nu_{ij}}}{\sqrt 2}\sqrt{\frac{s_i^2}{n_i} + \frac{s_j^2}{n_j}}
+$$
+
+El factor $\sqrt 2$ aparece por la misma razón que en Tukey-Kramer: el rango studentizado está definido con el error típico de una media, y aquí se usa el de una diferencia.
+
+### Por qué el control es solo aproximado
+
+Con varianzas desiguales no existe una distribución exacta del máximo de las $\lvert t_{ij} \rvert$: cada una tiene su propio denominador aleatorio y las correlaciones entre comparaciones dependen de las varianzas desconocidas. Games-Howell combina dos aproximaciones (gl de Welch por pareja y rango studentizado como si las comparaciones tuvieran la estructura de Tukey). Las simulaciones muestran que la FWER resultante queda muy cerca de α en la mayoría de configuraciones y algo por encima con grupos muy pequeños (Dunnett, 1980b). No es un procedimiento exacto, y por eso existen alternativas más conservadoras (T2, T3, C).
+
+### Test global que le precede
+
+El global coherente con Games-Howell es el [ANOVA de Welch](/tests/anova-welch/), que tampoco supone varianzas iguales. Como Tukey, Games-Howell controla la FWER por sí mismo y no necesita que el global sea significativo; si se reporta un global, que sea el de Welch y no el F clásico.
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** Igual que en cualquier comparación de grupos independientes: con agrupamiento o medidas repetidas, los errores típicos de Welch son incorrectos.
+
+**Normalidad.** Cada comparación es una t de Welch, que se apoya en la normalidad aproximada de dos medias. Con n moderado el teorema central del límite cubre la mayor parte de los casos, pero Games-Howell es más sensible que Tukey a la asimetría de un grupo concreto: Tukey reparte el efecto de un grupo raro en el MSE de todos, mientras que Games-Howell lo concentra en las comparaciones de ese grupo. Cuando dos grupos tienen asimetrías en sentidos opuestos y tamaños distintos, la t de Welch puede apartarse de su nivel nominal.
+
+**Varianzas.** No se suponen iguales. Es la razón de ser del método.
+
+**Tamaño de cada grupo.** Cada $s_i^2$ se estima con $n_i - 1$ gl. Con cuatro o cinco observaciones esa estimación es muy inestable y la aproximación de Welch-Satterthwaite pierde precisión; es la zona en la que Games-Howell puede superar α. Por eso suele recomendarse un mínimo orientativo de unos seis datos por grupo o, por debajo, recurrir a T3 o C.
+
+**Equilibrio.** No se necesita.
+
+## Cómo comprobar los supuestos
+
+- **Cajas o nubes de puntos por grupo**, con la escala común: la diferencia de dispersiones es lo primero que se ve, junto con asimetrías y atípicos.
+- **Tabla de n, media y DE por grupo**: si la DE crece con la media, puede ser mejor modelizar en escala logarítmica (las diferencias pasan a ser cocientes).
+- **QQ por grupo** cuando n lo permite.
+- [Levene](/tests/levene/) o [Brown-Forsythe](/tests/brown-forsythe/) como información adicional. No conviene usarlos como filtro (si Levene es significativo, Games-Howell; si no, Tukey): con muestras pequeñas Levene tiene poca potencia justo cuando el problema es mayor, y la elección del post hoc condicionada a un test previo altera las tasas de error del conjunto. Si hay razones para esperar varianzas distintas, la decisión puede tomarse por diseño.
+
+## Robustez y qué hacer si fallan
+
+- **Grupos muy pequeños** (cuatro o cinco por grupo) con varianzas desiguales: Games-Howell puede ser algo liberal. Dunnett T3 y C, o Tamhane T2, son más conservadores; T3 suele ser preferible a T2 por potencia.
+- **Asimetría fuerte o atípicos**: comparaciones por pares con medias recortadas ([t de Yuen](/tests/t-yuen/) por pares con valor crítico ajustado, o bootstrap), o tests de rangos ([Dunn](/tests/dunn/), [Brunner-Munzel](/tests/brunner-munzel/) por pares con Holm). Ojo: los tests de rangos responden a una pregunta distinta (dominancia estocástica, no medias).
+- **Varianza proporcional a la media**: transformar (logaritmo) y comparar en esa escala, o usar un modelo lineal generalizado con comparaciones de medias marginales.
+- **Con covariables o varios factores**: modelos lineales con varianzas por grupo (`nlme::gls` con `varIdent`) o con errores típicos robustos (sándwich) y comparaciones simultáneas con `multcomp` o `emmeans`.
+
+## Tamaño del efecto e intervalos
+
+El resultado principal son las diferencias de medias con sus intervalos simultáneos. Para un efecto estandarizado por pareja no tiene sentido dividir por la raíz del MSE combinado, porque las varianzas no son iguales. Opciones:
+
+- **d con la media de las dos varianzas**: $d_{ij} = (\bar y_i - \bar y_j)\big/\sqrt{(s_i^2 + s_j^2)/2}$ (propuesta de Bonett para el caso heterocedástico). No depende de los tamaños muestrales.
+- **Δ de Glass**: estandarizar por la DE de un grupo de referencia, cuando existe uno natural (el control).
+- **Diferencia en bruto**: con unidades interpretables, a menudo lo mejor.
+
+Para el efecto global, ω² calculado a partir del ANOVA de Welch. Más en [tamaños del efecto](/conceptos/tamano-efecto/).
+
+## Potencia y tamaño muestral
+
+Cuando las varianzas son iguales, Games-Howell pierde poca [potencia](/conceptos/potencia/) frente a Tukey: los gl de cada pareja ($\nu_{ij} \le n_i + n_j - 2$) son menos que los del MSE ($N - k$), lo que eleva algo el umbral, sobre todo con grupos pequeños. Cuando las varianzas difieren, la comparación de potencias no tiene sentido, porque Tukey deja de controlar la FWER.
+
+No hay fórmula cerrada para planificar. Lo práctico es planificar cada pareja de interés como una t de Welch con α efectivo igual al que implica el umbral $q_\alpha/\sqrt 2$, o simular el diseño con las varianzas esperadas. Si se espera que un grupo sea más variable, asignarle más participantes es lo que más mejora sus comparaciones (la varianza de su media es $\sigma_i^2/n_i$).
+
+## Ejemplo resuelto
+
+Un laboratorio de farmacocinética (datos ilustrativos) mide tacrolimus en alícuotas de una misma mezcla de sangre total de receptores de trasplante hepático, cada una en una serie analítica distinta, con tres métodos: LC-MS/MS (referencia) y dos inmunoensayos, IA-1 e IA-2. La pregunta es si los métodos dan, en promedio, la misma concentración. IA-2 es mucho menos preciso que los otros dos, así que sus resultados son muy variables.
+
+<div className="tabla-desplazable">
+
+| Método | Datos (ng/mL) | $n$ | Media | $s^2$ | $s^2/n$ |
+|---|---|---|---|---|---|
+| LC-MS/MS | 8.2, 8.6, 8.0, 8.8, 8.4, 9.0, 8.2, 8.6, 8.4, 8.8 | 10 | 8.5 | 0.100 | 0.0100 |
+| IA-1 | 9.2, 10.0, 8.6, 10.4, 9.4, 9.8, 8.8, 10.6 | 8 | 9.6 | 0.526 | 0.0657 |
+| IA-2 | 7.6, 11.0, 9.4, 12.4, 8.2, 11.4 | 6 | 10.0 | 3.616 | 0.6027 |
+
+</div>
+
+La DE de IA-2 (1.90 ng/mL, coeficiente de variación del 19 %) es seis veces la de LC-MS/MS (0.32 ng/mL, 3.7 %), y IA-2 es el grupo más pequeño: el escenario en que Tukey falla. Levene (con medianas) da $W = 18.12$, $p \lt 0.001$. El ANOVA de Welch da $F(2;\ 8.75) = 8.82$, $p = 0.008$.
+
+**Paso 1. Error típico y gl de cada pareja.** Para IA-2 frente a LC-MS/MS:
+
+$$
+\text{ET} = \sqrt{0.0100 + 0.6027} = \sqrt{0.6127} = 0.7827, \qquad \nu = \frac{0.6127^2}{\dfrac{0.0100^2}{9} + \dfrac{0.6027^2}{5}} = \frac{0.37536}{0.0000111 + 0.07264} = 5.17
+$$
+
+Los gl están cerca del mínimo posible (5) porque casi toda la incertidumbre viene de IA-2.
+
+**Paso 2. Estadístico y valor p.** $t = 1.5/0.7827 = 1.916$; en la escala del rango studentizado, $q = \sqrt2 \times 1.916 = 2.710$. Con k = 3 y 5.17 gl, $P(Q \ge 2.710) = 0.226$.
+
+**Paso 3. Intervalo simultáneo.** $q_{0.05;\,3,\,5.17} = 4.549$, de modo que el multiplicador es $4.549/\sqrt2 = 3.217$ y el IC es $1.5 \pm 3.217 \times 0.7827 = [-1.02,\ 4.02]$ ng/mL.
+
+Repitiendo para las otras parejas:
+
+<div className="tabla-desplazable">
+
+| Pareja | Diferencia | ET | gl | $t$ | $p$ Games-Howell | IC 95 % simultáneo | $p$ Tukey |
+|---|---|---|---|---|---|---|---|
+| IA-1 − LC-MS/MS | 1.1 | 0.275 | 9.13 | 4.00 | 0.0077 | [0.33, 1.87] | 0.0887 |
+| IA-2 − LC-MS/MS | 1.5 | 0.783 | 5.17 | 1.92 | 0.2257 | [−1.02, 4.02] | 0.0280 |
+| IA-2 − IA-1 | 0.4 | 0.818 | 6.10 | 0.49 | 0.8789 | [−2.10, 2.90] | 0.7586 |
+
+</div>
+
+**Decisión e interpretación.** Con Games-Howell, IA-1 da concentraciones más altas que LC-MS/MS (1.1 ng/mL más, IC simultáneo de 0.33 a 1.87 ng/mL) y no hay evidencia suficiente sobre IA-2, cuyo intervalo es muy ancho por su imprecisión y su tamaño. Tukey invierte las conclusiones: declara significativa IA-2 − LC-MS/MS ($p = 0.028$) y no IA-1 − LC-MS/MS ($p = 0.089$). La razón está en el MSE combinado (1.079): es demasiado grande para LC-MS/MS e IA-1, cuyas varianzas son pequeñas, y demasiado pequeño para cualquier comparación con IA-2. El ejemplo muestra que el fallo de Tukey con varianzas desiguales no es solo un ligero exceso de falsos positivos: puede cambiar qué parejas se declaran distintas.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: Games-Howell">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pandas pingouin scikit-posthocs
+import numpy as np
+import pandas as pd
+from scipy import stats
+import pingouin as pg
+import scikit_posthocs as sp
+
+# Tacrolimus (ng/mL) en alícuotas de una misma mezcla de sangre, una por serie analítica
+lcms = [8.2, 8.6, 8.0, 8.8, 8.4, 9.0, 8.2, 8.6, 8.4, 8.8]   # LC-MS/MS
+ia1 = [9.2, 10.0, 8.6, 10.4, 9.4, 9.8, 8.8, 10.6]           # inmunoensayo 1
+ia2 = [7.6, 11.0, 9.4, 12.4, 8.2, 11.4]                     # inmunoensayo 2
+df = pd.DataFrame({
+    "metodo": ["LC-MS/MS"] * len(lcms) + ["IA-1"] * len(ia1) + ["IA-2"] * len(ia2),
+    "conc": lcms + ia1 + ia2,
+})
+
+# Diagnóstico de varianzas y ANOVA de Welch como test global
+print(stats.levene(lcms, ia1, ia2))                  # W = 18.12, p = 2.7e-05
+print(pg.welch_anova(data=df, dv="conc", between="metodo"))  # F(2, 8.75) = 8.82, p = 0.008
+
+# 1) pingouin: Games-Howell con gl de Welch por par (ordena los grupos alfabéticamente)
+gh = pg.pairwise_gameshowell(data=df, dv="conc", between="metodo")
+print(gh.round(4))
+#       A         B  diff      se       T      df    pval
+# 0  IA-1      IA-2  -0.4  0.8175 -0.4893  6.0981  0.8789
+# 1  IA-1  LC-MS/MS   1.1  0.2752  3.9976  9.1281  0.0077
+# 2  IA-2  LC-MS/MS   1.5  0.7827  1.9164  5.1665  0.2257
+
+# 2) scikit-posthocs: matriz de valores p
+print(sp.posthoc_games_howell(df, val_col="conc", group_col="metodo").round(4))
+
+# 3) A mano para IA-2 frente a LC-MS/MS, con IC simultáneo al 95 %
+x, y = np.array(lcms), np.array(ia2)
+v1, v2 = x.var(ddof=1) / len(x), y.var(ddof=1) / len(y)
+se = np.sqrt(v1 + v2)
+gl = (v1 + v2) ** 2 / (v1 ** 2 / (len(x) - 1) + v2 ** 2 / (len(y) - 1))
+t = (y.mean() - x.mean()) / se
+p = stats.studentized_range.sf(abs(t) * np.sqrt(2), 3, gl)
+q_crit = stats.studentized_range.ppf(0.95, 3, gl)
+li = (y.mean() - x.mean()) - q_crit / np.sqrt(2) * se
+ls = (y.mean() - x.mean()) + q_crit / np.sqrt(2) * se
+print(round(gl, 3), round(t, 4), round(p, 4), round(li, 2), round(ls, 2))
+# 5.167 1.9164 0.2257 -1.02 4.02
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("rstatix", "PMCMRplus"))
+conc <- c(8.2, 8.6, 8.0, 8.8, 8.4, 9.0, 8.2, 8.6, 8.4, 8.8,   # LC-MS/MS
+          9.2, 10.0, 8.6, 10.4, 9.4, 9.8, 8.8, 10.6,          # IA-1
+          7.6, 11.0, 9.4, 12.4, 8.2, 11.4)                     # IA-2
+metodo <- factor(rep(c("LC-MS/MS", "IA-1", "IA-2"), times = c(10, 8, 6)),
+                 levels = c("LC-MS/MS", "IA-1", "IA-2"))
+df <- data.frame(conc, metodo)
+
+# Test global coherente: ANOVA de Welch
+oneway.test(conc ~ metodo, data = df, var.equal = FALSE)  # F = 8.82, gl = 2 y 8.75
+
+# 1) rstatix: diferencias, IC simultáneos y p ajustados
+library(rstatix)
+games_howell_test(df, conc ~ metodo, conf.level = 0.95)
+# LC-MS/MS-IA-1  1.1  [0.33, 1.87]   p.adj 0.00768
+# LC-MS/MS-IA-2  1.5  [-1.02, 4.02]  p.adj 0.226
+# IA-1-IA-2      0.4  [-2.10, 2.90]  p.adj 0.879
+
+# 2) PMCMRplus: Games-Howell y alternativas más conservadoras
+library(PMCMRplus)
+summary(gamesHowellTest(conc ~ metodo, data = df))
+summary(dunnettT3Test(conc ~ metodo, data = df))     # Dunnett T3
+summary(tamhaneT2Test(conc ~ metodo, data = df))     # Tamhane T2
+
+# 3) A mano con el rango studentizado (pareja IA-2 frente a LC-MS/MS)
+v1 <- var(df$conc[df$metodo == "LC-MS/MS"]) / 10
+v2 <- var(df$conc[df$metodo == "IA-2"]) / 6
+gl <- (v1 + v2)^2 / (v1^2 / 9 + v2^2 / 5)                # 5.17
+ptukey(sqrt(2) * 1.5 / sqrt(v1 + v2), nmeans = 3, df = gl, lower.tail = FALSE)  # 0.226
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Las varianzas diferían entre métodos (DE de 0.32, 0.73 y 1.90 ng/mL para LC-MS/MS, IA-1 e IA-2; Levene con medianas, *W* = 18.12, *p* < .001), por lo que se usó un ANOVA de Welch, *F*(2, 8.75) = 8.82, *p* = .008, seguido de comparaciones por pares de Games-Howell. IA-1 dio concentraciones de tacrolimus más altas que LC-MS/MS (diferencia de 1.1 ng/mL, IC 95 % simultáneo [0.33, 1.87], *p* = .008). Las diferencias de IA-2 con LC-MS/MS (1.5 ng/mL, IC [−1.02, 4.02], *p* = .226) y con IA-1 (0.4 ng/mL, IC [−2.10, 2.90], *p* = .879) no fueron significativas; la imprecisión de IA-2 (n = 6) deja esas comparaciones muy inciertas.
+
+No omitas: las DE y n de cada grupo, el motivo para usar Games-Howell, el test global (de Welch), y los IC simultáneos con sus gl de Welch si el espacio lo permite.
+
+## Errores frecuentes
+
+- **Usar Levene como interruptor** (Tukey si no es significativo, Games-Howell si lo es). La decisión debería basarse en el diseño y en la magnitud de las diferencias de dispersión, no en un valor p con poca potencia.
+- **Reportar el F clásico y después Games-Howell.** Si se justifica Games-Howell por varianzas desiguales, el global coherente es el de Welch.
+- **Aplicarlo con tres o cuatro observaciones por grupo** sin advertir que puede ser liberal: con tan pocos datos las varianzas apenas se estiman.
+- **Estandarizar con el MSE combinado** para dar un d por pareja cuando precisamente se ha renunciado a suponer varianzas iguales.
+- **Creer que corrige la no normalidad.** Games-Howell solo resuelve la heterocedasticidad; asimetrías fuertes con n pequeño siguen afectando a cada t de Welch.
+- **Confundir "no significativo" con "sin diferencia"** cuando el intervalo es enorme, como el de IA-2 − LC-MS/MS en el ejemplo: el estudio simplemente no informa sobre esa comparación.
+
+## Variantes, extensiones y estado del arte
+
+- **Tamhane T2** (1979): t de Welch por pares con el valor crítico de Šidák; conservador.
+- **Dunnett T3 y C** (1980b): T3 usa el máximo módulo studentizado con gl de Welch y es preferible con n pequeño; C pondera los valores críticos del rango studentizado de cada grupo y funciona mejor con n grandes.
+- **Medias recortadas**: comparaciones por pares de medias recortadas al 20 % con errores típicos winsorizados y valor crítico ajustado, o bootstrap-t (Wilcox, 2017); combinan robustez frente a atípicos y frente a heterocedasticidad.
+- **Modelos con varianzas heterogéneas**: `nlme::gls` con `varIdent`, o modelos lineales con errores típicos sándwich (HC3) y comparaciones simultáneas con `multcomp`; generalizan Games-Howell a diseños con covariables o varios factores (Herberich, Sikorski y Hothorn, 2010).
+- **Bayesiano**: modelos jerárquicos con varianza por grupo (por ejemplo, el enfoque de [BEST](/tests/best-rope/) extendido a k grupos).
+
+## Uso en la literatura
+
+Games-Howell aparece sobre todo en psicología, educación, ciencias del deporte y ciencias de la salud, casi siempre después de un Levene significativo y a menudo junto al ANOVA de Welch. Delacre, Lakens y Leys (2017) recomendaron usar la t de Welch por defecto para dos grupos, y la misma lógica (Delacre et al., 2019, para el ANOVA de Welch) lleva a preferir Games-Howell frente a Tukey para todas las parejas. En ecología y agronomía es menos frecuente: allí se tiende a transformar la variable o a modelizar la varianza.
+
+## Referencias
+
+- Delacre, M., Lakens, D., y Leys, C. (2017). Why psychologists should by default use Welch's t-test instead of Student's t-test. *International Review of Social Psychology*, 30(1), 92–101.
+- Delacre, M., Leys, C., Mora, Y. L., y Lakens, D. (2019). Taking parametric assumptions seriously: Arguments for the use of Welch's F-test instead of the classical F-test in one-way ANOVA. *International Review of Social Psychology*, 32(1), 13.
+- Dunnett, C. W. (1980b). Pairwise multiple comparisons in the unequal variance case. *Journal of the American Statistical Association*, 75(372), 796–800.
+- Games, P. A., y Howell, J. F. (1976). Pairwise multiple comparison procedures with unequal n's and/or variances: A Monte Carlo study. *Journal of Educational Statistics*, 1(2), 113–125.
+- Herberich, E., Sikorski, J., y Hothorn, T. (2010). A robust procedure for comparing multiple means under heteroscedasticity in unbalanced designs. *PLoS ONE*, 5(3), e9788.
+- Satterthwaite, F. E. (1946). An approximate distribution of estimates of variance components. *Biometrics Bulletin*, 2(6), 110–114.
+- Tamhane, A. C. (1979). A comparison of procedures for multiple comparisons of means with unequal variances. *Journal of the American Statistical Association*, 74(366), 471–480.
+- Welch, B. L. (1938). The significance of the difference between two means when the population variances are unequal. *Biometrika*, 29(3/4), 350–362.
+- Welch, B. L. (1947). The generalization of «Student's» problem when several different population variances are involved. *Biometrika*, 34(1/2), 28–35.
+- Wilcox, R. R. (2017). *Introduction to Robust Estimation and Hypothesis Testing* (4.ª ed.). Academic Press.

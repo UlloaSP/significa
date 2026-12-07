@@ -1,0 +1,33 @@
+---
+// Icono de un tipo de test o de una escala de respuesta.
+import { ICONOS_TIPO, ICONOS_ESCALA, ESCALA_NOMBRE } from "../lib/iconos";
+import { mayuscula } from "../lib/tipos";
+
+interface Props {
+  grupo: "tipo" | "escala";
+  clave: string;
+  tamano?: number;
+  etiqueta?: string;
+}
+const { grupo, clave, tamano = 18, etiqueta } = Astro.props;
+const dibujo = (grupo === "tipo" ? ICONOS_TIPO : ICONOS_ESCALA)[clave] ?? "";
+const nombre = etiqueta ?? (grupo === "tipo" ? mayuscula(clave) : ESCALA_NOMBRE[clave]);
+---
+<svg class:list={["icono", `icono-${grupo}`]} viewBox="0 0 16 16" width={tamano} height={tamano} role="img" aria-label={nombre}>
+  <title>{nombre}</title>
+  <g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" set:html={dibujo} />
+</svg>
+
+<style>
+  .icono {
+    flex-shrink: 0;
+    max-width: none;
+    vertical-align: -0.2em;
+  }
+  .icono-tipo {
+    color: var(--s1);
+  }
+  .icono-escala {
+    color: var(--s3);
+  }
+</style>

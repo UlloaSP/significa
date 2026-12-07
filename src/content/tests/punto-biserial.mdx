@@ -1,0 +1,422 @@
+---
+titulo: "Correlación punto-biserial (y biserial, tetracórica y policórica)"
+corto: "Punto-biserial"
+alias: ["point-biserial correlation", "r_pb", "correlación biserial puntual", "biserial correlation", "tetrachoric correlation", "polychoric correlation"]
+familia: correlacion
+orden: 40
+tipo: paramétrico
+anio: 1909
+autores: "Karl Pearson (biserial, 1909; tetracórica, 1900); teoría distributiva del punto-biserial: Robert F. Tate (1954)"
+pregunta: "¿Se asocia una variable cuantitativa con una variable dicotómica, y con qué intensidad?"
+resumen: "Es la r de Pearson calculada con una variable codificada 0/1. Su contraste es idéntico a la t de Student con varianza combinada, y su valor se convierte en d de Cohen. Si la dicotomía es un corte artificial de una variable continua normal, la medida adecuada es la biserial; si ambas variables son categorías de continuas latentes, la tetracórica o la policórica."
+respuesta: "Cuantitativa continua (intervalo o razón)"
+escala: [continua, binaria]
+predictor: "Variable dicotómica natural (dos categorías), codificada 0/1"
+diseno: "Una muestra de unidades independientes con ambas variables medidas; equivale a dos grupos independientes"
+uso: 3
+usoNota: "Omnipresente en análisis de ítems (correlación ítem-total en tests de opción múltiple) y como métrica común en metaanálisis; en comparaciones de grupos se suele reportar como t con d de Cohen, que contiene la misma información."
+requisitos:
+  - texto: "La variable dicotómica es genuinamente binaria (dos categorías naturales), no una variable continua partida en dos"
+    critico: true
+    comprobar: "Por el significado de la variable: sexo registrado, tratamiento asignado, acierto o fallo de un ítem son binarios; «ansiedad alta frente a baja» según un corte en la mediana no lo es."
+    siFalla: "Si existe la variable continua, usa la r de Pearson con ella. Si solo existe el corte y la continua latente es plausiblemente normal, la biserial; si ambas variables son categorías de continuas latentes, la tetracórica o la policórica."
+  - texto: "Variable cuantitativa medida al menos en escala de intervalo"
+    critico: true
+    comprobar: "Por el instrumento de medida. Escalas Likert de un solo ítem con pocas categorías no son de intervalo."
+    siFalla: "Con una variable ordinal: correlación rango-biserial (equivalente a la U de Mann-Whitney) o polyserial si se supone una continua latente."
+  - texto: "Observaciones independientes entre sí"
+    critico: true
+    comprobar: "Por diseño: una observación por unidad, sin agrupamiento (aulas, centros, familias) ni medidas repetidas."
+    siFalla: "Modelos mixtos con el factor dicotómico como predictor; con agrupamiento fuerte, el valor p de la r_pb es demasiado pequeño."
+  - texto: "Normalidad de la variable cuantitativa dentro de cada grupo (para la inferencia con la t)"
+    critico: false
+    comprobar: "Gráfico de nube o violín por grupo y QQ de los residuos (valor menos media de su grupo). No uses un test de normalidad como filtro."
+    siFalla: "Con n moderado la t es robusta a asimetrías leves. Con colas pesadas o n pequeño: test de permutación sobre r_pb, Brunner-Munzel o Mann-Whitney con su correlación rango-biserial."
+  - texto: "Varianzas iguales en ambos grupos (homocedasticidad)"
+    critico: false
+    comprobar: "Comparar las DE de los grupos y su dispersión en el gráfico; el cociente de varianzas importa sobre todo si los tamaños de grupo difieren."
+    siFalla: "El contraste de r_pb hereda los problemas de la t de Student: con varianzas y tamaños desiguales el error tipo I se distorsiona. Usa la t de Welch para el contraste y reporta d con la DE apropiada."
+  - texto: "Ausencia de atípicos influyentes en la variable cuantitativa"
+    critico: false
+    comprobar: "Gráfico de puntos por grupo; residuos estudentizados de la regresión de Y sobre el indicador 0/1."
+    siFalla: "Comprueba si son errores. Si son reales, reporta también un análisis robusto (t de Yuen con medias recortadas o rango-biserial)."
+  - texto: "Proporción de la dicotomía no extrema si se quiere comparar r_pb entre estudios"
+    critico: false
+    comprobar: "Calcula p = n₁/n. Con p menor que 0.1 o mayor que 0.9, r_pb queda muy por debajo de lo que daría la misma d con grupos equilibrados."
+    siFalla: "Compara estudios con d (que no depende de p) o con la probabilidad de superioridad (AUC); si necesitas r, corrígela a p = 0.5."
+efecto: "r_pb (r² = η² del ANOVA de un factor), d de Cohen y g de Hedges por conversión exacta, biserial r_b si la dicotomía es artificial, probabilidad de superioridad (AUC)"
+alternativas: ["t-student", "t-welch", "mann-whitney", "brunner-munzel", "pearson", "permutacion"]
+graficas: ["Cajas", "Dispersion", "DistribucionNula", "Potencia"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Potencia from "../../components/graficas/Potencia.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const sinRechazo = [6.0, 10.5, 4.5, 9.0, 7.5, 3.0, 12.0, 7.5];
+export const rechazo = [13.5, 10.5, 16.5, 9.0, 15.0, 12.0, 18.0, 13.5];
+export const indicador = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1];
+
+## Qué pregunta responde
+
+La correlación punto-biserial $r_{pb}$ mide la asociación lineal entre una variable cuantitativa $Y$ y una variable dicotómica $X$ codificada con dos números, normalmente 0 y 1. No es un estadístico nuevo: es la [r de Pearson](/tests/pearson/) aplicada a esa codificación. Su interés está en lo que significa cuando una de las variables solo tiene dos valores: mide cuánto se separan las medias de los dos grupos en relación con la dispersión total.
+
+Situaciones típicas:
+
+- **Psicometría.** La correlación entre el acierto en un ítem (0/1) y la puntuación total del test es el índice de discriminación clásico. Un ítem con $r_{pb}$ cercana a cero o negativa no distingue a quien sabe de quien no sabe.
+- **Metaanálisis.** Cuando unos estudios reportan correlaciones y otros diferencias de medias, convertir todo a $r$ (o todo a $d$) permite combinarlos.
+- **Epidemiología y medicina.** Relación entre una exposición binaria (fumador o no) y un biomarcador continuo, presentada como correlación en matrices descriptivas.
+- **Educación y ciencias sociales.** Correlación entre haber recibido una intervención y el rendimiento posterior, junto con otras correlaciones en la misma tabla.
+
+La pregunta de fondo es la misma que la de la [t de Student](/tests/t-student/): ¿difieren las medias de $Y$ entre los dos grupos? La diferencia es la escala en que se expresa el resultado.
+
+## Gráficas habituales
+
+Las gráficas usan los datos del ejemplo resuelto (datos ilustrativos): dieciséis receptores de trasplante hepático biopsiados por sospecha de rechazo. En ocho la biopsia confirma un rechazo agudo celular (código 1) y en ocho no (código 0). Antes de la biopsia se midió la fracción de ADN libre circulante derivado del donante (dd-cfDNA, en % del ADN libre total).
+
+La nube por grupo es la gráfica principal: muestra lo que $r_{pb}$ resume. Una dispersión muy distinta entre grupos o un atípico en el grupo pequeño son las señales que deben llevarte a la t de Welch o a un método robusto. El diagrama de dispersión con el indicador en el eje horizontal es poco informativo como gráfica de datos (dos columnas de puntos), pero es la mejor forma de ver por qué el punto-biserial es una correlación de Pearson y una regresión a la vez.
+
+<Galeria>
+
+<Cajas titulo="dd-cfDNA según el resultado de la biopsia" grupos={[{ nombre: "Sin rechazo", valores: sinRechazo }, { nombre: "Rechazo agudo celular", valores: rechazo }]} modo="nube" etiquetaY="dd-cfDNA (% del ADN libre total)" pie="Cada punto es un receptor. Qué mirar: la separación de las medias (7.5 % y 13.5 %) respecto a la dispersión dentro de cada grupo (eso es d), si las dispersiones son parecidas (homocedasticidad) y si hay puntos aislados que dominen una media." />
+
+<Dispersion titulo="La punto-biserial como recta de regresión sobre un indicador 0/1" x={indicador} y={[...sinRechazo, ...rechazo]} etiquetaX="Biopsia (0 = sin rechazo, 1 = rechazo)" etiquetaY="dd-cfDNA (%)" pie="La recta pasa por las dos medias (7.5 % y 13.5 %); su pendiente es la diferencia de medias, 6 puntos porcentuales. La correlación de este diagrama es exactamente r_pb = 0.73." />
+
+<DistribucionNula titulo="Distribución t con 14 gl bajo H₀" dist="t" gl={14} observado={4} pie="Cómo se distribuiría el estadístico si el dd-cfDNA medio fuera el mismo con y sin rechazo. El valor observado, t = 4.00, cae muy lejos en la cola derecha; el área sombreada más allá de ±4.00 es el valor p bilateral, 0.0013." />
+
+</Galeria>
+
+## Origen e historia
+
+Karl Pearson trabajó a principios del siglo XX en un problema práctico de la biometría: muchas características se registraban solo como categorías (vacunado o no, sobrevive o muere, color de ojos claro u oscuro) aunque detrás hubiera, según él, una variable continua. En 1900 propuso la **correlación tetracórica** para tablas 2 × 2 en las que ambas variables serían cortes de una normal bivariante, y en 1909 la **correlación biserial** para el caso en que una variable se mide de forma continua y la otra solo se conoce por encima o por debajo de un umbral. Ambas estiman la correlación de la normal latente, no la de los datos observados.
+
+El punto-biserial nació por un camino más sencillo: si la dicotomía es real (no hay continua latente), basta calcular la r de Pearson con la variable codificada 0/1. La fórmula en función de las medias de los grupos se difundió en los manuales de psicometría de la primera mitad del siglo XX, y Tate (1954, 1955) estudió formalmente su distribución muestral y la relación entre el punto-biserial y el biserial.
+
+En 1922 Pearson y su hijo Egon generalizaron la tetracórica a tablas con más de dos categorías ordenadas (**policórica**). Olsson (1979) dio el estimador de máxima verosimilitud de la policórica que usan hoy los programas, y Olsson, Drasgow y Dorans (1982) hicieron lo mismo con la **polyserial**, que generaliza la biserial a una variable ordinal con varias categorías. Estas correlaciones latentes son hoy la base del análisis factorial de ítems ordinales.
+
+## Intuición
+
+Pon a los dos grupos en el eje horizontal, en las posiciones 0 y 1, y a la variable cuantitativa en el eje vertical. La recta de mínimos cuadrados pasa exactamente por la media de cada grupo, así que su pendiente es la diferencia de medias $\bar y_1 - \bar y_0$. La correlación es esa pendiente reescalada por las DE de ambas variables, y la DE de una variable 0/1 es $\sqrt{pq}$, donde $p$ es la proporción de unos.
+
+De ahí salen dos consecuencias que guían todo lo demás:
+
+1. $r_{pb}$ crece con la separación de las medias respecto a la dispersión **dentro** de los grupos, igual que la $d$ de Cohen.
+2. $r_{pb}$ también depende de cuán equilibrados estén los grupos. Con la misma separación, un grupo muy pequeño frente a otro grande da una correlación menor, porque la variable 0/1 casi no varía. La $d$ no tiene ese problema.
+
+La biserial parte de otra idea: si el 0/1 es el resultado de cortar una normal, la correlación observada está atenuada por la pérdida de información del corte, y la biserial intenta deshacer esa atenuación.
+
+## Hipótesis
+
+Con $\rho_{pb}$ la correlación poblacional entre $Y$ y el indicador $X$, y $\mu_1$, $\mu_0$ las medias de $Y$ en los grupos 1 y 0:
+
+$$
+H_0: \rho_{pb} = 0 \iff \mu_1 = \mu_0
+$$
+
+- Bilateral: $H_1: \rho_{pb} \neq 0$.
+- Unilaterales: $H_1: \rho_{pb} > 0$ (el grupo codificado 1 tiene media mayor) o $H_1: \rho_{pb} < 0$.
+
+El signo depende de qué grupo se codifica como 1. Invertir la codificación cambia el signo y nada más.
+
+## Estadístico de contraste
+
+### Fórmula en función de las medias
+
+Sean $n_1$ y $n_0$ los tamaños de los grupos, $n = n_1 + n_0$, $p = n_1/n$, $q = 1 - p$, $\bar y_1$ y $\bar y_0$ las medias de grupo y $s_n$ la DE de todas las observaciones de $Y$ calculada con divisor $n$:
+
+$$
+r_{pb} = \frac{\bar y_1 - \bar y_0}{s_n}\sqrt{pq}
+$$
+
+Con la DE habitual $s$ (divisor $n-1$) la fórmula equivalente es
+
+$$
+r_{pb} = \frac{\bar y_1 - \bar y_0}{s}\sqrt{\frac{n_1 n_0}{n(n-1)}}
+$$
+
+Ambas dan exactamente la r de Pearson entre $Y$ y el indicador 0/1. Confundir $s$ con $s_n$ es un error común al calcular a mano; con $n$ grande la diferencia es despreciable.
+
+### Contraste t y su equivalencia con la t de Student
+
+Como en cualquier correlación de Pearson, el contraste de $H_0: \rho = 0$ usa
+
+$$
+t = r_{pb}\sqrt{\frac{n-2}{1-r_{pb}^2}}, \qquad \text{gl} = n-2
+$$
+
+Este $t$ es **idéntico**, valor por valor, al de la t de Student con varianza combinada:
+
+$$
+t = \frac{\bar y_1 - \bar y_0}{s_p\sqrt{1/n_1 + 1/n_0}}, \qquad s_p^2 = \frac{(n_1-1)s_1^2 + (n_0-1)s_0^2}{n-2}
+$$
+
+La razón es que ambos son el contraste de la pendiente en la regresión $Y = \beta_0 + \beta_1 X + \varepsilon$ con $X \in \lbrace 0, 1\rbrace$: $\hat\beta_1 = \bar y_1 - \bar y_0$, y el error típico de la pendiente usa la varianza residual, que es $s_p^2$. Por eso $r_{pb}^2$ coincide también con la $\eta^2$ del ANOVA de un factor con dos grupos: $r_{pb}^2 = SC_{\text{entre}} / SC_{\text{total}}$. Los [grados de libertad](/conceptos/grados-libertad/) son $n-2$ porque se estiman dos medias (o, en la regresión, intercepto y pendiente).
+
+La distribución t de Student con $n-2$ gl es exacta si $Y$ es normal dentro de cada grupo con varianza común. Esta es una diferencia importante con la r de Pearson entre dos continuas, cuya inferencia exige normalidad bivariante: aquí $X$ no es normal ni puede serlo, y no hace falta. Lo que se necesita es la normalidad **condicional** de $Y$ dada $X$, que es el supuesto de la t de Student.
+
+### Conversión exacta entre r y d
+
+Con $d = (\bar y_1 - \bar y_0)/s_p$ (la $d$ de Cohen con DE combinada) y $t = d\sqrt{n_1 n_0 / n}$, despejando:
+
+$$
+r_{pb} = \frac{d}{\sqrt{d^2 + \dfrac{n(n-2)}{n_1 n_0}}}, \qquad d = \frac{r_{pb}}{\sqrt{1 - r_{pb}^2}}\sqrt{\frac{n(n-2)}{n_1 n_0}}
+$$
+
+Con grupos iguales y $n$ grande, $n(n-2)/(n_1 n_0) \to 4$ y quedan las conocidas aproximaciones
+
+$$
+r \approx \frac{d}{\sqrt{d^2 + 4}}, \qquad d \approx \frac{2r}{\sqrt{1-r^2}}
+$$
+
+Borenstein et al. (2009) usan $a = n^2/(n_1 n_0)$ en lugar de 4 para grupos desiguales. La forma exacta con $n(n-2)$ es la que reproduce el $t$ observado. En metaanálisis la elección rara vez cambia conclusiones; en un estudio pequeño sí cambia el segundo decimal.
+
+### Biserial
+
+Si la dicotomía surge de cortar una variable latente normal $Z$ en el punto que deja una proporción $p$ por encima, la correlación biserial estima la correlación entre $Y$ y $Z$:
+
+$$
+r_b = \frac{\bar y_1 - \bar y_0}{s_n}\,\frac{pq}{\phi(z_p)} = r_{pb}\,\frac{\sqrt{pq}}{\phi(z_p)}
+$$
+
+donde $z_p$ es el cuantil normal que separa las proporciones $q$ y $p$ y $\phi(z_p)$ la densidad normal en ese punto (la «ordenada»). Como $\sqrt{pq}/\phi(z_p) \geq 1.2533$ (mínimo en $p = 0.5$, donde vale $0.5/0.3989$), la biserial siempre supera en valor absoluto al punto-biserial, y puede superar 1 si el supuesto de normalidad latente es falso. Su ET tiene una expresión clásica aproximada para muestras grandes, pero hoy se prefiere la estimación por máxima verosimilitud (polyserial), que da un ET asintótico.
+
+### Tetracórica y policórica
+
+Cuando **ambas** variables son categorías observadas de continuas latentes normales, la tetracórica (2 × 2) y la policórica (más categorías ordenadas) estiman la correlación $\rho$ de la normal bivariante latente. Se obtienen por máxima verosimilitud: primero los umbrales a partir de las marginales y después el valor de $\rho$ que hace más probables las frecuencias de las celdas. Dependen por completo del supuesto de normalidad latente, que no se puede comprobar con una sola tabla 2 × 2 (con más categorías sí existen contrastes de ajuste).
+
+## Requisitos y supuestos en detalle
+
+La ficha técnica enumera los requisitos; aquí va el porqué.
+
+**Dicotomía natural.** Es el requisito conceptual que separa el punto-biserial de la biserial. Si la variable binaria es un corte de una continua, $r_{pb}$ mide la correlación con la variable recortada, que es menor que la correlación con la original. Para un corte en la mediana de una normal bivariante, la correlación cae en un factor $\sqrt{2/\pi} \approx 0.80$ (Cohen, 1983; MacCallum et al., 2002). La varianza compartida queda en el 64 % de la original, lo que en potencia equivale aproximadamente a perder un tercio de la muestra. La biserial corrige la atenuación, pero solo si la continua latente es normal.
+
+**Independencia.** Es el supuesto que más daño hace al fallar, como en toda la familia de la t. Con datos agrupados, el ET de la diferencia de medias se subestima y el valor p sale demasiado pequeño.
+
+**Normalidad condicional.** Afecta a la validez del valor p y del IC. Por el teorema central del límite, la t es bastante robusta con grupos de tamaño moderado y distribuciones con asimetría leve; con colas pesadas pierde potencia antes que validez.
+
+**Homocedasticidad.** Al ser la t de Student, $r_{pb}$ hereda su punto débil: si el grupo pequeño tiene la varianza grande, el error tipo I real puede multiplicar varias veces el nominal; si el grupo pequeño tiene la varianza pequeña, el test se vuelve conservador. Con tamaños iguales el efecto es leve. La solución en el contraste es la [t de Welch](/tests/t-welch/); como tamaño del efecto, conviene reportar la $d$ con una DE explícita.
+
+**Proporción de la dicotomía.** No afecta a la validez del contraste, pero sí a la interpretación del tamaño del efecto. Con $d = 0.5$, la $r_{pb}$ esperada en muestras grandes vale 0.243 con $p = 0.5$, 0.223 con $p = 0.3$, 0.148 con $p = 0.1$ y 0.108 con $p = 0.05$. Comparar $r_{pb}$ entre estudios con distintas proporciones de grupos mezcla el tamaño del efecto con la tasa base (McGrath y Meyer, 2006).
+
+## Cómo comprobar los supuestos
+
+- **Gráfico de nube o violín por grupo**, con los puntos visibles. Muestra a la vez la forma de cada distribución, la diferencia de dispersión y los atípicos.
+- **QQ de los residuos** (cada valor menos la media de su grupo). Con grupos pequeños la banda de variación es ancha; un único punto alejado vale más como señal que el valor p de un test de normalidad.
+- **Cociente de DE** entre grupos, mirado junto con el cociente de tamaños. Un cociente de DE de 1.5 con grupos iguales importa poco; con un grupo cuatro veces mayor que el otro importa mucho.
+- **Tests de normalidad y de Levene**: si se usan, que sea como descripción. Usarlos como filtro para decidir el test altera las tasas de error del procedimiento completo y, con muestras grandes, detectan desviaciones irrelevantes (ver [supuestos](/conceptos/supuestos/)).
+
+## Robustez y qué hacer si fallan
+
+Como el punto-biserial es la t de Student, toda la evidencia de simulación de la t vale aquí: robustez razonable a la no normalidad con grupos equilibrados de 20 o más por grupo, sensibilidad a la heterocedasticidad con tamaños desiguales y pérdida de potencia con colas pesadas.
+
+Alternativas concretas:
+
+- **Varianzas desiguales**: t de Welch para el contraste. Como tamaño del efecto, $d$ con la DE del grupo control (Δ de Glass) o con la media de las dos varianzas, explicando cuál.
+- **Colas pesadas o atípicos**: [t de Yuen](/tests/t-yuen/) con medias recortadas, o un test basado en rangos.
+- **Variable ordinal o no normal**: la **correlación rango-biserial** (Cureton, 1956; Glass, 1966), análoga ordinal del punto-biserial, que equivale a $r_{rb} = 2\,\text{AUC} - 1$, con AUC $= U/(n_1 n_0)$ de la [U de Mann-Whitney](/tests/mann-whitney/). El test asociado es Mann-Whitney o, si las varianzas difieren, [Brunner-Munzel](/tests/brunner-munzel/).
+- **Sin supuestos distributivos**: [test de permutación](/tests/permutacion/) sobre $r_{pb}$ (o, equivalentemente, sobre la diferencia de medias) y IC [bootstrap](/tests/bootstrap/).
+
+## Tamaño del efecto e intervalos
+
+$r_{pb}$ es en sí un [tamaño del efecto](/conceptos/tamano-efecto/), y $r_{pb}^2$ es la proporción de varianza de $Y$ explicada por la pertenencia al grupo.
+
+**IC para $\rho_{pb}$.** La práctica habitual aplica la transformación $z$ de Fisher, $z = \operatorname{artanh}(r)$ con ET $1/\sqrt{n-3}$, y vuelve a la escala de $r$ con la tangente hiperbólica (detalles en la [r de Pearson](/tests/pearson/)). Conviene saber que la varianza $1/(n-3)$ se deduce para la normal bivariante, que aquí no se cumple: con grupos equilibrados el error es pequeño, pero con proporciones extremas el IC de Fisher es solo aproximado. Una opción más fiel al diseño es construir el IC para $d$ (con la t no central) y transformar sus extremos a $r$ con la fórmula exacta; otra es el bootstrap estratificado por grupo.
+
+**Valores de referencia.** Cohen (1988) propuso 0.10, 0.30 y 0.50 como pequeña, mediana y grande para $r$, y 0.2, 0.5 y 0.8 para $d$. Con grupos iguales, $d = 0.5$ equivale a $r \approx 0.24$, no a 0.30: las dos escalas de Cohen no se corresponden entre sí. Es otro motivo para interpretar en las unidades del problema y no con etiquetas.
+
+**Probabilidad de superioridad.** Si $Y$ es normal con varianza común en ambos grupos, la probabilidad de que un individuo del grupo 1 elegido al azar supere a uno del grupo 0 vale $\Phi(d/\sqrt 2)$, que es el AUC teórico (Ruscio, 2008). Es una traducción del efecto que el lector no especialista entiende mejor y que no depende de la tasa base.
+
+## Potencia y tamaño muestral
+
+Hay dos caminos equivalentes. Con la $d$ esperada, se usa la potencia de la t de Student para dos muestras. Con la $r$ esperada y grupos equilibrados, la aproximación de Fisher da el $n$ total:
+
+$$
+n \approx \left(\frac{z_{1-\alpha/2} + z_{1-\beta}}{\operatorname{artanh}(\rho)}\right)^2 + 3
+$$
+
+Para $\rho = 0.30$, $\alpha = 0.05$ y potencia 0.80: $(2.8016/0.3095)^2 + 3 \approx 84.9$, es decir, 85 personas en total. Por la vía de la t, $r = 0.30$ con grupos iguales corresponde a $d = 2(0.30)/\sqrt{1-0.09} = 0.629$, que requiere 41 por grupo (82 en total) según `statsmodels`. Las dos cifras son coherentes; la de la t es la exacta para este diseño.
+
+Si los grupos van a estar desequilibrados, calcula la potencia con la $d$ y los tamaños de grupo reales: una $r$ esperada tomada de un estudio con grupos iguales sobreestima la $r$ que verás con $p = 0.1$. Ver [potencia](/conceptos/potencia/).
+
+<Potencia titulo="Potencia del contraste de una correlación (n total)" tipo="r" efectos={[0.1, 0.3, 0.5]} pie="Aproximación de Fisher con α = 0.05 bilateral. Para ρ = 0.30 se alcanza el 80 % hacia n = 85; para ρ = 0.10 hacen falta cerca de 780 observaciones." />
+
+## Ejemplo resuelto
+
+Dieciséis receptores de trasplante hepático con sospecha de rechazo se biopsian. En ocho la biopsia confirma un rechazo agudo celular ($X = 1$) y en ocho no ($X = 0$). Antes de la biopsia se midió la fracción de ADN libre circulante derivado del donante ($Y$, dd-cfDNA, en % del ADN libre total). Datos ilustrativos, pequeños para que el cálculo a mano sea legible.
+
+<div className="tabla-desplazable">
+
+| Grupo | Código $X$ | dd-cfDNA $Y$ (%) | Media | Varianza ($s^2$) |
+|---|---|---|---|---|
+| Sin rechazo | 0 | 6.0, 10.5, 4.5, 9.0, 7.5, 3.0, 12.0, 7.5 | 7.5 | 9.0 |
+| Rechazo agudo celular | 1 | 13.5, 10.5, 16.5, 9.0, 15.0, 12.0, 18.0, 13.5 | 13.5 | 9.0 |
+
+</div>
+
+**Paso 1. Medias y dispersión total.** $n = 16$, $n_1 = n_0 = 8$, $p = q = 0.5$. La media global es 10.5. Las sumas de cuadrados dentro de los grupos valen 63 cada una (desviaciones al cuadrado respecto a 7.5 y a 13.5), y la suma de cuadrados entre grupos es $8(7.5-10.5)^2 + 8(13.5-10.5)^2 = 144$. La suma de cuadrados total es $63 + 63 + 144 = 270$, así que
+
+$$
+s_n = \sqrt{270/16} = \sqrt{16.875} = 4.1079
+$$
+
+**Paso 2. Punto-biserial.**
+
+$$
+r_{pb} = \frac{13.5 - 7.5}{4.1079}\sqrt{0.5 \cdot 0.5} = 1.4606 \times 0.5 = 0.7303
+$$
+
+Comprobación por sumas de cuadrados: $r_{pb}^2 = 144/270 = 0.5333$, y $\sqrt{0.5333} = 0.7303$.
+
+**Paso 3. Estadístico t.**
+
+$$
+t = 0.7303\sqrt{\frac{14}{1 - 0.5333}} = 0.7303\sqrt{30.0} = 0.7303 \times 5.4772 = 4.000
+$$
+
+con 14 gl. El [valor p](/conceptos/valor-p/) bilateral es 0.0013.
+
+**Paso 4. Comprobación con la t de Student.** $s_p^2 = (7 \cdot 9 + 7 \cdot 9)/14 = 9$, $s_p = 3$, y $t = 6/(3\sqrt{1/8 + 1/8}) = 6/(3 \times 0.5) = 4.000$. Coincide, como debe. Como las varianzas son idénticas y los grupos iguales, la t de Welch da también 4.000 con 14 gl.
+
+**Paso 5. IC 95 % por Fisher.** $z = \operatorname{artanh}(0.7303) = 0.9294$; $\text{ET} = 1/\sqrt{13} = 0.2774$; $0.9294 \pm 1.96 \times 0.2774 = [0.3858;\ 1.4730]$. Volviendo a $r$: IC 95 % $[0.37;\ 0.90]$.
+
+**Paso 6. Conversión a d.** $d = 6/3 = 2.00$ directamente, o con la fórmula exacta: $0.7303/\sqrt{1-0.5333}\cdot\sqrt{16 \cdot 14/64} = 1.0690 \times 1.8708 = 2.00$. La aproximación $2r/\sqrt{1-r^2}$ daría 2.14, un 7 % de más con este $n$. La g de Hedges, con corrección por sesgo $J = 1 - 3/(4 \cdot 14 - 1) = 0.9455$, vale 1.89.
+
+**Paso 7. Biserial (solo como ilustración).** Si el diagnóstico de rechazo se entendiera como el corte de una intensidad inflamatoria latente, continua y normal, $r_b = 0.7303 \times 0.5/0.3989 = 0.915$. Es una lectura discutible: la lesión histológica tiene grados, pero aquí la variable es el diagnóstico confirmado o descartado, que se usa como categoría. Por eso se reporta la punto-biserial, y la biserial queda como ilustración de cuánto cambia el número al cambiar el supuesto.
+
+**Interpretación.** El rechazo confirmado por biopsia se asocia con una fracción de dd-cfDNA más alta, $r_{pb} = 0.73$, IC 95 % $[0.37;\ 0.90]$: el resultado de la biopsia explica el 53 % de la varianza del dd-cfDNA en esta muestra. El IC es muy ancho, como corresponde a 16 receptores; la estimación puntual es enorme ($d = 2$) y probablemente optimista. La probabilidad de superioridad empírica (AUC de Mann-Whitney) es 0.93: en el 93 % de las parejas formadas por un receptor con rechazo y otro sin él, el primero tiene más dd-cfDNA (los empates cuentan la mitad).
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pingouin pandas
+import numpy as np
+from scipy import stats
+import pingouin as pg
+
+# dd-cfDNA (%) en receptores sin rechazo y con rechazo agudo celular en la biopsia
+sin_rechazo = np.array([6.0, 10.5, 4.5, 9.0, 7.5, 3.0, 12.0, 7.5])
+rechazo = np.array([13.5, 10.5, 16.5, 9.0, 15.0, 12.0, 18.0, 13.5])
+y = np.concatenate([sin_rechazo, rechazo])
+x = np.r_[np.zeros(8), np.ones(8)]          # indicador 0/1 (1 = rechazo)
+n, n1, n0 = len(y), len(rechazo), len(sin_rechazo)
+
+# Punto-biserial (idéntica a pearsonr con el indicador)
+res = stats.pointbiserialr(x, y)
+print(res.statistic, res.pvalue)             # 0.7303  0.001316
+
+# Equivalencia con la t de Student (varianza combinada)
+print(stats.ttest_ind(rechazo, sin_rechazo))  # t = 4.0, p = 0.001316, df = 14
+
+# IC 95 % por la z de Fisher
+print(stats.pearsonr(x, y).confidence_interval())   # (0.3677, 0.9001)
+
+# Conversión exacta r -> d y comprobación con pingouin
+r = res.statistic
+d = r / np.sqrt(1 - r**2) * np.sqrt(n * (n - 2) / (n1 * n0))
+print(d)                                                       # 2.0
+print(pg.convert_effsize(d, "cohen", "pointbiserialr", nx=n1, ny=n0))  # 0.7303 (exacta)
+print(pg.convert_effsize(d, "cohen", "pointbiserialr"))       # 0.7071 (aprox. con a = 4)
+print(pg.compute_effsize(rechazo, sin_rechazo, eftype="hedges"))  # 1.8909
+
+# Biserial (solo si la dicotomía fuera un corte de una normal latente)
+p = n1 / n
+rb = r * np.sqrt(p * (1 - p)) / stats.norm.pdf(stats.norm.ppf(p))
+print(rb)                                     # 0.9153
+
+# Alternativa por rangos: AUC y correlación rango-biserial
+U = stats.mannwhitneyu(rechazo, sin_rechazo).statistic
+print(U / (n1 * n0), 2 * U / (n1 * n0) - 1)  # 0.9297  0.8594
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+sin_rechazo <- c(6.0, 10.5, 4.5, 9.0, 7.5, 3.0, 12.0, 7.5)
+rechazo     <- c(13.5, 10.5, 16.5, 9.0, 15.0, 12.0, 18.0, 13.5)
+y <- c(sin_rechazo, rechazo)
+x <- rep(c(0, 1), each = 8)                    # 1 = rechazo
+n <- 16; n1 <- 8; n0 <- 8
+
+# Punto-biserial = r de Pearson con el indicador
+cor.test(x, y)
+# t = 4, df = 14, p-value = 0.001316
+# 95 percent confidence interval: 0.3677050 0.9001404
+# cor 0.7302967
+
+# Misma t con la t de Student
+t.test(rechazo, sin_rechazo, var.equal = TRUE) # t = 4, df = 14
+
+# Conversión exacta r -> d
+r <- cor(x, y)
+r / sqrt(1 - r^2) * sqrt(n * (n - 2) / (n1 * n0))   # 2
+
+# Biserial con la fórmula clásica
+p <- n1 / n
+r * sqrt(p * (1 - p)) / dnorm(qnorm(p))             # 0.9152913
+
+# Estimaciones de máxima verosimilitud de las correlaciones latentes:
+# install.packages(c("polycor", "psych"))
+# polycor::polyserial(y, x)      # biserial/polyserial por MV
+# psych::tetrachoric(tabla2x2)   # tetracórica
+# psych::polychoric(datos_ordinales)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> El rechazo agudo celular confirmado por biopsia se asoció con una fracción de dd-cfDNA más alta, $r_{pb}(14) = .73$, IC 95 % $[.37, .90]$, $p = .001$. Los receptores con rechazo (n = 8; M = 13.5 %, DE = 3.0) superaron a los receptores sin rechazo (n = 8; M = 7.5 %, DE = 3.0), $t(14) = 4.00$, $d = 2.00$ (g de Hedges = 1.89).
+
+No omitas: los tamaños de cada grupo (la $r_{pb}$ depende de ellos), las medias y DE por grupo, qué grupo se codificó como 1, el método del IC y, si conviertes entre $r$ y $d$, la fórmula usada. En APA los coeficientes que no pueden superar 1 se escriben sin el cero inicial (.73); los gl de una correlación son $n-2$ entre paréntesis.
+
+## Errores frecuentes
+
+- **Partir una variable continua y correlacionar el corte.** Dicotomizar en la mediana para «comparar altos y bajos» pierde información y potencia, y puede crear efectos espurios cuando hay varios predictores correlacionados (MacCallum et al., 2002). Usa la variable continua.
+- **Usar la biserial con una dicotomía natural.** La biserial supone una normal latente. Aplicada a una variable genuinamente binaria (tratamiento asignado, sexo registrado) infla la asociación sin base.
+- **Comparar $r_{pb}$ entre estudios con proporciones de grupo distintas.** La misma diferencia estandarizada produce correlaciones muy diferentes según la tasa base. Para comparar o metaanalizar, usa $d$ o corrige $r$ a $p = 0.5$.
+- **Convertir con $d = 2r/\sqrt{1-r^2}$ en muestras pequeñas o desequilibradas.** Es una aproximación para grupos iguales y $n$ grande; usa la fórmula exacta con $n_1$ y $n_0$.
+- **Reportar la r y la t como si fueran dos pruebas independientes.** Son el mismo contraste. Si ambos aparecen, deben dar el mismo valor p.
+- **Olvidar que hereda la t de Student.** Con varianzas y tamaños desiguales, el valor p de la $r_{pb}$ es el de la t de Student, con su mismo problema.
+- **En análisis de ítems, no corregir la correlación ítem-total.** Si el ítem forma parte del total, la correlación está inflada por la propia contribución del ítem. Se usa la correlación ítem-resto (total sin el ítem).
+
+## Variantes, extensiones y estado del arte
+
+- **Rango-biserial.** Versión ordinal, directamente ligada al AUC y a la U de Mann-Whitney. Es la medida del efecto recomendada cuando se reporta Mann-Whitney.
+- **Biserial y polyserial por máxima verosimilitud.** Olsson, Drasgow y Dorans (1982) propusieron el estimador de máxima verosimilitud y otro de dos pasos más sencillo; ambos están implementados en el paquete `polycor` de R.
+- **Tetracórica y policórica en análisis factorial.** El análisis factorial de ítems ordinales con matrices policóricas y estimadores de mínimos cuadrados ponderados es la práctica estándar en psicometría para ítems Likert de pocas categorías. Su punto débil conocido es la sensibilidad a la falta de normalidad latente y a celdas vacías o casi vacías.
+- **Correcciones por dicotomización en metaanálisis.** Hunter y Schmidt (1990) propusieron corregir las correlaciones de estudios que dicotomizaron una variable continua para estimar la correlación que se habría observado sin el corte. La corrección es la misma razón $\phi(z_p)/\sqrt{pq}$ que lleva del punto-biserial a la biserial.
+- **Bootstrap y permutación.** Un IC bootstrap estratificado por grupo y un test de permutación sobre la diferencia de medias evitan los supuestos de normalidad y la aproximación de Fisher.
+- **Modelos de regresión.** Cuando hay covariables, el punto-biserial deja paso a la regresión con un indicador y a la [correlación parcial](/tests/correlacion-parcial/) o semiparcial del indicador.
+
+## Uso en la literatura
+
+En psicometría clásica el punto-biserial del ítem es uno de los dos índices básicos de un ítem (junto con su dificultad), y figura en los informes técnicos de exámenes estandarizados y en el software de análisis de ítems. En metaanálisis de psicología, educación y ciencias de la organización, $r$ es una métrica común junto a $d$, y la conversión entre ambas es rutinaria. En investigación biomédica el punto-biserial aparece sobre todo en matrices descriptivas de correlaciones; para comparar grupos se reporta la diferencia de medias o la t con su tamaño del efecto.
+
+McGrath y Meyer (2006) documentaron que $r$ y $d$ pueden dar impresiones contradictorias del mismo efecto cuando los grupos están desequilibrados, y discutieron cuándo conviene cada métrica: $d$ cuando la proporción de grupos es un artefacto del diseño, $r$ cuando la tasa base forma parte de lo que se quiere describir. Las guías de reporte (APA 7) piden acompañar cualquier contraste de un tamaño del efecto con IC, lo que en este caso equivale a dar $r_{pb}$ o $d$ con su intervalo.
+
+## Referencias
+
+- Borenstein, M., Hedges, L. V., Higgins, J. P. T. y Rothstein, H. R. (2009). *Introduction to meta-analysis*. Wiley.
+- Cohen, J. (1983). The cost of dichotomization. *Applied Psychological Measurement, 7*(3), 249–253.
+- Cohen, J. (1988). *Statistical power analysis for the behavioral sciences* (2.ª ed.). Erlbaum.
+- Cureton, E. E. (1956). Rank-biserial correlation. *Psychometrika, 21*(3), 287–290.
+- Glass, G. V. (1966). Note on rank biserial correlation. *Educational and Psychological Measurement, 26*(3), 623–631.
+- Hunter, J. E. y Schmidt, F. L. (1990). Dichotomization of continuous variables: The implications for meta-analysis. *Journal of Applied Psychology, 75*(3), 334–349.
+- MacCallum, R. C., Zhang, S., Preacher, K. J. y Rucker, D. D. (2002). On the practice of dichotomization of quantitative variables. *Psychological Methods, 7*(1), 19–40.
+- McGrath, R. E. y Meyer, G. J. (2006). When effect sizes disagree: The case of r and d. *Psychological Methods, 11*(4), 386–401.
+- Olsson, U. (1979). Maximum likelihood estimation of the polychoric correlation coefficient. *Psychometrika, 44*(4), 443–460.
+- Olsson, U., Drasgow, F. y Dorans, N. J. (1982). The polyserial correlation coefficient. *Psychometrika, 47*(3), 337–347.
+- Pearson, K. (1900). Mathematical contributions to the theory of evolution. VII. On the correlation of characters not quantitatively measurable. *Philosophical Transactions of the Royal Society of London, Series A, 195*, 1–47.
+- Pearson, K. y Pearson, E. S. (1922). On polychoric coefficients of correlation. *Biometrika, 14*(1/2), 127–156.
+- Pearson, K. (1909). On a new method of determining correlation between a measured character A, and a character B, of which only the percentage of cases wherein B exceeds (or falls short of) a given intensity is recorded for each grade of A. *Biometrika, 7*(1/2), 96–105.
+- Ruscio, J. (2008). A probability-based measure of effect size: Robustness to base rates and other factors. *Psychological Methods, 13*(1), 19–30.
+- Tate, R. F. (1954). Correlation between a discrete and a continuous variable. Point-biserial correlation. *The Annals of Mathematical Statistics, 25*(3), 603–607.
+- Tate, R. F. (1955). The theory of correlation between two continuous variables when one is dichotomized. *Biometrika, 42*(1/2), 205–216.

@@ -1,0 +1,335 @@
+---
+titulo: "Estado del arte en contrastes de hipótesis"
+corto: "Estado del arte"
+seccion: panorama
+orden: 30
+resumen: "Los desarrollos recientes que cambian cómo se contrastan hipótesis: e-valores y tests válidos en cualquier momento, inferencia tras la selección, knockoffs, inferencia conformal, permutaciones modernas, tests de dos muestras por kernels y clasificadores, doble aprendizaje automático, diseños secuenciales y adaptativos, estimación frente a contraste, el umbral 0.005, el análisis multiverso y el preregistro. Para cada uno: qué problema resuelve, la idea técnica, el software y cuándo usarlo."
+---
+import Nota from "../../components/Nota.astro";
+
+Los tests clásicos se diseñaron para una situación concreta: una hipótesis fijada de antemano, un tamaño muestral fijo, un modelo sencillo y un único análisis. La investigación actual rompe casi todos esos supuestos: se mira los datos mientras llegan, se eligen variables con los mismos datos que se usan para contrastar, se trabaja con miles de predictores o con imágenes, se usan modelos de aprendizaje automático y el mismo conjunto de datos admite cientos de análisis razonables. Los métodos de esta página responden a esas rupturas.
+
+La tabla sirve de mapa. Cada sección sigue el mismo orden: problema, idea técnica, software y cuándo usarlo.
+
+<div className="tabla-desplazable">
+
+| Problema | Método | Garantía que ofrece |
+|---|---|---|
+| Mirar los datos repetidamente y parar cuando convenga | e-valores, martingalas de prueba, secuencias de confianza | Error de tipo I ≤ α en cualquier momento de parada |
+| Contrastar hipótesis elegidas con los mismos datos | Inferencia selectiva, división de datos | Error controlado condicionado a la selección |
+| Seleccionar variables entre muchas con control de falsos descubrimientos | Knockoffs | FDR ≤ q en muestras finitas |
+| Cuantificar la incertidumbre de predicciones de un modelo arbitrario | Inferencia conformal | Cobertura marginal ≥ 1 − α sin supuestos distribucionales |
+| Contrastar en modelos lineales o con covariables sin supuestos de normalidad | Freedman-Lane, test de aleatorización condicional | Nivel exacto o aproximado bajo intercambiabilidad |
+| Comparar distribuciones de alta dimensión | MMD, tests con clasificadores (C2ST) | Nivel exacto por permutación; consistencia frente a cualquier diferencia |
+| Estimar efectos causales con muchos confusores | Doble aprendizaje automático | Estimador √n-normal con IC válido |
+| Analizar un ensayo con análisis intermedios o adaptaciones | Funciones de gasto de α, tests de combinación | Error de tipo I global ≤ α |
+| Evitar la dicotomía significativo/no significativo | "New Statistics": estimación e IC | Precisión de la estimación |
+| Reducir falsos positivos en descubrimientos | Umbral 0.005; α justificado | Menor tasa de falsos positivos |
+| Hacer visible la dependencia de las decisiones analíticas | Multiverso, curva de especificaciones | Transparencia sobre la robustez |
+| Separar análisis confirmatorio y exploratorio | Preregistro, *Registered Reports* | Valores p con su significado nominal |
+
+</div>
+
+## E-valores y tests válidos en cualquier momento
+
+**Problema.** El [valor p](/conceptos/valor-p/) solo controla el error de tipo I si el tamaño muestral se fija de antemano. Si se calcula después de cada nuevo dato y se para al primer $p \le 0.05$, la probabilidad de rechazar una $H_0$ cierta tiende a 1 cuando el número de miradas crece. Ocurre en pruebas A/B de empresas tecnológicas, en ensayos con monitorización continua y en cualquier estudio que "añade participantes hasta ver algo". Tampoco es fácil combinar valores p de estudios dependientes o decididos sobre la marcha.
+
+**Idea.** Un **e-valor** (o variable e) es un estadístico $E \ge 0$ cuya esperanza bajo la nula no supera 1:
+
+$$
+\sup_{P \in H_0} \mathbb{E}_P[E] \le 1 .
+$$
+
+Por la desigualdad de Markov, $P(E \ge 1/\alpha) \le \alpha$: rechazar cuando $E \ge 1/\alpha$ es un test de nivel α. La interpretación es una **apuesta**: se empieza con 1 unidad de capital apostando contra $H_0$ en un juego en el que, si $H_0$ es cierta, no se puede ganar en promedio; $E$ es el capital final. Un capital de 20 es evidencia contra $H_0$ al nivel 0.05 (Shafer, 2021).
+
+El ejemplo canónico es el cociente de verosimilitudes de una alternativa fija frente a una nula simple, que también es un [factor de Bayes](/tests/factor-bayes/). Su versión secuencial es una **martingala de prueba**:
+
+$$
+M_t = \prod_{i=1}^{t} \frac{q_i(X_i)}{p_0(X_i)},
+\qquad
+P_{H_0}\!\left(\exists\, t:\ M_t \ge 1/\alpha\right) \le \alpha ,
+$$
+
+donde $q_i$ puede elegirse con los datos anteriores a $i$ y la cota es la **desigualdad de Ville** (1939). El error se controla en cualquier momento de parada, incluidos los elegidos mirando los datos. Invertir la familia de tests da **secuencias de confianza**: intervalos $C_t$ con $P(\theta \in C_t \text{ para todo } t) \ge 1 - \alpha$ (Howard et al., 2021).
+
+Otras propiedades útiles: el producto de e-valores de estudios secuenciales es un e-valor (la evidencia se acumula multiplicando, aunque la decisión de hacer un nuevo estudio dependa de los anteriores); la media de e-valores arbitrariamente dependientes también lo es; y existe una versión del procedimiento de Benjamini-Hochberg para e-valores (e-BH; Wang y Ramdas, 2022) que controla el FDR bajo dependencia arbitraria. Un valor p puede convertirse en e-valor con un calibrador, por ejemplo $E = \kappa\, p^{\kappa - 1}$ con $\kappa \in (0, 1)$ (Vovk y Wang, 2021).
+
+Con nulas compuestas (por ejemplo, el t con varianza desconocida) construir e-valores potentes no es trivial; la teoría del *safe testing* (Grünwald, de Heide y Koolen, 2024) identifica los e-valores óptimos en crecimiento (GROW). Ramdas, Grünwald, Vovk y Shafer (2023) ofrecen una revisión del campo.
+
+**Software.** R: `safestats` (tests t, de proporciones y tablas de contingencia seguros, con diseño de tamaño muestral). Python: `confseq` (secuencias de confianza). Muchas plataformas de experimentación en línea implementan variantes de la razón de verosimilitudes secuencial mixta (mSPRT; Johari et al., 2022).
+
+**Cuándo usarlo.** Cuando el tamaño muestral no puede fijarse o se quiere poder parar en cualquier momento (pruebas A/B, monitorización de seguridad, vigilancia epidemiológica), cuando se acumulan estudios cuya realización depende de resultados previos, o para metaanálisis prospectivos. El coste es una menor potencia que un test de tamaño fijo bien planificado, a cambio de flexibilidad total.
+
+## Inferencia selectiva y post-selección
+
+**Problema.** Si se elige qué hipótesis contrastar mirando los datos (las variables que el lasso o la regresión por pasos dejaron en el modelo, el contraste con la mayor diferencia, la región de interés más activa), los valores p y los IC calculados después con los mismos datos son demasiado optimistas. Es el "doble uso" de los datos, una forma técnica del jardín de los senderos que se bifurcan.
+
+**Idea.** Hay tres familias de soluciones:
+
+1. **División de los datos** (Cox, 1975): seleccionar con una parte, contrastar con la otra. Es válida y sencilla, pero desperdicia datos. Variantes recientes como la **fisión** o el **adelgazamiento** de datos (*data fission*, *data thinning*) dividen cada observación en dos partes independientes añadiendo ruido controlado, de modo que se conserva más información.
+2. **Inferencia condicional a la selección** (Lee, Sun, Sun y Taylor, 2016; Fithian, Sun y Taylor, 2014): se calcula la distribución del estadístico condicionada al evento de selección. Para el lasso con un λ fijo, el evento "se seleccionaron estas variables con estos signos" es un poliedro $\{y : Ay \le b\}$. Para un contraste lineal $\eta^\top y$, condicionado a ese evento y a la parte de $y$ ortogonal a $\eta$, se cumple
+
+$$
+\eta^\top y \;\Big|\; \{Ay \le b,\ P_{\eta}^{\perp} y\} \;\sim\; N\!\left(\eta^\top\mu,\ \sigma^2\lVert\eta\rVert^2\right) \text{ truncada en } [\mathcal{V}^-, \mathcal{V}^+],
+$$
+
+con límites calculables. Los valores p y los IC se obtienen de esta normal truncada ("lema poliédrico").
+3. **Inferencia simultánea sobre todos los modelos posibles** (PoSI; Berk et al., 2013): constantes críticas mayores, válidas para cualquier selección, a costa de intervalos más anchos.
+
+En alta dimensión hay una cuarta vía: el **lasso desesgado** (Javanmard y Montanari, 2014; van de Geer et al., 2014; Zhang y Zhang, 2014), que corrige el sesgo del lasso y da IC para cada coeficiente sin condicionar en la selección.
+
+**Software.** R: `selectiveInference` (lasso, regresión por pasos, LAR), `PoSI`, `hdi` (lasso desesgado y métodos relacionados). Python: el paquete `selectinf`.
+
+**Cuándo usarlo.** Siempre que el modelo o las hipótesis se elijan con los mismos datos y se quiera informar de valores p o IC confirmatorios: selección de variables en regresión, búsqueda de interacciones, análisis de conglomerados seguidos de tests entre conglomerados (un problema clásico de genómica de célula única). Si hay datos suficientes, la división es la opción más simple y robusta.
+
+## Knockoffs
+
+**Problema.** Con cientos o miles de variables candidatas (genes, variantes, rasgos), se quiere seleccionar las que de verdad están asociadas con la respuesta controlando la [tasa de falsos descubrimientos](/tests/benjamini-hochberg/) (FDR), sin depender de valores p asintóticos fiables, que en alta dimensión no suelen existir.
+
+**Idea** (Barber y Candès, 2015). Se construye para cada variable $X_j$ una copia sintética $\tilde X_j$, el *knockoff*, que reproduce la estructura de correlación de las variables originales pero, por construcción, no tiene relación con la respuesta. Se ajusta un modelo con las $2p$ variables y se calcula un estadístico por variable que compara la original con su copia, por ejemplo
+
+$$
+W_j = \lvert\hat\beta_j\rvert - \lvert\hat\beta_{\tilde j}\rvert .
+$$
+
+Para las variables nulas, el signo de $W_j$ es como una moneda: positivo o negativo con igual probabilidad. Los $W_j$ negativos estiman cuántos falsos positivos habría por encima de un umbral, y el umbral se elige como
+
+$$
+\tau = \min\left\{ t > 0 :\ \frac{1 + \#\{j : W_j \le -t\}}{\max\left(1,\ \#\{j : W_j \ge t\}\right)} \le q \right\},
+$$
+
+seleccionando $\{j : W_j \ge \tau\}$. Con la versión "knockoff+", $\mathrm{FDR} \le q$ en muestras finitas. El estadístico $W_j$ puede salir de cualquier método (lasso, bosques aleatorios, redes neuronales), siempre que trate igual a originales y copias.
+
+La versión original (*fixed-X*) requiere $n \ge 2p$ y supone un modelo lineal gaussiano. Los **knockoffs model-X** (Candès, Fan, Janson y Lv, 2018) invierten los supuestos: no suponen nada sobre la relación entre $Y$ y $X$, pero exigen conocer (o estimar bien) la distribución conjunta de las $X$. Encajan en estudios genéticos, donde esa distribución se modela con cadenas de Markov ocultas de haplotipos.
+
+**Software.** R: `knockoff`. Python: `knockpy`. Para genética, métodos específicos como KnockoffGWAS.
+
+**Cuándo usarlo.** Selección de variables con control de FDR cuando hay muchas candidatas, sobre todo si se conoce bien la distribución de los predictores (genotipos, diseños experimentales). No da valores p por variable, sino un conjunto seleccionado con garantía de FDR.
+
+## Inferencia conformal
+
+**Problema.** Los modelos de aprendizaje automático dan predicciones puntuales sin una medida de incertidumbre fiable, y los intervalos basados en un modelo paramétrico dependen de que el modelo sea correcto.
+
+**Idea** (Vovk, Gammerman y Shafer, 2005; Lei et al., 2018). Con la versión dividida (*split conformal*): se entrena el modelo $\hat\mu$ con una parte de los datos; en un conjunto de calibración de tamaño $n$ se calculan puntuaciones de no conformidad, por ejemplo $s_i = \lvert y_i - \hat\mu(x_i)\rvert$; se toma el cuantil
+
+$$
+\hat q = s_{(\lceil (n+1)(1-\alpha) \rceil)}
+$$
+
+(el valor que ocupa esa posición entre las puntuaciones ordenadas) y el intervalo de predicción es $C(x) = [\hat\mu(x) - \hat q,\ \hat\mu(x) + \hat q]$. Si los datos de calibración y el nuevo caso son intercambiables,
+
+$$
+P\!\left(Y_{\text{nuevo}} \in C(X_{\text{nuevo}})\right) \ge 1 - \alpha ,
+$$
+
+sea cual sea el modelo y la distribución de los datos. La garantía es **marginal** (en promedio sobre los casos nuevos), no condicional a cada $x$. La regresión cuantílica conformal (Romano, Patterson y Candès, 2019) da intervalos de anchura adaptada a cada caso.
+
+Lo relevante para los contrastes es el **valor p conformal**: para un caso nuevo con puntuación $s$,
+
+$$
+p = \frac{1 + \#\{i : s_i \ge s\}}{n + 1}
+$$
+
+es un valor p válido para la hipótesis "el caso nuevo procede de la misma distribución que los de calibración". Sirve para detectar atípicos y datos fuera de distribución con control del error de tipo I o, combinado con Benjamini-Hochberg, del FDR (Bates et al., 2023).
+
+**Software.** Python: `MAPIE`, `crepes`. R: `conformalInference` (repositorio de los autores) y funciones en `probably` (tidymodels).
+
+**Cuándo usarlo.** Para dar intervalos de predicción con garantía a cualquier modelo predictivo, para detección de atípicos con control de error y para tareas de selección (cribado de candidatos) con garantía de FDR. No sirve si los datos nuevos no son intercambiables con los de calibración (cambio de distribución), aunque hay extensiones ponderadas para ciertos tipos de cambio.
+
+## Tests de permutación y aleatorización modernos
+
+**Problema.** El [test de permutación](/tests/permutacion/) clásico es exacto para comparar grupos, pero en un modelo lineal con covariables no basta con permutar la respuesta: se rompería también su relación con las covariables. Además, en experimentos con asignaciones complejas (por conglomerados, estratificadas) y en estudios observacionales con variables de control, la nula de interés es condicional.
+
+**Idea.**
+
+- **Freedman-Lane** (Freedman y Lane, 1983). Para contrastar $\beta$ en $Y = X\beta + Z\gamma + \varepsilon$: se ajusta el modelo reducido $Y = Z\gamma + e$, se permutan sus residuos, se construyen datos $Y^* = Z\hat\gamma + P\hat e_Z$ (con $P$ una matriz de permutación), se ajusta el modelo completo a $Y^*$ y se recalcula el estadístico. Es aproximadamente exacto si los errores son intercambiables; Winkler et al. (2014) compararon esta y otras estrategias y la recomendaron como opción general, base de la herramienta `randomise` de FSL en neuroimagen. Anderson y Robinson (2001) hicieron una comparación similar.
+- **Inferencia por aleatorización** en experimentos: bajo la nula "estricta" de Fisher (ningún efecto en ninguna unidad), la distribución del estadístico se obtiene repitiendo el mecanismo real de asignación (por conglomerados, por estratos). Young (2019) mostró que su uso cambiaba conclusiones de experimentos publicados en economía.
+- **Test de aleatorización condicional** (CRT; Candès et al., 2018). Para contrastar $X \perp Y \mid Z$ cuando se conoce la distribución de $X$ dada $Z$: se generan $K$ copias $\tilde X^{(k)} \sim P(X \mid Z)$, se calcula un estadístico $T$ con los datos reales y con cada copia, y
+
+$$
+p = \frac{1 + \#\{k : T(\tilde X^{(k)}, Y, Z) \ge T(X, Y, Z)\}}{K + 1}
+$$
+
+es un valor p exacto, con cualquier $T$ (incluido uno de aprendizaje automático). El **test de permutación condicional** (Berrett, Wang, Barber y Samworth, 2020) permuta $X$ solo entre observaciones con $Z$ parecido y es más robusto a errores en el modelo de $X \mid Z$.
+
+**Software.** Python: `scipy.stats.permutation_test`. R: `coin` (tests de permutación condicional en general), `permuco` (Freedman-Lane y otros métodos para modelos lineales), `ri2` (inferencia por aleatorización en experimentos). Neuroimagen: FSL `randomise`, PALM.
+
+**Cuándo usarlo.** Cuando los supuestos distribucionales son dudosos y el tamaño muestral es moderado; en experimentos con diseños de asignación complejos; en neuroimagen y genómica; y para contrastar independencia condicional con estadísticos flexibles.
+
+## Tests de dos muestras con kernels y clasificadores
+
+**Problema.** Los tests de dos muestras clásicos comparan medias o distribuciones univariantes. ¿Cómo contrastar si dos conjuntos de imágenes, textos, perfiles de expresión de miles de genes o salidas de un modelo generativo proceden de la misma distribución?
+
+**Idea: discrepancia máxima de medias (MMD)** (Gretton, Borgwardt, Rasch, Schölkopf y Smola, 2012). Con un núcleo $k$ (por ejemplo, gaussiano), la distancia entre las distribuciones $P$ y $Q$ es
+
+$$
+\mathrm{MMD}^2(P, Q) = \mathbb{E}\,k(X, X') + \mathbb{E}\,k(Y, Y') - 2\,\mathbb{E}\,k(X, Y),
+$$
+
+con $X, X' \sim P$ y $Y, Y' \sim Q$ independientes. Con núcleos "característicos" como el gaussiano, $\mathrm{MMD} = 0$ si y solo si $P = Q$, así que el test es consistente frente a cualquier diferencia. Se estima con un estadístico U y su distribución bajo $H_0$ se obtiene por permutación. La elección del ancho del núcleo importa: la heurística de la mediana de las distancias es el valor por defecto, y hay métodos que lo optimizan en una parte de los datos. La **distancia de energía** (Székely y Rizzo) es un caso particular estrechamente relacionado, y el HSIC aplica la misma idea a la independencia (véase [dependencia no lineal](/tests/correlacion-distancia/)).
+
+**Idea: tests con clasificadores (C2ST)** (Lopez-Paz y Oquab, 2017). Se etiquetan las observaciones según su muestra, se entrena un clasificador con una parte y se mide su exactitud en el resto. Si $P = Q$, ningún clasificador puede superar el azar: con $n_{\text{te}}$ casos de prueba y grupos iguales, el número de aciertos sigue una binomial $(n_{\text{te}}, 1/2)$, y se rechaza si la exactitud es significativamente mayor que 0.5. La exactitud es además interpretable, y el clasificador indica *dónde* difieren las distribuciones. Friedman (2003) había propuesto una idea parecida.
+
+**Software.** Python: `hyppo` (MMD, energía, HSIC y otros), implementaciones en PyTorch para núcleos aprendidos. R: `kernlab::kmmd`, `energy::eqdist.etest`.
+
+**Cuándo usarlo.** Datos multivariantes o de alta dimensión, detección de cambios de distribución entre entrenamiento y producción en aprendizaje automático, evaluación de modelos generativos, comparación de poblaciones celulares. Para una o pocas variables con hipótesis concretas (diferencia de medias, de medianas), los tests clásicos son más potentes e interpretables.
+
+## Inferencia causal y doble aprendizaje automático
+
+**Problema.** Para estimar un efecto causal en datos observacionales hay que ajustar por muchos factores de confusión, cuya relación con el tratamiento y la respuesta puede ser no lineal. Si se usan métodos de aprendizaje automático para ese ajuste, su regularización introduce sesgos que invalidan los IC habituales; si se usa una regresión lineal, se arriesga una especificación errónea.
+
+**Idea** (Chernozhukov et al., 2018). En el modelo parcialmente lineal
+
+$$
+Y = \theta D + g(X) + U, \qquad D = m(X) + V,
+$$
+
+con $\theta$ el efecto del tratamiento $D$ y $X$ los confusores, se estiman con cualquier método de aprendizaje automático las funciones $\ell(X) = \mathbb{E}[Y \mid X]$ y $m(X) = \mathbb{E}[D \mid X]$, y se regresa un residuo sobre el otro:
+
+$$
+\hat\theta = \frac{\sum_i \big(D_i - \hat m(X_i)\big)\big(Y_i - \hat\ell(X_i)\big)}{\sum_i \big(D_i - \hat m(X_i)\big)^2} .
+$$
+
+Dos ingredientes hacen que funcione. La **ortogonalidad de Neyman**: el estimador es insensible, en primer orden, a los errores de $\hat\ell$ y $\hat m$, de modo que basta con que converjan a ritmo $n^{-1/4}$. Y el **ajuste cruzado** (*cross-fitting*): $\hat\ell$ y $\hat m$ se entrenan en pliegues distintos de aquellos en los que se calculan los residuos, lo que evita el sobreajuste. El resultado es $\sqrt n\,(\hat\theta - \theta) \to N(0, \sigma^2)$ con un ET calculable, y un IC y un test de Wald válidos.
+
+Para efectos medios de un tratamiento binario se usa la puntuación doblemente robusta (AIPW), con $\mu_d(X) = \mathbb{E}[Y \mid D = d, X]$ y la puntuación de propensión $e(X)$:
+
+$$
+\psi_i = \hat\mu_1(X_i) - \hat\mu_0(X_i) + \frac{D_i\,\big(Y_i - \hat\mu_1(X_i)\big)}{\hat e(X_i)} - \frac{(1 - D_i)\,\big(Y_i - \hat\mu_0(X_i)\big)}{1 - \hat e(X_i)} ,
+$$
+
+y el efecto estimado es la media de $\psi_i$. Métodos emparentados: TMLE (van der Laan y Rubin, 2006) y los bosques causales para efectos heterogéneos (Wager y Athey, 2018).
+
+**Software.** `DoubleML` (Python y R), `EconML` (Python), `grf` (R, bosques causales), `tmle` y `tlverse` (R).
+
+**Cuándo usarlo.** Efectos causales en datos observacionales con muchos confusores medidos, bajo el supuesto de ausencia de confusores no medidos (o con un instrumento válido, en su versión IV). El aprendizaje automático no resuelve la confusión no medida: solo ajusta mejor por la medida.
+
+## Ensayos secuenciales y adaptativos
+
+**Problema.** En un ensayo clínico es ético y eficiente analizar los datos antes del final para detenerlo si el tratamiento es claramente beneficioso, perjudicial o inútil. Pero cada análisis intermedio es una oportunidad adicional de cometer un error de tipo I: con cinco análisis al 5 % sin corrección, el error global ronda el 14 %.
+
+**Idea.** Los **diseños secuenciales por grupos** fijan de antemano $K$ análisis y unos valores críticos $c_1, \dots, c_K$ tales que la probabilidad de cruzar alguno bajo $H_0$ sea α:
+
+- **Pocock (1977):** el mismo valor crítico en todos los análisis.
+- **O'Brien y Fleming (1979):** valores críticos muy exigentes al principio y cercanos al de un análisis único al final, $c_k = c\,\sqrt{K/k}$. Es el más usado porque apenas penaliza el análisis final.
+- **Funciones de gasto de α** (Lan y DeMets, 1983): en lugar de fijar el número y el momento de los análisis, se fija cuánto α se ha "gastado" en función de la fracción de información $t \in [0, 1]$ acumulada. La versión de tipo O'Brien-Fleming y la de tipo Pocock son
+
+$$
+\alpha_1(t) = 2 - 2\,\Phi\!\left(\frac{z_{1-\alpha/2}}{\sqrt t}\right),
+\qquad
+\alpha_2(t) = \alpha\,\ln\!\big(1 + (e - 1)\,t\big).
+$$
+
+Así se pueden añadir o mover análisis sin perder el control del error.
+
+Los **diseños adaptativos** permiten además cambiar aspectos del ensayo tras un análisis intermedio (reestimar el tamaño muestral, abandonar brazos, enriquecer una subpoblación). El control del error se consigue con **tests de combinación** (Bauer y Köhne, 1994): los valores p de cada etapa se combinan con pesos fijados de antemano, por ejemplo con la normal inversa, $Z = w_1 Z_1 + w_2 Z_2$ con $w_1^2 + w_2^2 = 1$, de modo que la distribución nula de $Z$ no depende de las adaptaciones. También se usan diseños bayesianos adaptativos y plataformas con múltiples brazos (como algunos ensayos de la pandemia de COVID-19).
+
+**Software.** R: `gsDesign`, `rpact`, `ldbounds`. Comercial: East. La FDA publicó en 2019 una guía sobre diseños adaptativos.
+
+**Cuándo usarlo.** Ensayos clínicos largos o con riesgos, en los que los análisis intermedios son una obligación ética y su número y regla de parada se preespecifican. Para monitorización continua sin calendario previo, los métodos de la primera sección son una alternativa más flexible.
+
+## Estimación frente a contraste: las "New Statistics"
+
+**Problema.** La decisión binaria "significativo o no" descarta información, invita a interpretar mal los resultados no significativos y es inestable: los valores p de réplicas exactas de un mismo estudio varían enormemente (Cumming lo llama "la danza de los valores p").
+
+**Idea** (Cumming, 2012, 2014). Sustituir los tests por **estimación**: formular las preguntas como "¿cuánto?", informar del [tamaño del efecto](/conceptos/tamano-efecto/) con su [intervalo de confianza](/conceptos/intervalos-confianza/), interpretar el intervalo completo (incluidos sus extremos) y pensar en términos metaanalíticos, acumulando estimaciones entre estudios. La anchura del IC sustituye a la potencia como criterio de planificación (*precision for planning*): se elige $n$ para que el semiancho esperado del IC sea, por ejemplo, $0.2$ DE. Los **gráficos de estimación** (Ho et al., 2019) muestran los datos, la diferencia y su distribución bootstrap en la misma figura. Kruschke y Liddell (2018) propusieron la versión bayesiana (véase [BEST](/tests/best-rope/)).
+
+**Software.** R y jamovi: `esci`. Python: `dabest`; R: `dabestr`. Cualquier paquete que dé IC.
+
+**Cuándo usarlo.** Casi siempre como complemento: incluso cuando hay que tomar una decisión, el IC informa de qué efectos son compatibles con los datos. Como sustituto completo del test, en estudios descriptivos y de estimación de parámetros. Su límite es que, cuando hay que decidir, la decisión requiere un criterio (márgenes, ROPE, α) que el IC por sí solo no da.
+
+## El umbral 0.005 y la justificación del α
+
+**Problema.** Con $\alpha = 0.05$, potencias moderadas y una baja proporción previa de hipótesis ciertas, una fracción importante de los resultados significativos son falsos positivos, y un valor p de 0.05 corresponde a una evidencia modesta en términos de factores de Bayes.
+
+**Idea** (Benjamin et al., 2018). Para afirmaciones de descubrimientos nuevos, usar $p \lt 0.005$ como umbral de "significación" y llamar "sugerentes" a los resultados entre 0.005 y 0.05. El argumento se apoya en dos cálculos. Primero, la cota de Sellke, Bayarri y Berger (2001): el factor de Bayes a favor de $H_1$ no puede superar
+
+$$
+\mathrm{BF}_{10} \le \frac{-1}{e\,p\,\ln p}\quad (p \lt 1/e),
+$$
+
+que vale unos 2.5 con $p = 0.05$ y unos 14 con $p = 0.005$. Segundo, la tasa de falsos positivos entre resultados significativos depende de α, de la potencia y de la proporción previa de efectos reales, y bajar α la reduce de forma marcada. El coste: para mantener una potencia de 0.80 con un test bilateral, el tamaño muestral debe aumentar en torno a un 70 %, porque $(z_{0.9975} + z_{0.80})^2/(z_{0.975} + z_{0.80})^2 = (2.807 + 0.842)^2/(1.960 + 0.842)^2 \approx 1.70$.
+
+La réplica de Lakens et al. (2018), "Justify your alpha", sostuvo que cambiar una convención por otra no resuelve nada: el α debe elegirse en cada estudio según los costes relativos de los errores, la probabilidad previa y el tamaño muestral, y justificarse por escrito. Otros campos ya usan umbrales propios: $5 \times 10^{-8}$ en estudios genómicos de asociación y "5 sigma" (valor p unilateral de unos $2.9 \times 10^{-7}$) en física de partículas.
+
+**Software.** Ninguno específico; la potencia con el nuevo α se calcula con cualquier herramienta (`pwr`, G*Power, `statsmodels.stats.power`).
+
+**Cuándo usarlo.** Para afirmaciones de descubrimientos nuevos y sorprendentes con baja probabilidad previa. En estudios confirmatorios con hipótesis bien fundadas y en réplicas, un α justificado explícitamente es mejor que cualquier convención.
+
+## Análisis multiverso y curvas de especificación
+
+**Problema.** Un mismo conjunto de datos admite muchos análisis razonables: qué casos excluir, cómo transformar variables, qué covariables incluir, cómo definir la variable dependiente. Informar de un solo análisis oculta cuánto depende el resultado de esas decisiones, y elegirlo después de ver los datos invalida el valor p.
+
+**Idea.** El **análisis multiverso** (Steegen, Tuerlinckx, Gelman y Vanpaemel, 2016) enumera todas las combinaciones razonables de decisiones de procesamiento, realiza el análisis en cada una y muestra la distribución de resultados. La **curva de especificaciones** (Simonsohn, Simmons y Nelson, 2020) ordena las estimaciones de todas las especificaciones razonables, señala qué decisiones producen qué resultados y propone un test conjunto: comparar la curva observada con las que se obtendrían bajo la nula (por ejemplo, permutando o imponiendo efecto nulo y remuestreando). El estudio de **muchos analistas** (Silberzahn et al., 2018) dio a 29 equipos los mismos datos y la misma pregunta (si los árbitros de fútbol sacan más tarjetas rojas a jugadores de piel más oscura): obtuvieron estimaciones muy dispersas y conclusiones distintas, y la mayoría, aunque no todos, encontró un efecto significativo.
+
+**Software.** R: `specr`, `multiverse`. En Python se implementa con bucles sobre una rejilla de decisiones.
+
+**Cuándo usarlo.** Cuando las decisiones de procesamiento no tienen una respuesta única y el resultado podría depender de ellas; como análisis de sensibilidad en estudios observacionales; y como complemento del preregistro, que fija un análisis principal pero no demuestra que sea el único razonable.
+
+## Preregistro y *Registered Reports*
+
+**Problema.** Los valores p solo tienen su significado nominal si el análisis se decidió antes de ver los datos. La flexibilidad no declarada y el sesgo de publicación (las revistas publican sobre todo resultados significativos) distorsionan la literatura aunque cada análisis individual sea técnicamente correcto.
+
+**Idea.** El **preregistro** consiste en depositar, antes de recoger o examinar los datos, las hipótesis, el diseño, el tamaño muestral y el plan de análisis en un registro público con fecha (Nosek, Ebersole, DeHaven y Mellor, 2018). Separa el análisis confirmatorio, cuyos valores p son válidos, del exploratorio, que se declara como tal. En ensayos clínicos es obligatorio desde que el ICMJE lo exigió para publicar a partir de 2005.
+
+Los ***Registered Reports*** (Chambers, 2013) van más lejos: la revista revisa la introducción, los métodos y el plan de análisis antes de que existan resultados y, si los aprueba, se compromete a publicar el artículo sea cual sea el resultado. Así se eliminan a la vez la flexibilidad analítica y el sesgo de publicación.
+
+<Nota tipo="literatura">
+**Scheel, Schijen y Lakens (2021)** compararon artículos de psicología estándar con *Registered Reports* y encontraron que la primera hipótesis contrastada se confirmaba en el 96 % de los artículos estándar frente al 44 % de los *Registered Reports*. **Kaplan e Irvin (2015)** documentaron que, en grandes ensayos financiados por el NHLBI estadounidense, la proporción con resultado favorable en el criterio principal pasó del 57 % antes del año 2000 al 8 % después, coincidiendo con la obligación de registrar previamente el criterio principal.
+</Nota>
+
+**Software y plataformas.** OSF Registries y AsPredicted (investigación general), ClinicalTrials.gov y el registro de la OMS (ensayos clínicos), PROSPERO (revisiones sistemáticas). La lista de revistas que aceptan *Registered Reports* la mantiene el Center for Open Science.
+
+**Cuándo usarlo.** Preregistro, en todo estudio confirmatorio. *Registered Reports*, cuando la pregunta es importante con independencia del resultado (réplicas, tests de teorías, ensayos) y los plazos permiten la revisión previa. El preregistro no impide explorar: obliga a etiquetar la exploración.
+
+## Cómo encaja todo
+
+Estos métodos no sustituyen a los tests clásicos de esta web; los rodean. Un análisis actual sólido puede combinar varios: preregistro del análisis principal, un test clásico o un modelo con un α justificado, estimación con IC como resultado principal, corrección por multiplicidad si hay varias hipótesis, un análisis multiverso como sensibilidad y, si hay que mirar los datos por el camino, un diseño secuencial o e-valores. La [historia](/conceptos/historia/) de los contrastes enseña que cada técnica nueva tiende a convertirse en un ritual; lo que protege de ello es entender qué garantía da cada método y bajo qué supuestos.
+
+## Referencias
+
+- Anderson, M. J. y Robinson, J. (2001). Permutation tests for linear models. *Australian & New Zealand Journal of Statistics*, 43(1), 75–88.
+- Barber, R. F. y Candès, E. J. (2015). Controlling the false discovery rate via knockoffs. *The Annals of Statistics*, 43(5), 2055–2085.
+- Bates, S., Candès, E., Lei, L., Romano, Y. y Sesia, M. (2023). Testing for outliers with conformal p-values. *The Annals of Statistics*, 51(1), 149–178.
+- Bauer, P. y Köhne, K. (1994). Evaluation of experiments with adaptive interim analyses. *Biometrics*, 50(4), 1029–1041.
+- Benjamin, D. J. et al. (2018). Redefine statistical significance. *Nature Human Behaviour*, 2, 6–10.
+- Berk, R., Brown, L., Buja, A., Zhang, K. y Zhao, L. (2013). Valid post-selection inference. *The Annals of Statistics*, 41(2), 802–837.
+- Berrett, T. B., Wang, Y., Barber, R. F. y Samworth, R. J. (2020). The conditional permutation test for independence while controlling for confounders. *Journal of the Royal Statistical Society, Series B*, 82(1), 175–197.
+- Candès, E., Fan, Y., Janson, L. y Lv, J. (2018). Panning for gold: "Model-X" knockoffs for high dimensional controlled variable selection. *Journal of the Royal Statistical Society, Series B*, 80(3), 551–577.
+- Chambers, C. D. (2013). Registered Reports: A new publishing initiative at Cortex. *Cortex*, 49(3), 609–610.
+- Chernozhukov, V., Chetverikov, D., Demirer, M., Duflo, E., Hansen, C., Newey, W. y Robins, J. (2018). Double/debiased machine learning for treatment and structural parameters. *The Econometrics Journal*, 21(1), C1–C68.
+- Cox, D. R. (1975). A note on data-splitting for the evaluation of significance levels. *Biometrika*, 62(2), 441–444.
+- Cumming, G. (2012). *Understanding the new statistics: Effect sizes, confidence intervals, and meta-analysis*. Routledge.
+- Cumming, G. (2014). The new statistics: Why and how. *Psychological Science*, 25(1), 7–29.
+- Fithian, W., Sun, D. y Taylor, J. (2014). Optimal inference after model selection. *arXiv:1410.2597*.
+- Freedman, D. y Lane, D. (1983). A nonstochastic interpretation of reported significance levels. *Journal of Business & Economic Statistics*, 1(4), 292–298.
+- Gretton, A., Borgwardt, K. M., Rasch, M. J., Schölkopf, B. y Smola, A. (2012). A kernel two-sample test. *Journal of Machine Learning Research*, 13, 723–773.
+- Grünwald, P., de Heide, R. y Koolen, W. (2024). Safe testing. *Journal of the Royal Statistical Society, Series B*, 86(5).
+- Ho, J., Tumkaya, T., Aryal, S., Choi, H. y Claridge-Chang, A. (2019). Moving beyond P values: Data analysis with estimation graphics. *Nature Methods*, 16, 565–566.
+- Howard, S. R., Ramdas, A., McAuliffe, J. y Sekhon, J. (2021). Time-uniform, nonparametric, nonasymptotic confidence sequences. *The Annals of Statistics*, 49(2), 1055–1080.
+- Javanmard, A. y Montanari, A. (2014). Confidence intervals and hypothesis testing for high-dimensional regression. *Journal of Machine Learning Research*, 15, 2869–2909.
+- Johari, R., Koomen, P., Pekelis, L. y Walsh, D. (2022). Always valid inference: Continuous monitoring of A/B tests. *Operations Research*, 70(3).
+- Kaplan, R. M. e Irvin, V. L. (2015). Likelihood of null effects of large NHLBI clinical trials has increased over time. *PLoS ONE*, 10(8), e0132382.
+- Kruschke, J. K. y Liddell, T. M. (2018). The Bayesian New Statistics: Hypothesis testing, estimation, meta-analysis, and power analysis from a Bayesian perspective. *Psychonomic Bulletin & Review*, 25(1), 178–206.
+- Lakens, D. et al. (2018). Justify your alpha. *Nature Human Behaviour*, 2, 168–171.
+- Lan, K. K. G. y DeMets, D. L. (1983). Discrete sequential boundaries for clinical trials. *Biometrika*, 70(3), 659–663.
+- Lee, J. D., Sun, D. L., Sun, Y. y Taylor, J. E. (2016). Exact post-selection inference, with application to the lasso. *The Annals of Statistics*, 44(3), 907–927.
+- Lei, J., G'Sell, M., Rinaldo, A., Tibshirani, R. J. y Wasserman, L. (2018). Distribution-free predictive inference for regression. *Journal of the American Statistical Association*, 113(523), 1094–1111.
+- Lopez-Paz, D. y Oquab, M. (2017). Revisiting classifier two-sample tests. En *International Conference on Learning Representations (ICLR)*.
+- Nosek, B. A., Ebersole, C. R., DeHaven, A. C. y Mellor, D. T. (2018). The preregistration revolution. *Proceedings of the National Academy of Sciences*, 115(11), 2600–2606.
+- O'Brien, P. C. y Fleming, T. R. (1979). A multiple testing procedure for clinical trials. *Biometrics*, 35(3), 549–556.
+- Pocock, S. J. (1977). Group sequential methods in the design and analysis of clinical trials. *Biometrika*, 64(2), 191–199.
+- Ramdas, A., Grünwald, P., Vovk, V. y Shafer, G. (2023). Game-theoretic statistics and safe anytime-valid inference. *Statistical Science*, 38(4), 576–601.
+- Romano, Y., Patterson, E. y Candès, E. (2019). Conformalized quantile regression. En *Advances in Neural Information Processing Systems 32*.
+- Scheel, A. M., Schijen, M. R. M. J. y Lakens, D. (2021). An excess of positive results: Comparing the standard psychology literature with Registered Reports. *Advances in Methods and Practices in Psychological Science*, 4(2).
+- Sellke, T., Bayarri, M. J. y Berger, J. O. (2001). Calibration of p values for testing precise null hypotheses. *The American Statistician*, 55(1), 62–71.
+- Shafer, G. (2021). Testing by betting: A strategy for statistical and scientific communication. *Journal of the Royal Statistical Society, Series A*, 184(2), 407–431.
+- Silberzahn, R. et al. (2018). Many analysts, one data set: Making transparent how variations in analytic choices affect results. *Advances in Methods and Practices in Psychological Science*, 1(3), 337–356.
+- Simonsohn, U., Simmons, J. P. y Nelson, L. D. (2020). Specification curve analysis. *Nature Human Behaviour*, 4, 1208–1214.
+- Steegen, S., Tuerlinckx, F., Gelman, A. y Vanpaemel, W. (2016). Increasing transparency through a multiverse analysis. *Perspectives on Psychological Science*, 11(5), 702–712.
+- van der Laan, M. J. y Rubin, D. (2006). Targeted maximum likelihood learning. *The International Journal of Biostatistics*, 2(1).
+- Vovk, V., Gammerman, A. y Shafer, G. (2005). *Algorithmic learning in a random world*. Springer.
+- Vovk, V. y Wang, R. (2021). E-values: Calibration, combination and applications. *The Annals of Statistics*, 49(3), 1736–1754.
+- Wager, S. y Athey, S. (2018). Estimation and inference of heterogeneous treatment effects using random forests. *Journal of the American Statistical Association*, 113(523), 1228–1242.
+- Wang, R. y Ramdas, A. (2022). False discovery rate control with e-values. *Journal of the Royal Statistical Society, Series B*, 84(3).
+- Winkler, A. M., Ridgway, G. R., Webster, M. A., Smith, S. M. y Nichols, T. E. (2014). Permutation inference for the general linear model. *NeuroImage*, 92, 381–397.

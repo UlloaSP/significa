@@ -1,0 +1,504 @@
+---
+titulo: "Comparar correlaciones: independientes, dependientes solapadas y no solapadas"
+corto: "Comparar correlaciones"
+alias: ["comparing correlations", "Fisher's z test for two correlations", "Steiger's Z", "Williams' t", "test de Hotelling-Williams", "Zou's confidence interval", "cocor"]
+familia: correlacion
+orden: 60
+tipo: paramétrico
+anio: 1921
+autores: "Ronald A. Fisher (transformación z, 1921); Pearson y Filon (1898); Hotelling (1940); Williams (1959); Dunn y Clark (1969); Steiger (1980); Zou (2007)"
+pregunta: "¿Es una correlación distinta de otra, medidas en dos muestras distintas o en la misma muestra?"
+resumen: "Contrasta la igualdad de dos correlaciones de Pearson. Si proceden de muestras independientes basta la diferencia de sus z de Fisher; si se calculan en la misma muestra hay que tener en cuenta la covarianza entre ellas (Williams, Steiger, Hittner y colaboradores). El IC de Zou (2007) para la diferencia es hoy la forma recomendada de reportar el resultado."
+respuesta: "Dos o más variables cuantitativas continuas"
+escala: [continua]
+predictor: "Grupo (correlaciones independientes) o par de variables (correlaciones dependientes)"
+diseno: "Dos muestras independientes, o una muestra con tres variables (una común) o cuatro variables (sin variable común)"
+uso: 2
+usoNota: "Se usa menos de lo que debería: muchos artículos comparan correlaciones a partir de su significación por separado, un error documentado en psicología y neurociencia. El paquete cocor de R ha extendido los métodos adecuados."
+requisitos:
+  - texto: "Identificar bien el diseño: correlaciones independientes, dependientes con una variable común o dependientes sin variable común"
+    critico: true
+    comprobar: "Si las dos correlaciones se calculan con las mismas personas, son dependientes. Si comparten una variable, son solapadas."
+    siFalla: "Tratar correlaciones dependientes como independientes da valores p incorrectos (normalmente demasiado grandes cuando las correlaciones están correlacionadas positivamente)."
+  - texto: "Normalidad bivariante (o multivariante) de las variables en cada muestra"
+    critico: true
+    comprobar: "Diagramas de dispersión por grupo, QQ marginales y atención a colas pesadas; la varianza de la z de Fisher depende de la curtosis."
+    siFalla: "Con colas pesadas o asimetría, el ET de Fisher es incorrecto aun con n grande. Usa bootstrap de la diferencia (percentil o percentil modificado de Wilcox) o compara pendientes con un modelo robusto."
+  - texto: "Observaciones independientes dentro de cada muestra y, en el diseño de grupos, entre muestras"
+    critico: true
+    comprobar: "Por diseño: sin agrupamiento ni medidas repetidas no modeladas."
+    siFalla: "Modelos multinivel o de ecuaciones estructurales que modelen la dependencia."
+  - texto: "Relación lineal entre las variables en cada muestra"
+    critico: true
+    comprobar: "Diagramas de dispersión por grupo o por par de variables."
+    siFalla: "Si la relación es monótona pero no lineal, compara correlaciones de Spearman (con la varianza ajustada de Fieller, Hartley y Pearson) o usa bootstrap."
+  - texto: "Tamaño muestral suficiente para la aproximación normal de la z de Fisher"
+    critico: false
+    comprobar: "Como orientación, al menos 20–30 observaciones por correlación; más si las correlaciones son altas o las distribuciones no normales."
+    siFalla: "Bootstrap o permutación; con n muy pequeño, renunciar a comparar: los IC serán enormes."
+  - texto: "Variabilidad comparable de las variables entre los grupos que se comparan"
+    critico: false
+    comprobar: "Compara las DE de cada variable entre grupos. Una correlación más baja en un grupo con menos rango no indica una relación más débil."
+    siFalla: "Compara pendientes no estandarizadas con un término de interacción en regresión, o corrige por restricción de rango si hay base para ello."
+  - texto: "En el diseño dependiente: datos completos de todas las variables implicadas en las mismas personas"
+    critico: true
+    comprobar: "Las correlaciones deben calcularse con el mismo conjunto de casos (eliminación por lista, no por pares)."
+    siFalla: "Con datos faltantes, estima la matriz de correlaciones por máxima verosimilitud con información completa o imputación múltiple y compara con un modelo de ecuaciones estructurales."
+efecto: "Diferencia r₁ − r₂ con IC 95 % de Zou (2007); q de Cohen = z₁ − z₂ (0.1, 0.3, 0.5 como pequeña, mediana, grande)"
+alternativas: ["pearson", "bootstrap", "permutacion", "regresion-lineal", "heterogeneidad-q"]
+graficas: ["Forest", "Dispersion", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import { correlacionados } from "../../lib/estadistica";
+import Galeria from "../../components/Galeria.astro";
+
+export const asistolia = correlacionados(80, 0.52, 3, 6, 1.5, 1800, 450);
+export const encefalica = correlacionados(95, 0.29, 5, 6, 1.5, 1800, 450);
+
+## Qué pregunta responde
+
+Muchas preguntas de investigación no son «¿hay correlación?», sino «¿es esta correlación mayor que aquella?». Ejemplos:
+
+- **Moderación por grupo.** ¿Es más fuerte la relación entre el tiempo de isquemia fría y el daño del injerto con donantes en asistolia que en muerte encefálica? ¿Se asocia igual de bien una puntuación pronóstica con la evolución en hombres y en mujeres?
+- **Validez incremental o comparativa.** En la misma muestra, ¿se asocia más la estancia tras el trasplante con el MELD-Na que con un índice de fragilidad?
+- **Validez convergente y discriminante.** ¿Correlaciona más una escala con otra que mide el mismo constructo que con una que mide un constructo distinto? Es la lógica de las matrices multirrasgo-multimétodo.
+- **Estabilidad de una relación en el tiempo.** ¿Es igual la correlación entre el nivel valle de tacrolimus y la creatinina al mes y al año del trasplante, en los mismos receptores?
+- **Neurociencia.** ¿Es distinta la correlación entre la activación de una región y una conducta en pacientes y controles?
+
+Hay tres diseños, y cada uno exige un contraste distinto:
+
+1. **Correlaciones independientes**: la misma relación ($r_{XY}$) en dos muestras distintas.
+2. **Dependientes solapadas**: en una muestra, dos correlaciones que comparten una variable, $r_{jk}$ frente a $r_{jh}$.
+3. **Dependientes no solapadas**: en una muestra, dos correlaciones sin variable común, $r_{jk}$ frente a $r_{hm}$ (por ejemplo, la misma relación medida en dos momentos).
+
+## Gráficas habituales
+
+Las gráficas usan dos de los casos del ejemplo resuelto (datos ilustrativos). En el ejemplo A se compara, entre dos muestras independientes, la correlación entre el tiempo de isquemia fría (h) y el pico de AST tras el trasplante (UI/L): 80 injertos de donante en asistolia y 95 de donante en muerte encefálica. En el ejemplo B, en una sola muestra de 120 receptores, se compara la correlación de los días de estancia con el MELD-Na y con un índice de fragilidad hepática, dos correlaciones dependientes que comparten la estancia.
+
+<Dispersion titulo="Isquemia fría y pico de AST por tipo de donante" x={[...asistolia.x, ...encefalica.x]} y={[...asistolia.y, ...encefalica.y]} grupos={[...asistolia.x.map(() => 0), ...encefalica.x.map(() => 1)]} nombresGrupos={["Asistolia", "Muerte encefálica"]} ajuste={false} etiquetaX="Tiempo de isquemia fría (h)" etiquetaY="Pico de AST (UI/L)" pie="Injertos simulados con ρ = 0.52 (asistolia, n = 80) y ρ = 0.29 (muerte encefálica, n = 95). Qué mirar: si la forma de la nube es comparable, si un grupo tiene menos rango en alguna variable y si hay atípicos que sostengan una de las correlaciones." />
+
+La dispersión por grupo es imprescindible antes de comparar: una diferencia de correlaciones causada por un atípico o por un rango restringido se ve aquí y no en ningún estadístico.
+
+<Forest titulo="Correlaciones independientes y su diferencia (ejemplo A)" filas={[{ etiqueta: "Asistolia (n = 80)", est: 0.52, li: 0.339, ls: 0.664 }, { etiqueta: "Muerte encefálica (n = 95)", est: 0.29, li: 0.094, ls: 0.464 }, { etiqueta: "Diferencia (IC de Zou)", est: 0.23, li: -0.021, ls: 0.473, resumen: true }]} referencia={0} etiquetaX="Correlación o diferencia con IC 95 %" pie="Correlación entre isquemia fría y pico de AST en cada tipo de donante, y su diferencia. Cada correlación excluye el cero, pero el IC de la diferencia lo incluye. La lectura correcta se hace en la última fila, no comparando las dos primeras." />
+
+El gráfico de bosque con las dos correlaciones y su diferencia es la forma más honesta de presentar la comparación. Que los IC de las dos correlaciones se solapen **no** implica que la diferencia no sea significativa: dos IC del 95 % pueden solaparse parcialmente con una diferencia significativa. Mira el IC de la diferencia.
+
+<Galeria>
+
+<Forest titulo="Correlaciones dependientes solapadas (ejemplo B)" filas={[{ etiqueta: "MELD-Na – estancia", est: 0.55, li: 0.411, ls: 0.664 }, { etiqueta: "Fragilidad – estancia", est: 0.38, li: 0.215, ls: 0.524 }, { etiqueta: "Diferencia (IC de Zou)", est: 0.17, li: 0.006, ls: 0.337, resumen: true }]} referencia={0} etiquetaX="Correlación o diferencia con IC 95 %" pie="Correlación de los días de estancia con el MELD-Na y con el índice de fragilidad en los mismos 120 receptores. Los IC individuales se solapan mucho, pero la covarianza positiva entre las dos correlaciones estrecha el IC de la diferencia, que excluye por poco el cero." />
+
+<DistribucionNula titulo="Normal estándar bajo H₀ (ejemplo A)" dist="normal" observado={1.798} pie="Distribución del estadístico si la correlación fuera la misma con los dos tipos de donante. Z = 1.80 queda dentro de la región de no rechazo para α = 0.05 bilateral; el valor p es 0.072." />
+
+<DistribucionNula titulo="Distribución t con 117 gl bajo H₀ (t de Williams, ejemplo B)" dist="t" gl={117} observado={2.047} pie="Distribución del estadístico si MELD-Na y fragilidad se correlacionaran igual con la estancia. t = 2.05 cae justo en la región de rechazo; el valor p bilateral es 0.043." />
+
+</Galeria>
+
+## Origen e historia
+
+Pearson y Filon (1898) derivaron las varianzas y covarianzas asintóticas de los coeficientes de correlación muestrales, la base de todos los contrastes para correlaciones dependientes. Su aproximación era poco fiable con muestras pequeñas porque la distribución de $r$ es muy asimétrica cuando $\rho$ se aleja de cero.
+
+Fisher obtuvo la distribución exacta de $r$ en muestras de una normal bivariante (1915) y propuso en 1921 la transformación $z = \operatorname{artanh}(r)$, cuya distribución es casi normal con varianza $1/(n-3)$ sin depender de $\rho$. En *Statistical Methods for Research Workers* (1925) la aplicó a la comparación de dos correlaciones independientes: el contraste que sigue usándose hoy.
+
+El caso dependiente tuvo una historia más accidentada. Hotelling (1940) propuso una t para correlaciones solapadas; Williams (1959) la modificó, y Steiger (1980), en una revisión muy citada en *Psychological Bulletin*, desaconsejó la versión de Hotelling y recomendó la t de Williams y contrastes z basados en la transformación de Fisher con una estimación combinada de la correlación. Dunn y Clark (1969) habían propuesto ya usar la z de Fisher con la covarianza de Pearson y Filon. Siguieron variantes de Meng, Rosenthal y Rubin (1992) para el caso solapado y de Raghunathan, Rosenthal y Rubin (1996) para el no solapado.
+
+Dos trabajos de la década de 2000 cambiaron la práctica recomendada. Hittner, May y Silver (2003) compararon por simulación los contrastes para correlaciones solapadas y propusieron una modificación del test de Dunn y Clark que retrotransforma la media de las $z$ de Fisher. Zou (2007) propuso construir **intervalos de confianza** para la diferencia a partir de los IC de cada correlación, con una buena cobertura en los tres diseños. Diedenhofen y Musch (2015) reunieron todos estos métodos en el paquete `cocor` de R.
+
+## Intuición
+
+Una diferencia entre dos correlaciones es, como cualquier diferencia, señal dividida por ruido. Dos problemas complican el ruido:
+
+1. **La escala de $r$ no es homogénea.** Una diferencia de 0.10 entre 0.85 y 0.95 es mucho más difícil de obtener por azar que entre 0.10 y 0.20, porque la varianza de $r$ es aproximadamente $(1-\rho^2)^2/n$ y se encoge cerca de ±1. La z de Fisher estira la escala para que la varianza sea constante.
+2. **Las correlaciones dependientes covarían.** Si las dos correlaciones se calculan con las mismas personas y comparten una variable, un error de muestreo que infla una tiende a inflar también la otra. La diferencia varía entonces menos de lo que sugeriría sumar sus varianzas, y el contraste que ignora esa covarianza es demasiado conservador. Si la covarianza es negativa ocurre lo contrario.
+
+Todos los contrastes de esta página son variaciones de la misma idea: $(z_1 - z_2)$ dividido por la raíz de $\operatorname{Var}(z_1) + \operatorname{Var}(z_2) - 2\operatorname{Cov}(z_1, z_2)$. Lo que cambia es cómo se estima la covarianza.
+
+## Hipótesis
+
+Para correlaciones independientes, con $\rho_1$ y $\rho_2$ las correlaciones poblacionales de cada grupo:
+
+$$
+H_0: \rho_1 = \rho_2 \qquad \text{frente a} \qquad H_1: \rho_1 \neq \rho_2 \quad (\text{o } \rho_1 > \rho_2, \ \rho_1 < \rho_2)
+$$
+
+Para correlaciones dependientes solapadas, en una sola población:
+
+$$
+H_0: \rho_{jk} = \rho_{jh} \qquad \text{frente a} \qquad H_1: \rho_{jk} \neq \rho_{jh}
+$$
+
+y para no solapadas, $H_0: \rho_{jk} = \rho_{hm}$.
+
+Cuando las correlaciones tienen signos distintos, decide antes si la pregunta es sobre el valor con signo o sobre la magnitud. Comparar $\lvert r \rvert$ exige otro planteamiento.
+
+## Estadístico de contraste
+
+En todo lo que sigue, $z_i = \operatorname{artanh}(r_i) = \tfrac12 \ln\frac{1+r_i}{1-r_i}$. La transformación y su ET se explican en la [r de Pearson](/tests/pearson/).
+
+### 1. Correlaciones independientes (Fisher)
+
+$$
+Z = \frac{z_1 - z_2}{\sqrt{\dfrac{1}{n_1 - 3} + \dfrac{1}{n_2 - 3}}}
+$$
+
+Bajo $H_0$ y normalidad bivariante en cada grupo, $Z$ sigue aproximadamente una normal estándar. Es una aproximación asintótica: el $-3$ corrige el sesgo de la varianza de $z$ en muestras finitas.
+
+Con $k$ grupos, el contraste de homogeneidad es
+
+$$
+\chi^2 = \sum_{i=1}^{k} (n_i - 3)\,(z_i - \bar z_w)^2, \qquad \bar z_w = \frac{\sum (n_i - 3) z_i}{\sum (n_i - 3)}
+$$
+
+con $k-1$ gl: el mismo estadístico que la [Q de Cochran](/tests/heterogeneidad-q/) en un metaanálisis de correlaciones.
+
+### 2. Dependientes solapadas: $r_{jk}$ frente a $r_{jh}$
+
+Sean $j$ la variable común, $k$ y $h$ las otras dos, y $r_{kh}$ la correlación entre estas últimas. Define el determinante de la matriz de correlaciones y la media de las dos correlaciones comparadas:
+
+$$
+\lvert R \rvert = 1 - r_{jk}^2 - r_{jh}^2 - r_{kh}^2 + 2\,r_{jk}\,r_{jh}\,r_{kh}, \qquad \bar r = \frac{r_{jk} + r_{jh}}{2}
+$$
+
+**t de Williams** (forma recomendada por Steiger, 1980), con $n - 3$ gl:
+
+$$
+t = (r_{jk} - r_{jh})\sqrt{\frac{(n-1)(1 + r_{kh})}{2\,\dfrac{n-1}{n-3}\,\lvert R \rvert + \bar r^{\,2}\,(1 - r_{kh})^3}}
+$$
+
+**Z de Steiger (1980)**, basada en Fisher y en la covarianza asintótica de Pearson y Filon evaluada en la correlación combinada:
+
+$$
+\psi = r_{kh}\left(1 - 2\bar r^{\,2}\right) - \tfrac12\,\bar r^{\,2}\left(1 - 2\bar r^{\,2} - r_{kh}^2\right), \qquad c = \frac{\psi}{\left(1 - \bar r^{\,2}\right)^2}
+$$
+
+$$
+Z = \frac{(z_{jk} - z_{jh})\sqrt{n - 3}}{\sqrt{2 - 2c}}
+$$
+
+Aquí $c$ estima la correlación entre $z_{jk}$ y $z_{jh}$ bajo $H_0$. La variante de **Hittner, May y Silver (2003)** es idéntica salvo que $\bar r$ se calcula retrotransformando la media de las $z$: $\bar r = \tanh\!\big((z_{jk} + z_{jh})/2\big)$.
+
+**Meng, Rosenthal y Rubin (1992)** proponen otra forma, con $\bar r^{\,2} = (r_{jk}^2 + r_{jh}^2)/2$, $f = (1 - r_{kh})/\big(2(1 - \bar r^{\,2})\big)$ truncado en 1 y $h = (1 - f\bar r^{\,2})/(1 - \bar r^{\,2})$:
+
+$$
+Z = (z_{jk} - z_{jh})\sqrt{\frac{n-3}{2\,(1 - r_{kh})\,h}}
+$$
+
+Con $n$ moderado y correlaciones no extremas, todos dan resultados muy parecidos.
+
+### 3. Dependientes no solapadas: $r_{jk}$ frente a $r_{hm}$
+
+Hacen falta las seis correlaciones entre las cuatro variables. Con $\bar r = (r_{jk} + r_{hm})/2$, la Z de Steiger (1980) usa
+
+$$
+\psi = \tfrac12\Big[(r_{jh} - \bar r\,r_{kh})(r_{km} - r_{kh}\,\bar r) + (r_{jm} - r_{jh}\,\bar r)(r_{kh} - \bar r\,r_{jh}) + (r_{jh} - r_{jm}\,\bar r)(r_{km} - \bar r\,r_{jm}) + (r_{jm} - \bar r\,r_{km})(r_{kh} - r_{km}\,\bar r)\Big]
+$$
+
+y, como antes, $c = \psi/(1 - \bar r^{\,2})^2$ y $Z = (z_{jk} - z_{hm})\sqrt{n-3}/\sqrt{2 - 2c}$.
+
+### 4. IC de Zou (2007) para la diferencia
+
+Zou construye el IC de $\rho_1 - \rho_2$ combinando los IC de Fisher de cada correlación, $[l_1, u_1]$ y $[l_2, u_2]$, que ya son asimétricos y respetan los límites ±1:
+
+$$
+L = r_1 - r_2 - \sqrt{(r_1 - l_1)^2 + (u_2 - r_2)^2 - 2\,c_{12}\,(r_1 - l_1)(u_2 - r_2)}
+$$
+
+$$
+U = r_1 - r_2 + \sqrt{(u_1 - r_1)^2 + (r_2 - l_2)^2 - 2\,c_{12}\,(u_1 - r_1)(r_2 - l_2)}
+$$
+
+Con muestras independientes $c_{12} = 0$. Con correlaciones solapadas,
+
+$$
+c_{12} = \frac{\left(r_{kh} - \tfrac12 r_{jk} r_{jh}\right)\left(1 - r_{jk}^2 - r_{jh}^2 - r_{kh}^2\right) + r_{kh}^3}{\left(1 - r_{jk}^2\right)\left(1 - r_{jh}^2\right)}
+$$
+
+y con no solapadas,
+
+$$
+c_{12} = \frac{\tfrac12 r_{jk} r_{hm}\left(r_{jh}^2 + r_{jm}^2 + r_{kh}^2 + r_{km}^2\right) + r_{jh} r_{km} + r_{jm} r_{kh} - \left(r_{jk} r_{jh} r_{jm} + r_{jk} r_{kh} r_{km} + r_{jh} r_{kh} r_{hm} + r_{jm} r_{km} r_{hm}\right)}{\left(1 - r_{jk}^2\right)\left(1 - r_{hm}^2\right)}
+$$
+
+Ambas expresiones son la correlación asintótica entre las dos $r$ muestrales (de Pearson y Filon), evaluada en las correlaciones observadas. Si el IC excluye el 0, el contraste bilateral correspondiente rechaza $H_0$ al nivel $\alpha$.
+
+## Requisitos y supuestos en detalle
+
+**Diseño correcto.** Es el error más grave porque no lo delata ningún gráfico. Con correlaciones dependientes positivamente correlacionadas, tratarlas como independientes sobrestima la varianza de la diferencia y el test pierde potencia; con covarianza negativa, el test se vuelve liberal.
+
+**Normalidad.** La varianza $1/(n-3)$ de la z de Fisher se deduce bajo normalidad bivariante. Con distribuciones de colas pesadas y correlaciones no nulas, la varianza real de $z$ suele ser mayor y el contraste de dos correlaciones se vuelve liberal, incluso con muestras grandes: es un error que no desaparece al aumentar $n$, porque depende de la curtosis. Es una diferencia importante con el contraste de $\rho = 0$, que es bastante robusto. Lo mismo ocurre con la heterocedasticidad condicional (que la dispersión de Y cambie con X).
+
+**Linealidad.** La r de Pearson solo mide la parte lineal. Si la forma de la relación difiere entre grupos, comparar $r$ compara cosas distintas.
+
+**Variabilidad comparable.** La correlación depende del rango de las variables en la muestra. Un grupo más homogéneo (por ejemplo, estudiantes admitidos frente a solicitantes) tiene correlaciones menores aunque la relación subyacente sea idéntica. Una diferencia de correlaciones puede ser una diferencia de varianzas, no de relación. Si la pregunta es si cambia la relación, compara pendientes con un término de interacción en una [regresión lineal](/tests/regresion-lineal/).
+
+**Fiabilidad.** Si una de las variables se mide con distinta fiabilidad en los dos grupos, la atenuación será distinta y las correlaciones diferirán aunque la relación entre constructos sea la misma.
+
+## Cómo comprobar los supuestos
+
+- **Diagrama de dispersión por grupo** (o por par de variables) con los dos grupos superpuestos y distinguidos por color: muestra si la forma y la dispersión son comparables.
+- **DE de cada variable por grupo**: si difieren mucho, sospecha de restricción de rango.
+- **Colas y atípicos**: QQ marginales y la dispersión. Un solo punto extremo puede mover una correlación de 0.3 a 0.6 en $n = 30$.
+- **Contrastes de normalidad**: sirven como descripción, no como filtro. Ante colas pesadas, cambia de método en vez de confiar en un valor p alto de Shapiro-Wilk.
+
+## Robustez y qué hacer si fallan
+
+- **No normalidad**: bootstrap de la diferencia de correlaciones (percentil o BCa), remuestreando casos dentro de cada grupo (independientes) o casos completos (dependientes, para conservar la covarianza). Wilcox (2009) propuso un bootstrap percentil modificado para correlaciones independientes con heterocedasticidad.
+- **Atípicos**: comparar correlaciones robustas (por ejemplo, la correlación de porcentaje doblado o la basada en estimadores robustos de covarianza) con bootstrap.
+- **Relaciones monótonas no lineales**: comparar correlaciones de Spearman con la z de Fisher y la varianza $1.06/(n-3)$, o de Kendall con $0.437/(n-4)$ (Fieller, Hartley y Pearson, 1957).
+- **Pregunta sobre pendientes**: regresión con interacción grupo × predictor (correlaciones independientes) o modelos de ecuaciones estructurales con restricciones de igualdad (dependientes; Cheung y Chan, 2004).
+
+## Tamaño del efecto e intervalos
+
+La medida natural es la **diferencia $r_1 - r_2$ con el IC de Zou**: está en la escala que el lector entiende, es asimétrica cuando debe serlo y tiene buena cobertura en simulación (Zou, 2007).
+
+Cohen (1988) propuso como índice $q = z_1 - z_2$, con 0.10, 0.30 y 0.50 como diferencias pequeña, mediana y grande. Es cómodo para la potencia porque la escala $z$ tiene varianza constante, pero no se interpreta tan directamente. Su IC es $q \pm z_{1-\alpha/2}\sqrt{1/(n_1-3) + 1/(n_2-3)}$ en el caso independiente.
+
+No describas el resultado como «la correlación fue significativa en un grupo y no en el otro». Eso no es una comparación: lo que importa es el IC de la diferencia (ver [intervalos de confianza](/conceptos/intervalos-confianza/)).
+
+## Potencia y tamaño muestral
+
+Para correlaciones independientes con grupos iguales, el tamaño por grupo necesario para detectar $q$ es
+
+$$
+n = 2\left(\frac{z_{1-\alpha/2} + z_{1-\beta}}{q}\right)^2 + 3
+$$
+
+Con $\alpha = 0.05$ y potencia 0.80: $q = 0.10$ requiere 1573 por grupo, $q = 0.30$ requiere 178 y $q = 0.50$ requiere 66. Para pasar de $r = 0.29$ a $r = 0.52$ ($q = 0.278$) hacen falta 207 por grupo.
+
+Estas cifras sorprenden: comparar correlaciones exige muestras **mucho mayores** que detectar una correlación distinta de cero. Una correlación de 0.30 se detecta con 85 personas; una diferencia de la misma magnitud en la escala $z$ necesita más del doble por grupo.
+
+En el diseño dependiente la potencia depende también de las correlaciones entre los predictores: cuanto más correlacionadas positivamente estén las dos $r$, menor es la varianza de la diferencia y menos personas se necesitan. Para el ejemplo solapado de esta página ($r_{jk} = 0.55$, $r_{jh} = 0.38$, $r_{kh} = 0.42$) la aproximación con la varianza de Steiger da unas 228 personas para una potencia del 80 %. Para diseños complejos, lo más fiable es simular (ver [potencia](/conceptos/potencia/)).
+
+## Ejemplo resuelto
+
+Los tres diseños con datos resumidos (correlaciones y tamaños muestrales), que es como suelen hacerse estas comparaciones.
+
+### A. Correlaciones independientes
+
+Correlación entre el tiempo de isquemia fría (h) y el pico de AST tras el trasplante (UI/L): $r_1 = 0.52$ en 80 injertos de donante en asistolia y $r_2 = 0.29$ en 95 injertos de donante en muerte encefálica. Datos ilustrativos.
+
+**Paso 1. Transformar.** $z_1 = \operatorname{artanh}(0.52) = 0.5763$; $z_2 = \operatorname{artanh}(0.29) = 0.2986$.
+
+**Paso 2. ET de la diferencia.** $1/77 + 1/92 = 0.012987 + 0.010870 = 0.023856$; $\sqrt{0.023856} = 0.15446$.
+
+**Paso 3. Estadístico.** $Z = (0.5763 - 0.2986)/0.15446 = 0.2778/0.15446 = 1.798$. [Valor p](/conceptos/valor-p/) bilateral: 0.072.
+
+**Paso 4. IC de cada correlación.** Asistolia: $[0.339;\ 0.664]$. Muerte encefálica: $[0.094;\ 0.464]$.
+
+**Paso 5. IC de Zou.** $r_1 - r_2 = 0.23$.
+
+$$
+L = 0.23 - \sqrt{(0.520 - 0.339)^2 + (0.464 - 0.290)^2} = 0.23 - \sqrt{0.03276 + 0.03042} = 0.23 - 0.2513 = -0.021
+$$
+
+$$
+U = 0.23 + \sqrt{(0.664 - 0.520)^2 + (0.290 - 0.094)^2} = 0.23 + \sqrt{0.02070 + 0.03844} = 0.23 + 0.2432 = 0.473
+$$
+
+**Interpretación.** La correlación es mayor en los injertos de asistolia, pero la diferencia no es estadísticamente significativa: $Z = 1.80$, $p = 0.072$, diferencia 0.23 con IC 95 % $[-0.02;\ 0.47]$. Los datos son compatibles tanto con una diferencia nula como con una muy grande. Nótese que **ambas** correlaciones son significativas por separado; decir que «la relación existe con los dos tipos de donante» es correcto, pero no dice nada sobre si difieren.
+
+### B. Dependientes solapadas
+
+En 120 receptores: correlación de los días de estancia tras el trasplante ($j$) con el MELD-Na previo ($k$), $r_{jk} = 0.55$, y con un índice de fragilidad hepática medido en la evaluación ($h$), $r_{jh} = 0.38$. Los dos predictores correlacionan $r_{kh} = 0.42$. Datos ilustrativos.
+
+**Paso 1. Determinante.** $\lvert R \rvert = 1 - 0.3025 - 0.1444 - 0.1764 + 2(0.55)(0.38)(0.42) = 0.3767 + 0.17556 = 0.55226$. Media: $\bar r = 0.465$.
+
+**Paso 2. t de Williams.** Numerador dentro de la raíz: $(119)(1.42) = 168.98$. Denominador: $2(119/117)(0.55226) + 0.465^2(0.58)^3 = 1.12340 + 0.04219 = 1.16559$.
+
+$$
+t = 0.17\sqrt{168.98/1.16559} = 0.17 \times 12.0405 = 2.047, \qquad \text{gl} = 117, \quad p = 0.043
+$$
+
+**Paso 3. Z de Steiger.** $\bar r^{\,2} = 0.216225$; $\psi = 0.42(1 - 0.43245) - 0.5(0.216225)(1 - 0.43245 - 0.1764) = 0.238371 - 0.042288 = 0.196083$; $c = 0.196083/(1 - 0.216225)^2 = 0.196083/0.614303 = 0.3192$. Con $z_{jk} = 0.6184$ y $z_{jh} = 0.4001$:
+
+$$
+Z = \frac{0.2183\sqrt{117}}{\sqrt{2 - 0.6384}} = \frac{0.2183 \times 10.8167}{1.1669} = 2.024, \qquad p = 0.043
+$$
+
+La variante de Hittner et al. ($\bar r = \tanh(0.5092) = 0.4693$) da $Z = 2.021$, $p = 0.043$, y la de Meng et al. $Z = 2.018$, $p = 0.044$.
+
+**Paso 4. IC de Zou.** IC de Fisher: $r_{jk}$, $[0.411;\ 0.664]$; $r_{jh}$, $[0.215;\ 0.524]$. Correlación entre ambas: $c_{12} = 0.3233$.
+
+$$
+L = 0.17 - \sqrt{0.1387^2 + 0.1436^2 - 2(0.3233)(0.1387)(0.1436)} = 0.17 - 0.1643 = 0.006
+$$
+
+$$
+U = 0.17 + \sqrt{0.1138^2 + 0.1646^2 - 2(0.3233)(0.1138)(0.1646)} = 0.17 + 0.1671 = 0.337
+$$
+
+**Paso 5. El error de tratarlas como independientes.** $Z = 0.2183/\sqrt{2/117} = 1.670$, $p = 0.095$. Ignorar la covarianza positiva entre las dos correlaciones convierte un resultado significativo en uno no significativo.
+
+**Interpretación.** El MELD-Na se correlaciona con la estancia más que el índice de fragilidad: diferencia 0.17, IC 95 % $[0.01;\ 0.34]$, $t(117) = 2.05$, $p = 0.043$. El límite inferior roza el cero; la ventaja podría ser pequeña.
+
+### C. Dependientes no solapadas
+
+En 150 receptores, correlación entre el nivel valle de tacrolimus y la creatinina sérica al mes ($r_{12} = 0.60$) y al año ($r_{34} = 0.45$) del trasplante. Las correlaciones cruzadas son: valle al mes con valle al año 0.70, valle al mes con creatinina al año 0.40, creatinina al mes con valle al año 0.38 y creatinina al mes con creatinina al año 0.65. Datos ilustrativos.
+
+Con $\bar r = 0.525$, $\psi = 0.2219$ y $c = 0.4229$: $Z = (0.6931 - 0.4847)\sqrt{147}/\sqrt{2 - 0.8457} = 2.352$, $p = 0.019$. El IC de Zou ($c_{12} = 0.4279$) para la diferencia de 0.15 es $[0.025;\ 0.279]$: la asociación entre el valle y la creatinina es más débil al año que al mes.
+
+## Código
+
+No hay una función estándar en `scipy` para estos contrastes; el código Python implementa las fórmulas de esta página. En R, el paquete `cocor` reúne todos los métodos.
+
+<Codigo titulo="Reproducir los tres ejemplos">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy
+import numpy as np
+from scipy import stats
+
+Z975 = stats.norm.ppf(0.975)
+
+def ic_fisher(r, n):
+    z, et = np.arctanh(r), 1 / np.sqrt(n - 3)
+    return np.tanh(z - Z975 * et), np.tanh(z + Z975 * et)
+
+def ic_zou(r1, r2, ic1, ic2, c=0.0):
+    (l1, u1), (l2, u2) = ic1, ic2
+    L = r1 - r2 - np.sqrt((r1 - l1)**2 + (u2 - r2)**2 - 2 * c * (r1 - l1) * (u2 - r2))
+    U = r1 - r2 + np.sqrt((u1 - r1)**2 + (r2 - l2)**2 - 2 * c * (u1 - r1) * (r2 - l2))
+    return L, U
+
+# --- A. Independientes (Fisher) ---
+r1, n1, r2, n2 = 0.52, 80, 0.29, 95
+Z = (np.arctanh(r1) - np.arctanh(r2)) / np.sqrt(1 / (n1 - 3) + 1 / (n2 - 3))
+print(Z, 2 * stats.norm.sf(abs(Z)))                        # 1.7984  0.0721
+print(ic_zou(r1, r2, ic_fisher(r1, n1), ic_fisher(r2, n2)))  # (-0.0213, 0.4732)
+
+# --- B. Dependientes solapadas: r_jk frente a r_jh ---
+n, rjk, rjh, rkh = 120, 0.55, 0.38, 0.42
+detR = 1 - rjk**2 - rjh**2 - rkh**2 + 2 * rjk * rjh * rkh
+rm = (rjk + rjh) / 2
+t = (rjk - rjh) * np.sqrt((n - 1) * (1 + rkh) /
+                          (2 * (n - 1) / (n - 3) * detR + rm**2 * (1 - rkh)**3))
+print(t, 2 * stats.t.sf(abs(t), n - 3))                    # Williams: 2.0469  0.0429
+
+def z_steiger_solapadas(rjk, rjh, rkh, n, rm):
+    psi = rkh * (1 - 2 * rm**2) - 0.5 * rm**2 * (1 - 2 * rm**2 - rkh**2)
+    c = psi / (1 - rm**2)**2
+    z = (np.arctanh(rjk) - np.arctanh(rjh)) * np.sqrt(n - 3) / np.sqrt(2 - 2 * c)
+    return z, 2 * stats.norm.sf(abs(z))
+
+print(z_steiger_solapadas(rjk, rjh, rkh, n, rm))           # Steiger: 2.0238  0.0430
+rm_h = np.tanh((np.arctanh(rjk) + np.arctanh(rjh)) / 2)
+print(z_steiger_solapadas(rjk, rjh, rkh, n, rm_h))         # Hittner: 2.0207  0.0433
+
+c12 = ((rkh - 0.5 * rjk * rjh) * (1 - rjk**2 - rjh**2 - rkh**2) + rkh**3) / \
+      ((1 - rjk**2) * (1 - rjh**2))
+print(c12, ic_zou(rjk, rjh, ic_fisher(rjk, n), ic_fisher(rjh, n), c12))
+# 0.3233  (0.0058, 0.3371)
+
+# --- C. Dependientes no solapadas: r12 frente a r34 ---
+n = 150
+r12, r34, r13, r14, r23, r24 = 0.60, 0.45, 0.70, 0.40, 0.38, 0.65
+rm = (r12 + r34) / 2
+psi = 0.5 * ((r13 - rm * r23) * (r24 - r23 * rm) + (r14 - r13 * rm) * (r23 - rm * r13)
+             + (r13 - r14 * rm) * (r24 - rm * r14) + (r14 - rm * r24) * (r23 - r24 * rm))
+c = psi / (1 - rm**2)**2
+Z = (np.arctanh(r12) - np.arctanh(r34)) * np.sqrt(n - 3) / np.sqrt(2 - 2 * c)
+print(Z, 2 * stats.norm.sf(abs(Z)))                        # Steiger: 2.3523  0.0187
+c12 = (0.5 * r12 * r34 * (r13**2 + r14**2 + r23**2 + r24**2) + r13 * r24 + r14 * r23
+       - (r12 * r13 * r14 + r12 * r23 * r24 + r13 * r23 * r34 + r14 * r24 * r34)) / \
+      ((1 - r12**2) * (1 - r34**2))
+print(ic_zou(r12, r34, ic_fisher(r12, n), ic_fisher(r34, n), c12))  # (0.0255, 0.2792)
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages("cocor")
+library(cocor)
+
+# A. Independientes
+cocor.indep.groups(r1.jk = 0.52, r2.hm = 0.29, n1 = 80, n2 = 95,
+                   test = c("fisher1925", "zou2007"))
+# fisher1925: z = 1.7984, p = 0.0721
+# zou2007: IC 95 % -0.0213 0.4732
+
+# B. Dependientes solapadas (j = estancia, k = MELD-Na, h = fragilidad)
+cocor.dep.groups.overlap(r.jk = 0.55, r.jh = 0.38, r.kh = 0.42, n = 120,
+                         test = c("williams1959", "steiger1980",
+                                  "meng1992", "hittner2003", "zou2007"))
+# williams1959: t = 2.0469, df = 117, p = 0.0429
+# steiger1980:  z = 2.0238, p = 0.0430
+# zou2007: IC 95 % 0.0058 0.3371
+
+# C. Dependientes no solapadas (j, k = valle y creatinina al mes; h, m = al año)
+cocor.dep.groups.nonoverlap(r.jk = 0.60, r.hm = 0.45,
+                            r.jh = 0.70, r.jm = 0.40, r.kh = 0.38, r.km = 0.65,
+                            n = 150, test = c("steiger1980", "zou2007"))
+# steiger1980: z = 2.3523, p = 0.0187
+# zou2007: IC 95 % 0.0255 0.2792
+
+# Con datos brutos, cocor() acepta una fórmula, p. ej.:
+# cocor(~ estancia + meldna | estancia + fragilidad, datos)
+```
+
+</Fragment>
+</Codigo>
+
+Los valores comentados en el bloque de R son los que producen las fórmulas de esta página, verificadas en Python; `cocor` implementa esas mismas fórmulas, aunque puede presentar los resultados con otro formato y redondeo.
+
+## Cómo reportarlo
+
+> **Independientes.** La correlación entre el tiempo de isquemia fría y el pico de AST fue mayor en los injertos de donante en asistolia, $r(78) = .52$, IC 95 % $[.34, .66]$, que en los de muerte encefálica, $r(93) = .29$, IC 95 % $[.09, .46]$, pero la diferencia no fue estadísticamente significativa, $\Delta r = .23$, IC 95 % $[-.02, .47]$ (Zou, 2007), $z = 1.80$, $p = .072$ (test de Fisher).
+
+> **Dependientes solapadas.** El MELD-Na correlacionó más con los días de estancia ($r = .55$) que el índice de fragilidad ($r = .38$; correlación entre ambos $r = .42$, $n = 120$), $\Delta r = .17$, IC 95 % $[.01, .34]$, $t(117) = 2.05$, $p = .043$ (t de Williams).
+
+No omitas: el diseño (independiente o dependiente, solapado o no), el contraste usado, las correlaciones auxiliares en el caso dependiente ($r_{kh}$ o las cuatro cruzadas), los tamaños muestrales y el IC de la diferencia.
+
+## Errores frecuentes
+
+- **Comparar significaciones en vez de correlaciones.** «La correlación fue significativa en pacientes ($p = .01$) pero no en controles ($p = .20$)» no demuestra que difieran. Gelman y Stern (2006) lo resumieron en su título: la diferencia entre «significativo» y «no significativo» no es en sí misma significativa. Nieuwenhuis, Forstmann y Wagenmakers (2011) encontraron este error en aproximadamente la mitad de los artículos de neurociencia que hacían ese tipo de comparación.
+- **Tratar correlaciones dependientes como independientes.** Se pierde (o se gana indebidamente) precisión, como muestra el ejemplo B.
+- **Restar las $r$ en bruto y usar un ET ingenuo.** La varianza de $r$ depende de $\rho$; hay que trabajar en la escala $z$ o con el IC de Zou.
+- **Usar la t de Hotelling (1940)** para correlaciones solapadas: Steiger (1980) desaconsejó su uso en favor de la t de Williams.
+- **Interpretar una diferencia de correlaciones como diferencia de relación** cuando los grupos difieren en varianza o en fiabilidad. Compara pendientes si la pregunta es sobre la relación.
+- **Ignorar la no normalidad.** El contraste de dos correlaciones es mucho menos robusto que el de una correlación frente a cero. Con colas pesadas, usa bootstrap.
+- **Leer el solapamiento de los IC individuales.** Que dos IC del 95 % se solapen no implica que la diferencia no sea significativa al 5 %.
+- **Muestras insuficientes.** Comparar correlaciones requiere muestras de cientos de personas para diferencias moderadas; con 30 por grupo, casi cualquier resultado es compatible con todo.
+
+## Variantes, extensiones y estado del arte
+
+- **Intervalos de confianza de Zou** para los tres diseños, recomendados por encima de los contrastes porque informan de la magnitud y de la precisión.
+- **Bootstrap.** El bootstrap percentil de la diferencia, remuestreando casos completos, respeta automáticamente la dependencia entre correlaciones y no requiere normalidad. Wilcox (2009) estudió versiones modificadas para heterocedasticidad.
+- **Más de dos correlaciones.** El contraste $\chi^2$ de homogeneidad de las $z$ de Fisher para $k$ grupos independientes; para matrices completas de correlaciones en dos grupos, el test de Jennrich (1970).
+- **Modelos de ecuaciones estructurales.** Permiten contrastar igualdades entre correlaciones (dependientes o de distintos grupos) con restricciones, manejar datos faltantes por máxima verosimilitud y modelar variables latentes para eliminar la atenuación por error de medida (Cheung y Chan, 2004).
+- **Metaanálisis de correlaciones.** Cuando las correlaciones vienen de muchos estudios, la comparación se convierte en un análisis de moderadores sobre las $z$ de Fisher, con la [Q de Cochran](/tests/heterogeneidad-q/) y metarregresión.
+- **Correlaciones de rangos.** Comparación de correlaciones de [Spearman](/tests/spearman/) o de [Kendall](/tests/kendall/) con las varianzas de Fieller, Hartley y Pearson (1957), o con bootstrap.
+- **Comparación de AUC.** El análogo para curvas ROC es el test de [DeLong](/tests/delong/), que también distingue entre curvas independientes y correlacionadas.
+
+## Uso en la literatura
+
+Los contrastes para correlaciones dependientes aparecen sobre todo en psicología (validez incremental, validez convergente y discriminante, estabilidad de relaciones entre momentos) y en psicometría. La comparación de correlaciones independientes es habitual en estudios de invarianza entre grupos (sexo, cultura, edad) y en neurociencia (relaciones cerebro-conducta en pacientes frente a controles).
+
+La revisión de Steiger (1980) fue durante décadas la referencia estándar; el artículo de Zou (2007) y el paquete `cocor` (Diedenhofen y Musch, 2015) han extendido el uso de IC para la diferencia. Las críticas metodológicas más citadas se centran en la práctica de comparar significaciones por separado (Gelman y Stern, 2006; Nieuwenhuis et al., 2011), que sigue siendo frecuente.
+
+## Referencias
+
+- Cheung, M. W.-L. y Chan, W. (2004). Testing dependent correlation coefficients via structural equation modeling. *Organizational Research Methods, 7*(2), 206–223.
+- Cohen, J. (1988). *Statistical power analysis for the behavioral sciences* (2.ª ed.). Erlbaum.
+- Diedenhofen, B. y Musch, J. (2015). cocor: A comprehensive solution for the statistical comparison of correlations. *PLoS ONE, 10*(4), e0121945.
+- Dunn, O. J. y Clark, V. (1969). Correlation coefficients measured on the same individuals. *Journal of the American Statistical Association, 64*(325), 366–377.
+- Fieller, E. C., Hartley, H. O. y Pearson, E. S. (1957). Tests for rank correlation coefficients. I. *Biometrika, 44*(3/4), 470–481.
+- Fisher, R. A. (1915). Frequency distribution of the values of the correlation coefficient in samples from an indefinitely large population. *Biometrika, 10*(4), 507–521.
+- Fisher, R. A. (1921). On the «probable error» of a coefficient of correlation deduced from a small sample. *Metron, 1*, 3–32.
+- Fisher, R. A. (1925). *Statistical methods for research workers*. Oliver and Boyd.
+- Gelman, A. y Stern, H. (2006). The difference between «significant» and «not significant» is not itself statistically significant. *The American Statistician, 60*(4), 328–331.
+- Hittner, J. B., May, K. y Silver, N. C. (2003). A Monte Carlo evaluation of tests for comparing dependent correlations. *The Journal of General Psychology, 130*(2), 149–168.
+- Hotelling, H. (1940). The selection of variates for use in prediction with some comments on the general problem of nuisance parameters. *The Annals of Mathematical Statistics, 11*(3), 271–283.
+- Jennrich, R. I. (1970). An asymptotic χ² test for the equality of two correlation matrices. *Journal of the American Statistical Association, 65*(330), 904–912.
+- Meng, X.-L., Rosenthal, R. y Rubin, D. B. (1992). Comparing correlated correlation coefficients. *Psychological Bulletin, 111*(1), 172–175.
+- Nieuwenhuis, S., Forstmann, B. U. y Wagenmakers, E.-J. (2011). Erroneous analyses of interactions in neuroscience: A problem of significance. *Nature Neuroscience, 14*(9), 1105–1107.
+- Pearson, K. y Filon, L. N. G. (1898). Mathematical contributions to the theory of evolution. IV. On the probable errors of frequency constants and on the influence of random selection on variation and correlation. *Philosophical Transactions of the Royal Society of London, Series A, 191*, 229–311.
+- Raghunathan, T. E., Rosenthal, R. y Rubin, D. B. (1996). Comparing correlated but nonoverlapping correlations. *Psychological Methods, 1*(2), 178–183.
+- Steiger, J. H. (1980). Tests for comparing elements of a correlation matrix. *Psychological Bulletin, 87*(2), 245–251.
+- Wilcox, R. R. (2009). Comparing Pearson correlations: Dealing with heteroscedasticity and nonnormality. *Communications in Statistics – Simulation and Computation, 38*(10), 2220–2234.
+- Williams, E. J. (1959). The comparison of regression variables. *Journal of the Royal Statistical Society, Series B, 21*(2), 396–399.
+- Zou, G. Y. (2007). Toward using confidence intervals to compare correlations. *Psychological Methods, 12*(4), 399–413.

@@ -1,0 +1,73 @@
+---
+import Base from "../../layouts/Base.astro";
+import { conceptosPorSeccion, url } from "../../lib/catalogo";
+
+const secciones = await conceptosPorSeccion();
+const intro = {
+  fundamentos: "Lo que hace falta para leer cualquier página de test: qué es una hipótesis, qué significa el valor p, qué son la potencia y el tamaño del efecto.",
+  decisiones: "Cómo decidir y comunicar bien: supuestos, multiplicidad, pruebas diagnósticas, verosimilitud, enfoque bayesiano, robustez y reporte.",
+  panorama: "De dónde viene todo esto, qué se usa de verdad en las revistas y hacia dónde va la disciplina.",
+};
+---
+<Base titulo="Conceptos" seccion="conceptos" descripcion="Los conceptos de la inferencia estadística explicados desde cero hasta nivel avanzado.">
+  <main id="contenido" class="conceptos">
+    <h1 class="visualmente-oculto">Conceptos</h1>
+    {secciones.map((s) => (
+      <section>
+        <h2>{s.nombre}</h2>
+        <p class="sec-intro">{intro[s.clave]}</p>
+        <dl class="lista">
+          {s.conceptos.map((c) => (
+            <div>
+              <dt><a href={url(`/conceptos/${c.id}/`)}>{c.data.titulo}</a></dt>
+              <dd>{c.data.resumen}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    ))}
+  </main>
+</Base>
+
+<style>
+  .conceptos {
+    padding: 0.5rem var(--margen) 3rem;
+  }
+  .conceptos h2 {
+    margin-top: 2.2rem;
+  }
+  .visualmente-oculto {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .sec-intro {
+    color: var(--tinta-suave);
+    max-width: 44rem;
+  }
+  .lista div {
+    display: grid;
+    grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+    gap: 1.5rem;
+    padding: 0.8rem 0;
+    border-bottom: 1px solid var(--reticula-fuerte);
+  }
+  .lista dt {
+    font-family: var(--f-titulo);
+    font-weight: 650;
+    font-size: var(--t-m);
+  }
+  .lista dd {
+    margin: 0;
+    font-size: var(--t-m);
+  }
+  @media (max-width: 640px) {
+    .lista div {
+      grid-template-columns: 1fr;
+      gap: 0.2rem;
+    }
+  }
+</style>

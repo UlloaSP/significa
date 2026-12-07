@@ -1,0 +1,350 @@
+---
+titulo: "Intervalos de confianza"
+corto: "Intervalos de confianza"
+seccion: fundamentos
+orden: 70
+resumen: "Qué garantiza exactamente un intervalo de confianza y qué no, cómo se construye a partir de un pivote o invirtiendo un test, los intervalos para medias, proporciones, diferencias y razones, de qué depende su anchura, en qué se diferencia de los intervalos de credibilidad y de predicción y cómo leer el solapamiento entre intervalos."
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import { normal, media, de, qt } from "../../lib/estadistica";
+
+export const t24 = qt(0.975, 24);
+export const ic20 = Array.from({ length: 20 }, (_, i) => {
+  const v = normal(25, 50, 10, 101 + i);
+  const m = media(v);
+  const e = (t24 * de(v)) / 5;
+  return { etiqueta: `Muestra ${i + 1}`, est: m, li: m - e, ls: m + e };
+});
+
+Un contraste de hipótesis responde a una pregunta de sí o no sobre un valor concreto del parámetro. Un intervalo de confianza (IC) responde a una pregunta más útil: ¿qué valores del parámetro son compatibles con los datos? Da a la vez una estimación, su precisión y, de regalo, el resultado de todos los contrastes posibles. Por eso las guías de publicación (APA, CONSORT, ICMJE) piden informar intervalos junto a los valores p o en su lugar. Esta página explica qué garantiza un IC, cómo se construye y cómo se lee.
+
+## Definición frecuentista exacta
+
+<Nota tipo="definicion">
+Un **intervalo de confianza de nivel $1 - \alpha$** para un parámetro $\theta$ es un par de estadísticos $L(X)$ y $U(X)$, funciones de los datos, tales que
+$$
+P_\theta\big(L(X) \le \theta \le U(X)\big) \ge 1 - \alpha \quad \text{para todo valor posible de } \theta .
+$$
+La probabilidad se refiere a los **extremos**, que son aleatorios porque dependen de la muestra; el parámetro $\theta$ es fijo.
+</Nota>
+
+La definición, debida a Neyman (1937), describe una propiedad del **procedimiento**: si se repitiera el estudio muchas veces y en cada repetición se calculara el intervalo con el mismo método, el 95 % de esos intervalos contendría el valor verdadero. A esa proporción a largo plazo se le llama **cobertura**. Un método es exacto si su cobertura es exactamente $1 - \alpha$, conservador si es mayor y liberal si es menor.
+
+La figura lo muestra con datos simulados: 20 muestras de 25 receptores de trasplante hepático, cuyo filtrado glomerular estimado (FGe) a los 12 meses sigue en la población una normal con media 50 y DE 10 mL/min/1.73 m², y el IC 95 % del FGe medio calculado en cada una. Los intervalos cambian de posición y de anchura de una muestra a otra. Diecinueve contienen la media verdadera; uno (la muestra 3) no la contiene. Es lo esperable: con un procedimiento del 95 %, en promedio 1 de cada 20 intervalos falla.
+
+<Forest titulo="20 intervalos de confianza al 95 % del mismo FGe medio" filas={ic20} referencia={50} etiquetaX="FGe medio (mL/min/1.73 m²) con IC 95 %" simulado pie="Línea vertical: FGe medio verdadero de la población (50 mL/min/1.73 m²). Cada fila es una muestra independiente de 25 receptores. La muestra 3 produce un intervalo que no cubre el valor real. En la práctica solo se observa una fila y no se sabe si es de las que cubren." />
+
+Una vez calculado con unos datos concretos, el intervalo es un par de números, por ejemplo $[5.34,\ 6.50]$. El parámetro está dentro o no lo está; no hay nada aleatorio que pueda tener probabilidad 0.95. El 95 % califica al método, no a este intervalo.
+
+## La interpretación errónea habitual
+
+La lectura más común, "hay un 95 % de probabilidad de que el valor verdadero esté entre 5.34 y 6.50", es incorrecta en el marco frecuentista. Asigna una probabilidad al parámetro, cosa que solo tiene sentido en el marco bayesiano y con una distribución a priori (ver más abajo los intervalos de credibilidad).
+
+Hoekstra y colaboradores (2014) presentaron a estudiantes e investigadores seis afirmaciones falsas sobre un IC (entre ellas, la anterior y "si se repitiera el experimento, el 95 % de las veces la media caería en este intervalo"). La mayoría de los participantes aceptó varias de ellas, y los investigadores no lo hicieron mejor que los estudiantes. Morey y colaboradores (2016) mostraron, con ejemplos construidos, que un IC del 95 % puede contener valores imposibles o ser casi seguro de contener el parámetro, lo que muestra que el 95 % no es una medida de la plausibilidad de un intervalo concreto.
+
+Lo que sí puede decirse de un intervalo concreto:
+
+- "El intervalo se obtuvo con un procedimiento que, en el 95 % de las muestras, contiene el valor verdadero."
+- "Los valores dentro del intervalo son compatibles con los datos al nivel 0.05: un contraste de cualquiera de ellos como hipótesis nula daría $p \gt 0.05$." Es la dualidad con los contrastes (ver [hipótesis](/conceptos/hipotesis/)), y la base de la propuesta de llamarlos **intervalos de compatibilidad** (Amrhein, Greenland y McShane, 2019).
+- "La anchura indica la precisión de la estimación." Un intervalo estrecho dice que el estudio estimó el parámetro con precisión; uno ancho, que los datos son compatibles con valores muy distintos.
+
+<Nota tipo="cuidado">
+Tampoco es cierto que el IC 95 % contenga el 95 % de los **datos** (eso sería un intervalo de tolerancia) ni que una nueva media muestral caiga en él con probabilidad 0.95. La probabilidad de que la media de una réplica caiga dentro del IC 95 % del estudio original es, en promedio, de un 83 % (Cumming y Maillardet, 2006).
+</Nota>
+
+## Construcción de un intervalo
+
+### Por pivote
+
+Un **pivote** es una función de los datos y del parámetro cuya distribución es conocida y no depende de ningún parámetro desconocido. Para la media de una población normal:
+
+$$
+T = \frac{\bar{X} - \mu}{S/\sqrt{n}} \sim t_{n-1} .
+$$
+
+Como la distribución de $T$ no depende de $\mu$ ni de $\sigma$, se puede escribir
+
+$$
+P\left(-t_{1-\alpha/2,\,n-1} \le \frac{\bar{X} - \mu}{S/\sqrt{n}} \le t_{1-\alpha/2,\,n-1}\right) = 1 - \alpha,
+$$
+
+y despejar $\mu$ dentro de la desigualdad:
+
+$$
+P\left(\bar{X} - t_{1-\alpha/2,\,n-1}\frac{S}{\sqrt{n}} \le \mu \le \bar{X} + t_{1-\alpha/2,\,n-1}\frac{S}{\sqrt{n}}\right) = 1 - \alpha .
+$$
+
+La mayoría de los IC de la forma "estimación $\pm$ valor crítico $\times$ ET" salen de un pivote exacto o aproximado. El término $t_{1-\alpha/2}\cdot\operatorname{ET}$ se llama **margen de error**.
+
+### Por inversión de un test
+
+Cuando no hay pivote, se usa la dualidad con los contrastes: el intervalo es el conjunto de todos los valores $\theta_0$ que un test de nivel $\alpha$ **no** rechazaría,
+
+$$
+\operatorname{IC}_{1-\alpha} = \{\theta_0 : p(\theta_0) \gt \alpha\} .
+$$
+
+Si el test tiene nivel $\alpha$ para todo $\theta_0$, el intervalo tiene cobertura de al menos $1 - \alpha$. Es el método más general: funciona con tests exactos discretos, con tests de permutación y con estadísticos complicados. Dos ejemplos importantes:
+
+- El **intervalo de Clopper-Pearson** para una proporción invierte el [test binomial exacto](/tests/binomial-exacto/): sus extremos son los valores $\pi_0$ para los que el valor p unilateral vale exactamente $\alpha/2$.
+- El **intervalo de Wilson** invierte el test score (la z con el ET calculado bajo $H_0$).
+
+### Otros métodos
+
+- **Verosimilitud perfil**: el conjunto de valores con $2[\ell(\hat{\theta}) - \ell(\theta_0)] \le \chi^2_{1,\,1-\alpha}$, que invierte el test de cociente de verosimilitudes. Se comporta mejor que el IC de Wald con muestras pequeñas o parámetros cerca del borde (ver [Wald, RV y score](/tests/wald-rv-score/)).
+- **Bootstrap**: percentil, BCa o percentil-t, a partir de la distribución de remuestreo del estimador (ver [bootstrap](/tests/bootstrap/)).
+- **Distribuciones no centrales**: para tamaños del efecto como la $d$ de Cohen o la $\eta^2$, se invierte el estadístico t o F en su parámetro de no centralidad (ver [tamaños del efecto](/conceptos/tamano-efecto/)).
+
+## Intervalos para los parámetros habituales
+
+### Media de una población
+
+Se miden los niveles de glucosa en ayunas (mmol/L) de 10 receptores de trasplante hepático tratados con tacrolimus, un fármaco asociado a la diabetes postrasplante (datos ilustrativos):
+
+5.2, 6.1, 4.8, 7.3, 5.9, 6.4, 5.0, 6.8, 5.5, 6.2.
+
+$\bar{x} = 5.92$, $s = 0.804$, $\operatorname{ET} = 0.804/\sqrt{10} = 0.254$, $t_{0.975,\,9} = 2.262$. Margen de error: $2.262 \times 0.254 = 0.575$.
+
+$$
+\operatorname{IC}_{95\%} = 5.92 \pm 0.575 = [5.34,\ 6.50] .
+$$
+
+El intervalo supone observaciones independientes y una distribución de la media aproximadamente normal. Con $n$ pequeño eso exige que la población no esté muy lejos de la normal; con $n$ grande, el [teorema central del límite](/conceptos/distribuciones-muestrales/) ayuda, aunque con datos asimétricos la cobertura de cada cola puede desequilibrarse.
+
+### Proporción
+
+De $n = 20$ receptores, $x = 7$ presentan rechazo agudo celular en el primer año ($\hat{p} = 0.35$). Hay muchos métodos, y la diferencia entre ellos es importante con $n$ pequeño o proporciones extremas:
+
+<div className="tabla-desplazable">
+
+| Método | Fórmula o principio | IC 95 % para 7/20 |
+|---|---|---|
+| Wald | $\hat{p} \pm z\sqrt{\hat{p}(1-\hat{p})/n}$ | [0.141, 0.559] |
+| Wilson (score) | Invierte el test z con varianza bajo $H_0$ | [0.181, 0.567] |
+| Agresti-Coull | Wald tras sumar $z^2/2$ éxitos y $z^2/2$ fracasos | [0.180, 0.568] |
+| Jeffreys | Cuantiles de una beta($x + 1/2$, $n - x + 1/2$) | [0.172, 0.568] |
+| Clopper-Pearson (exacto) | Invierte el test binomial exacto | [0.154, 0.592] |
+
+</div>
+
+Brown, Cai y DasGupta (2001) mostraron que el intervalo de Wald, el que aparece en casi todos los manuales introductorios, tiene una cobertura errática y a menudo muy inferior a la nominal, incluso con $n$ moderado. La tabla muestra su cobertura real con $n = 20$ para distintas proporciones verdaderas:
+
+<div className="tabla-desplazable">
+
+| $\pi$ verdadera | 0.05 | 0.10 | 0.20 | 0.35 | 0.50 |
+|---|---|---|---|---|---|
+| Wald | 0.639 | 0.876 | 0.921 | 0.936 | 0.959 |
+| Wilson | 0.925 | 0.957 | 0.956 | 0.968 | 0.959 |
+| Clopper-Pearson | 0.984 | 0.989 | 0.978 | 0.968 | 0.959 |
+
+</div>
+
+Con $\pi = 0.05$, el "IC 95 %" de Wald solo cubre el valor verdadero en un 64 % de las muestras. El de Clopper-Pearson garantiza al menos un 95 %, pero a costa de ser conservador y más ancho. Las recomendaciones actuales son el de **Wilson** o el de **Jeffreys** en general, y el de Clopper-Pearson cuando se exige una garantía estricta de cobertura (por ejemplo, en algunos contextos regulatorios).
+
+### Diferencia de medias
+
+Para dos grupos independientes, el IC de la [t de Welch](/tests/t-welch/) no supone varianzas iguales:
+
+$$
+(\bar{x}_2 - \bar{x}_1) \pm t_{1-\alpha/2,\,\nu}\sqrt{\frac{s_1^2}{n_1} + \frac{s_2^2}{n_2}},
+$$
+
+con $\nu$ los grados de libertad de Welch-Satterthwaite (ver [grados de libertad](/conceptos/grados-libertad/)). Con la puntuación MELD en el momento del trasplante de 8 receptores con cirrosis descompensada ($\bar{x}_1 = 27.88$, $s_1 = 3.48$) y 9 con insuficiencia hepática aguda sobre crónica ($\bar{x}_2 = 33.78$, $s_2 = 3.73$), la diferencia es 5.90 puntos, su ET 1.751, $\nu = 14.95$ y el IC 95 % $[2.17,\ 9.64]$.
+
+Para la diferencia de dos proporciones, el método de Wald tiene los mismos problemas que para una proporción; el método de Newcombe (1998), que combina dos intervalos de Wilson, es la alternativa recomendada.
+
+### Razones: odds ratio, riesgo relativo y cocientes de medias
+
+Las razones tienen distribuciones muy asimétricas, así que el intervalo se construye en escala logarítmica y se transforma de vuelta. Para una odds ratio en una tabla 2 × 2 con casillas $a, b, c, d$:
+
+$$
+\operatorname{IC}_{95\%}(\text{OR}) = \exp\!\left(\ln \widehat{\text{OR}} \pm 1.96\sqrt{\frac{1}{a} + \frac{1}{b} + \frac{1}{c} + \frac{1}{d}}\right) .
+$$
+
+Con 30 infecciones por CMV en 100 receptores seronegativos de donante seropositivo (D+/R−) y 15 en 100 receptores seropositivos, $\widehat{\text{OR}} = (30 \times 85)/(70 \times 15) = 2.43$, $\operatorname{ET}(\ln \text{OR}) = 0.355$ e IC 95 % $[1.21,\ 4.87]$. El intervalo es asimétrico alrededor de 2.43, como corresponde a una razón; en escala logarítmica sí es simétrico. El riesgo relativo, la razón de tasas de incidencia y el *hazard ratio* se tratan igual.
+
+Para el cociente de dos medias, el método de **Fieller** invierte un test sobre $\mu_1 - \rho\,\mu_2 = 0$ y produce intervalos exactos bajo normalidad, que pueden ser no acotados si el denominador no es claramente distinto de cero.
+
+## Nivel y anchura
+
+La anchura de un IC para una media es $2\,t_{1-\alpha/2,\,n-1}\,s/\sqrt{n}$. Depende de tres cosas:
+
+- **El nivel de confianza.** Más confianza exige un intervalo más ancho. Con los datos de glucosa:
+
+<div className="tabla-desplazable">
+
+| Nivel | Valor crítico $t_{9}$ | Intervalo | Anchura |
+|---|---|---|---|
+| 90 % | 1.833 | [5.45, 6.39] | 0.93 |
+| 95 % | 2.262 | [5.34, 6.50] | 1.15 |
+| 99 % | 3.250 | [5.09, 6.75] | 1.65 |
+
+</div>
+
+- **La variabilidad** de los datos ($s$).
+- **El tamaño muestral**, a través de $t/\sqrt{n}$. La semianchura en unidades de DE es $0.715$ con $n = 10$ y $0.320$ con $n = 40$: cuadruplicar la muestra reduce la anchura a algo menos de la mitad, porque además baja el valor crítico.
+
+Elegir $n$ para conseguir una anchura deseada es una alternativa al análisis de [potencia](/conceptos/potencia/) que no requiere suponer un efecto.
+
+El nivel del 95 % es una convención heredada del umbral 0.05. Algunos autores recomiendan presentar varios niveles a la vez (por ejemplo, 50 %, 90 % y 95 %) o la **función de valor p** completa, que asigna a cada valor del parámetro su valor p (ver [valor p](/conceptos/valor-p/)).
+
+## Intervalos de confianza, de credibilidad y de predicción
+
+Tres intervalos que se calculan de forma parecida responden a preguntas distintas.
+
+<div className="tabla-desplazable">
+
+| | Intervalo de confianza | Intervalo de credibilidad | Intervalo de predicción |
+|---|---|---|---|
+| ¿Sobre qué? | Un parámetro fijo | Un parámetro tratado como aleatorio | Una **observación futura** |
+| ¿Qué es aleatorio? | Los extremos | El parámetro (según la distribución a posteriori) | La nueva observación y los extremos |
+| Garantía | Cobertura del 95 % en muestreo repetido | $P(\theta \in I \mid \text{datos}) = 0.95$ | La nueva observación cae dentro con probabilidad 0.95 |
+| Necesita a priori | No | Sí | No (en la versión frecuentista) |
+| Para la media de una normal | $\bar{x} \pm t\, s/\sqrt{n}$ | Con a priori $\propto 1/\sigma$: idéntico | $\bar{x} \pm t\, s\sqrt{1 + 1/n}$ |
+
+</div>
+
+**Intervalo de credibilidad.** En el marco bayesiano el parámetro tiene una distribución a posteriori, y un intervalo de credibilidad del 95 % es cualquier intervalo que contenga el 95 % de esa distribución (el de colas iguales o el de máxima densidad, HDI). Aquí sí es correcto decir "dados los datos y el a priori, la probabilidad de que $\theta$ esté en el intervalo es 0.95". Para la media de una normal con la a priori no informativa $p(\mu, \sigma) \propto 1/\sigma$, la distribución a posteriori de $\mu$ es una t con $n - 1$ gl centrada en $\bar{x}$ y escala $s/\sqrt{n}$, y el intervalo coincide numéricamente con el IC. La coincidencia no es general: con a prioris informativas, con pocos datos o con parámetros acotados, los dos intervalos difieren. Ver [inferencia bayesiana](/conceptos/inferencia-bayesiana/).
+
+**Intervalo de predicción.** Para prever dónde caerá una nueva observación hay que sumar la incertidumbre sobre la media ($s^2/n$) y la variabilidad propia de los individuos ($s^2$):
+
+$$
+\bar{x} \pm t_{1-\alpha/2,\,n-1}\, s\sqrt{1 + \frac{1}{n}} .
+$$
+
+Con los datos de glucosa, el intervalo de predicción del 95 % es $[4.01,\ 7.83]$, más de tres veces más ancho que el IC de la media. Cuando $n$ crece, el IC de la media se estrecha hacia un punto, pero el de predicción se estabiliza alrededor de $\mu \pm 1.96\,\sigma$. En metaanálisis, el intervalo de predicción del efecto en un nuevo estudio es la forma más clara de comunicar la heterogeneidad (ver [heterogeneidad Q e I²](/tests/heterogeneidad-q/)).
+
+Existe un cuarto tipo, el **intervalo de tolerancia**, que contiene una proporción dada de la población (por ejemplo, el 95 % de los individuos) con una confianza dada. Se usa en control de calidad y para establecer intervalos de referencia clínicos.
+
+## El solapamiento de intervalos
+
+Es habitual mirar dos IC en una figura y concluir que, si se solapan, la diferencia no es significativa. **La regla es falsa.** Dos medias independientes pueden tener IC 95 % que se solapan y, aun así, diferir significativamente.
+
+La razón es que el ET de la diferencia no es la suma de los ET de cada media sino la raíz de la suma de sus cuadrados: $\sqrt{\operatorname{ET}_1^2 + \operatorname{ET}_2^2}$, que es menor que $\operatorname{ET}_1 + \operatorname{ET}_2$. Para dos medias con el mismo ET, con varianzas conocidas:
+
+<div className="tabla-desplazable">
+
+| Situación de los IC 95 % | Distancia entre medias (en ET) | Valor p de la diferencia |
+|---|---|---|
+| Los extremos apenas se tocan | 3.92 | 0.006 |
+| Se solapan en un 50 % del margen de error | 2.94 | 0.038 |
+| Se solapan en un 59 % del margen de error | 2.77 | 0.050 |
+
+</div>
+
+<MediasIC titulo="FGe con dos pautas: IC solapados y diferencia significativa" grupos={[{ nombre: "Pauta estándar", media: 50, li: 45.91, ls: 54.09 }, { nombre: "Minimización de tacrolimus", media: 56, li: 51.91, ls: 60.09 }]} etiquetaY="FGe a los 12 meses (mL/min/1.73 m²)" simulado={false} pie="Ejemplo construido: FGe medio a los 12 meses del trasplante con dos pautas de inmunosupresión, n = 30 receptores por grupo, ET = 2 en ambos. Los intervalos se solapan entre 51.9 y 54.1, pero la diferencia de 6 mL/min/1.73 m² tiene ET 2.83, t(58) = 2.12 y p = 0.038. Su propio IC 95 %, [0.34, 11.66], no incluye el cero." />
+
+Cumming y Finch (2005) propusieron unas reglas para leer figuras de este tipo, "inferencia a simple vista", válidas para dos grupos independientes con $n \ge 10$ y márgenes de error que no difieran más de un factor 2:
+
+- Si los IC 95 % se solapan en no más de la **mitad** del margen de error medio, $p \le 0.05$ aproximadamente.
+- Si los IC 95 % apenas se **tocan** (o hay un hueco entre ellos), $p \le 0.01$ aproximadamente.
+
+Una alternativa es dibujar intervalos de otro nivel: si cada media se muestra con un IC del **83.4 %** (Goldstein y Healy, 1995), la ausencia de solapamiento corresponde aproximadamente a $p \lt 0.05$ cuando los dos ET son parecidos.
+
+<Nota tipo="cuidado">
+Ninguna regla de solapamiento sirve para **diseños pareados o de medidas repetidas**. Ahí la diferencia se calcula dentro de cada sujeto, su ET depende de la correlación entre medidas y no se deduce de los IC de cada condición. La forma correcta es mostrar directamente el IC de la diferencia, o el de las medias ajustado por sujeto (Cousineau-Morey).
+</Nota>
+
+## Cómo informar un intervalo
+
+- Da el nivel, la estimación y los dos extremos: "diferencia de medias 5.90 puntos de MELD, IC 95 % [2.17, 9.64]".
+- Usa las mismas unidades y la misma precisión que la estimación.
+- Interpreta los **dos extremos**: ¿sería relevante un efecto del tamaño del extremo inferior? ¿Y del superior? Si el intervalo incluye a la vez efectos triviales y efectos importantes, el estudio no es concluyente, sea cual sea su valor p.
+- Para razones (OR, RR, HR), informa el intervalo en la escala original y recuerda que es asimétrico.
+- Indica el método cuando hay varios (Wilson, Clopper-Pearson, bootstrap BCa).
+
+## Código
+
+<Codigo titulo="Intervalos para media, proporción, diferencia, odds ratio y predicción">
+<Fragment slot="python">
+
+```python
+# Requiere: pip install numpy scipy statsmodels
+import numpy as np
+from scipy import stats
+from statsmodels.stats.proportion import proportion_confint
+
+# IC de una media (glucosa, mmol/L)
+y = np.array([5.2, 6.1, 4.8, 7.3, 5.9, 6.4, 5.0, 6.8, 5.5, 6.2])
+n, m, s = len(y), y.mean(), y.std(ddof=1)
+for nivel in [0.90, 0.95, 0.99]:
+    print(nivel, stats.t.interval(nivel, n - 1, loc=m, scale=s / np.sqrt(n)))
+# 0.95 -> (5.345, 6.495)
+
+# Intervalo de predicción para una nueva observación
+tc = stats.t.ppf(0.975, n - 1)
+print(m - tc * s * np.sqrt(1 + 1 / n), m + tc * s * np.sqrt(1 + 1 / n))  # 4.01 7.83
+
+# IC de una proporción: 7 de 20 receptores con rechazo agudo
+for metodo in ["normal", "wilson", "agresti_coull", "jeffreys", "beta"]:
+    print(metodo, np.round(proportion_confint(7, 20, alpha=0.05, method=metodo), 3))
+# "normal" = Wald, "beta" = Clopper-Pearson
+
+# Cobertura real con n = 20
+def cobertura(metodo, n, p):
+    k = np.arange(n + 1)
+    li, ls = proportion_confint(k, n, method=metodo)
+    return np.sum(stats.binom.pmf(k, n, p) * ((li <= p) & (p <= ls)))
+print(cobertura("normal", 20, 0.05), cobertura("wilson", 20, 0.05))  # 0.639 0.925
+
+# Diferencia de medias (Welch): MELD en el trasplante
+a = np.array([23, 27, 31, 25, 29, 34, 26, 28])
+b = np.array([30, 35, 29, 38, 33, 36, 40, 32, 31])
+r = stats.ttest_ind(b, a, equal_var=False)
+print(r.df, r.confidence_interval(0.95))   # 14.95 (2.17, 9.64)
+
+# Odds ratio en escala logarítmica: infección por CMV, D+/R− frente a R+
+a_, b_, c_, d_ = 30, 70, 15, 85
+lor = np.log(a_ * d_ / (b_ * c_))
+et = np.sqrt(1 / a_ + 1 / b_ + 1 / c_ + 1 / d_)
+print(np.exp(lor), np.exp(lor - 1.96 * et), np.exp(lor + 1.96 * et))  # 2.43 1.21 4.87
+
+# Solapamiento: dos medias con el mismo ET y extremos que se tocan
+z = 3.92 / np.sqrt(2)
+print(2 * stats.norm.sf(z))                # 0.0056
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+y <- c(5.2, 6.1, 4.8, 7.3, 5.9, 6.4, 5.0, 6.8, 5.5, 6.2)
+t.test(y)$conf.int                       # 5.345 6.495
+t.test(y, conf.level = 0.99)$conf.int    # 5.094 6.746
+n <- length(y)
+mean(y) + c(-1, 1) * qt(0.975, n - 1) * sd(y) * sqrt(1 + 1/n)  # predicción: 4.01 7.83
+
+# Proporción: 7 de 20
+binom.test(7, 20)$conf.int               # Clopper-Pearson: 0.154 0.592
+prop.test(7, 20, correct = FALSE)$conf.int  # Wilson: 0.181 0.567
+qbeta(c(0.025, 0.975), 7 + 0.5, 20 - 7 + 0.5)  # Jeffreys: 0.172 0.568
+# install.packages("binom"); binom::binom.confint(7, 20) muestra todos los métodos
+
+a <- c(23, 27, 31, 25, 29, 34, 26, 28)
+b <- c(30, 35, 29, 38, 33, 36, 40, 32, 31)
+t.test(b, a)$conf.int                    # Welch: 2.17 9.64
+
+lor <- log(30 * 85 / (70 * 15)); et <- sqrt(1/30 + 1/70 + 1/15 + 1/85)
+exp(lor + c(-1, 1) * 1.96 * et)          # 1.21 4.87
+```
+
+</Fragment>
+</Codigo>
+
+## Referencias
+
+- Amrhein, V., Greenland, S., y McShane, B. (2019). Scientists rise up against statistical significance. *Nature*, 567, 305–307.
+- Brown, L. D., Cai, T. T., y DasGupta, A. (2001). Interval estimation for a binomial proportion. *Statistical Science*, 16(2), 101–133.
+- Clopper, C. J., y Pearson, E. S. (1934). The use of confidence or fiducial limits illustrated in the case of the binomial. *Biometrika*, 26(4), 404–413.
+- Cumming, G., y Finch, S. (2005). Inference by eye: Confidence intervals and how to read pictures of data. *American Psychologist*, 60(2), 170–180.
+- Cumming, G., y Maillardet, R. (2006). Confidence intervals and replication: Where will the next mean fall? *Psychological Methods*, 11(3), 217–227.
+- Fieller, E. C. (1954). Some problems in interval estimation. *Journal of the Royal Statistical Society: Series B*, 16(2), 175–185.
+- Goldstein, H., y Healy, M. J. R. (1995). The graphical presentation of a collection of means. *Journal of the Royal Statistical Society: Series A*, 158(1), 175–177.
+- Hoekstra, R., Morey, R. D., Rouder, J. N., y Wagenmakers, E.-J. (2014). Robust misinterpretation of confidence intervals. *Psychonomic Bulletin & Review*, 21(5), 1157–1164.
+- Morey, R. D., Hoekstra, R., Rouder, J. N., Lee, M. D., y Wagenmakers, E.-J. (2016). The fallacy of placing confidence in confidence intervals. *Psychonomic Bulletin & Review*, 23(1), 103–123.
+- Newcombe, R. G. (1998). Interval estimation for the difference between independent proportions: Comparison of eleven methods. *Statistics in Medicine*, 17(8), 873–890.
+- Neyman, J. (1937). Outline of a theory of statistical estimation based on the classical theory of probability. *Philosophical Transactions of the Royal Society of London. Series A*, 236, 333–380.
+- Wilson, E. B. (1927). Probable inference, the law of succession, and statistical inference. *Journal of the American Statistical Association*, 22(158), 209–212.

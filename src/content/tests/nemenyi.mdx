@@ -1,0 +1,518 @@
+---
+titulo: "Test de Nemenyi: todas las comparaciones por pares de rangos medios"
+corto: "Nemenyi"
+alias: ["Nemenyi test", "Nemenyi post-hoc", "Tukey no paramétrico", "diferencia crítica de Nemenyi"]
+familia: post-hoc
+orden: 90
+tipo: no paramétrico
+anio: 1963
+autores: "Peter Nemenyi; popularizado en aprendizaje automático por Janez Demšar (2006)"
+pregunta: "Tras un Friedman (o un Kruskal-Wallis) significativo, ¿qué pares de tratamientos difieren en sus rangos medios, con control simultáneo del error?"
+resumen: "Compara todos los pares de rangos medios con la distribución del rango studentizado, como un Tukey sobre rangos. Tras Friedman da la diferencia crítica (CD) y el diagrama de Demšar, estándar en la comparación de algoritmos sobre varios conjuntos de datos; es conservador y sus conclusiones dependen de qué otros tratamientos se incluyan."
+respuesta: "Ordinal o cuantitativa comparable dentro de cada bloque (por ejemplo, exactitud de un clasificador)"
+escala: [ordinal, continua]
+predictor: "Factor con k ≥ 3 niveles (tratamientos, algoritmos)"
+diseno: "Bloques completos: cada uno de N bloques (sujetos, conjuntos de datos) recibe los k tratamientos; o k grupos independientes en la versión para Kruskal-Wallis"
+uso: 3
+usoNota: "Muy frecuente en aprendizaje automático desde Demšar (2006), casi siempre con un diagrama de diferencia crítica; poco usado fuera de ese campo, donde tras Friedman dominan Wilcoxon por pares con ajuste o Conover."
+requisitos:
+  - texto: "Bloques independientes entre sí"
+    critico: true
+    comprobar: "Por diseño: conjuntos de datos distintos, sujetos distintos. Los pliegues de una validación cruzada sobre un mismo conjunto no son bloques independientes."
+    siFalla: "Agrega por conjunto de datos (una medida por conjunto y algoritmo) o usa modelos que modelen la correlación, como el test t corregido de Nadeau y Bengio o enfoques bayesianos jerárquicos."
+  - texto: "Bloques completos: cada tratamiento se observa una vez en cada bloque"
+    critico: true
+    comprobar: "Tabla N × k sin celdas vacías."
+    siFalla: "Con celdas vacías, Skillings-Mack o modelos mixtos; con bloques incompletos equilibrados, el test de Durbin y sus post hoc."
+  - texto: "Respuesta al menos ordinal y comparable dentro de cada bloque"
+    critico: true
+    comprobar: "Los valores de distintos tratamientos en un mismo bloque deben poder ordenarse con sentido (misma métrica, mismo protocolo)."
+    siFalla: "Si la métrica cambia entre bloques, no hay base para el rango; homogeneiza la métrica o analiza por separado."
+  - texto: "Intercambiabilidad bajo H₀: dentro de cada bloque, todas las ordenaciones de los tratamientos son igual de probables"
+    critico: true
+    comprobar: "Por diseño: orden de aplicación aleatorizado en sujetos; mismo protocolo de evaluación para todos los algoritmos."
+    siFalla: "Corrige el sesgo de diseño (efectos de orden, ajuste de hiperparámetros desigual) antes del análisis."
+  - texto: "N suficientemente grande para la aproximación normal de los rangos medios"
+    critico: false
+    comprobar: "Con muy pocos bloques (menos de 8 o 10, aproximadamente) la aproximación es dudosa y la potencia, muy baja."
+    siFalla: "Permutación dentro de bloques o tablas exactas; más conjuntos de datos si es posible."
+  - texto: "Pocos empates dentro de los bloques"
+    critico: false
+    comprobar: "Cuenta bloques con valores repetidos (por ejemplo, dos algoritmos con la misma exactitud redondeada)."
+    siFalla: "Rangos medios; comprueba si tu implementación corrige la varianza por empates."
+  - texto: "Friedman (o Kruskal-Wallis) previo significativo (práctica habitual, no requisito formal)"
+    critico: false
+    comprobar: "Friedman o la F de Iman-Davenport al mismo α."
+    siFalla: "Nemenyi controla el FWER por sí mismo; si el global no rechaza y se informan pares, decláralo."
+efecto: "Diferencia de rangos medios frente a la diferencia crítica; por pares, proporción de bloques ganados y diferencia mediana en la métrica original; W de Kendall para el test global"
+alternativas: ["friedman", "wilcoxon-signo-rango", "prueba-signo", "dunn", "conover-iman", "factor-bayes"]
+graficas: ["Forest", "Cajas", "Barras"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const meld3 = [0.870, 0.844, 0.899, 0.781, 0.812, 0.864, 0.706, 0.838, 0.886, 0.806];
+export const meldna = [0.863, 0.831, 0.901, 0.772, 0.818, 0.853, 0.721, 0.835, 0.884, 0.799];
+export const meld = [0.854, 0.840, 0.893, 0.757, 0.807, 0.855, 0.716, 0.818, 0.894, 0.777];
+export const childpugh = [0.831, 0.822, 0.880, 0.740, 0.799, 0.829, 0.687, 0.826, 0.867, 0.782];
+
+## Qué pregunta responde
+
+Cuando el [test de Friedman](/tests/friedman/) indica que k tratamientos medidos sobre los mismos N bloques no rinden igual, el test de Nemenyi responde a la pregunta siguiente: ¿qué pares difieren? Lo hace comparando todos los pares de rangos medios a la vez, con un umbral único, la **diferencia crítica** (CD), que controla la probabilidad de cometer algún falso positivo en el conjunto de comparaciones.
+
+Su uso más visible está en **aprendizaje automático**: k algoritmos evaluados en N conjuntos de datos, donde cada conjunto es un bloque y se compara qué algoritmo ocupa mejor puesto. También se usa en:
+
+- **Análisis sensorial:** catadores (bloques) que ordenan k productos.
+- **Agronomía:** variedades ensayadas en varias localidades o bloques de campo.
+- **Psicología y medicina:** k condiciones aplicadas a cada sujeto, con respuestas ordinales.
+
+Existe además una versión para k grupos independientes tras [Kruskal-Wallis](/tests/kruskal-wallis/), menos usada, que se trata al final de la sección del estadístico.
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto (datos ilustrativos): cinco escalas pronósticas de la hepatopatía avanzada (MELD 3.0, MELD-Na, MELD, UKELD y Child-Pugh) evaluadas en 10 cohortes de candidatos a trasplante hepático de centros distintos. En cada cohorte se calcula el estadístico C de cada escala (el área bajo la curva ROC) para predecir la muerte en lista de espera a 90 días: 0.5 equivale al azar y 1 a una discriminación perfecta. Cada cohorte es un bloque, y dentro de ella las escalas se ordenan de mejor a peor.
+
+La gráfica característica es el **diagrama de diferencia crítica** de Demšar: un eje horizontal con los rangos medios (de 1 a k), cada tratamiento marcado en su posición con una línea hacia su nombre, una barra en la parte superior cuya longitud es la CD, y líneas horizontales gruesas que unen los grupos de tratamientos cuyas diferencias no superan la CD. Dos tratamientos que no comparten ninguna línea difieren significativamente. En este caso habría dos líneas: una que une MELD 3.0, MELD-Na y MELD, y otra que une MELD, UKELD y Child-Pugh. La primera gráfica de la galería da la misma información en formato de bosque.
+
+<Galeria>
+
+<Forest titulo="Rangos medios ± CD/2 (Nemenyi, α = 0.05): equivalente del diagrama de diferencia crítica" filas={[{ etiqueta: "MELD 3.0", est: 1.5, li: 0.54, ls: 2.46 }, { etiqueta: "MELD-Na", est: 2.0, li: 1.04, ls: 2.96 }, { etiqueta: "MELD", est: 2.9, li: 1.94, ls: 3.86 }, { etiqueta: "UKELD", est: 4.1, li: 3.14, ls: 5.06 }, { etiqueta: "Child-Pugh", est: 4.5, li: 3.54, ls: 5.46 }]} referencia={3} etiquetaX="Rango medio (1 = mejor discriminación)" pie="Cada escala aparece en su rango medio con un segmento de longitud CD = 1.929. Si dos segmentos no se solapan, la diferencia supera la CD: MELD 3.0 y MELD-Na frente a UKELD y Child-Pugh. MELD se solapa con todas. La línea de referencia, 3, es el rango medio esperado si las escalas fueran equivalentes. Sería preocupante una CD tan grande que todo se solapa (pocas cohortes) o conclusiones que cambian al quitar una escala claramente inferior." />
+
+<Cajas titulo="Estadístico C por escala en las 10 cohortes" grupos={[{ nombre: "MELD 3.0", valores: meld3 }, { nombre: "MELD-Na", valores: meldna }, { nombre: "MELD", valores: meld }, { nombre: "Child-Pugh", valores: childpugh }]} modo="caja" etiquetaY="Estadístico C (mortalidad a 90 días)" pie="Es una advertencia: las diferencias entre cohortes (de 0.69 a 0.90) dominan a las diferencias entre escalas (unas centésimas). Comparar las cajas sin tener en cuenta la cohorte no ve nada; los rangos dentro de cada cohorte sí. UKELD se omite por el límite de cuatro series." />
+
+<Barras titulo="Cohortes en las que MELD 3.0 supera a cada rival" categorias={["MELD-Na", "MELD", "UKELD", "Child-Pugh"]} series={[{ nombre: "Gana MELD 3.0", valores: [7, 8, 10, 10] }, { nombre: "Gana el rival", valores: [3, 2, 0, 0] }]} etiquetaY="Número de cohortes (de 10)" pie="Victorias y derrotas por par: la información que usa la prueba del signo y una lectura directa del tamaño del efecto. Complementa al diagrama, porque un rango medio mejor puede venir de muchas victorias por poco o de pocas por mucho." />
+
+</Galeria>
+
+## Origen e historia
+
+Peter Nemenyi presentó el procedimiento en su tesis doctoral, *Distribution-free multiple comparisons* (Princeton, 1963), dirigida a construir análogos no paramétricos de las comparaciones simultáneas de Tukey. La idea era tomar los rangos medios, que bajo H₀ se comportan asintóticamente como medias normales con varianza conocida, y comparar todas sus diferencias con la distribución del rango studentizado.
+
+El procedimiento vivió décadas en los manuales de estadística no paramétrica sin especial protagonismo. Lo cambió Janez Demšar con "Statistical comparisons of classifiers over multiple data sets" (*Journal of Machine Learning Research*, 2006). Demšar argumentó que, para comparar varios clasificadores en varios conjuntos de datos, los tests t sobre las exactitudes y el ANOVA de medidas repetidas eran poco adecuados (las exactitudes de conjuntos distintos no son conmensurables, y la normalidad y la esfericidad son difíciles de sostener) y propuso Friedman seguido de Nemenyi, con un gráfico nuevo: el **diagrama de diferencia crítica**. El artículo se convirtió en una de las referencias más citadas de la metodología de aprendizaje automático, y el diagrama, en un elemento casi obligatorio de las secciones experimentales.
+
+Siguieron dos líneas de revisión. García y Herrera (2008) mostraron que Nemenyi es conservador y recomendaron procedimientos escalonados más potentes (Shaffer, Bergmann-Hommel). Benavoli, Corani y Mangili (2016) plantearon una objeción más de fondo: con rangos medios, la comparación entre dos algoritmos depende de qué otros algoritmos se incluyan en el estudio. Un año después, Benavoli, Corani, Demšar y Zaffalon (2017) propusieron sustituir los contrastes por análisis bayesianos.
+
+## Intuición
+
+En cada bloque, ordena los k tratamientos del mejor (rango 1) al peor (rango k). Si todos los tratamientos fueran equivalentes, cada ordenación sería igual de probable y el rango medio de cada uno, a lo largo de los N bloques, rondaría $(k+1)/2$. Un tratamiento que suele quedar arriba tiene un rango medio bajo.
+
+Bajo H₀, la variabilidad de los rangos medios se conoce de antemano, porque los rangos dentro de un bloque son siempre una permutación de 1 a k. Con N bloques, la diferencia entre dos rangos medios tiene una desviación típica que solo depende de k y N. Nemenyi pregunta entonces: ¿es la diferencia observada mayor de lo que permitiría el azar, teniendo en cuenta que se miran **todas** las diferencias y que la mayor de ellas tiende a ser grande? Esa "mayor diferencia entre k medias" es justo lo que describe la distribución del rango studentizado de Tukey. Por eso Nemenyi es, conceptualmente, el [HSD de Tukey](/tests/tukey-hsd/) aplicado a rangos medios con varianza conocida.
+
+## Hipótesis
+
+Sea $X_{ij}$ la respuesta del tratamiento j en el bloque i y $r_{ij}$ su rango dentro del bloque. La hipótesis global (la de Friedman) es la de intercambiabilidad:
+
+$$
+H_0: \text{dentro de cada bloque, las } k! \text{ ordenaciones de los tratamientos son equiprobables.}
+$$
+
+Para cada par $(a, b)$:
+
+$$
+H_0^{(ab)}: \; \mathbb{E}(\bar R_a) = \mathbb{E}(\bar R_b) \qquad \text{frente a} \qquad H_1^{(ab)}: \; \mathbb{E}(\bar R_a) \neq \mathbb{E}(\bar R_b),
+$$
+
+con $\bar R_j = \frac{1}{N} \sum_{i} r_{ij}$. Nemenyi es bilateral por construcción: la distribución del rango studentizado trata con diferencias en valor absoluto.
+
+Qué mide esa esperanza se ve escribiendo el rango como 1 más el número de rivales que superan al tratamiento en el bloque. Si $\pi_{la} = P(\text{l supera a a})$ en un bloque,
+
+$$
+\mathbb{E}(r_a - r_b) = (\pi_{ba} - \pi_{ab}) + \sum_{l \ne a, b} (\pi_{la} - \pi_{lb}) .
+$$
+
+El primer término es la comparación directa entre a y b. El segundo depende de los **demás** tratamientos: cuántas veces quedan entre a y b. Esta es la base formal de la crítica de Benavoli et al. (2016).
+
+## Estadístico de contraste
+
+### Varianza de los rangos medios bajo H₀
+
+En un bloque, $(r_{i1}, \dots, r_{ik})$ es una permutación al azar de $1, \dots, k$. Para un solo tratamiento, $\operatorname{Var}(r_{ij}) = (k^2 - 1)/12$, y para dos distintos, $\operatorname{Cov}(r_{ia}, r_{ib}) = -(k+1)/12$ (la covarianza negativa refleja que, si uno sube, otro tiene que bajar). Entonces
+
+$$
+\operatorname{Var}(r_{ia} - r_{ib}) = 2\,\frac{k^2 - 1}{12} + 2\,\frac{k+1}{12} = \frac{k(k+1)}{6},
+\qquad
+\operatorname{Var}(\bar R_a - \bar R_b) = \frac{k(k+1)}{6N} .
+$$
+
+### Estadístico y distribución
+
+$$
+q_{ab} = \frac{\lvert \bar R_a - \bar R_b \rvert}{\sqrt{k(k+1)/(12N)}} .
+$$
+
+Por el teorema central del límite, el vector de rangos medios es asintóticamente normal con varianzas iguales y covarianzas iguales y negativas. Para esa estructura, el recorrido (máximo menos mínimo) de las k medias, dividido por $\sqrt{k(k+1)/(12N)}$, sigue la distribución del rango studentizado $Q_{k,\infty}$, con infinitos [grados de libertad](/conceptos/grados-libertad/) porque la varianza no se estima: se conoce. Se rechaza $H_0^{(ab)}$ si $q_{ab} > q_{\alpha;\,k,\,\infty}$, y el [valor p](/conceptos/valor-p/) ajustado es $P(Q_{k,\infty} \ge q_{ab})$.
+
+Como todas las comparaciones se refieren al mismo máximo, el procedimiento controla la tasa de error por familia (FWER, la probabilidad de al menos un falso positivo) de forma **simultánea**, sin necesidad de Bonferroni ni Holm.
+
+### La diferencia crítica
+
+Demšar (2006) reescribe la regla en la escala de los rangos medios. Dos tratamientos difieren si $\lvert \bar R_a - \bar R_b \rvert$ supera
+
+$$
+CD = q_\alpha \sqrt{\frac{k(k+1)}{6N}}, \qquad q_\alpha = \frac{q_{\alpha;\,k,\,\infty}}{\sqrt{2}} .
+$$
+
+El factor $\sqrt{2}$ procede de pasar de $\sqrt{k(k+1)/(12N)}$ a $\sqrt{k(k+1)/(6N)}$, la desviación típica de la diferencia. Algunos valores de $q_{0.05}$:
+
+<div className="tabla-desplazable">
+
+| k | 3 | 4 | 5 | 6 | 8 | 10 |
+|---|---|---|---|---|---|---|
+| $q_{0.05}$ | 2.344 | 2.569 | 2.728 | 2.850 | 3.031 | 3.164 |
+
+</div>
+
+### Friedman e Iman-Davenport
+
+El test global previo es el de Friedman:
+
+$$
+\chi^2_F = \frac{12N}{k(k+1)} \left[ \sum_{j=1}^{k} \bar R_j^2 - \frac{k(k+1)^2}{4} \right] \;\overset{H_0}{\sim}\; \chi^2_{k-1} \text{ (aprox.)} .
+$$
+
+Iman y Davenport (1980) mostraron que esta aproximación es conservadora y propusieron
+
+$$
+F_F = \frac{(N-1)\,\chi^2_F}{N(k-1) - \chi^2_F} \;\overset{H_0}{\sim}\; F_{k-1,\,(k-1)(N-1)} \text{ (aprox.)},
+$$
+
+que Demšar (2006) recomienda.
+
+### Comparaciones frente a un control
+
+Si solo interesa comparar cada algoritmo con uno de referencia (por ejemplo, el método propuesto en un artículo), hay $k - 1$ comparaciones, no $k(k-1)/2$. Demšar propone entonces Bonferroni-Dunn: la misma fórmula de CD con $q_\alpha = z_{1-\alpha/(2(k-1))}$, que da un umbral menor.
+
+### La versión para Kruskal-Wallis
+
+Con k grupos independientes y rangos conjuntos $R_{ij}$ en una muestra de tamaño N, el análogo es
+
+$$
+q_{ij} = \frac{\lvert \bar R_i - \bar R_j \rvert}{\sqrt{\dfrac{N(N+1)}{24} \left( \dfrac{1}{n_i} + \dfrac{1}{n_j} \right)}} \quad \text{frente a} \quad Q_{k,\infty} .
+$$
+
+Con tamaños desiguales es una aproximación del tipo Tukey-Kramer. Algunas implementaciones ofrecen una variante que compara $(\bar R_i - \bar R_j)^2 / [\frac{N(N+1)}{12} (\frac{1}{n_i} + \frac{1}{n_j})]$, dividida por el factor de corrección por empates, con una $\chi^2_{k-1}$. Esa variante es más conservadora. Comparada con el [test de Dunn](/tests/dunn/), que usa la misma diferencia de rangos medios, la versión de Nemenyi aplica control simultáneo tipo Tukey en lugar de un ajuste de valores p.
+
+## Requisitos y supuestos en detalle
+
+**Bloques independientes.** La varianza $k(k+1)/(6N)$ supone N bloques independientes. En aprendizaje automático, el error más común es tratar como bloques los pliegues de una validación cruzada o las repeticiones sobre un mismo conjunto de datos: comparten datos de entrenamiento, están correlacionados y el N efectivo es mucho menor que el nominal. El resultado son valores p demasiado pequeños. La unidad de análisis debe ser el conjunto de datos, con una medida resumida por algoritmo.
+
+**Bloques completos.** Cada algoritmo debe evaluarse en cada conjunto. Si falta uno, la fórmula no aplica tal cual.
+
+**Comparabilidad dentro de bloques, no entre bloques.** Esta es la ventaja de los rangos: no hace falta que una exactitud de 0.70 en un conjunto signifique lo mismo que 0.70 en otro. Solo se pide que dentro de cada conjunto la métrica ordene bien a los algoritmos.
+
+**Intercambiabilidad bajo H₀.** Si un algoritmo se ajustó con más cuidado (más búsqueda de hiperparámetros) que los demás, la H₀ de intercambiabilidad deja de describir la pregunta de interés: el test detectará diferencias de esfuerzo, no de método.
+
+**Tamaño de N.** La aproximación normal necesita un número razonable de bloques. Con N pequeño, además, la CD es tan grande que casi nada resulta significativo.
+
+**Dependencia del conjunto de tratamientos.** No es un supuesto que se pueda comprobar, sino una propiedad: añadir o quitar un algoritmo cambia los rangos de todos y puede cambiar las conclusiones sobre pares que no lo incluyen.
+
+## Cómo comprobar los supuestos
+
+- **Diseño:** revisa cómo se obtuvo cada medida. Una fila por conjunto de datos, una columna por algoritmo, y cada valor resumido (por ejemplo, la exactitud media de la validación cruzada en ese conjunto).
+- **Tabla de rangos:** inspecciona los rangos por bloque. Muchos empates o bloques con valores idénticos indican una métrica demasiado redondeada.
+- **Gráfico de las métricas originales por algoritmo:** muestra cuánto pesa la variabilidad entre conjuntos frente a las diferencias entre algoritmos. Si la segunda es mínima comparada con la primera, los rangos son la escala adecuada.
+- **Sensibilidad al conjunto de algoritmos:** repite el análisis quitando los algoritmos claramente peores. Si las conclusiones entre los mejores cambian, informa de ello.
+
+<Nota tipo="cuidado">
+No hay test formal útil de "intercambiabilidad". Se garantiza por diseño: mismo protocolo de evaluación, mismas particiones y mismo presupuesto de ajuste para todos los algoritmos.
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+Nemenyi es válido bajo H₀ sin supuestos de distribución, pero tiene tres debilidades conocidas.
+
+**Es conservador.** Usa un único umbral para todas las comparaciones. García y Herrera (2008) mostraron que procedimientos escalonados basados en la lógica de cierre (Holm, Shaffer, Bergmann-Hommel) aplicados a los mismos estadísticos rechazan más hipótesis falsas sin perder el control del FWER.
+
+**Depende de los demás tratamientos.** Según la fórmula de la sección de hipótesis, la diferencia entre los rangos medios de a y b incluye cuántas veces otros tratamientos quedan entre ellos. Benavoli, Corani y Mangili (2016) mostraron que esto puede llevar a declarar que A y B difieren (o no) según qué otros algoritmos se hayan incluido, algo indeseable cuando la pregunta es solo "¿es A mejor que B?". Su recomendación: comparar cada par con un test que solo use los datos de ese par, como el [Wilcoxon de rangos con signo](/tests/wilcoxon-signo-rango/) o la [prueba del signo](/tests/prueba-signo/), con un ajuste de [Holm](/tests/bonferroni-holm/).
+
+**No usa la magnitud de las diferencias.** Una ventaja de 0.1 puntos y otra de 10 puntos cuentan igual si producen el mismo orden.
+
+Alternativas concretas:
+
+- **Wilcoxon por pares + Holm:** la recomendación de Benavoli et al. (2016) para todos los pares.
+- **Procedimientos escalonados de Shaffer o Bergmann-Hommel** sobre los estadísticos de rangos medios, si se quiere conservar el marco de Friedman con más potencia.
+- **[Conover](/tests/conover-iman/) para Friedman:** t sobre los rangos dentro de bloques, más potente que Nemenyi.
+- **Análisis bayesianos:** el test bayesiano de rangos con signo con una región de equivalencia práctica (ROPE) y modelos jerárquicos sobre todos los conjuntos (Benavoli et al., 2017); ver [BEST y ROPE](/tests/best-rope/) y el [factor de Bayes](/tests/factor-bayes/).
+- **Bloques no independientes (validación cruzada):** el test t corregido de Nadeau y Bengio (2003) para un solo conjunto, o modelos jerárquicos.
+
+## Tamaño del efecto e intervalos
+
+- **Diferencia de rangos medios** frente a la CD: es la medida que muestra el diagrama de Demšar. Su escala va de 0 a $k-1$.
+- **Proporción de bloques ganados** (victorias, empates y derrotas) para cada par: directamente interpretable ("A supera a B en 8 de 10 conjuntos").
+- **Diferencia mediana en la métrica original** para cada par, con su intervalo de Hodges-Lehmann si interesa la magnitud práctica.
+- **W de Kendall** para el efecto global: $W = \chi^2_F / [N(k-1)]$, entre 0 (ninguna concordancia entre bloques en la ordenación) y 1 (todos los bloques ordenan igual).
+
+Un intervalo simultáneo para $\mathbb{E}(\bar R_a - \bar R_b)$ es $(\bar R_a - \bar R_b) \pm CD$.
+
+## Potencia y tamaño muestral
+
+La CD decrece con $1/\sqrt{N}$, y en eso se resume la potencia de Nemenyi: para que una diferencia de rangos medios $\Delta$ sea detectable con k tratamientos hace falta, como mínimo,
+
+$$
+N \ge \frac{q_\alpha^2 \, k(k+1)}{6 \, \Delta^2} .
+$$
+
+Con k = 5 y $\Delta = 1$ (un puesto medio de diferencia), $N \ge 2.728^2 \cdot 30/6 = 37.2$: unos 38 conjuntos de datos. Esa cifra garantiza que la diferencia **esperada** alcance el umbral, es decir, una potencia cercana al 50 %. Para un 80 % hace falta más, y lo práctico es simular: generar matrices N × k con el patrón de rangos previsto, aplicar Friedman y Nemenyi, y contar rechazos.
+
+Con k grande, la CD crece (aumenta $q_\alpha$ y el factor $k(k+1)$), así que añadir algoritmos "de relleno" reduce la potencia para comparar los que interesan.
+
+## Ejemplo resuelto
+
+Se compara la capacidad de cinco escalas pronósticas (MELD 3.0, MELD-Na, MELD, UKELD y Child-Pugh) para predecir la muerte en lista de espera de trasplante hepático a 90 días, en 10 cohortes de centros distintos. Cada valor es el estadístico C de la escala en esa cohorte, calculado sobre los mismos pacientes para las cinco escalas. Datos ilustrativos:
+
+<div className="tabla-desplazable">
+
+| Cohorte | MELD 3.0 | MELD-Na | MELD | UKELD | Child-Pugh | Rangos (MELD 3.0, MELD-Na, MELD, UKELD, Child-Pugh) |
+|---|---|---|---|---|---|---|
+| C1 | 0.870 | 0.863 | 0.854 | 0.842 | 0.831 | 1, 2, 3, 4, 5 |
+| C2 | 0.844 | 0.831 | 0.840 | 0.812 | 0.822 | 1, 3, 2, 5, 4 |
+| C3 | 0.899 | 0.901 | 0.893 | 0.883 | 0.880 | 2, 1, 3, 4, 5 |
+| C4 | 0.781 | 0.772 | 0.757 | 0.766 | 0.740 | 1, 2, 4, 3, 5 |
+| C5 | 0.812 | 0.818 | 0.807 | 0.789 | 0.799 | 2, 1, 3, 5, 4 |
+| C6 | 0.864 | 0.853 | 0.855 | 0.838 | 0.829 | 1, 3, 2, 4, 5 |
+| C7 | 0.706 | 0.721 | 0.716 | 0.703 | 0.687 | 3, 1, 2, 4, 5 |
+| C8 | 0.838 | 0.835 | 0.818 | 0.815 | 0.826 | 1, 2, 4, 5, 3 |
+| C9 | 0.886 | 0.884 | 0.894 | 0.873 | 0.867 | 2, 3, 1, 4, 5 |
+| C10 | 0.806 | 0.799 | 0.777 | 0.789 | 0.782 | 1, 2, 5, 3, 4 |
+
+</div>
+
+**Paso 1. Rangos medios.** Sumando los rangos de cada columna y dividiendo por 10: MELD 3.0 15/10 = 1.5; MELD-Na 20/10 = 2.0; MELD 29/10 = 2.9; UKELD 41/10 = 4.1; Child-Pugh 45/10 = 4.5. Comprobación: la suma de rangos medios es $15 = k(k+1)/2$.
+
+**Paso 2. Friedman.**
+
+$$
+\chi^2_F = \frac{12 \cdot 10}{5 \cdot 6} \left[ 1.5^2 + 2^2 + 2.9^2 + 4.1^2 + 4.5^2 - \frac{5 \cdot 36}{4} \right] = 4 \, (51.72 - 45) = 26.88 ,
+$$
+
+con 4 gl: $p = 2.1 \times 10^{-5}$. La corrección de Iman-Davenport da $F_F = 9 \cdot 26.88 / (40 - 26.88) = 18.44$ con 4 y 36 gl, $p = 2.5 \times 10^{-8}$. Hay diferencias globales. El efecto global es grande: $W = 26.88/40 = 0.67$.
+
+**Paso 3. Diferencia crítica.** Con k = 5, $q_{0.05;\,5,\,\infty} = 3.858$ y $q_\alpha = 3.858/\sqrt{2} = 2.728$:
+
+$$
+CD = 2.728 \sqrt{\frac{5 \cdot 6}{6 \cdot 10}} = 2.728 \cdot 0.7071 = 1.929 .
+$$
+
+**Paso 4. Comparaciones.**
+
+<div className="tabla-desplazable">
+
+| Par | Diferencia de rangos medios | ¿Mayor que 1.929? | p de Nemenyi | Cohortes ganadas | p Wilcoxon + Holm |
+|---|---|---|---|---|---|
+| MELD 3.0 − MELD-Na | 0.5 | no | 0.955 | 7 de 10 | 0.492 |
+| MELD 3.0 − MELD | 1.4 | no | 0.276 | 8 de 10 | 0.336 |
+| MELD 3.0 − UKELD | 2.6 | **sí** | 0.002 | 10 de 10 | 0.020 |
+| MELD 3.0 − Child-Pugh | 3.0 | **sí** | 0.0002 | 10 de 10 | 0.020 |
+| MELD-Na − MELD | 0.9 | no | 0.708 | 7 de 10 | 0.336 |
+| MELD-Na − UKELD | 2.1 | **sí** | 0.025 | 10 de 10 | 0.020 |
+| MELD-Na − Child-Pugh | 2.5 | **sí** | 0.004 | 10 de 10 | 0.020 |
+| MELD − UKELD | 1.2 | no | 0.436 | 8 de 10 | 0.147 |
+| MELD − Child-Pugh | 1.6 | no | 0.157 | 8 de 10 | 0.070 |
+| UKELD − Child-Pugh | 0.4 | no | 0.980 | 7 de 10 | 0.492 |
+
+</div>
+
+Por ejemplo, para MELD 3.0 frente a UKELD, $q = 2.6 / \sqrt{30/120} = 5.2$ y $P(Q_{5,\infty} \ge 5.2) = 0.002$.
+
+**Paso 5. Conclusión.** MELD 3.0 y MELD-Na discriminan mejor que UKELD y Child-Pugh en estas cohortes. MELD ocupa una posición intermedia que no se distingue ni de las mejores ni de las peores. Los grupos que no difieren entre sí son MELD 3.0, MELD-Na y MELD por un lado, y MELD, UKELD y Child-Pugh por otro: MELD pertenece a los dos. Las ventajas son de centésimas de estadístico C; los rangos dicen qué escala queda delante, no cuánto.
+
+En este caso, el análisis por pares con Wilcoxon y Holm que recomiendan Benavoli et al. llega a las mismas cuatro diferencias. No siempre ocurre.
+
+**Paso 6. La dependencia de las demás escalas, en un bloque.** En C4, MELD 3.0 es primera y MELD cuarta: la diferencia de rangos es 3 porque MELD-Na y UKELD quedan entre ambas. Si el estudio solo hubiera incluido MELD 3.0 y MELD, la diferencia en esa cohorte sería 1. La misma comparación directa (MELD 3.0 supera a MELD en C4) aporta distinto a la diferencia de rangos medios según qué otras escalas se hayan evaluado.
+
+**Paso 7. Frente a un control.** Si la pregunta fuera solo si MELD 3.0 supera a cada una de las otras cuatro escalas, Bonferroni-Dunn usaría $q_\alpha = z_{1-0.05/8} = 2.498$ y $CD = 2.498 \cdot 0.7071 = 1.766$. MELD 3.0 − MELD (1.4) seguiría sin ser significativo.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: Friedman, Nemenyi, diferencia crítica y Wilcoxon + Holm">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pandas statsmodels scikit-posthocs matplotlib
+import itertools
+import numpy as np
+import pandas as pd
+from scipy import stats
+from statsmodels.stats.multitest import multipletests
+import scikit_posthocs as sp
+
+# Estadístico C (mortalidad a 90 días en lista) de 5 escalas en 10 cohortes
+# (filas = bloques)
+auc = pd.DataFrame({
+    "MELD 3.0":   [0.870, 0.844, 0.899, 0.781, 0.812, 0.864, 0.706, 0.838, 0.886, 0.806],
+    "MELD-Na":    [0.863, 0.831, 0.901, 0.772, 0.818, 0.853, 0.721, 0.835, 0.884, 0.799],
+    "MELD":       [0.854, 0.840, 0.893, 0.757, 0.807, 0.855, 0.716, 0.818, 0.894, 0.777],
+    "UKELD":      [0.842, 0.812, 0.883, 0.766, 0.789, 0.838, 0.703, 0.815, 0.873, 0.789],
+    "Child-Pugh": [0.831, 0.822, 0.880, 0.740, 0.799, 0.829, 0.687, 0.826, 0.867, 0.782],
+}, index=[f"C{i}" for i in range(1, 11)])
+N, k = auc.shape
+
+# 1. Rangos dentro de cada cohorte (1 = mejor discriminación) y rangos medios
+rangos = auc.rank(axis=1, ascending=False)
+R = rangos.mean()
+print(R.round(2).to_dict())
+# {'MELD 3.0': 1.5, 'MELD-Na': 2.0, 'MELD': 2.9, 'UKELD': 4.1, 'Child-Pugh': 4.5}
+
+# 2. Friedman y su corrección F de Iman-Davenport
+chi2, p = stats.friedmanchisquare(*auc.T.values)
+FF = (N - 1) * chi2 / (N * (k - 1) - chi2)
+p_FF = stats.f.sf(FF, k - 1, (k - 1) * (N - 1))
+print(f"chi2 = {chi2:.2f}, p = {p:.2e}; FF = {FF:.2f}, p = {p_FF:.1e}")
+# chi2 = 26.88, p = 2.10e-05; FF = 18.44, p = 2.5e-08
+
+# 3. Diferencia crítica de Nemenyi
+q = stats.studentized_range.ppf(0.95, k, np.inf) / np.sqrt(2)
+CD = q * np.sqrt(k * (k + 1) / (6 * N))
+print(f"q = {q:.3f}, CD = {CD:.3f}")              # q = 2.728, CD = 1.929
+
+# 4. Valores p de Nemenyi (ya controlan el FWER de forma simultánea)
+p_nem = sp.posthoc_nemenyi_friedman(auc)
+print(p_nem.round(4))
+#             MELD 3.0  MELD-Na    MELD   UKELD  Child-Pugh
+# MELD 3.0      1.0000   0.9550  0.2758  0.0022      0.0002
+# MELD-Na       0.9550   1.0000  0.7080  0.0248      0.0037
+# MELD          0.2758   0.7080  1.0000  0.4357      0.1571
+# UKELD         0.0022   0.0248  0.4357  1.0000      0.9800
+# Child-Pugh    0.0002   0.0037  0.1571  0.9800      1.0000
+
+# 5. Alternativa recomendada por Benavoli et al. (2016): Wilcoxon por pares + Holm
+pares = list(itertools.combinations(auc.columns, 2))
+p_w = [stats.wilcoxon(auc[a], auc[b]).pvalue for a, b in pares]
+p_w_holm = multipletests(p_w, method="holm")[1]
+for (a, b), pw, ph in zip(pares, p_w, p_w_holm):
+    print(f"{a:>10} - {b:<10} p = {pw:.4f}  p_holm = {ph:.4f}")
+# MELD 3.0 y MELD-Na frente a UKELD y Child-Pugh: p = 0.0020, p_holm = 0.0195;
+# el resto de pares, p_holm entre 0.0703 y 0.4922
+
+# 6. Diagrama de diferencia crítica (requiere matplotlib)
+import matplotlib.pyplot as plt
+sp.critical_difference_diagram(R, p_nem)
+plt.show()
+
+# 7. Versión para Kruskal-Wallis (grupos independientes): días de UCI tras el
+#    trasplante según el tipo de donante (datos ilustrativos). dist="tukey"
+#    usa el rango studentizado (sin corrección por empates); el valor por
+#    defecto, dist="chi", usa la aproximación ji cuadrado, más conservadora.
+uci = pd.DataFrame({
+    "donante": ["Muerte encefálica"] * 8 + ["Asistolia + PNR"] * 8
+               + ["Asistolia + frío"] * 8,
+    "dias": [2, 3, 3, 4, 4, 5, 6, 9,  3, 3, 4, 5, 5, 6, 7, 10,
+             4, 5, 6, 6, 7, 8, 11, 14]})
+print(sp.posthoc_nemenyi(uci, val_col="dias", group_col="donante",
+                         dist="tukey").round(4))
+# Muerte encefálica frente a asistolia + frío: p = 0.0586;
+# asistolia + PNR frente a asistolia + frío: 0.2981; muerte encefálica
+# frente a asistolia + PNR: 0.7058
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("PMCMRplus"))
+# Estadístico C de 5 escalas en 10 cohortes (filas = bloques)
+auc <- matrix(c(
+  0.870, 0.863, 0.854, 0.842, 0.831,
+  0.844, 0.831, 0.840, 0.812, 0.822,
+  0.899, 0.901, 0.893, 0.883, 0.880,
+  0.781, 0.772, 0.757, 0.766, 0.740,
+  0.812, 0.818, 0.807, 0.789, 0.799,
+  0.864, 0.853, 0.855, 0.838, 0.829,
+  0.706, 0.721, 0.716, 0.703, 0.687,
+  0.838, 0.835, 0.818, 0.815, 0.826,
+  0.886, 0.884, 0.894, 0.873, 0.867,
+  0.806, 0.799, 0.777, 0.789, 0.782),
+  nrow = 10, byrow = TRUE,
+  dimnames = list(paste0("C", 1:10),
+                  c("MELD3", "MELDNa", "MELD", "UKELD", "ChildPugh")))
+N <- nrow(auc); k <- ncol(auc)
+
+# 1. Rangos medios (1 = mejor discriminación)
+rangos <- t(apply(-auc, 1, rank))
+colMeans(rangos)          # MELD3 1.5, MELDNa 2.0, MELD 2.9, UKELD 4.1, ChildPugh 4.5
+
+# 2. Friedman (filas = bloques, columnas = tratamientos)
+friedman.test(auc)        # Friedman chi-squared = 26.88, df = 4, p-value = 2.102e-05
+
+# 3. Diferencia crítica
+q  <- qtukey(0.95, nmeans = k, df = Inf) / sqrt(2)   # 2.728
+CD <- q * sqrt(k * (k + 1) / (6 * N))                # 1.929
+
+# 4. Nemenyi para Friedman
+PMCMRplus::frdAllPairsNemenyiTest(auc)
+
+# 5. Wilcoxon por pares con Holm (formato largo; mismo orden de cohortes)
+largo <- data.frame(c_stat = as.vector(auc),
+                    escala = rep(colnames(auc), each = N))
+pairwise.wilcox.test(largo$c_stat, largo$escala,
+                     paired = TRUE, p.adjust.method = "holm")
+
+# 6. Diagrama de diferencia crítica: paquete scmamp (Calvo y Santafé, 2016)
+# scmamp::plotCD(auc, alpha = 0.05)
+
+# 7. Versión para Kruskal-Wallis: días de UCI según el tipo de donante
+uci <- data.frame(
+  dias = c(2, 3, 3, 4, 4, 5, 6, 9,  3, 3, 4, 5, 5, 6, 7, 10,
+           4, 5, 6, 6, 7, 8, 11, 14),
+  donante = factor(rep(c("Muerte encefalica", "Asistolia + PNR",
+                         "Asistolia + frio"), each = 8)))
+PMCMRplus::kwAllPairsNemenyiTest(dias ~ donante, data = uci, dist = "Tukey")
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Se comparó la discriminación de cinco escalas pronósticas para la mortalidad a 90 días en lista de espera de trasplante hepático (estadístico C) en 10 cohortes mediante el test de Friedman con la corrección de Iman-Davenport, $\chi^2_F(4) = 26.88$, $F_F(4, 36) = 18.44$, $p < .001$, W de Kendall = 0.67. Las comparaciones por pares de Nemenyi ($\alpha = .05$, $CD = 1.93$) mostraron que MELD 3.0 (rango medio 1.5) y MELD-Na (2.0) superaron a UKELD (4.1) y a Child-Pugh (4.5); MELD (2.9) no difirió significativamente de ninguna otra escala. El análisis por pares con Wilcoxon de rangos con signo y ajuste de Holm llevó a las mismas conclusiones.
+
+Qué no omitir:
+
+- Qué es un bloque (conjunto de datos, sujeto) y cómo se resumió la métrica dentro de cada uno.
+- El número de bloques N y de tratamientos k.
+- La CD y el α, junto al diagrama.
+- Los rangos medios de todos los tratamientos.
+- Si se comparó con un control (Bonferroni-Dunn) o todos contra todos.
+- Una medida de magnitud en la métrica original (diferencia mediana del estadístico C o victorias por par): un rango medio mejor no dice cuánto mejor.
+
+## Errores frecuentes
+
+1. **Usar pliegues de validación cruzada o repeticiones como bloques.** Infla N y produce significaciones espurias.
+2. **Incluir algoritmos irrelevantes para "llenar" la comparación.** Aumenta la CD y altera los rangos de los algoritmos de interés.
+3. **Interpretar el diagrama como un ranking definitivo.** Que dos algoritmos estén unidos por una línea significa que no se ha detectado diferencia, no que sean equivalentes.
+4. **Aplicar Nemenyi para comparar con un control.** Si la pregunta es "¿mi método supera a cada uno de los demás?", Bonferroni-Dunn o Holm frente al control son más potentes.
+5. **Confundir el $q_\alpha$ de la CD con el cuantil del rango studentizado.** La tabla de Demšar ya incluye la división por $\sqrt{2}$; aplicarla dos veces, o ninguna, da una CD errónea.
+6. **Olvidar que Nemenyi ya controla el FWER.** Aplicar además Bonferroni o Holm a sus valores p es doble corrección.
+7. **Presentar solo rangos.** Sin la magnitud de las diferencias, el lector no sabe si las ventajas tienen importancia práctica.
+
+## Variantes, extensiones y estado del arte
+
+- **Procedimientos escalonados para todos los pares:** Holm, Shaffer (que aprovecha las relaciones lógicas entre hipótesis por pares) y Bergmann-Hommel, recomendados por García y Herrera (2008) como más potentes que Nemenyi.
+- **[Conover](/tests/conover-iman/) para Friedman y test de Quade:** alternativas basadas en t o en ponderar los bloques por su rango de variación; ambas en `scikit-posthocs` y `PMCMRplus`.
+- **Tests por pares independientes del resto:** Wilcoxon de rangos con signo o prueba del signo con Holm (Benavoli et al., 2016).
+- **Enfoque bayesiano:** test bayesiano de rangos con signo con ROPE y modelo jerárquico para varios conjuntos de datos (Benavoli et al., 2017). En lugar de un valor p, da la probabilidad posterior de que A sea mejor, equivalente o peor que B en términos prácticos.
+- **Bloques incompletos:** test de Durbin y sus post hoc; Skillings-Mack para datos faltantes.
+- **Software para el diagrama:** `scikit-posthocs` (`critical_difference_diagram`), el paquete de Python `autorank`, que automatiza la elección entre tests y el diagrama, y el paquete de R `scmamp` (Calvo y Santafé, 2016).
+
+## Uso en la literatura
+
+En aprendizaje automático, Friedman con Nemenyi y el diagrama de diferencia crítica se convirtieron, tras Demšar (2006), en el protocolo estándar para comparar algoritmos en varios conjuntos de datos, sobre todo en clasificación, series temporales y optimización evolutiva. Las críticas de García y Herrera (2008) y de Benavoli et al. (2016, 2017) han desplazado parte de la práctica hacia comparaciones por pares con Wilcoxon y Holm y hacia análisis bayesianos, pero Nemenyi sigue siendo muy frecuente, en parte porque el diagrama es fácil de leer.
+
+Fuera de ese campo, tras Friedman se usan más a menudo comparaciones de Wilcoxon por pares con ajuste o el test de Conover. La versión de Nemenyi para Kruskal-Wallis aparece sobre todo en artículos que usan `PMCMRplus` o `scikit-posthocs`.
+
+## Referencias
+
+- Benavoli, A., Corani, G. y Mangili, F. (2016). Should we really use post-hoc tests based on mean-ranks? *Journal of Machine Learning Research*, 17(5).
+- Benavoli, A., Corani, G., Demšar, J. y Zaffalon, M. (2017). Time for a change: a tutorial for comparing multiple classifiers through Bayesian analysis. *Journal of Machine Learning Research*, 18(77).
+- Calvo, B. y Santafé, G. (2016). scmamp: Statistical comparison of multiple algorithms in multiple problems. *The R Journal*, 8(1).
+- Demšar, J. (2006). Statistical comparisons of classifiers over multiple data sets. *Journal of Machine Learning Research*, 7, 1–30.
+- Friedman, M. (1937). The use of ranks to avoid the assumption of normality implicit in the analysis of variance. *Journal of the American Statistical Association*, 32(200), 675–701.
+- García, S. y Herrera, F. (2008). An extension on "Statistical comparisons of classifiers over multiple data sets" for all pairwise comparisons. *Journal of Machine Learning Research*, 9, 2677–2694.
+- Hollander, M., Wolfe, D. A. y Chicken, E. (2014). *Nonparametric statistical methods* (3.ª ed.). Wiley.
+- Iman, R. L. y Davenport, J. M. (1980). Approximations of the critical region of the Friedman statistic. *Communications in Statistics: Theory and Methods*, 9(6), 571–595.
+- Nadeau, C. y Bengio, Y. (2003). Inference for the generalization error. *Machine Learning*, 52(3), 239–281.
+- Nemenyi, P. (1963). *Distribution-free multiple comparisons* (Tesis doctoral). Princeton University.

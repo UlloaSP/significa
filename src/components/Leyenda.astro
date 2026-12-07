@@ -1,0 +1,150 @@
+---
+// Leyenda en ventana modal: tipos de test, escala de la respuesta y peso en la literatura.
+// Se abre con cualquier botón [data-abrir-leyenda].
+import Icono from "./Icono.astro";
+import Uso from "./Uso.astro";
+import { TIPOS, ESCALAS } from "../content.config";
+import { TIPO_DESC, mayuscula } from "../lib/tipos";
+import { ESCALA_NOMBRE, ESCALA_DESC } from "../lib/iconos";
+import { USO, USO_DESC } from "../lib/catalogo";
+---
+<dialog class="modal-leyenda" id="leyenda" aria-labelledby="leyenda-titulo">
+  <div class="leyenda-cabeza">
+    <h2 id="leyenda-titulo">Leyenda</h2>
+    <button type="button" class="cerrar" data-cerrar-leyenda aria-label="Cerrar la leyenda">
+      <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+    </button>
+  </div>
+  <div class="leyenda-cuerpo">
+    <section>
+      <h3>Tipo de test</h3>
+      <dl>
+        {TIPOS.map((t) => (
+          <div>
+            <dt><Icono grupo="tipo" clave={t} tamano={20} /> {mayuscula(t)}</dt>
+            <dd>{TIPO_DESC[t].corta} <span class="ej">{TIPO_DESC[t].ejemplos}.</span></dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+    <section>
+      <h3>Variable respuesta</h3>
+      <dl>
+        {ESCALAS.map((e) => (
+          <div>
+            <dt><Icono grupo="escala" clave={e} tamano={20} /> {ESCALA_NOMBRE[e]}</dt>
+            <dd>{ESCALA_DESC[e]}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+    <section>
+      <h3>Peso en la literatura</h3>
+      <p class="intro">Cuánto se usa el test en artículos publicados y qué esperan de él los revisores.</p>
+      <dl>
+        {[5, 4, 3, 2, 1].map((n) => (
+          <div>
+            <dt><Uso nivel={n} /> {USO[n]}</dt>
+            <dd>{USO_DESC[n]}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  </div>
+</dialog>
+
+<script>
+  const d = document.getElementById("leyenda") as HTMLDialogElement | null;
+  document.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest("[data-abrir-leyenda]")) d?.showModal();
+    else if (t.closest("[data-cerrar-leyenda]")) d?.close();
+  });
+  if (location.hash === "#leyenda") d?.showModal();
+  // Clic en el fondo cierra.
+  d?.addEventListener("click", (e) => {
+    if (e.target === d) d.close();
+  });
+</script>
+
+<style>
+  .modal-leyenda {
+    width: min(72rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 3rem);
+    padding: 0;
+    border: 1px solid var(--reticula-fuerte);
+    border-radius: 10px;
+    background: var(--papel);
+    color: var(--tinta);
+    font-family: var(--f-titulo);
+    font-size: var(--t-s);
+  }
+  .modal-leyenda:focus-visible {
+    outline: none;
+  }
+  .modal-leyenda::backdrop {
+    background: rgb(10 16 22 / 0.45);
+  }
+  .leyenda-cabeza {
+    position: sticky;
+    top: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.9rem 1.4rem;
+    background: var(--papel);
+    border-bottom: 1px solid var(--reticula-fuerte);
+  }
+  h2 {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font-size: var(--t-l);
+  }
+  .cerrar {
+    border: 0;
+    background: none;
+    color: var(--tinta);
+    padding: 0.35rem;
+    border-radius: 6px;
+    cursor: pointer;
+    display: grid;
+  }
+  .cerrar:hover {
+    background: var(--papel-2);
+  }
+  .leyenda-cuerpo {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    gap: 1.5rem 2.5rem;
+    padding: 1.2rem 1.4rem 1.6rem;
+  }
+  h3 {
+    font-size: var(--t-m);
+    margin: 0 0 0.7rem;
+  }
+  .intro {
+    margin: -0.3rem 0 0.7rem;
+    color: var(--tinta-suave);
+    line-height: 1.4;
+  }
+  dl {
+    margin: 0;
+    display: grid;
+    gap: 0.7rem;
+  }
+  dt {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 620;
+  }
+  dd {
+    margin: 0.15rem 0 0;
+    color: var(--tinta-suave);
+    line-height: 1.4;
+  }
+  .ej {
+    color: var(--tinta);
+  }
+</style>

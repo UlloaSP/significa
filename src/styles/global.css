@@ -1,0 +1,485 @@
+@import "@fontsource-variable/literata/opsz.css";
+@import "@fontsource-variable/literata/opsz-italic.css";
+@import "@fontsource-variable/instrument-sans/wdth.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+@import "katex/dist/katex.min.css";
+
+/* ---------- Tokens ---------- */
+:root {
+  color-scheme: light;
+  --papel: #fafaf9;
+  --papel-2: #f0f2f1;
+  --hoja: #fafaf9;
+  --tinta: #1c2a3a;
+  --tinta-suave: #55636f;
+  --reticula: #dbe8e4;
+  --reticula-fuerte: #a9cbc2;
+  --s1: #2f5da8;
+  --s2: #b5730c;
+  --s3: #8e3b8f;
+  --s4: #2c9a7a;
+  --rojo: #c2353f;
+  --neutro: #e3e8e7;
+  --enlace: #2f5da8;
+  --codigo-fondo: #eef2f1;
+  --rayo: #e8a210;
+  --rayo-borde: #a8680a;
+
+  --f-texto: "Literata Variable", "Literata", Georgia, serif;
+  --f-titulo: "Instrument Sans Variable", "Instrument Sans", "Helvetica Neue", Arial, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+
+  /* Escala clásica (Bringhurst): 12 14 16 19 23 30 40 54 */
+  --t-xs: 0.78rem;
+  --t-s: 0.88rem;
+  --t-m: 1rem;
+  --t-cuerpo: 1.1875rem;
+  --t-l: 1.4375rem;
+  --t-xl: 1.875rem;
+  --t-2xl: 2.5rem;
+  --t-3xl: 3.375rem;
+
+  --cabecera: 3.5rem;
+  /* Margen único de pantalla: cabecera, subcabeceras y bordes de página */
+  --margen: 1.5rem;
+  --medida: 40rem;
+  /* Ancho de la columna de las páginas de tests y conceptos */
+  --columna: 56rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --papel: #141b21;
+    --papel-2: #1c252c;
+    --hoja: #141b21;
+    --tinta: #e3eaea;
+    --tinta-suave: #9aa9b2;
+    --reticula: #1f313a;
+    --reticula-fuerte: #34505a;
+    --s1: #6a93d9;
+    --s2: #cf8b22;
+    --s3: #b36fb5;
+    --s4: #2fa583;
+    --rojo: #f0676d;
+    --neutro: #2a3a44;
+    --enlace: #8fb0ea;
+    --codigo-fondo: #1d2c37;
+    --rayo: #f5b935;
+    --rayo-borde: #f5b935;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --papel: #141b21;
+  --papel-2: #1c252c;
+  --hoja: #141b21;
+  --tinta: #e3eaea;
+  --tinta-suave: #9aa9b2;
+  --reticula: #1f313a;
+  --reticula-fuerte: #34505a;
+  --s1: #6a93d9;
+  --s2: #cf8b22;
+  --s3: #b36fb5;
+  --s4: #2fa583;
+  --rojo: #f0676d;
+  --neutro: #2a3a44;
+  --enlace: #8fb0ea;
+  --codigo-fondo: #1d2c37;
+  --rayo: #f5b935;
+  --rayo-borde: #f5b935;
+}
+
+/* ---------- Base ---------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  font-size: 100%;
+  -webkit-text-size-adjust: 100%;
+  scroll-padding-top: calc(var(--cabecera) + 1rem);
+}
+body {
+  margin: 0;
+  background-color: var(--papel);
+  color: var(--tinta);
+  font-family: var(--f-texto);
+  font-size: var(--t-cuerpo);
+  line-height: 1.65;
+  font-kerning: normal;
+  font-variant-ligatures: common-ligatures;
+  text-rendering: optimizeLegibility;
+}
+img,
+svg {
+  max-width: 100%;
+}
+a {
+  color: var(--enlace);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+a:hover {
+  text-decoration-thickness: 2px;
+}
+:focus-visible {
+  outline: 2px solid var(--rojo);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+::selection {
+  background: color-mix(in oklab, var(--s1) 25%, transparent);
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--f-titulo);
+  line-height: 1.15;
+  color: var(--tinta);
+  text-wrap: balance;
+}
+/* Jerarquía: la estructura va en sans (títulos y etiquetas) y el contenido en serif.
+   Cada nivel se separa del siguiente por tamaño, peso y espacio a la vez, no solo por uno. */
+h1 {
+  font-size: var(--t-3xl);
+  font-weight: 720;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+  margin: 0 0 1.1rem;
+}
+h2 {
+  font-size: var(--t-xl);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  margin: 4.2rem 0 1.2rem;
+  padding-top: 0.9rem;
+  border-top: 3px solid var(--tinta);
+}
+h3 {
+  font-size: var(--t-l);
+  font-weight: 560;
+  letter-spacing: -0.005em;
+  margin: 2.6rem 0 0.7rem;
+}
+h4 {
+  font-size: var(--t-m);
+  font-weight: 650;
+  margin: 1.6rem 0 0.4rem;
+}
+p,
+ul,
+ol {
+  margin: 0 0 1.05rem;
+}
+li + li {
+  margin-top: 0.3rem;
+}
+strong {
+  font-weight: 600;
+}
+hr {
+  border: 0;
+  border-top: 1px solid var(--reticula-fuerte);
+  margin: 2.5rem 0;
+}
+code {
+  font-family: var(--f-mono);
+  font-size: 0.82em;
+  background: var(--codigo-fondo);
+  padding: 0.08em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  font-family: var(--f-mono);
+  font-size: var(--t-s);
+  line-height: 1.55;
+  padding: 1rem 1.1rem;
+  overflow-x: auto;
+  background: var(--codigo-fondo) !important;
+  border-radius: 4px;
+  margin: 0 0 1rem;
+}
+pre code {
+  background: none;
+  padding: 0;
+  font-size: inherit;
+}
+.astro-code span {
+  color: var(--shiki-light);
+}
+:root[data-theme="dark"] .astro-code span {
+  color: var(--shiki-dark);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .astro-code span {
+    color: var(--shiki-dark);
+  }
+}
+
+blockquote {
+  margin: 1.5rem 1.5rem;
+  padding: 0;
+  color: var(--tinta-suave);
+  font-style: italic;
+}
+
+/* Tablas de estilo "booktabs": filetes gruesos arriba y abajo, fino bajo la cabecera */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-m);
+  line-height: 1.45;
+  margin: 1.5rem 0;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+thead tr {
+  border-top: 2px solid var(--tinta);
+  border-bottom: 1px solid var(--tinta);
+}
+tbody tr:last-child {
+  border-bottom: 2px solid var(--tinta);
+}
+th,
+td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.45rem 0.7rem 0.45rem 0;
+}
+th {
+  font-family: var(--f-titulo);
+  font-weight: 600;
+  font-size: var(--t-s);
+  color: var(--tinta-suave);
+}
+th[scope="row"] {
+  color: var(--tinta);
+}
+.tabla-desplazable {
+  overflow-x: auto;
+  margin: 1.5rem 0;
+}
+.tabla-desplazable table {
+  margin: 0;
+}
+
+/* Fórmulas sencillas en HTML (src/lib/mates.mjs) */
+.mat {
+  white-space: nowrap;
+  font-variant-numeric: lining-nums;
+}
+.mat.larga {
+  white-space: normal;
+}
+.mat i {
+  font-style: italic;
+  padding-right: 0.03em;
+}
+.mat sub,
+.mat sup {
+  font-size: 0.72em;
+  line-height: 0;
+  font-style: normal;
+}
+.mat sub {
+  vertical-align: -0.28em;
+}
+.mat sup {
+  vertical-align: 0.48em;
+}
+.mat .subsup {
+  display: inline-flex;
+  flex-direction: column;
+  vertical-align: 0.46em;
+  line-height: 1;
+}
+.mat .subsup sup,
+.mat .subsup sub {
+  vertical-align: baseline;
+  line-height: 1.02;
+}
+.mat .mr {
+  margin: 0 0.28em;
+}
+.mat .mb {
+  margin: 0 0.22em;
+}
+.mat .mp {
+  margin-right: 0.17em;
+}
+.mat .mf {
+  margin-right: 0.12em;
+}
+/* inline-block: con un span en línea, Chrome pinta el borde desplazado cuando hay sub/sup dentro */
+.mat .radicando {
+  display: inline-block;
+  line-height: 1.15;
+  border-top: 0.07em solid currentColor;
+  padding: 0.08em 0.06em 0;
+  margin-left: 0.02em;
+}
+
+/* Rótulo: la negrita que abre un párrafo. Va en la serif del texto, en negrita plena,
+   para que se lea como entrada del párrafo y no compita con los títulos en sans. */
+strong.rotulo {
+  font-weight: 720;
+}
+
+/* KaTeX */
+.katex {
+  font-size: 1.08em;
+}
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.4rem 0;
+  margin: 1.2rem 0;
+}
+
+/* ---------- Gráficas ---------- */
+.figura {
+  margin: 2rem 0;
+  padding: 1rem 0 0.5rem;
+  border-top: 1px solid var(--reticula-fuerte);
+}
+.figura-titulo {
+  font-family: var(--f-titulo);
+  font-weight: 620;
+  font-size: var(--t-m);
+  margin-bottom: 0.5rem;
+}
+.leyenda {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.1rem;
+  font-family: var(--f-titulo);
+  font-size: var(--t-s);
+  color: var(--tinta-suave);
+}
+.leyenda li {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.muestra {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 2px;
+  display: inline-block;
+}
+.lienzo {
+  overflow-x: auto;
+}
+.grafica {
+  display: block;
+  width: 100%;
+  min-width: 22rem;
+  height: auto;
+  font-family: var(--f-titulo);
+  font-size: 12px;
+}
+.grafica .rejilla line {
+  stroke: var(--reticula);
+  stroke-width: 1;
+}
+.grafica .ejes line {
+  stroke: var(--reticula-fuerte);
+  stroke-width: 1;
+}
+.grafica text,
+.grafica .eje-texto {
+  fill: var(--tinta-suave);
+  font-variant-numeric: tabular-nums;
+}
+.grafica .titulo-eje {
+  fill: var(--tinta);
+  font-size: 12.5px;
+  font-weight: 560;
+}
+.grafica .anotacion {
+  fill: var(--tinta);
+  font-size: 12px;
+}
+.grafica .anotacion.fuerte {
+  font-weight: 650;
+}
+.grafica .anotacion.dentro {
+  fill: #fff;
+  font-weight: 600;
+}
+.figura-pie,
+.figura-nota {
+  font-size: var(--t-s);
+  line-height: 1.5;
+  color: var(--tinta-suave);
+  margin: 0.6rem 0 0;
+}
+.simulado {
+  font-style: italic;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  body {
+    background: #fff;
+  }
+}
+
+/* Acentos sobre una letra (sombrero, barra, tilde…) dibujados encima con CSS */
+.mat .ac {
+  position: relative;
+  display: inline-block;
+}
+.mat .ac::after {
+  position: absolute;
+  left: 0.12em;
+  right: 0;
+  top: 0.3em;
+  text-align: center;
+  font-style: normal;
+  line-height: 1;
+  pointer-events: none;
+}
+.mat .ac.alta::after {
+  top: 0.08em;
+}
+.mat .ac-hat::after {
+  content: "ˆ";
+}
+.mat .ac-tilde::after {
+  content: "˜";
+}
+.mat .ac-bar::after {
+  content: "¯";
+}
+.mat .ac-dot::after {
+  content: "˙";
+}
+.mat .ac-ddot::after {
+  content: "¨";
+}
+.mat .ac-vec::after {
+  content: "→";
+  font-size: 0.6em;
+  top: 0.55em;
+}
+.mat .ac-vec.alta::after {
+  top: 0.2em;
+}

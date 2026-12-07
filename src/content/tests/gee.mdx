@@ -1,0 +1,417 @@
+---
+titulo: "Ecuaciones de estimación generalizadas (GEE)"
+corto: "GEE"
+alias: ["generalized estimating equations", "ecuaciones de estimación generalizadas", "modelos marginales", "population-averaged models", "geeglm", "errores típicos sándwich", "correlación de trabajo"]
+familia: regresion
+orden: 90
+tipo: modelo
+anio: 1986
+autores: "Kung-Yee Liang y Scott L. Zeger (1986); cuasiverosimilitud de Robert W. M. Wedderburn (1974); estimador sándwich de Peter J. Huber (1967) y Halbert White (1980); QIC de Wei Pan (2001)"
+pregunta: "Con datos agrupados o medidas repetidas, ¿cómo cambia la respuesta media de la población con los predictores, y es ese cambio distinto de cero?"
+resumen: "Extiende los modelos lineales generalizados a observaciones correlacionadas sin especificar su distribución conjunta. Solo exige un modelo correcto para la media; la correlación dentro de cada grupo se aproxima con una matriz de trabajo y los errores típicos sándwich garantizan inferencia válida aunque esa matriz sea incorrecta, siempre que haya bastantes grupos. Los coeficientes son efectos marginales (promediados en la población)."
+respuesta: "Binaria, de recuento, continua u ordinal (cualquier respuesta de un GLM), medida varias veces por unidad o en unidades agrupadas"
+escala: [cualquiera]
+predictor: "Uno o varios predictores cuantitativos y/o categóricos, constantes o variables dentro del grupo"
+diseno: "Medidas repetidas, longitudinal o por conglomerados (pacientes en hospitales, alumnos en aulas); grupos independientes entre sí"
+uso: 4
+usoNota: "Muy extendido en epidemiología, salud pública y ensayos por conglomerados; en psicología y ciencias sociales se usan más los modelos mixtos. Suele aplicarse con pocos grupos sin corrección de los errores típicos."
+requisitos:
+  - texto: "Modelo para la media correctamente especificado (enlace y predictores)"
+    critico: true
+    comprobar: "Comparar proporciones o medias observadas con las ajustadas por tiempo y grupo; añadir términos (interacciones, splines) y contrastarlos con Wald robusto o QICu."
+    siFalla: "Reespecificar la media; la matriz de trabajo no puede arreglar una media errónea."
+  - texto: "Grupos (clústeres) independientes entre sí"
+    critico: true
+    comprobar: "Por diseño: que no haya un nivel superior de agrupamiento ignorado (hospitales que contienen pacientes con medidas repetidas)."
+    siFalla: "Definir el clúster en el nivel más alto de dependencia; modelos mixtos con varios niveles."
+  - texto: "Número de grupos suficiente para que el estimador sándwich sea fiable (orientativo: al menos 40 a 50)"
+    critico: true
+    comprobar: "Contar los grupos, no las observaciones; comparar ET sándwich con los corregidos."
+    siFalla: "Corrección de Mancl-DeRouen o de Kauermann-Carroll, contraste con t de I − p gl, jackknife; con muy pocos grupos, modelos mixtos o análisis por resumen de cada grupo."
+  - texto: "Datos faltantes completamente al azar (MCAR) para el GEE estándar"
+    critico: true
+    comprobar: "Patrones de abandono por grupo y por respuesta previa; comparar a quienes abandonan con quienes completan."
+    siFalla: "GEE ponderado por la inversa de la probabilidad de observación (IPW) o imputación múltiple; un modelo mixto por máxima verosimilitud es válido bajo MAR."
+  - texto: "Covariables que varían en el tiempo sin retroalimentación desde respuestas pasadas"
+    critico: false
+    comprobar: "Razonar si la respuesta anterior puede influir en la covariable posterior (dosis ajustada según síntomas)."
+    siFalla: "Usar correlación de trabajo de independencia, que no necesita ese supuesto (Pepe y Anderson, 1994), o métodos causales para exposiciones variables en el tiempo."
+  - texto: "Estructura de correlación de trabajo razonable"
+    critico: false
+    comprobar: "Correlaciones empíricas entre momentos; comparar estructuras por QIC y por la diferencia entre ET modelo y sándwich."
+    siFalla: "Solo afecta a la eficiencia: el ET sándwich mantiene la validez. Elegir la estructura que refleje el diseño."
+efecto: "Coeficientes marginales exponenciados (OR, IRR) o diferencias de medias con IC 95 % sándwich; probabilidades marginales predichas y sus diferencias; parámetro de correlación de trabajo α"
+alternativas: ["modelos-mixtos", "regresion-logistica", "anova-medidas-repetidas", "cochran-q", "mcnemar", "wald-rv-score"]
+graficas: ["Interaccion", "MatrizCorrelacion", "Barras", "Forest", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Interaccion from "../../components/graficas/Interaccion.astro";
+import MatrizCorrelacion from "../../components/graficas/MatrizCorrelacion.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const v1 = [0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0];
+export const v2 = [1, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1];
+export const v3 = [0, 1, 0, 0, 0, 0, 1, 1, 1, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0];
+export const v4 = [1, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+## Qué pregunta responde
+
+Cuando cada unidad aporta varias observaciones (un paciente medido en cuatro visitas, alumnos de la misma aula, ojos de la misma persona), las observaciones no son independientes. Un GLM corriente, como la [regresión logística](/tests/regresion-logistica/) o la [de Poisson](/tests/regresion-poisson/), trata las 160 mediciones de 40 pacientes como si fueran 160 pacientes: sus errores típicos son incorrectos y los valores p, engañosos.
+
+Las GEE responden a la misma pregunta que un GLM (¿cómo cambia la media de la respuesta con los predictores?) pero con datos correlacionados. Su rasgo distintivo es que la pregunta es **marginal** o **poblacional**: "¿en qué se diferencia la proporción de pacientes con síntomas entre quienes reciben el tratamiento y quienes no?", promediando sobre todos los individuos. No responden a la pregunta **condicional** de un [modelo mixto](/tests/modelos-mixtos/): "¿cómo cambia la probabilidad de síntomas de un paciente concreto si recibe el tratamiento?".
+
+Usos típicos:
+
+- Ensayos clínicos con respuesta binaria o de recuento medida en varias visitas.
+- Ensayos aleatorizados por conglomerados (centros de salud, escuelas, pueblos).
+- Estudios epidemiológicos longitudinales (cohortes con exámenes periódicos) y encuestas con muestreo por conglomerados.
+- Datos de pares o de órganos (dos ojos, dientes de una misma boca).
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto (datos ilustrativos): 40 receptores de trasplante hepático, 20 con la pauta estándar de tacrolimus y 20 con una pauta de exposición reducida, en los que se registra en cuatro revisiones mensuales si el filtrado glomerular estimado (FGe) está por debajo de 60 mL/min/1.73 m². Son 160 observaciones agrupadas en 40 receptores.
+
+<Galeria>
+
+<Interaccion titulo="Proporción con FGe por debajo de 60 por revisión: observada y ajustada por el GEE" nivelesA={["Mes 1", "Mes 2", "Mes 3", "Mes 4"]} lineas={[{ nombre: "Estándar, observada", medias: [0.55, 0.55, 0.40, 0.30] }, { nombre: "Reducida, observada", medias: [0.25, 0.25, 0.25, 0.05] }, { nombre: "Estándar, GEE", medias: [0.589, 0.495, 0.402, 0.316] }, { nombre: "Reducida, GEE", medias: [0.297, 0.224, 0.166, 0.12] }]} etiquetaX="Revisión" etiquetaY="Proporción con FGe por debajo de 60" pie="Comprueba el modelo de la media: si las proporciones observadas se alejaran sistemáticamente de las ajustadas, faltaría algún término. Las curvas del GEE (logit lineal en el tiempo, sin interacción con la pauta) siguen razonablemente las proporciones observadas en 20 receptores por grupo." simulado={false} />
+
+<MatrizCorrelacion titulo="Correlación del FGe bajo entre revisiones (40 receptores)" variables={[{ nombre: "Mes 1", valores: v1 }, { nombre: "Mes 2", valores: v2 }, { nombre: "Mes 3", valores: v3 }, { nombre: "Mes 4", valores: v4 }]} pie="Orienta la elección de la correlación de trabajo. Las correlaciones phi van de 0.24 a 0.48, sin un descenso claro con la distancia entre revisiones: una estructura intercambiable es razonable. Incluyen la diferencia entre pautas, por eso son algo mayores que la correlación residual del modelo (0.254)." simulado={false} />
+
+<Barras titulo="Error típico de cada coeficiente según el método" categorias={["Tiempo (varía dentro del receptor)", "Pauta (constante en el receptor)"]} series={[{ nombre: "Logística ingenua", valores: [0.163, 0.367] }, { nombre: "GEE sándwich", valores: [0.135, 0.480] }, { nombre: "GEE Mancl-DeRouen", valores: [0.139, 0.505] }]} etiquetaY="Error típico" pie="Muestra en qué dirección se equivoca el análisis que trata las 160 observaciones como independientes: subestima el error típico de la pauta, que es constante dentro de cada receptor, y sobrestima el del tiempo, que varía dentro de él." simulado={false} />
+
+<Forest titulo="OR de la pauta reducida según el análisis" filas={[{ etiqueta: "Logística ingenua", est: 0.292, li: 0.142, ls: 0.600 }, { etiqueta: "GEE independencia", est: 0.292, li: 0.115, ls: 0.743 }, { etiqueta: "GEE intercambiable", est: 0.295, li: 0.115, ls: 0.755 }, { etiqueta: "GEE interc., Mancl-DeRouen, t(37)", est: 0.295, li: 0.106, ls: 0.820 }, { etiqueta: "GEE AR(1)", est: 0.281, li: 0.109, ls: 0.722 }, { etiqueta: "GLMM (condicional)", est: 0.190, li: 0.048, ls: 0.748 }]} referencia={1} log etiquetaX="Odds ratio de FGe por debajo de 60" pie="Las OR marginales del GEE coinciden con cualquier correlación de trabajo; el intervalo de la logística ingenua es demasiado estrecho. La OR condicional del modelo mixto es más extrema y responde a otra pregunta (el efecto en un receptor concreto, no en la población)." simulado={false} />
+
+<DistribucionNula titulo="Normal estándar y Wald robusto de la pauta" dist="normal" observado={-2.55} pie="Wald robusto de la pauta: z = −1.222 / 0.480 = −2.55, con p bilateral = 0.011. Con la corrección de Mancl-DeRouen y la t de 37 gl, p = 0.021." />
+
+</Galeria>
+
+## Origen e historia
+
+La pieza conceptual es la **cuasiverosimilitud** de Wedderburn (1974): para estimar los coeficientes de un GLM basta con especificar la media y la relación entre media y varianza, sin la distribución completa. Kung-Yee Liang y Scott Zeger, en la Johns Hopkins, la extendieron en 1986 a respuestas multivariadas: el artículo de *Biometrika* presentó la teoría y el de *Biometrics* (Zeger y Liang, 1986) la aplicación a datos longitudinales discretos. Su idea clave fue separar dos cosas: la media, que se modela con cuidado, y la correlación, que se aproxima con una "matriz de trabajo" cuyo error se corrige con el estimador **sándwich** de varianza (Huber, 1967; White, 1980).
+
+Siguieron extensiones que hoy forman parte del uso estándar: Prentice (1988) para respuestas binarias con modelos de la correlación; Zhao y Prentice (1990) y Prentice y Zhao (1991) con las GEE de segundo orden ("GEE2"); Robins, Rotnitzky y Zhao (1995) con la ponderación por probabilidad inversa para datos faltantes; Pan (2001) con el criterio QIC; Mancl y DeRouen (2001) y Kauermann y Carroll (2001) con correcciones del sándwich para pocos grupos. El paquete `geepack` de R (Halekoh, Højsgaard y Yan, 2006) y `PROC GENMOD` de SAS las popularizaron.
+
+## Intuición
+
+Un GLM estima los coeficientes resolviendo las ecuaciones de puntuación: la suma, ponderada, de los residuos (observado menos predicho) debe ser cero. Las GEE hacen lo mismo, pero agrupan los residuos de cada unidad y los ponderan con una matriz que tiene en cuenta que las observaciones de una misma unidad se parecen.
+
+Esa matriz es una conjetura, la **correlación de trabajo**: independencia (ninguna correlación), intercambiable (la misma correlación entre cualquier par de visitas), autorregresiva de orden 1 (correlación que decae con la distancia en el tiempo), no estructurada (una correlación distinta por cada par). Lo notable es que, aunque la conjetura sea incorrecta, los coeficientes siguen siendo consistentes **si el modelo de la media es correcto**. Lo que se pierde con una mala conjetura es eficiencia, no validez.
+
+¿Y los errores típicos? El ET "del modelo" confía en la conjetura. El **sándwich** no: estima la variabilidad real de las puntuaciones a partir de los residuos observados de cada unidad, como si cada unidad fuera un dato. Por eso funciona sea cual sea la correlación real, y por eso necesita **muchas unidades**: con 10 grupos, el sándwich se apoya en 10 "datos" y subestima la variabilidad.
+
+Una consecuencia que sorprende: con una respuesta binaria y enlace logit, el efecto marginal (de GEE) y el condicional (de un modelo mixto) **no coinciden**. El coeficiente condicional es mayor en valor absoluto. No es un error de ninguno de los dos: promediar curvas logísticas de individuos distintos da una curva más plana.
+
+## Hipótesis
+
+Modelo marginal: $g\big(\mathrm{E}(Y_{ij} \mid \mathbf{x}_{ij})\big) = \mathbf{x}_{ij}^\top\boldsymbol\beta$, para la observación $j$ de la unidad $i$.
+
+- **Un coeficiente**: $H_0\colon \beta_k = 0$ (el predictor no cambia la respuesta media poblacional) frente a $H_1\colon \beta_k \neq 0$.
+- **Varios coeficientes** (por ejemplo, la interacción tiempo × tratamiento o un factor con varias categorías): $H_0\colon \mathbf{L}\boldsymbol\beta = \mathbf{0}$.
+
+## Estadístico de contraste
+
+### Las ecuaciones de estimación
+
+Con $\boldsymbol\mu_i$ el vector de medias de la unidad $i$ y $\mathbf{D}_i = \partial\boldsymbol\mu_i/\partial\boldsymbol\beta^\top$,
+
+$$
+\mathbf{U}(\boldsymbol\beta) = \sum_{i=1}^{I}\mathbf{D}_i^\top\mathbf{V}_i^{-1}(\mathbf{y}_i - \boldsymbol\mu_i) = \mathbf{0}, \qquad \mathbf{V}_i = \phi\,\mathbf{A}_i^{1/2}\mathbf{R}_i(\alpha)\,\mathbf{A}_i^{1/2},
+$$
+
+donde $\mathbf{A}_i$ es la diagonal de las varianzas del GLM (por ejemplo, $\mu(1-\mu)$ en la binomial), $\mathbf{R}_i(\alpha)$ la correlación de trabajo y $\phi$ la dispersión. Se resuelve alternando: con $\boldsymbol\beta$ fijo se estiman $\alpha$ y $\phi$ por momentos a partir de los residuos de Pearson $r_{ij}$; con ellos se actualiza $\boldsymbol\beta$ por Fisher-scoring. Para la estructura intercambiable, con $T$ medidas por unidad y $p$ parámetros,
+
+$$
+\hat\alpha = \frac{1}{\hat\phi}\cdot\frac{\sum_i\sum_{j \lt k} r_{ij}r_{ik}}{I\,T(T-1)/2 - p}.
+$$
+
+### Varianza sándwich
+
+$$
+\widehat{\mathrm{Var}}(\hat{\boldsymbol\beta}) = \mathbf{B}^{-1}\mathbf{M}\,\mathbf{B}^{-1}, \qquad \mathbf{B} = \sum_i\mathbf{D}_i^\top\mathbf{V}_i^{-1}\mathbf{D}_i, \qquad \mathbf{M} = \sum_i\mathbf{D}_i^\top\mathbf{V}_i^{-1}(\mathbf{y}_i - \hat{\boldsymbol\mu}_i)(\mathbf{y}_i - \hat{\boldsymbol\mu}_i)^\top\mathbf{V}_i^{-1}\mathbf{D}_i.
+$$
+
+$\mathbf{B}^{-1}$ (el "pan") es la varianza del modelo, que sería correcta si la correlación de trabajo lo fuera; $\mathbf{M}$ (el "relleno") mide la variabilidad real.
+
+### Contrastes
+
+- **Wald robusto**: $z = \hat\beta_k/\mathrm{ET}_{\text{sándwich}}$, normal estándar; para $q$ restricciones, $W = (\mathbf{L}\hat{\boldsymbol\beta})^\top(\mathbf{L}\hat{\boldsymbol\Sigma}\mathbf{L}^\top)^{-1}\mathbf{L}\hat{\boldsymbol\beta} \sim \chi^2_q$. Es el que da casi todo el software.
+- **Puntuación generalizada** (Rotnitzky y Jewell, 1990; Boos, 1992): evalúa $\mathbf{U}$ en el modelo restringido con una varianza robusta. Tiende a mantener mejor el nivel con pocos grupos.
+- **No hay razón de verosimilitudes ni AIC**, porque no hay verosimilitud. Para comparar modelos se usa el **QIC** de Pan (2001):
+
+$$
+\mathrm{QIC} = -2\,Q(\hat{\boldsymbol\beta};\ \mathbf{I}) + 2\,\mathrm{tr}\big(\hat{\boldsymbol\Omega}_I\hat{\mathbf{V}}_R\big), \qquad \mathrm{QICu} = -2\,Q(\hat{\boldsymbol\beta};\ \mathbf{I}) + 2p,
+$$
+
+con $Q$ la cuasiverosimilitud bajo independencia, $\hat{\boldsymbol\Omega}_I$ la inversa de la varianza del modelo bajo independencia y $\hat{\mathbf{V}}_R$ la varianza sándwich. El QIC se propuso para elegir la correlación de trabajo y el QICu para elegir predictores, aunque el primero discrimina mal entre estructuras.
+
+### Pocos grupos
+
+El sándwich está sesgado a la baja cuando $I$ es pequeño. Mancl y DeRouen (2001) corrigen los residuos por su apalancamiento; Kauermann y Carroll (2001) proponen otra corrección y usar la t con $I - p$ grados de libertad en lugar de la normal. En ensayos por conglomerados con respuesta binaria y pocos grupos, las simulaciones de Li y Redden (2015) recomiendan un sándwich corregido (sobre todo el de Kauermann-Carroll) junto con la t de $I - p$ grados de libertad.
+
+## Requisitos y supuestos en detalle
+
+**La media es lo único que debe ser correcto.** Si falta una interacción relevante o el enlace es inadecuado, ninguna estructura de correlación lo arregla. Las GEE no son "robustas" en el sentido de los atípicos: son robustas a la estructura de dependencia.
+
+**Independencia entre grupos.** El sándwich trata cada grupo como una unidad independiente. Si los pacientes están dentro de hospitales y los hospitales también inducen correlación, el grupo debe ser el hospital.
+
+**Número de grupos.** La teoría es asintótica en $I$, no en el número total de observaciones. 1000 observaciones en 8 escuelas son, a efectos del sándwich, 8 datos.
+
+**Datos faltantes.** Las GEE estándar son válidas si los faltantes son MCAR. Si el abandono depende de respuestas observadas previas (MAR), los coeficientes se sesgan; los modelos mixtos estimados por máxima verosimilitud siguen siendo válidos en ese caso. La solución en GEE es ponderar cada observación por la inversa de su probabilidad de ser observada (Robins et al., 1995).
+
+**Covariables variables en el tiempo.** Con una correlación de trabajo distinta de la independencia, las GEE requieren que la media de $Y_{ij}$ dado $\mathbf{x}_{ij}$ sea la misma que dado todo el historial de covariables del individuo (Pepe y Anderson, 1994). Si la covariable responde a valores pasados de la respuesta, solo la independencia es segura.
+
+**Correlación de trabajo.** Afecta a la eficiencia. Con covariables constantes dentro del grupo y grupos del mismo tamaño, las estimaciones apenas cambian entre estructuras; con covariables que varían dentro del grupo o tamaños desiguales, una buena estructura puede ganar bastante precisión.
+
+## Cómo comprobar los supuestos
+
+- **Media observada frente a ajustada** por tiempo y grupo (gráfico de perfiles). Es la comprobación principal del modelo de la media.
+- **Contrastar términos adicionales** (interacciones, tiempo cuadrático) con Wald robusto o QICu.
+- **Matriz de correlaciones empíricas** entre momentos (o de los residuos de Pearson): ¿se parece a intercambiable, decae con la distancia, es irregular?
+- **ET del modelo frente a ET sándwich**: si difieren mucho, la correlación de trabajo es mala (y conviene revisarla, aunque la inferencia robusta siga siendo válida).
+- **QIC** entre estructuras, sabiendo que discrimina poco.
+- **Patrones de abandono**: ¿quiénes faltan y cuándo?
+- **Residuos** del GLM agrupados por unidad para detectar unidades influyentes (con pocos grupos, una sola unidad puede mover mucho el sándwich).
+
+## Robustez y qué hacer si fallan
+
+| Problema | Consecuencia | Qué hacer |
+|---|---|---|
+| Correlación de trabajo incorrecta | Pérdida de eficiencia; ET del modelo inválidos | Usar siempre ET sándwich; elegir la estructura por el diseño |
+| Pocos grupos (por debajo de 40 o 50) | Sándwich sesgado a la baja, error tipo I inflado | Mancl-DeRouen o Kauermann-Carroll con t de I − p gl; jackknife |
+| Faltantes MAR | Coeficientes sesgados | GEE ponderadas (IPW), imputación múltiple, o modelo mixto |
+| Media mal especificada | Coeficientes sesgados | Reespecificar; no hay corrección posible desde la correlación |
+| Muy pocas unidades con eventos (respuesta binaria rara) | Inestabilidad, ET poco fiables | Agrupar categorías, modelos penalizados, métodos exactos condicionales |
+| Interés en efectos individuales | GEE no responde a esa pregunta | Modelo mixto (GLMM) |
+
+## Tamaño del efecto e intervalos
+
+Los coeficientes se exponencian como en el GLM correspondiente: OR con enlace logit, razón de tasas con enlace log. Se acompañan de IC 95 % con el ET sándwich (o el corregido). Como el modelo es poblacional, la presentación más directa es la de **probabilidades marginales predichas**: "la proporción de receptores con FGe por debajo de 60 en el primer mes es 0.59 con la pauta estándar y 0.30 con la reducida". El parámetro $\hat\alpha$ describe la dependencia y debe informarse, aunque no sea un tamaño del efecto.
+
+Al comparar con un modelo mixto, recuerda que una OR marginal y una condicional no son intercambiables. Con un intercepto aleatorio normal de DE $\sigma$, la relación aproximada es
+
+$$
+\beta_{\text{marginal}} \approx \frac{\beta_{\text{condicional}}}{\sqrt{1 + c^2\sigma^2}}, \qquad c = \frac{16\sqrt3}{15\pi},
+$$
+
+(Zeger, Liang y Albert, 1988). Para respuestas continuas con enlace identidad, ambos coeficientes coinciden.
+
+## Potencia y tamaño muestral
+
+El punto de partida es el **efecto de diseño**. Para un predictor constante dentro del grupo (como el tratamiento en un ensayo por conglomerados o el grupo de asignación con medidas repetidas), con $m$ medidas por grupo y correlación $\rho$, la varianza se multiplica por
+
+$$
+\mathrm{DEFF} = 1 + (m - 1)\rho .
+$$
+
+En el ejemplo de abajo, con $m = 4$ y $\hat\alpha = 0.254$, $\mathrm{DEFF} = 1.76$: las 160 observaciones aportan sobre la pauta la información de unas 91 independientes. Para un predictor que varía dentro del grupo (el tiempo), la correlación **ayuda**: la varianza se multiplica aproximadamente por $1 - \rho$, porque cada unidad actúa como su propio control.
+
+Liu y Liang (1997) dieron fórmulas de tamaño muestral para GEE; Diggle et al. (2002) las de diseños longitudinales con respuesta continua, implementadas en el paquete `longpower` de R. Para respuestas binarias con pocos grupos o estructuras complicadas, lo más fiable es la simulación: generar datos con la correlación prevista, ajustar el GEE con el método de inferencia que se usará (incluida la corrección para pocos grupos) y contar rechazos.
+
+## Ejemplo resuelto
+
+Cuarenta receptores de trasplante hepático (datos ilustrativos): 20 reciben la pauta estándar de tacrolimus (`pauta = 0`) y 20 una pauta de exposición reducida (`pauta = 1`). En cuatro revisiones mensuales tras el trasplante (`tiempo` = 0, 1, 2, 3 para los meses 1 a 4) se registra si el FGe está por debajo de 60 mL/min/1.73 m² (`fgbajo` = 1) o no. Son 160 observaciones en 40 grupos. Los datos completos están en el código; cada receptor se resume en una cadena de cuatro dígitos (por ejemplo, 1110 indica FGe bajo en las tres primeras revisiones).
+
+**Proporción con FGe por debajo de 60 por revisión:**
+
+| | Mes 1 | Mes 2 | Mes 3 | Mes 4 |
+|---|---|---|---|---|
+| Estándar (n = 20) | 0.55 | 0.55 | 0.40 | 0.30 |
+| Reducida (n = 20) | 0.25 | 0.25 | 0.25 | 0.05 |
+
+**Paso 1. El análisis ingenuo.** Una regresión logística que ignora la agrupación da para la pauta $\hat\beta = -1.230$ con ET 0.367, $p = 0.0008$. Ese ET supone 160 receptores independientes.
+
+**Paso 2. GEE con correlación intercambiable.**
+
+- Modelo: $\mathrm{logit}\,P(\text{FGe bajo}) = \beta_0 + \beta_1\,\text{tiempo} + \beta_2\,\text{pauta}$.
+- Estimaciones: $\hat\beta_0 = 0.359$, $\hat\beta_1 = -0.377$ (ET sándwich 0.135), $\hat\beta_2 = -1.222$ (ET sándwich 0.480).
+- Pauta: $z = -1.222/0.480 = -2.55$, $p = 0.011$; OR = 0.295, IC 95 % [0.115, 0.755].
+- Tiempo: OR por mes = 0.686, IC 95 % [0.526, 0.893], $p = 0.005$.
+- Correlación de trabajo: $\hat\alpha = 0.254$. Comprobación: con $\hat\phi = 1.006$ y 240 pares de observaciones (6 por receptor), la suma de productos de residuos de Pearson dividida por $240 - 3$ y por $\hat\phi$ da 0.254.
+
+**Paso 3. ¿Importa la estructura?**
+
+<div className="tabla-desplazable">
+
+| Análisis | $\hat\beta$ pauta | ET | Valor p | OR [IC 95 %] | QIC |
+|---|---|---|---|---|---|
+| Logística ingenua (ET del modelo) | −1.230 | 0.367 | 0.0008 | 0.29 [0.14, 0.60] | — |
+| GEE independencia (sándwich) | −1.230 | 0.476 | 0.010 | 0.29 [0.12, 0.74] | 186.34 |
+| GEE intercambiable (sándwich) | −1.222 | 0.480 | 0.011 | 0.29 [0.12, 0.75] | 186.36 |
+| GEE intercambiable, Mancl-DeRouen y t(37) | −1.222 | 0.505 | 0.021 | 0.29 [0.11, 0.82] | — |
+| GEE AR(1), $\hat\alpha = 0.303$ (sándwich) | −1.271 | 0.483 | 0.008 | 0.28 [0.11, 0.72] | 186.38 |
+| GLMM, intercepto aleatorio (condicional) | −1.662 | 0.700 | 0.018 | 0.19 [0.05, 0.75] | — |
+
+</div>
+
+Tres lecturas:
+
+1. **Ignorar la agrupación infla la significación** de la pauta: el ET pasa de 0.367 a 0.48 al usar el sándwich, y el valor p, de 0.0008 a 0.011. Con el tiempo ocurre lo contrario (ET ingenuo 0.163, sándwich 0.135): para un predictor que varía dentro del receptor, la correlación aumenta la precisión.
+2. **La estructura apenas cambia nada**, como se espera con una pauta constante dentro del receptor y grupos completos del mismo tamaño. El QIC es prácticamente idéntico en las tres (186.34 a 186.38): no permite elegir, y la elección se basa en el diseño.
+3. **Con 40 grupos, la corrección para pocos grupos importa algo**: el ET sube un 5 % y el valor p, con la t de 37 gl, pasa a 0.021.
+
+**Paso 4. Otros contrastes.** El test de puntuación generalizada para la pauta da $\chi^2(1) = 5.73$, $p = 0.017$, en línea con el Wald corregido. La interacción tiempo × pauta no aporta: $\hat\beta = -0.013$ (ET 0.253), $p = 0.96$, y el QICu sube de 190.57 a 192.57.
+
+**Paso 5. Marginal frente a condicional.** Un modelo mixto con intercepto aleatorio por receptor estima $\sigma = 1.59$ (correlación latente 0.43) y una OR condicional de 0.19. Con la fórmula de atenuación, el factor es $1/\sqrt{1 + c^2\sigma^2} = 0.731$ y $-1.662 \times 0.731 = -1.214$, casi idéntico al $-1.222$ del GEE. Los dos modelos cuentan la misma historia en dos escalas distintas.
+
+**Paso 6. Probabilidades marginales.** Según el GEE, la proporción con FGe por debajo de 60 pasa de 0.59 a 0.32 entre el primer y el cuarto mes con la pauta estándar, y de 0.30 a 0.12 con la reducida; la diferencia en el primer mes es de 29 puntos porcentuales.
+
+**Interpretación.** En esta población, la pauta de exposición reducida se asocia con una menor proporción de receptores con FGe por debajo de 60 (OR marginal 0.29). La conclusión se mantiene con cualquier estructura de correlación y con la corrección para pocos grupos, aunque la evidencia es más moderada ($p \approx 0.01$ a 0.02) de lo que sugiere la regresión logística ingenua ($p = 0.0008$). Si la pauta no se asignó al azar, la diferencia puede deberse en parte a cómo se eligió a quién aplicarla.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: GEE con varias correlaciones de trabajo, QIC, corrección para pocos grupos y test de puntuación">
+<Fragment slot="python">
+
+```python
+# pip install numpy pandas statsmodels
+import numpy as np
+import pandas as pd
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+
+# Un receptor por cadena: FGe < 60 (1) o no (0) en los meses 1 a 4; los 20 primeros, pauta estándar
+S = ["0101", "1111", "0000", "0000", "1100", "0000", "1111", "1110", "0011", "1000",
+     "0110", "1111", "1100", "0000", "1101", "1110", "0000", "1110", "1000", "0000",
+     "0000", "0000", "0100", "1101", "0010", "0010", "0000", "1000", "1010", "0000",
+     "0000", "0000", "1000", "0000", "0010", "0100", "0000", "1110", "0000", "0100"]
+d = pd.DataFrame([dict(id=i + 1, tiempo=t, pauta=int(i >= 20), fgbajo=int(s[t]))
+                  for i, s in enumerate(S) for t in range(4)])
+fam = sm.families.Binomial()
+f = "fgbajo ~ tiempo + pauta"
+
+# Logística ingenua
+print(smf.glm(f, d, family=fam).fit().bse.round(3).to_list())   # [0.33, 0.163, 0.367]
+
+# GEE intercambiable: ET sándwich, del modelo y Mancl-DeRouen
+m = smf.gee(f, groups="id", data=d, family=fam, cov_struct=sm.cov_struct.Exchangeable())
+r = m.fit()
+print(r.params.round(3).to_list(), r.bse.round(3).to_list())    # [0.359, -0.377, -1.222] [0.402, 0.135, 0.48]
+print(m.cov_struct.dep_params)                                   # alfa = 0.254
+print(np.exp(r.params["pauta"]), np.exp(r.conf_int().loc["pauta"]).to_list())   # 0.295 [0.115, 0.755]
+print(m.fit(cov_type="naive").bse.round(3).to_list())            # ET del modelo
+rb = m.fit(cov_type="bias_reduced")                              # Mancl-DeRouen
+from scipy import stats
+t = rb.params["pauta"] / rb.bse["pauta"]
+print(round(rb.bse["pauta"], 3), 2 * stats.t.sf(abs(t), df=40 - 3))   # 0.505 0.021
+
+# Otras estructuras y QIC (devuelve QIC y QICu; escala 1 en la binomial)
+print(r.qic(scale=1))                                                    # (186.36, 190.57)
+for cs, tm in [(sm.cov_struct.Independence(), None),
+               (sm.cov_struct.Autoregressive(grid=False), d[["tiempo"]].to_numpy())]:
+    ri = smf.gee(f, groups="id", data=d, family=fam, cov_struct=cs, time=tm).fit()
+    print(ri.params["pauta"].round(3), ri.bse["pauta"].round(3), ri.qic(scale=1))
+
+# Test de puntuación generalizada para la pauta
+m0 = smf.gee("fgbajo ~ tiempo", groups="id", data=d, family=fam,
+             cov_struct=sm.cov_struct.Exchangeable())
+print(m.compare_score_test(m0.fit()))                            # 5.73, p = 0.017
+
+# ¿Interacción tiempo x pauta?
+ri = smf.gee("fgbajo ~ tiempo * pauta", groups="id", data=d, family=fam,
+             cov_struct=sm.cov_struct.Exchangeable()).fit()
+print(ri.pvalues["tiempo:pauta"].round(3), ri.qic(scale=1))             # 0.958 (186.61, 192.57)
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("geepack", "geesmv", "lme4"))
+library(geepack)
+# Un receptor por cadena: FGe < 60 (1) o no (0) en los meses 1 a 4; los 20 primeros, pauta estándar
+S <- c("0101", "1111", "0000", "0000", "1100", "0000", "1111", "1110", "0011", "1000",
+       "0110", "1111", "1100", "0000", "1101", "1110", "0000", "1110", "1000", "0000",
+       "0000", "0000", "0100", "1101", "0010", "0010", "0000", "1000", "1010", "0000",
+       "0000", "0000", "1000", "0000", "0010", "0100", "0000", "1110", "0000", "0100")
+d <- data.frame(id = rep(1:40, each = 4), tiempo = rep(0:3, 40),
+                pauta = rep(c(0, 1), each = 80),
+                fgbajo = as.integer(strsplit(paste(S, collapse = ""), "")[[1]]))
+# geeglm exige los datos ordenados por id (y por tiempo dentro de id)
+g_ex <- geeglm(fgbajo ~ tiempo + pauta, id = id, data = d,
+               family = binomial, corstr = "exchangeable")
+summary(g_ex)                     # ET sándwich ("std.err" robusto) y alfa
+exp(cbind(OR = coef(g_ex), confint.default(g_ex)))   # IC de Wald con el ET robusto
+
+g_in <- geeglm(fgbajo ~ tiempo + pauta, id = id, data = d, family = binomial, corstr = "independence")
+g_ar <- geeglm(fgbajo ~ tiempo + pauta, id = id, data = d, family = binomial, corstr = "ar1")
+QIC(g_in); QIC(g_ex); QIC(g_ar)
+
+# Interacción con Wald robusto
+g_int <- geeglm(fgbajo ~ tiempo * pauta, id = id, data = d, family = binomial, corstr = "exchangeable")
+anova(g_int)
+
+# Corrección de Mancl-DeRouen para pocos grupos
+library(geesmv)
+GEE.var.md(fgbajo ~ tiempo + pauta, id = "id", family = binomial, data = d, corstr = "exchangeable")
+
+# Modelo mixto (efecto condicional) para comparar
+library(lme4)
+glmer(fgbajo ~ tiempo + pauta + (1 | id), data = d, family = binomial, nAGQ = 25)
+```
+
+</Fragment>
+</Codigo>
+
+`geepack` estima $\alpha$ y $\phi$ con correcciones de grados de libertad algo distintas de las de statsmodels, así que $\hat\alpha$, los ET y el QIC pueden diferir en el segundo o tercer decimal. `confint.default` usa la matriz de varianzas robusta en `geeglm`. El modelo mixto se estimó en Python con cuadratura de Gauss-Hermite; `glmer` con cuadratura adaptativa debería dar valores muy próximos.
+
+## Cómo reportarlo
+
+> La presencia de un FGe por debajo de 60 mL/min/1.73 m² en las cuatro revisiones mensuales se analizó con ecuaciones de estimación generalizadas (enlace logit, correlación de trabajo intercambiable, errores típicos robustos con la corrección de Mancl y DeRouen para 40 receptores, contrastes con t de 37 gl). La correlación de trabajo estimada fue $\hat\alpha = 0.25$. La pauta de exposición reducida a tacrolimus se asoció con menor probabilidad de FGe bajo, OR = 0.29, IC 95 % [0.11, 0.82], $p = .021$; la probabilidad disminuyó con el tiempo, OR por mes = 0.69, IC 95 % [0.53, 0.89]. La interacción tiempo × pauta no fue significativa ($p = .96$). Los resultados fueron similares con correlaciones de independencia y AR(1).
+
+No omitas: el número de grupos y de observaciones; la estructura de correlación de trabajo y por qué; el tipo de ET (y la corrección si hay pocos grupos); que los efectos son marginales; el tratamiento de los datos faltantes.
+
+## Errores frecuentes
+
+1. **Usar ET del modelo en lugar de sándwich**, o no indicar cuáles se usan.
+2. **Aplicar GEE con pocos grupos** (10 o 15 escuelas) sin corrección: el error tipo I puede duplicarse.
+3. **Interpretar los coeficientes como efectos individuales** ("si un receptor recibe la pauta reducida, sus odds de FGe bajo bajan un 70 %"): son poblacionales.
+4. **Comparar directamente OR de GEE con OR de modelos mixtos** de otro estudio como si midieran lo mismo.
+5. **Elegir la correlación de trabajo por el QIC** como si fuera fiable: discrimina mal y la elección debe apoyarse en el diseño.
+6. **Usar GEE con abandono dependiente de la respuesta** sin ponderación.
+7. **Definir mal el clúster** (el paciente en lugar del hospital) cuando hay varios niveles de agrupamiento.
+8. **Creer que una correlación de trabajo más compleja siempre es mejor**: la no estructurada estima muchos parámetros y puede no converger con pocos grupos.
+9. **Olvidar ordenar los datos** por grupo y tiempo en `geeglm`, que asume observaciones contiguas.
+
+## Variantes, extensiones y estado del arte
+
+- **GEE2 y razones de odds alternantes (ALR)**: modelan la asociación entre respuestas binarias con log-OR por pares en lugar de correlaciones (Carey, Zeger y Diggle, 1993).
+- **GEE ponderadas (WGEE)** para faltantes MAR, y estimadores doblemente robustos.
+- **Respuestas ordinales y multinomiales**: paquete `multgee` (Touloumis, Agresti y Kateri, 2013).
+- **Correcciones para pocos grupos**: Mancl-DeRouen, Kauermann-Carroll, Fay-Graubard; paquetes `geesmv`, `saws`, `glmtoolbox`.
+- **Selección de modelos**: QIC, CIC (Hin y Wang, 2009), validación cruzada por grupos.
+- **Alta dimensión**: GEE penalizadas (Wang, Zhou y Qu, 2012).
+- **Inferencia causal**: las GEE con independencia son la base de los modelos estructurales marginales ponderados.
+- **Alternativa condicional**: modelos mixtos (GLMM), con la ventaja de ser válidos bajo MAR y permitir predicciones individuales, a cambio de supuestos distribucionales sobre los efectos aleatorios.
+
+## Uso en la literatura
+
+Las GEE son el método de referencia para efectos poblacionales en epidemiología y salud pública, y uno de los dos análisis habituales, junto con los modelos mixtos, en ensayos aleatorizados por conglomerados. Las revisiones metodológicas de esos ensayos encuentran con frecuencia GEE aplicadas con pocos grupos sin corrección del sándwich y estructuras de correlación sin justificar. En psicología y educación se usan menos que los modelos multinivel, aunque son apropiadas cuando interesa el efecto medio en la población y no la variabilidad entre unidades.
+
+## Referencias
+
+- Boos, D. D. (1992). On generalized score tests. *The American Statistician, 46*(4), 327–333.
+- Carey, V., Zeger, S. L., & Diggle, P. (1993). Modelling multivariate binary data with alternating logistic regressions. *Biometrika, 80*(3), 517–526.
+- Diggle, P. J., Heagerty, P., Liang, K.-Y., & Zeger, S. L. (2002). *Analysis of longitudinal data* (2.ª ed.). Oxford University Press.
+- Halekoh, U., Højsgaard, S., & Yan, J. (2006). The R package geepack for generalized estimating equations. *Journal of Statistical Software, 15*(2), 1–11.
+- Huber, P. J. (1967). The behavior of maximum likelihood estimates under nonstandard conditions. En *Proceedings of the Fifth Berkeley Symposium on Mathematical Statistics and Probability* (Vol. 1, pp. 221–233). University of California Press.
+- Kauermann, G., & Carroll, R. J. (2001). A note on the efficiency of sandwich covariance matrix estimation. *Journal of the American Statistical Association, 96*(456), 1387–1396.
+- Li, P., & Redden, D. T. (2015). Small sample performance of bias-corrected sandwich estimators for cluster-randomized trials with binary outcomes. *Statistics in Medicine, 34*(2), 281–296.
+- Liang, K.-Y., & Zeger, S. L. (1986). Longitudinal data analysis using generalized linear models. *Biometrika, 73*(1), 13–22.
+- Liu, G., & Liang, K.-Y. (1997). Sample size calculations for studies with correlated observations. *Biometrics, 53*(3), 937–947.
+- Mancl, L. A., & DeRouen, T. A. (2001). A covariance estimator for GEE with improved small-sample properties. *Biometrics, 57*(1), 126–134.
+- Pan, W. (2001). Akaike's information criterion in generalized estimating equations. *Biometrics, 57*(1), 120–125.
+- Pepe, M. S., & Anderson, G. L. (1994). A cautionary note on inference for marginal regression models with longitudinal data and general correlated response data. *Communications in Statistics: Simulation and Computation, 23*(4), 939–951.
+- Prentice, R. L. (1988). Correlated binary regression with covariates specific to each binary observation. *Biometrics, 44*(4), 1033–1048.
+- Prentice, R. L., & Zhao, L. P. (1991). Estimating equations for parameters in means and covariances of multivariate discrete and continuous responses. *Biometrics, 47*(3), 825–839.
+- Robins, J. M., Rotnitzky, A., & Zhao, L. P. (1995). Analysis of semiparametric regression models for repeated outcomes in the presence of missing data. *Journal of the American Statistical Association, 90*(429), 106–121.
+- Rotnitzky, A., & Jewell, N. P. (1990). Hypothesis testing of regression parameters in semiparametric generalized linear models for cluster correlated data. *Biometrika, 77*(3), 485–497.
+- Touloumis, A., Agresti, A., & Kateri, M. (2013). GEE for multinomial responses using a local odds ratios parameterization. *Biometrics, 69*(3), 633–640.
+- Wedderburn, R. W. M. (1974). Quasi-likelihood functions, generalized linear models, and the Gauss-Newton method. *Biometrika, 61*(3), 439–447.
+- White, H. (1980). A heteroskedasticity-consistent covariance matrix estimator and a direct test for heteroskedasticity. *Econometrica, 48*(4), 817–838.
+- Zeger, S. L., & Liang, K.-Y. (1986). Longitudinal data analysis for discrete and continuous outcomes. *Biometrics, 42*(1), 121–130.
+- Zeger, S. L., Liang, K.-Y., & Albert, P. S. (1988). Models for longitudinal data: A generalized estimating equation approach. *Biometrics, 44*(4), 1049–1060.
+- Zhao, L. P., & Prentice, R. L. (1990). Correlated binary regression using a quadratic exponential model. *Biometrika, 77*(3), 642–648.

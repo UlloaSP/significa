@@ -1,0 +1,375 @@
+---
+titulo: "Test de rachas de Wald-Wolfowitz"
+corto: "Test de rachas"
+alias: ["runs test", "Wald-Wolfowitz runs test", "prueba de rachas", "test de aleatoriedad de rachas", "prueba de corridas"]
+familia: series
+orden: 10
+tipo: no paramétrico
+anio: 1940
+autores: "Abraham Wald y Jacob Wolfowitz (1940); distribución de las rachas de W. L. Stevens (1939) y Alexander M. Mood (1940); tablas de Swed y Eisenhart (1943)"
+pregunta: "¿Se suceden los valores de una secuencia en un orden compatible con el azar, o forman agrupamientos o alternancias sistemáticas? (versión de dos muestras: ¿proceden dos muestras de la misma distribución?)"
+resumen: "Cuenta las rachas (tramos consecutivos de símbolos iguales) en una secuencia dicotómica y compara su número con el esperado bajo orden aleatorio. Pocas rachas indican agrupamiento o tendencia; demasiadas, alternancia. Es un test general y de baja potencia frente a alternativas concretas."
+respuesta: "Secuencia dicotómica, o cuantitativa dicotomizada (por encima o por debajo de la mediana); en dos muestras, cuantitativa continua"
+escala: [binaria, serie]
+predictor: "Orden de las observaciones (tiempo, posición); en dos muestras, la pertenencia al grupo"
+diseno: "Una secuencia ordenada de observaciones; o dos muestras independientes"
+uso: 2
+usoNota: "Aparece en control de calidad, hidrología, climatología y análisis de residuos, y en estudios clásicos de eficiencia de mercados; en investigación aplicada general es poco frecuente y a menudo lo sustituyen tests de autocorrelación más potentes."
+requisitos:
+  - texto: "El orden de las observaciones es significativo y está bien definido (tiempo, posición espacial, secuencia de producción)"
+    critico: true
+    comprobar: "Por diseño: registrar el orden real de recogida."
+    siFalla: "Si el orden es arbitrario, el test no tiene sentido; en dos muestras el orden lo define la ordenación conjunta de los valores."
+  - texto: "Secuencia dicotómica, o dicotomización definida de antemano (mediana, media, valor objetivo)"
+    critico: true
+    comprobar: "Fijar el umbral antes de examinar la secuencia; documentar cómo se tratan los valores iguales al umbral."
+    siFalla: "Elegir el umbral tras mirar los datos invalida el valor p; usar la mediana por defecto."
+  - texto: "Bajo H₀, todas las ordenaciones de los n₁ y n₂ símbolos son equiprobables (intercambiabilidad)"
+    critico: true
+    comprobar: "Es la hipótesis que se contrasta; la versión condicional fija n₁ y n₂."
+    siFalla: "No aplica: si se rechaza, la secuencia no es aleatoria en el sentido contrastado."
+  - texto: "Valores iguales al umbral o empates entre muestras tratados de forma explícita"
+    critico: false
+    comprobar: "Contar cuántos valores coinciden con la mediana (una muestra) o con valores de la otra muestra (dos muestras)."
+    siFalla: "En una muestra, eliminarlos y reducir n; en dos muestras, calcular el test con la ordenación de empates más y menos favorable."
+  - texto: "Tamaño suficiente para la aproximación normal (n₁ y n₂ de al menos 10–20); con menos, distribución exacta"
+    critico: false
+    comprobar: "Contar n₁ y n₂ tras la dicotomización."
+    siFalla: "Usar la distribución exacta (tablas de Swed y Eisenhart o cálculo directo)."
+efecto: "Diferencia entre rachas observadas y esperadas, (R − E[R]) / √Var(R); en series, la autocorrelación de orden 1 es más informativa"
+alternativas: ["ljung-box", "durbin-watson", "mann-whitney", "kolmogorov-smirnov", "permutacion"]
+graficas: ["Barras", "DistribucionNula", "Cajas"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const metodoA = [9.5, 9.8, 10.0, 10.1, 10.2, 10.3, 10.4, 10.8];
+export const metodoB = [8.0, 8.4, 8.8, 9.6, 9.2, 11.0, 11.4, 11.8];
+
+## Qué pregunta responde
+
+Una **racha** es un tramo máximo de símbolos iguales consecutivos. En la secuencia `+ + − + − − −` hay cuatro rachas: `++`, `−`, `+`, `−−−`. Si los símbolos se ordenan al azar, el número de rachas tiene una distribución conocida. Muy **pocas rachas** indican que los valores tienden a agruparse (tendencia, deriva, autocorrelación positiva, ciclos lentos); **demasiadas**, que se alternan más de lo que el azar produciría (autocorrelación negativa, sobrecorrección).
+
+El test se usa en dos formas:
+
+1. **Una muestra (test de aleatoriedad).** ¿Es aleatorio el orden de una secuencia? Ejemplos: si los residuos de una [regresión](/tests/regresion-lineal/) ordenados por tiempo o por la variable explicativa cambian de signo al azar (un número bajo de rachas revela falta de ajuste o autocorrelación); si las mediciones de una línea de producción oscilan al azar en torno al objetivo o presentan derivas (las "reglas de rachas" de los gráficos de control derivan de esta idea); si una serie hidrológica o climática es homogénea; si los cambios de precio de una acción son independientes, como en el trabajo clásico de Fama (1965) sobre la hipótesis del paseo aleatorio.
+2. **Dos muestras (Wald-Wolfowitz).** Se ordenan conjuntamente las dos muestras y se cuenta cuántas rachas de etiquetas de grupo aparecen. Si las dos distribuciones son iguales, las etiquetas deberían mezclarse; si difieren en localización, dispersión o forma, tienden a agruparse y aparecen pocas rachas. Es un test ómnibus de igualdad de distribuciones.
+
+## Gráficas habituales
+
+Las gráficas usan los dos casos del ejemplo resuelto, ambos del control de calidad de un laboratorio que mide tacrolimus (datos ilustrativos). En el primero, un material de control de nivel medio se mide en 20 series analíticas consecutivas y se pregunta si los resultados (ng/mL) oscilan al azar en torno a su mediana o forman derivas. En el segundo, dos métodos (A, por espectrometría de masas, y B, por inmunoensayo) miden 8 alícuotas cada uno del mismo material de control, y se pregunta si los resultados de ambos siguen la misma distribución.
+
+<Galeria>
+
+<Barras titulo="Distribución exacta del número de rachas con n₁ = n₂ = 10" categorias={["2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20"]} series={[{ nombre: "P(R = r) bajo H₀", valores: [0.0000, 0.0001, 0.0009, 0.0035, 0.0140, 0.0327, 0.0764, 0.1146, 0.1719, 0.1719, 0.1719, 0.1146, 0.0764, 0.0327, 0.0140, 0.0035, 0.0009, 0.0001, 0.0000] }]} etiquetaY="Probabilidad" etiquetaX="Número de rachas r" pie="Distribución teórica, no datos: probabilidad de cada número de rachas (tramos de valores consecutivos al mismo lado de la mediana) si el orden fuera aleatorio. Con n₁ = n₂ es simétrica en torno a E(R) = 11. La serie del control de tacrolimus tiene R = 5: la cola izquierda P(R ≤ 5) suma 0.0045. Las barras de 2 y 20 no son cero (0.00001), solo invisibles a esta escala." />
+
+<DistribucionNula titulo="Aproximación normal para el control de tacrolimus" dist="normal" observado={-2.757} etiquetaX="Z = (R − 11) / 2.176" pie="Estadístico Z sin corrección por continuidad (−2.76, p = 0.0058). Con R tan discreto, la curva normal es una aproximación gruesa; la corrección por continuidad (Z = −2.53, p = 0.012) y el exacto (p = 0.009) están más cerca entre sí." />
+
+<Cajas titulo="Dos métodos sobre el mismo control: distinta dispersión" grupos={[{ nombre: "Método A", valores: metodoA }, { nombre: "Método B", valores: metodoB }]} modo="nube" etiquetaY="Tacrolimus (ng/mL)" pie="Las medianas están próximas en relación con la dispersión de B (10.15 frente a 9.4 ng/mL), y los valores de B quedan a ambos lados de los de A. Al ordenar todos los valores, las etiquetas forman bloques (BBBB · A · B · AAAAAAA · BBB) y el número de rachas es bajo." />
+
+</Galeria>
+
+## Origen e historia
+
+La distribución del número de rachas en una secuencia de dos tipos de símbolos fue obtenida por Stevens (1939), en el contexto de la agrupación de plantas en parcelas, y estudiada en profundidad por Mood (1940), que derivó también la distribución de rachas de cada longitud. Wald y Wolfowitz (1940) propusieron usar el número total de rachas de la muestra combinada para contrastar si dos muestras proceden de la misma población continua, y demostraron su normalidad asintótica. Swed y Eisenhart (1943) publicaron las tablas de valores críticos que se usaron durante décadas.
+
+El nombre "test de Wald-Wolfowitz" se aplica hoy, por extensión, también a la versión de una muestra. Levene y Wolfowitz (1944) estudiaron las rachas ascendentes y descendentes (*runs up and down*), una variante sensible a tendencias que no requiere dicotomizar por un umbral. Mood (1954) mostró que la versión de dos muestras es poco eficiente frente a alternativas de desplazamiento, lo que explica que el [U de Mann-Whitney](/tests/mann-whitney/) la sustituyera para comparar localización.
+
+## Intuición
+
+Piensa en lanzar una moneda 20 veces. Si sale `++++++++++−−−−−−−−−−`, hay solo 2 rachas, y sospechas que algo cambió a mitad de camino. Si sale `+−+−+−+−+−+−+−+−+−+−`, hay 20 rachas, y sospechas una alternancia forzada. Lo normal es algo intermedio: con 10 caras y 10 cruces, el número esperado de rachas es 11.
+
+El test no mira la magnitud de los valores, solo el patrón de signos en el orden en que aparecen. Por eso es libre de distribución (no supone normalidad) pero también desperdicia información: un residuo enorme y uno minúsculo cuentan igual si tienen el mismo signo.
+
+En la versión de dos muestras la lógica es parecida: si al ordenar todos los valores de menor a mayor las etiquetas A y B aparecen en bloques compactos, las muestras ocupan regiones distintas de la recta, ya sea porque una está desplazada, porque una está concentrada dentro del rango de la otra, o por cualquier otra diferencia de forma.
+
+## Hipótesis
+
+**Una muestra.** Sea una secuencia de $n = n_1 + n_2$ símbolos con $n_1$ de un tipo y $n_2$ del otro, y $R$ el número de rachas.
+
+- $H_0$: todas las $\binom{n}{n_1}$ ordenaciones son equiprobables (el orden es aleatorio).
+- $H_1$ bilateral: el orden no es aleatorio (demasiadas o demasiado pocas rachas).
+- $H_1$ unilateral de agrupamiento: pocas rachas (tendencia, autocorrelación positiva). Se rechaza si $R$ es pequeño.
+- $H_1$ unilateral de alternancia: demasiadas rachas (autocorrelación negativa). Se rechaza si $R$ es grande.
+
+**Dos muestras.** Con $F$ y $G$ las distribuciones continuas de las dos poblaciones:
+
+- $H_0$: $F = G$.
+- $H_1$: $F \ne G$ (cualquier diferencia). El test es **unilateral por construcción**: bajo cualquier diferencia las etiquetas tienden a agruparse, así que se rechaza solo con pocas rachas.
+
+## Estadístico de contraste
+
+**Distribución exacta.** Condicionando en $n_1$ y $n_2$, el número de maneras de formar $R = r$ rachas se obtiene contando cómo repartir $n_1$ símbolos en $k$ bloques no vacíos, $\binom{n_1-1}{k-1}$ formas. Entonces, para $r = 2k$ (par),
+
+$$
+P(R = 2k) = \frac{2\binom{n_1-1}{k-1}\binom{n_2-1}{k-1}}{\binom{n_1+n_2}{n_1}},
+$$
+
+y para $r = 2k+1$ (impar),
+
+$$
+P(R = 2k+1) = \frac{\binom{n_1-1}{k}\binom{n_2-1}{k-1} + \binom{n_1-1}{k-1}\binom{n_2-1}{k}}{\binom{n_1+n_2}{n_1}} .
+$$
+
+El factor 2 de las rachas pares refleja que la secuencia puede empezar por cualquiera de los dos símbolos; con un número impar de rachas, el símbolo inicial y el final coinciden y hay que distinguir cuál de los dos tipos tiene una racha más.
+
+**Momentos.**
+
+$$
+E(R) = \frac{2 n_1 n_2}{n} + 1,
+\qquad
+\mathrm{Var}(R) = \frac{2 n_1 n_2\,(2 n_1 n_2 - n)}{n^2\,(n-1)} .
+$$
+
+**Aproximación normal.** Wald y Wolfowitz (1940) demostraron que, si $n_1, n_2 \to \infty$ con $n_1/n$ acotado lejos de 0 y 1,
+
+$$
+Z = \frac{R - E(R)}{\sqrt{\mathrm{Var}(R)}} \xrightarrow{d} N(0, 1).
+$$
+
+**Corrección por continuidad.** Como $R$ es discreto, se suma 0.5 al numerador si $R \lt E(R)$ y se resta si $R > E(R)$: $Z_c = (R - E(R) \pm 0.5)/\sqrt{\mathrm{Var}(R)}$. statsmodels la aplica por defecto cuando $n \lt 50$.
+
+**Dicotomización en una muestra.** Para datos cuantitativos se codifica cada valor como "+" si supera el umbral (habitualmente la mediana) y "−" si queda por debajo. Los valores iguales al umbral se eliminan. Con la mediana, $n_1 \approx n_2$ y la potencia es máxima para ese tamaño.
+
+**Rachas ascendentes y descendentes.** Se registra el signo de cada diferencia $x_{t+1} - x_t$ y se cuentan las rachas de signos. Bajo independencia, con $n$ observaciones (y por tanto $n - 1$ diferencias), $E(R) = (2n-1)/3$ y $\mathrm{Var}(R) = (16n-29)/90$ (Levene y Wolfowitz, 1944). Es más sensible a tendencias que a desplazamientos de nivel.
+
+**Empates entre muestras** (versión de dos muestras): si un valor de A coincide con uno de B, su orden relativo es arbitrario. Se calcula $R$ con la ordenación que más rachas produce y con la que menos, y se informa el resultado más conservador.
+
+<Nota tipo="cuidado">
+No confundas este test con el test de aleatoriedad de Wald y Wolfowitz (1943) basado en la correlación serial, ni con el contraste de la racha más larga. Son procedimientos distintos de los mismos autores o con nombres parecidos.
+</Nota>
+
+## Requisitos y supuestos en detalle
+
+**Orden significativo.** El test contrasta la aleatoriedad *de un orden*. Si las observaciones no tienen un orden natural (por ejemplo, una tabla ordenada alfabéticamente), el resultado depende de una ordenación arbitraria y no significa nada.
+
+**Umbral fijado de antemano.** Con datos cuantitativos, el número de rachas depende del umbral. Elegirlo tras ver la secuencia (por ejemplo, el valor que produce menos rachas) es una forma de comparaciones múltiples encubiertas. La mediana es la elección estándar porque equilibra $n_1$ y $n_2$.
+
+**Intercambiabilidad bajo H₀.** La distribución exacta supone que, dadas las cantidades $n_1$ y $n_2$, todas las ordenaciones son igual de probables. Esto se cumple si las observaciones son independientes e idénticamente distribuidas, pero también bajo hipótesis más débiles (intercambiabilidad). Una secuencia con varianza cambiante pero sin dependencia puede no producir un número anómalo de rachas: el test es ciego a la heterocedasticidad.
+
+**Discreción y aproximación normal.** Con $n_1, n_2$ pequeños la distribución de $R$ es muy discreta y el nivel real puede alejarse del nominal. En una simulación con 50 datos independientes por secuencia, el test normal sin corrección rechazó un 7.4 % de las veces al 5 % nominal; por debajo de unas 20–30 observaciones por categoría conviene la distribución exacta.
+
+## Cómo comprobar los supuestos
+
+- **Gráfico de la secuencia** con la línea del umbral: es la forma más directa de ver agrupamientos, tendencias o alternancias. Las rachas se cuentan a simple vista.
+- **Contar los valores iguales al umbral** antes de decidir cómo tratarlos.
+- **Correlograma** ([ACF](/tests/ljung-box/)): si el test de rachas indica agrupamiento, la autocorrelación de orden 1 debería ser positiva y visible.
+- En dos muestras, **diagramas de cajas o ECDF** de ambas muestras para identificar qué tipo de diferencia produce el agrupamiento.
+
+## Robustez y qué hacer si fallan
+
+El test de rachas es robusto en el sentido de que no supone ninguna forma de distribución: solo usa los signos. Ese mismo rasgo lo hace **poco potente** frente a alternativas concretas.
+
+**Frente a autocorrelación.** En simulaciones propias con series AR(1) gaussianas, contrastes al 5 % bilaterales:
+
+<div className="tabla-desplazable">
+
+| φ (autocorrelación) | n | Potencia del test de rachas | Potencia del test de r₁ (z = r₁√n) |
+|---|---|---|---|
+| 0.3 | 50 | 0.28 | 0.45 |
+| 0.3 | 100 | 0.50 | 0.81 |
+| 0.5 | 50 | 0.64 | 0.90 |
+| 0.5 | 100 | 0.91 | 1.00 |
+
+</div>
+
+Si la sospecha es autocorrelación, un test basado en la autocorrelación ([Ljung-Box](/tests/ljung-box/), [Durbin-Watson](/tests/durbin-watson/)) es claramente preferible.
+
+**Frente a diferencias de localización** (dos muestras), Mood (1954) mostró que la eficiencia asintótica del test de rachas es nula: con muestras grandes necesita muchísimos más datos que el [Mann-Whitney](/tests/mann-whitney/) o el [t](/tests/t-student/) para detectar un desplazamiento. Para diferencias generales de distribución, el [Kolmogorov-Smirnov](/tests/kolmogorov-smirnov/) de dos muestras o el Anderson-Darling de k muestras suelen ser más potentes.
+
+**Dónde sigue siendo útil:** cuando la alternativa es vaga y no se quiere suponer nada sobre la forma de la dependencia, cuando los datos son dicotómicos por naturaleza (aciertos y fallos, defectuoso o correcto), o cuando la diferencia entre dos muestras es de dispersión y no de localización, como en el ejemplo resuelto.
+
+## Tamaño del efecto e intervalos
+
+No hay un [tamaño del efecto](/conceptos/tamano-efecto/) estándar. Lo más claro es informar $R$, $E(R)$ y el cociente $R/E(R)$, o el estadístico $Z$, que es un desvío estandarizado y no una magnitud interpretable entre estudios. En series temporales, la autocorrelación de orden 1, $r_1$, con su ET aproximado $1/\sqrt n$, describe mucho mejor la magnitud de la dependencia. En la versión de dos muestras conviene acompañar el test con descriptivos que digan en qué difieren las distribuciones (medianas, DE o rangos intercuartílicos).
+
+## Potencia y tamaño muestral
+
+No hay fórmula cerrada de uso general; la [potencia](/conceptos/potencia/) depende del tipo de no aleatoriedad. Se calcula por simulación: generar secuencias bajo la alternativa de interés (un AR(1) con un φ dado, una deriva lineal, un cambio de nivel) y contar la proporción de rechazos. La tabla de la sección anterior es un ejemplo: con φ = 0.3, ni siquiera 100 observaciones dan una potencia de 0.80. Si el estudio se planifica para detectar autocorrelación, conviene dimensionarlo para un test de autocorrelación.
+
+## Ejemplo resuelto
+
+**Una muestra.** Un laboratorio mide un material de control de tacrolimus de nivel medio en 20 series analíticas consecutivas (ng/mL; datos ilustrativos):
+
+10.2, 10.5, 10.4, 10.9, 10.7, 10.8, 10.3, 10.1, 9.8, 9.6, 9.9, 9.7, 10.0, 9.5, 10.6, 10.8, 11.0, 10.9, 9.4, 9.9
+
+¿Oscilan los resultados al azar o hay derivas?
+
+**1. Umbral.** La mediana es 10.25 ng/mL (media de 10.2 y 10.3); ningún valor coincide con ella.
+
+**2. Dicotomizar** ("+" por encima, "−" por debajo):
+
+`− + + + + + + − − − − − − − + + + + − −`
+
+**3. Contar.** $n_1 = 10$ (+), $n_2 = 10$ (−), $n = 20$. Rachas: `−` | `++++++` | `−−−−−−−` | `++++` | `−−`, es decir, $R = 5$.
+
+**4. Momentos bajo H₀.**
+
+$$
+E(R) = \frac{2 \cdot 10 \cdot 10}{20} + 1 = 11,
+\qquad
+\mathrm{Var}(R) = \frac{200\,(200 - 20)}{400 \cdot 19} = \frac{36\,000}{7\,600} = 4.7368,
+\qquad \sqrt{\mathrm{Var}(R)} = 2.1764 .
+$$
+
+**5. Distribución exacta.** Con $\binom{20}{10} = 184\,756$ ordenaciones posibles:
+
+$P(R = 2) = 0.000011$, $P(R = 3) = 0.000097$, $P(R = 4) = 0.000877$, $P(R = 5) = 0.003507$.
+
+$P(R \le 5) = 0.00449$. El valor p bilateral, duplicando la cola (la distribución es simétrica en torno a 11 cuando $n_1 = n_2$), es 0.0090.
+
+**6. Aproximación normal.** Sin corrección: $Z = (5 - 11)/2.1764 = -2.757$, $p = 0.0058$. Con corrección por continuidad: $Z_c = (5 - 11 + 0.5)/2.1764 = -2.527$, $p = 0.0115$. La versión exacta queda entre ambas.
+
+**Decisión.** Con α = 0.05 se rechaza la aleatoriedad: hay muchas menos rachas de las esperadas. El control se mantiene por encima o por debajo de la mediana durante tramos largos, un patrón de deriva que en control de calidad lleva a revisar el método (por ejemplo, la calibración o un cambio de lote de reactivo).
+
+**Dos muestras.** Dos métodos miden 8 alícuotas cada uno del mismo material de control de tacrolimus (ng/mL; datos ilustrativos): A, por espectrometría de masas (LC-MS/MS), y B, por inmunoensayo.
+
+Método A: 9.5, 9.8, 10.0, 10.1, 10.2, 10.3, 10.4, 10.8
+Método B: 8.0, 8.4, 8.8, 9.2, 9.6, 11.0, 11.4, 11.8
+
+**1. Ordenar conjuntamente y etiquetar:**
+
+8.0 (B), 8.4 (B), 8.8 (B), 9.2 (B), 9.5 (A), 9.6 (B), 9.8 (A), 10.0 (A), 10.1 (A), 10.2 (A), 10.3 (A), 10.4 (A), 10.8 (A), 11.0 (B), 11.4 (B), 11.8 (B)
+
+`B B B B A B A A A A A A A B B B`: $R = 5$ rachas, con $n_1 = n_2 = 8$.
+
+**2. Exacto.** $P(R \le 5) = 0.0317$ (unilateral, la única cola relevante).
+
+**3. Normal.** $E(R) = 9$, $\mathrm{Var}(R) = 3.7333$; $Z = (5 - 9)/1.9322 = -2.070$ (unilateral $p = 0.019$); con corrección, $Z_c = -1.811$ ($p = 0.035$).
+
+**Decisión.** Se rechaza que ambos métodos den la misma distribución. El U de Mann-Whitney con los mismos datos da $p = 0.51$: no hay evidencia de un desplazamiento de localización. La diferencia está en la **dispersión**, es decir, en la imprecisión (DE de 0.39 frente a 1.44 ng/mL): los valores de B rodean a los de A por ambos lados. Este es el tipo de diferencia que el test de rachas detecta y el Mann-Whitney no.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo resuelto">
+<Fragment slot="python">
+
+```python
+# uv run --with numpy --with scipy --with statsmodels python rachas.py
+import numpy as np
+from math import comb
+from scipy import stats
+from statsmodels.sandbox.stats.runs import runstest_1samp, runstest_2samp
+
+# Control de tacrolimus (ng/mL) en 20 series analíticas consecutivas
+x = np.array([10.2, 10.5, 10.4, 10.9, 10.7, 10.8, 10.3, 10.1, 9.8, 9.6,
+              9.9, 9.7, 10.0, 9.5, 10.6, 10.8, 11.0, 10.9, 9.4, 9.9])
+
+# statsmodels: devuelve (z, p bilateral); correction=True aplica continuidad si n < 50
+print(runstest_1samp(x, cutoff="median", correction=False))  # (-2.757, 0.0058)
+print(runstest_1samp(x, cutoff="median", correction=True))   # (-2.527, 0.0115)
+
+# Distribución exacta del número de rachas
+def prob_rachas(r, n1, n2):
+    total = comb(n1 + n2, n1)
+    if r % 2 == 0:
+        k = r // 2
+        return 2 * comb(n1 - 1, k - 1) * comb(n2 - 1, k - 1) / total
+    k = (r - 1) // 2
+    return (comb(n1 - 1, k) * comb(n2 - 1, k - 1) + comb(n1 - 1, k - 1) * comb(n2 - 1, k)) / total
+
+signos = x[x != np.median(x)] > np.median(x)
+n1, n2 = signos.sum(), (~signos).sum()
+R = 1 + np.sum(signos[1:] != signos[:-1])
+p_izq = sum(prob_rachas(r, n1, n2) for r in range(2, R + 1))
+print(n1, n2, R, p_izq, min(1, 2 * p_izq))   # 10 10 5 0.00449 0.0090
+
+# Dos muestras (Wald-Wolfowitz): método A (LC-MS/MS) y B (inmunoensayo)
+a = np.array([9.5, 9.8, 10.0, 10.1, 10.2, 10.3, 10.4, 10.8])
+b = np.array([8.0, 8.4, 8.8, 9.2, 9.6, 11.0, 11.4, 11.8])
+print(runstest_2samp(a, b, correction=False))  # (-2.070, 0.0384)  p bilateral
+etiquetas = np.r_[np.zeros(len(a)), np.ones(len(b))][np.argsort(np.r_[a, b])]
+R2 = 1 + np.sum(etiquetas[1:] != etiquetas[:-1])
+print(R2, sum(prob_rachas(r, len(a), len(b)) for r in range(2, R2 + 1)))  # 5 0.0317 (unilateral)
+print(stats.mannwhitneyu(a, b).pvalue)         # 0.505
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("randtests", "DescTools"))
+library(randtests)
+library(DescTools)
+
+# Control de tacrolimus (ng/mL) en 20 series analíticas consecutivas
+x <- c(10.2, 10.5, 10.4, 10.9, 10.7, 10.8, 10.3, 10.1, 9.8, 9.6,
+       9.9, 9.7, 10.0, 9.5, 10.6, 10.8, 11.0, 10.9, 9.4, 9.9)
+
+# randtests: umbral = mediana por defecto, aproximación normal sin corrección
+runs.test(x)                       # statistic = -2.7568, runs = 5, p-value = 0.005837
+runs.test(x, pvalue = "exact")     # distribución exacta
+
+# DescTools: una muestra (dicotomiza por la mediana)
+RunsTest(x, exact = TRUE)
+
+# Dos muestras (Wald-Wolfowitz): método A (LC-MS/MS) y B (inmunoensayo)
+a <- c(9.5, 9.8, 10.0, 10.1, 10.2, 10.3, 10.4, 10.8)
+b <- c(8.0, 8.4, 8.8, 9.2, 9.6, 11.0, 11.4, 11.8)
+RunsTest(a, b, exact = TRUE)       # R = 5; el valor p unilateral exacto del texto es 0.0317
+wilcox.test(a, b)                  # Mann-Whitney: p = 0.505
+
+# Distribución exacta a mano
+prob_rachas <- function(r, n1, n2) {
+  tot <- choose(n1 + n2, n1)
+  if (r %% 2 == 0) { k <- r / 2; 2 * choose(n1 - 1, k - 1) * choose(n2 - 1, k - 1) / tot }
+  else { k <- (r - 1) / 2
+         (choose(n1 - 1, k) * choose(n2 - 1, k - 1) + choose(n1 - 1, k - 1) * choose(n2 - 1, k)) / tot }
+}
+sum(sapply(2:5, prob_rachas, n1 = 10, n2 = 10))   # 0.004492
+sum(sapply(2:5, prob_rachas, n1 = 8,  n2 = 8))    # 0.031702
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+Modelo en estilo APA 7:
+
+> Para evaluar la aleatoriedad de los resultados del control de tacrolimus en 20 series consecutivas se aplicó el test de rachas por encima y por debajo de la mediana (10.25 ng/mL). Se observaron 5 rachas frente a las 11 esperadas bajo orden aleatorio (*n*₁ = *n*₂ = 10), *Z* = −2.76, *p* exacto = .009 (bilateral), lo que indica agrupamiento de valores y sugiere deriva del método.
+
+> La comparación de los dos métodos con el test de rachas de Wald-Wolfowitz mostró 5 rachas (esperadas: 9), *p* exacto unilateral = .032. Las medianas fueron similares (Mann-Whitney, *p* = .51), pero el inmunoensayo fue más disperso (DE = 1.44 frente a 0.39 ng/mL).
+
+No omitas: el umbral de dicotomización, cuántos valores se eliminaron por coincidir con él, $n_1$, $n_2$, $R$ y $E(R)$, si el valor p es exacto o asintótico (y con o sin corrección), y la dirección del resultado (agrupamiento o alternancia).
+
+## Errores frecuentes
+
+1. **Usar el test de rachas de dos muestras para comparar medias o medianas.** Es poco potente para eso; el Mann-Whitney o el t son la opción adecuada.
+2. **Concluir aleatoriedad de un resultado no significativo.** Con secuencias cortas o dependencia moderada la potencia es baja; un valor p alto no demuestra independencia.
+3. **Elegir el umbral tras ver la secuencia.**
+4. **Aplicarlo a datos sin orden natural**, o a datos ordenados por el propio valor (en una muestra).
+5. **Usar la aproximación normal con secuencias cortas** sin corrección, lo que produce valores p demasiado pequeños.
+6. **Ignorar los empates entre muestras** en la versión de dos muestras, que pueden cambiar $R$ y la decisión.
+7. **No distinguir entre implementaciones**: statsmodels corrige por continuidad por defecto con $n \lt 50$, randtests no; los valores p difieren.
+
+## Variantes, extensiones y estado del arte
+
+- **Rachas ascendentes y descendentes** (Levene y Wolfowitz, 1944) y el test de puntos de inflexión, sensibles a tendencias y ciclos sin elegir umbral.
+- **Test de la racha más larga**: usa la longitud de la racha máxima en lugar del número de rachas; útil en control de calidad y en genómica (segmentos de nucleótidos o de variantes).
+- **Reglas de rachas en gráficos de control** (Western Electric, Nelson): señales como "ocho puntos consecutivos al mismo lado de la línea central" son tests de rachas con umbrales fijos; aplicadas todas a la vez aumentan la tasa de falsas alarmas.
+- **Generalización multivariante:** Friedman y Rafsky (1979) extendieron el test de Wald-Wolfowitz a datos multivariantes contando las aristas que unen observaciones de distinta muestra en el árbol de expansión mínimo; es un antecedente de los tests de dos muestras basados en grafos y kernels (véase el [estado del arte](/conceptos/estado-del-arte/)).
+- **Rachas con más de dos categorías** y rachas en secuencias con probabilidades no condicionadas (sin fijar $n_1$ y $n_2$).
+- **"Mano caliente" en deporte:** Gilovich, Vallone y Tversky (1985) usaron, entre otros análisis, tests de rachas sobre secuencias de tiros y no encontraron agrupamiento. Miller y Sanjurjo (2018) mostraron que otro de los estadísticos de aquel análisis (la proporción de aciertos tras rachas de aciertos) está sesgado en secuencias finitas, y el debate se reabrió. Es un buen recordatorio de que la distribución bajo H₀ de estadísticos sobre secuencias finitas puede ser contraintuitiva.
+
+## Uso en la literatura
+
+El test de rachas aparece sobre todo en campos con secuencias naturales: control estadístico de procesos, hidrología y climatología (tests de homogeneidad de series), análisis de residuos en manuales clásicos de regresión y econometría, y finanzas (contrastes de la hipótesis del paseo aleatorio desde Fama, 1965). En biomedicina y ciencias sociales es raro. La versión de dos muestras se enseña por su valor histórico, pero rara vez es la mejor elección práctica. Los textos de referencia de estadística no paramétrica (Gibbons y Chakraborti, 2011) lo presentan junto a alternativas más potentes para cada tipo de alternativa.
+
+## Referencias
+
+- Fama, E. F. (1965). The behavior of stock-market prices. *The Journal of Business*, 38(1), 34–105.
+- Friedman, J. H. y Rafsky, L. C. (1979). Multivariate generalizations of the Wald-Wolfowitz and Smirnov two-sample tests. *The Annals of Statistics*, 7(4), 697–717.
+- Gibbons, J. D. y Chakraborti, S. (2011). *Nonparametric statistical inference* (5.ª ed.). Chapman & Hall/CRC.
+- Gilovich, T., Vallone, R. y Tversky, A. (1985). The hot hand in basketball: On the misperception of random sequences. *Cognitive Psychology*, 17(3), 295–314.
+- Levene, H. y Wolfowitz, J. (1944). The covariance matrix of runs up and down. *The Annals of Mathematical Statistics*, 15(1), 58–69.
+- Miller, J. B. y Sanjurjo, A. (2018). Surprised by the hot hand fallacy? A truth in the law of small numbers. *Econometrica*, 86(6), 2019–2047.
+- Mood, A. M. (1940). The distribution theory of runs. *The Annals of Mathematical Statistics*, 11(4), 367–392.
+- Mood, A. M. (1954). On the asymptotic efficiency of certain nonparametric two-sample tests. *The Annals of Mathematical Statistics*, 25(3), 514–522.
+- Stevens, W. L. (1939). Distribution of groups in a sequence of alternatives. *Annals of Eugenics*, 9(1), 10–17.
+- Swed, F. S. y Eisenhart, C. (1943). Tables for testing randomness of grouping in a sequence of alternatives. *The Annals of Mathematical Statistics*, 14(1), 66–87.
+- Wald, A. y Wolfowitz, J. (1940). On a test whether two samples are from the same population. *The Annals of Mathematical Statistics*, 11(2), 147–162.

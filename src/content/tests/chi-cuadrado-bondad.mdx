@@ -1,0 +1,385 @@
+---
+titulo: "χ² de Pearson de bondad de ajuste"
+corto: "χ² de bondad de ajuste"
+alias: ["Pearson's chi-squared goodness-of-fit test", "chi-cuadrado de una muestra", "test de bondad de ajuste multinomial"]
+familia: categoricos
+orden: 20
+tipo: no paramétrico
+anio: 1900
+autores: "Karl Pearson (1900); corrección de los grados de libertad por parámetros estimados de Ronald A. Fisher (1922, 1924)"
+pregunta: "¿Se ajustan las frecuencias observadas de una variable categórica a unas proporciones teóricas o a una distribución especificada?"
+resumen: "Compara los recuentos observados en k categorías con los esperados según un modelo teórico. Sirve para proporciones fijadas de antemano (genética mendeliana, ley de Benford) y para modelos con parámetros estimados (equilibrio de Hardy-Weinberg, ajuste de Poisson), restando un grado de libertad por parámetro."
+respuesta: "Categórica nominal u ordinal con k categorías (o una variable discreta o continua agrupada en clases)"
+escala: [nominal]
+predictor: "Ninguno: una sola muestra frente a un modelo teórico"
+diseno: "Una muestra de N observaciones independientes clasificadas en k categorías"
+uso: 4
+usoNota: "Muy usado en genética (proporciones mendelianas, Hardy-Weinberg), en auditoría forense (Benford) y para comprobar la representatividad de una muestra; para ajustar distribuciones continuas hay alternativas más potentes."
+requisitos:
+  - texto: "Observaciones independientes, cada una en una sola categoría"
+    critico: true
+    comprobar: "Por diseño: una observación por unidad, sin agrupamientos ni repeticiones; categorías exhaustivas y mutuamente excluyentes."
+    siFalla: "Modelos con sobredispersión o para datos agrupados; si hay conglomerados, corregir por el efecto de diseño (Rao-Scott)."
+  - texto: "Proporciones teóricas especificadas antes de ver los datos o estimadas con un método eficiente"
+    critico: true
+    comprobar: "Que la hipótesis provenga de la teoría o de un estudio previo; si hay parámetros estimados, que se estimen por máxima verosimilitud a partir de los recuentos agrupados."
+    siFalla: "Si se estimaron con los datos sin agrupar, los gl correctos quedan entre k − 1 − m y k − 1 (Chernoff y Lehmann, 1954): usar bootstrap paramétrico."
+  - texto: "Frecuencias esperadas suficientes (todas ≥ 1 y no más del 20 % menores que 5)"
+    critico: true
+    comprobar: "Calcular N·p₀ⱼ en cada categoría y revisar la regla de Cochran."
+    siFalla: "Test multinomial exacto o de Monte Carlo; agrupar categorías adyacentes antes de ver los datos (restando los gl que correspondan)."
+  - texto: "Recuentos, no porcentajes ni medias"
+    critico: true
+    comprobar: "La suma de los observados debe ser N, el número de unidades."
+    siFalla: "Volver a los recuentos originales."
+  - texto: "Agrupación en clases fijada de antemano (si la variable es continua)"
+    critico: false
+    comprobar: "Número y límites de las clases decididos antes de mirar los datos; clases equiprobables bajo H₀ como opción por defecto."
+    siFalla: "Para continuas, preferir Anderson-Darling, Kolmogorov-Smirnov, Shapiro-Wilk o gráficos QQ, que no dependen de la agrupación."
+efecto: "w de Cohen (√(χ²/N)); residuos estandarizados por categoría; proporciones observadas con IC frente a las teóricas"
+alternativas: ["g-test", "binomial-exacto", "kolmogorov-smirnov", "anderson-darling", "shapiro-wilk", "chi-cuadrado-independencia"]
+graficas: ["Barras", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+## Qué pregunta responde
+
+El test de bondad de ajuste compara una muestra con un modelo. Se dispone de $N$ observaciones clasificadas en $k$ categorías y de una hipótesis que asigna a cada categoría una probabilidad $p_{0j}$. La pregunta es si las discrepancias entre lo observado y lo que el modelo predice son compatibles con el azar del muestreo.
+
+Los usos se agrupan en tres tipos:
+
+- **Proporciones teóricas fijas.** Una teoría predice las proporciones exactas. El caso clásico es la genética mendeliana: un cruce dihíbrido predice fenotipos en proporción 9:3:3:1. También entra aquí la comprobación de que un dado o un generador de números aleatorios es uniforme, o de que la composición de una muestra (por sexo, edad o región) coincide con la del censo.
+- **Leyes empíricas.** La **ley de Benford** dice que, en muchos conjuntos de datos que abarcan varios órdenes de magnitud, el primer dígito significativo $d$ aparece con probabilidad $\log_{10}(1 + 1/d)$: un 30.1 % de unos y solo un 4.6 % de nueves. Las desviaciones se usan como señal de alerta en auditoría contable, datos electorales y detección de fraude científico (Nigrini, 2012).
+- **Modelos con parámetros estimados.** La hipótesis no fija las proporciones, sino una familia de distribuciones cuyos parámetros se estiman con los datos. El ejemplo más importante es el **equilibrio de Hardy-Weinberg**: con frecuencia alélica $p$, los genotipos AA, Aa y aa deberían aparecer en proporción $p^2$, $2p(1-p)$ y $(1-p)^2$. Otro ejemplo es comprobar si unos recuentos (accidentes por día, colonias por placa) siguen una distribución de Poisson.
+
+En todos los casos se trata de un test de una muestra: no hay grupos que comparar, solo una muestra frente a una referencia teórica. Si la referencia es otra muestra, el problema pasa a ser de homogeneidad y se resuelve con la [χ² de independencia](/tests/chi-cuadrado-independencia/).
+
+## Gráficas habituales
+
+Las gráficas usan dos casos con datos ilustrativos. En el primero se clasifica por grupo sanguíneo ABO a 160 receptores de un trasplante hepático y se compara su distribución con unas proporciones de referencia de la población general (O 42 %, A 44 %, B 10 %, AB 4 %). En el segundo se genotipa un polimorfismo de CYP3A5, enzima que metaboliza el tacrolimus, en 100 receptores (alelos \*1 y \*3) y se contrasta el equilibrio de Hardy-Weinberg.
+
+<Galeria>
+
+<Barras titulo="Grupo sanguíneo de 160 receptores: observado y esperado" categorias={["O", "A", "B", "AB"]} series={[{ nombre: "Observado", valores: [56, 80, 18, 6] }, { nombre: "Esperado", valores: [67.2, 70.4, 16, 6.4] }]} etiquetaY="Número de receptores" pie="Esperado = 160 × proporción de referencia. Hay algo menos de receptores del grupo O y algo más del A de lo esperado, pero las diferencias son moderadas y ninguna categoría concentra la discrepancia. Sería preocupante una barra muy alejada de su esperada o un patrón sistemático." />
+
+<Barras titulo="Genotipos de CYP3A5: observado y esperado bajo Hardy-Weinberg" categorias={["*3/*3", "*1/*3", "*1/*1"]} series={[{ nombre: "Observado", valores: [57, 26, 17] }, { nombre: "Esperado", valores: [49, 42, 9] }]} etiquetaY="Número de receptores" pie="Esperados calculados con la frecuencia alélica de la propia muestra. Patrón típico de déficit de heterocigotos: exceso en los dos homocigotos y defecto en *1/*3, que en genotipado clínico apunta a un error técnico o a una mezcla de poblaciones." />
+
+<DistribucionNula titulo="χ² con 3 gl: grupos sanguíneos" dist="chi2" gl={3} observado={3.451} etiquetaX="X²" pie="Distribución del estadístico si la población de receptores tuviera las proporciones de referencia. El valor observado (3.45) queda por debajo del valor crítico (7.81); el área a su derecha, el valor p, es 0.33." />
+
+<DistribucionNula titulo="χ² con 1 gl: Hardy-Weinberg" dist="chi2" gl={1} observado={14.51} etiquetaX="X²" pie="Un grado de libertad porque la frecuencia alélica se estima con los datos. El valor observado (14.51) está muy por encima del crítico (3.84); el valor p es 0.00014." />
+
+</Galeria>
+
+## Origen e historia
+
+Karl Pearson presentó el estadístico en 1900 precisamente para este problema: decidir si un conjunto de desviaciones respecto a unas frecuencias teóricas puede atribuirse al azar. En el mismo artículo derivó que, con frecuencias esperadas grandes, la suma $\sum (O - E)^2/E$ sigue una distribución χ² con $k - 1$ grados de libertad, y la aplicó, entre otros ejemplos, a una larga serie de tiradas de dados registrada por Walter F. R. Weldon.
+
+Pearson no distinguía bien entre proporciones conocidas y estimadas. Fisher (1922, 1924) estableció que cada parámetro estimado a partir de los datos agrupados por un método eficiente resta un grado de libertad: con $m$ parámetros estimados, los gl son $k - 1 - m$. Chernoff y Lehmann (1954) precisaron una sutileza: si los parámetros se estiman por máxima verosimilitud a partir de los datos **sin agrupar** (por ejemplo, la media y la DE de una variable continua antes de dividirla en clases), la distribución límite ya no es $\chi^2_{k-1-m}$, sino que queda entre $\chi^2_{k-1-m}$ y $\chi^2_{k-1}$.
+
+El test tiene un episodio histórico célebre. Fisher (1936) reanalizó los experimentos de Mendel y concluyó que, en conjunto, los resultados se ajustaban a las proporciones teóricas **demasiado bien**: la χ² agregada era tan pequeña que el azar difícilmente la habría producido. Es un uso de la cola izquierda de la distribución que muestra que el estadístico puede detectar tanto un mal ajuste como uno sospechosamente perfecto. El debate sobre la causa de ese exceso de ajuste sigue abierto.
+
+## Intuición
+
+Si el modelo es correcto, cada categoría $j$ debería recibir, en promedio, $E_j = N p_{0j}$ observaciones. La cantidad observada fluctúa en torno a ese valor y su varianza es aproximadamente $E_j$ (exactamente $N p_{0j}(1 - p_{0j})$, pero la aproximación de Poisson es la que conduce a la forma de Pearson). Al dividir la diferencia por $\sqrt{E_j}$ se obtiene una desviación en unidades de error típico, y al sumar sus cuadrados se resume en un solo número cuánto se aleja la muestra del modelo.
+
+Los grados de libertad cuentan cuántas de esas desviaciones pueden variar libremente. Los recuentos suman $N$, de modo que con $k$ categorías solo $k-1$ son libres. Cada parámetro ajustado con los datos acerca las esperadas a las observadas, absorbe parte de la discrepancia y resta un grado de libertad más.
+
+## Hipótesis
+
+Sea $p_j$ la probabilidad real de la categoría $j$ y $p_{0j}$ la que asigna el modelo, con $\sum_j p_{0j} = 1$.
+
+**Proporciones totalmente especificadas:**
+
+$$
+H_0:\ p_j = p_{0j}\quad \text{para } j = 1, \dots, k
+\qquad\text{frente a}\qquad
+H_1:\ p_j \neq p_{0j}\ \text{para algún } j.
+$$
+
+**Modelo con parámetros** $\boldsymbol\theta$ de dimensión $m$:
+
+$$
+H_0:\ p_j = p_j(\boldsymbol\theta)\ \text{para algún } \boldsymbol\theta
+\qquad\text{frente a}\qquad
+H_1:\ \text{la distribución no pertenece a esa familia.}
+$$
+
+No hay versión unilateral con $k \geq 3$. Con $k = 2$ el problema es el de una proporción, y lo adecuado es el [test binomial exacto](/tests/binomial-exacto/), que admite alternativas unilaterales e IC de la proporción.
+
+Conviene recordar la asimetría lógica: **no rechazar** $H_0$ no demuestra que el modelo sea cierto, solo que los datos no bastan para descartarlo. Para afirmar que la distribución es "suficientemente parecida" a la teórica hace falta un planteamiento de equivalencia (véase [TOST](/tests/tost/)) o, al menos, una medida del efecto con IC.
+
+## Estadístico de contraste
+
+Con recuentos observados $O_1, \dots, O_k$ (que suman $N$) y esperados $E_j = N\,p_{0j}$ (o $N\,p_j(\hat{\boldsymbol\theta})$):
+
+$$
+X^2 = \sum_{j=1}^{k} \frac{(O_j - E_j)^2}{E_j} = \sum_{j=1}^{k} \frac{O_j^2}{E_j} - N.
+$$
+
+### Distribución bajo H₀
+
+Si las esperadas son grandes, bajo $H_0$
+
+$$
+X^2 \ \dot\sim\ \chi^2_{\nu}, \qquad \nu = k - 1 - m,
+$$
+
+donde $m$ es el número de parámetros estimados con los datos agrupados por máxima verosimilitud (o por mínima χ²). El valor p es la cola derecha, $P(\chi^2_\nu \geq X^2_{\text{obs}})$.
+
+Algunos casos:
+
+- proporciones fijas (Mendel, Benford, uniformidad): $\nu = k - 1$;
+- Hardy-Weinberg con dos alelos (3 genotipos, 1 parámetro $p$): $\nu = 3 - 1 - 1 = 1$;
+- Poisson con $\lambda$ estimada y $k$ clases: $\nu = k - 2$;
+- normal con media y DE estimadas y $k$ clases: $\nu = k - 3$ (con la salvedad de Chernoff y Lehmann).
+
+### Por qué una χ²
+
+El vector $(O_1, \dots, O_k)$ es multinomial. Por el teorema central del límite multivariante, $(O_j - E_j)/\sqrt{N}$ es aproximadamente normal con una matriz de covarianzas de rango $k - 1$ (los recuentos suman $N$). $X^2$ es una forma cuadrática que, en ese subespacio, equivale a la suma de $k - 1$ normales estándar independientes al cuadrado. Cada parámetro estimado proyecta el vector sobre un subespacio de una dimensión menos.
+
+### Exacto frente a asintótico
+
+Con $N$ pequeño puede calcularse el valor p exacto sumando las probabilidades multinomiales de todas las configuraciones con $X^2$ mayor o igual que el observado, o aproximarlo por Monte Carlo (`chisq.test(x, p = p0, simulate.p.value = TRUE)` en R). Para Hardy-Weinberg con alelos raros, el test exacto condicionado al número de alelos (Wigginton, Cutler y Abecasis, 2005) es la referencia actual.
+
+### La cola izquierda
+
+Un $X^2$ muy pequeño significa que los datos se ajustan al modelo mejor de lo que permitiría el azar. $P(\chi^2_\nu \leq X^2_{\text{obs}})$ mide esa sospecha. No es un contraste habitual, pero es la herramienta adecuada para detectar datos depurados, redondeados o inventados, como en el análisis de Fisher sobre Mendel.
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** Cada una de las $N$ observaciones debe ser una extracción independiente. Si se cuentan semillas de la misma vaina, alumnos de la misma clase o transacciones del mismo cliente, la varianza real supera a la multinomial (sobredispersión) y el test rechaza de más.
+
+**Hipótesis fijada de antemano.** Las proporciones teóricas deben venir de la teoría o de una fuente externa. Si se elige el modelo después de ver los datos, o se prueban varias distribuciones y se informa de la que mejor ajusta, el valor p deja de tener su significado.
+
+**Estimación correcta de parámetros.** La regla de los $k - 1 - m$ gl exige que los parámetros se estimen de forma eficiente con los **mismos** recuentos agrupados. En el caso de Hardy-Weinberg se cumple: la estimación de $p$ por recuento de alelos es la de máxima verosimilitud a partir de los recuentos genotípicos. Si los parámetros vienen de otra muestra o de la literatura, no se restan gl.
+
+**Frecuencias esperadas suficientes.** Se aplica la regla de Cochran: ninguna esperada por debajo de 1 y no más del 20 % por debajo de 5. Con categorías raras (alelos poco frecuentes, dígitos 8 y 9 en Benford con muestras pequeñas) la aproximación falla. Cochran (1952) y estudios posteriores mostraron que, con esperadas equilibradas, la aproximación aguanta esperadas medias bastante menores que 5; con esperadas muy desiguales, una sola celda pequeña puede dominar el estadístico.
+
+**Clases fijadas antes de mirar los datos.** Al aplicarlo a variables continuas hay que decidir el número y los límites de las clases. Distintas agrupaciones dan resultados distintos, y elegir la que produce el valor p deseado es una forma de manipulación. Mann y Wald (1942) estudiaron cómo elegir el número de clases equiprobables; en la práctica, para variables continuas suele ser preferible un test que no agrupe.
+
+## Cómo comprobar los supuestos
+
+La independencia y la procedencia de la hipótesis se comprueban leyendo el diseño. Las frecuencias esperadas se calculan: `chisq.test(x, p = p0)$expected` en R o `N * p0` en Python.
+
+Antes de interpretar el valor p, mira un gráfico de barras con observados y esperados por categoría. Si toda la discrepancia está en una categoría, el diagnóstico es distinto que si hay un patrón sistemático: por ejemplo, un exceso de homocigotos en todos los loci sugiere estructura poblacional o endogamia, mientras que un exceso en un único locus sugiere un error de genotipado.
+
+Si la muestra es enorme (como sucede con frecuencia en Benford, con millones de asientos contables), el test rechazará desviaciones irrelevantes. En ese caso hay que valorar el tamaño de la discrepancia, no solo su significación; Nigrini (2012) propone para Benford la desviación absoluta media con umbrales de conformidad.
+
+## Robustez y qué hacer si fallan
+
+**Esperadas pequeñas.** El valor p exacto multinomial o el de Monte Carlo resuelven el problema sin necesidad de agrupar. Agrupar categorías adyacentes también funciona, siempre que se haga antes de ver los datos y se recalculen los gl con el nuevo $k$. Con esperadas pequeñas, el estadístico de Pearson se aproxima a la χ² mejor que el [test G](/tests/g-test/); la versión de Cressie-Read con $\lambda = 2/3$ es una alternativa intermedia recomendada por sus autores.
+
+**Variables continuas.** Agrupar desperdicia información. Para contrastar normalidad, [Shapiro-Wilk](/tests/shapiro-wilk/) y [Anderson-Darling](/tests/anderson-darling/) son mucho más potentes; para una distribución continua totalmente especificada, [Kolmogorov-Smirnov](/tests/kolmogorov-smirnov/) o Anderson-Darling. La χ² de bondad de ajuste conserva su sitio en variables discretas con pocas categorías y en datos ya categorizados.
+
+**Sobredispersión.** Si las observaciones no son independientes, la corrección más directa es dividir $X^2$ por un factor de dispersión estimado o modelar los datos con una distribución que lo permita (binomial negativa, beta-binomial).
+
+**Alternativas ordenadas.** Si las categorías tienen orden y se sospecha una tendencia (por ejemplo, un exceso progresivo hacia un extremo), el test ómnibus pierde potencia. Las descomposiciones de la χ² en componentes ortogonales (componentes lineal, cuadrático, etc.) o los tests suaves de Neyman concentran la potencia en esas alternativas.
+
+## Tamaño del efecto e intervalos
+
+La medida estándar es la **w de Cohen**:
+
+$$
+w = \sqrt{\sum_{j=1}^{k} \frac{(p_{1j} - p_{0j})^2}{p_{0j}}}, \qquad \hat w = \sqrt{\frac{X^2}{N}},
+$$
+
+donde $p_{1j}$ son las proporciones bajo la alternativa. Cohen (1988) propuso 0.1, 0.3 y 0.5 como efectos pequeño, mediano y grande. Son referencias genéricas que conviene sustituir por la discrepancia que importa en el problema concreto. $\hat w$ está sesgada al alza con muestras pequeñas: aunque $H_0$ sea cierta, su esperanza es aproximadamente $\sqrt{(k-1)/N}$.
+
+En la práctica, un número resumen dice poco. Es más informativo presentar:
+
+- las **proporciones observadas con su IC** (Wilson o Clopper-Pearson; véase [binomial exacto](/tests/binomial-exacto/)) junto a las teóricas;
+- los **residuos estandarizados** de cada categoría, $(O_j - E_j)/\sqrt{E_j(1 - p_{0j})}$, que bajo $H_0$ son aproximadamente $N(0, 1)$ y localizan las discrepancias. Los residuos de Pearson, $(O_j - E_j)/\sqrt{E_j}$, tienen varianza $1 - p_{0j}$ y son algo conservadores.
+
+En Hardy-Weinberg es habitual informar además del coeficiente de endogamia $F = 1 - H_{\text{obs}}/H_{\text{esp}}$, donde $H$ es la proporción de heterocigotos: $F > 0$ indica déficit de heterocigotos.
+
+## Potencia y tamaño muestral
+
+Bajo una alternativa con efecto $w$, $X^2$ sigue aproximadamente una χ² no central con $\nu$ gl y no centralidad $\lambda = N w^2$. La [potencia](/conceptos/potencia/) es $P(\chi^2_\nu(\lambda) > \chi^2_{\nu,\,1-\alpha})$.
+
+Ejemplo: con 4 categorías ($\nu = 3$), $\alpha = 0.05$ y potencia 0.80, detectar $w = 0.2$ exige $N \approx 272.6$, es decir, **273** observaciones. Con $N = 160$ y el efecto observado en el ejemplo resuelto ($\hat w = 0.147$), la potencia sería de solo 0.31. Por eso un resultado no significativo con muestras moderadas no permite afirmar que el modelo se cumple.
+
+Software: `pwr.chisq.test()` en R (paquete `pwr`), `GofChisquarePower` en statsmodels y G*Power ("Goodness-of-fit tests: Contingency tables").
+
+## Ejemplo resuelto
+
+### Grupo sanguíneo de los receptores (proporciones fijadas)
+
+Un programa de trasplante hepático revisa el grupo ABO de sus últimos 160 receptores (datos ilustrativos). Quiere saber si se reparten como la población general de la que proceden, con unas proporciones de referencia fijadas antes de mirar los datos: O 42 %, A 44 %, B 10 % y AB 4 %.
+
+<div className="tabla-desplazable">
+
+| Grupo ABO | $O$ | $p_0$ | $E = 160\,p_0$ | $O - E$ | $(O-E)^2/E$ | Residuo estandarizado |
+|---|---|---|---|---|---|---|
+| O | 56 | 0.42 | 67.2 | −11.2 | 1.867 | −1.79 |
+| A | 80 | 0.44 | 70.4 | 9.6 | 1.309 | 1.53 |
+| B | 18 | 0.10 | 16.0 | 2.0 | 0.250 | 0.53 |
+| AB | 6 | 0.04 | 6.4 | −0.4 | 0.025 | −0.16 |
+| Total | 160 | 1 | 160 | 0 | 3.451 | |
+
+</div>
+
+**Paso 1.** Esperadas: $160 \times 0.42 = 67.2$, $160 \times 0.44 = 70.4$, $160 \times 0.10 = 16$ y $160 \times 0.04 = 6.4$. Todas superan 5.
+
+**Paso 2.** $X^2 = 1.867 + 1.309 + 0.250 + 0.025 = 3.451$.
+
+**Paso 3.** Las proporciones vienen de fuera de la muestra y no se estima nada: $\nu = 4 - 1 = 3$. El valor crítico al 5 % es 7.81 y $p = P(\chi^2_3 \geq 3.451) = 0.327$.
+
+**Paso 4.** $\hat w = \sqrt{3.451/160} = 0.147$. El residuo más grande corresponde al grupo O ($-1.79$), con algo menos de receptores de los esperados, pero ninguno es llamativo.
+
+**Interpretación.** La distribución ABO de los receptores es compatible con la de la población de referencia ($\chi^2(3) = 3.45$, $p = .33$). Eso no demuestra que sea idéntica: con 160 receptores, la potencia para detectar una desviación de tamaño $w = 0.147$ es solo de 0.31.
+
+### Equilibrio de Hardy-Weinberg (un parámetro estimado)
+
+Se genotipa un polimorfismo de CYP3A5 (alelos \*1 y \*3) en 100 receptores (datos ilustrativos): 57 \*3/\*3, 26 \*1/\*3 y 17 \*1/\*1.
+
+**Paso 1. Estimar la frecuencia alélica.** Cada receptor aporta dos alelos: la frecuencia de \*3 es $\hat p = (2 \times 57 + 26)/200 = 140/200 = 0.70$ y la de \*1, $\hat q = 0.30$.
+
+**Paso 2. Esperadas bajo equilibrio.** \*3/\*3: $100 \times 0.70^2 = 49$; \*1/\*3: $100 \times 2 \times 0.70 \times 0.30 = 42$; \*1/\*1: $100 \times 0.30^2 = 9$.
+
+**Paso 3. Estadístico.**
+
+$$
+X^2 = \frac{(57-49)^2}{49} + \frac{(26-42)^2}{42} + \frac{(17-9)^2}{9} = 1.306 + 6.095 + 7.111 = 14.512.
+$$
+
+**Paso 4. Grados de libertad.** Hay 3 genotipos y se ha estimado un parámetro: $\nu = 3 - 1 - 1 = 1$. Entonces $p = P(\chi^2_1 \geq 14.51) = 0.00014$. Si se olvidara restar el parámetro estimado y se usaran 2 gl, el valor p sería 0.0007: el error es conservador, pero puede cambiar la decisión en casos límite.
+
+**Interpretación.** Hay un déficit marcado de heterocigotos (26 frente a 42 esperados; $F = 1 - 0.26/0.42 = 0.38$). En un genotipado clínico, un desequilibrio así sugiere un error sistemático (por ejemplo, que un alelo no se amplifique y algunos heterocigotos se lean como homocigotos) o una muestra que mezcla poblaciones con frecuencias alélicas distintas (efecto Wahlund); en genética de poblaciones también sugiere endogamia. En los estudios de asociación de genoma completo, el test de Hardy-Weinberg en los controles se usa precisamente como filtro de calidad de los marcadores.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# Requisitos: pip install numpy scipy statsmodels
+import numpy as np
+from scipy import stats
+
+# --- Grupo ABO de 160 receptores frente a proporciones de referencia ---
+obs = np.array([56, 80, 18, 6])            # O, A, B, AB
+p0 = np.array([0.42, 0.44, 0.10, 0.04])
+esp = obs.sum() * p0                       # [67.2, 70.4, 16, 6.4]
+res = stats.chisquare(obs, f_exp=esp)
+print(res.statistic, res.pvalue)           # 3.451  0.3272
+print(np.sqrt(res.statistic / obs.sum()))  # w = 0.147
+print((obs - esp) / np.sqrt(esp * (1 - p0)))  # -1.79  1.53  0.53  -0.16
+
+# Cola izquierda (¿ajuste demasiado bueno?)
+print(stats.chi2.cdf(res.statistic, df=3))  # 0.673
+
+# --- Hardy-Weinberg en CYP3A5: un parámetro estimado -> ddof=1 ---
+g = np.array([57, 26, 17])                 # *3/*3, *1/*3, *1/*1
+n = g.sum()
+p = (2 * g[0] + g[1]) / (2 * n)            # frecuencia de *3: 0.70
+esp_hw = n * np.array([p**2, 2 * p * (1 - p), (1 - p)**2])  # [49, 42, 9]
+hw = stats.chisquare(g, f_exp=esp_hw, ddof=1)
+print(hw.statistic, hw.pvalue)             # 14.512  0.000139
+
+# --- Ley de Benford para el primer dígito (esperadas) ---
+d = np.arange(1, 10)
+p_benford = np.log10(1 + 1 / d)            # 0.301, 0.176, ..., 0.046
+# stats.chisquare(recuentos_digitos, f_exp=N * p_benford)
+
+# --- Potencia: N para w = 0.2 con 4 categorías ---
+from statsmodels.stats.power import GofChisquarePower
+print(GofChisquarePower().solve_power(effect_size=0.2, alpha=0.05,
+                                      power=0.80, n_bins=4))  # 272.6 -> 273
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# --- Grupo ABO de 160 receptores frente a proporciones de referencia ---
+obs <- c(O = 56, A = 80, B = 18, AB = 6)
+p0 <- c(0.42, 0.44, 0.10, 0.04)
+res <- chisq.test(obs, p = p0)
+res                      # X-squared = 3.4508, df = 3, p-value = 0.3272
+res$expected             # 67.2 70.4 16.0 6.4
+res$stdres               # -1.79 1.53 0.53 -0.16
+sqrt(res$statistic / sum(obs))   # w = 0.147
+
+# Valor p de Monte Carlo (útil con esperadas pequeñas)
+chisq.test(obs, p = p0, simulate.p.value = TRUE, B = 1e5)
+
+# --- Hardy-Weinberg en CYP3A5: chisq.test no sabe que se estimó un parámetro ---
+g <- c(AA = 57, Aa = 26, aa = 17)               # *3/*3, *1/*3, *1/*1
+n <- sum(g)
+p <- (2 * g[["AA"]] + g[["Aa"]]) / (2 * n)      # frecuencia de *3: 0.70
+esp <- n * c(p^2, 2 * p * (1 - p), (1 - p)^2)
+x2 <- sum((g - esp)^2 / esp)                    # 14.512
+pchisq(x2, df = 3 - 1 - 1, lower.tail = FALSE)  # 0.000139
+# Test exacto (Wigginton et al., 2005): install.packages("HardyWeinberg")
+# HardyWeinberg::HWExact(c(AA = 57, AB = 26, BB = 17))
+
+# --- Potencia ---
+# install.packages("pwr")
+pwr::pwr.chisq.test(w = 0.2, df = 3, sig.level = 0.05, power = 0.80)  # N = 272.6
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> La distribución de grupos sanguíneos de los receptores fue compatible con las proporciones de referencia de la población general, $\chi^2(3, N = 160) = 3.45$, $p = .33$, $w = 0.15$. La mayor discrepancia se observó en el grupo O (56 receptores observados frente a 67.2 esperados; residuo estandarizado −1.79).
+
+> Las frecuencias genotípicas de CYP3A5 se desviaron del equilibrio de Hardy-Weinberg, $\chi^2(1, N = 100) = 14.51$, $p < .001$, con déficit de heterocigotos (26 \*1/\*3 observados frente a 42 esperados; $F = 0.38$).
+
+No omitas: las proporciones teóricas y su procedencia, los recuentos observados y esperados, los gl (y por qué, si se estimaron parámetros), $N$, y una medida del efecto o los residuos. Si el resultado no es significativo, no escribas que "los datos siguen la distribución teórica", sino que son compatibles con ella.
+
+## Errores frecuentes
+
+1. **No restar los parámetros estimados.** Es el error más común en Hardy-Weinberg y en el ajuste de distribuciones (Poisson, normal). R y SciPy no lo saben: en `scipy.stats.chisquare` hay que pasar `ddof`, y en R calcular el valor p a mano.
+2. **Tratar el no rechazo como prueba del modelo.** Especialmente grave con muestras pequeñas, donde la potencia es baja.
+3. **Usarlo para contrastar normalidad agrupando una variable continua.** Pierde mucha potencia frente a Shapiro-Wilk o Anderson-Darling, y el resultado depende de la elección de las clases.
+4. **Elegir las clases o las categorías después de ver los datos.**
+5. **Aplicarlo a porcentajes o a medias.** El estadístico depende de $N$; con porcentajes, el resultado no tiene sentido.
+6. **Ignorar la sobredispersión.** Recuentos de unidades agrupadas (semillas de una misma planta, casos de una misma familia) violan la independencia.
+7. **Confundir significación con relevancia en muestras enormes.** En Benford con millones de datos, cualquier desviación trivial resulta significativa.
+8. **Usar la regla de esperadas sobre los observados** o eliminar categorías raras sin justificarlo.
+
+## Variantes, extensiones y estado del arte
+
+**Test G y familia de Cressie-Read.** El [test G](/tests/g-test/) usa $2\sum O \ln(O/E)$, el estadístico de razón de verosimilitudes. Cressie y Read (1984) unificaron ambos en una familia con parámetro $\lambda$ y recomendaron $\lambda = 2/3$. Todos son asintóticamente equivalentes bajo $H_0$, pero se comportan de forma distinta con muestras pequeñas.
+
+**Test multinomial exacto.** Suma las probabilidades multinomiales de todas las configuraciones tan o más extremas que la observada. Es factible con $N$ y $k$ moderados, y existe la alternativa de Monte Carlo.
+
+**Hardy-Weinberg exacto.** Condiciona en el número de alelos y es el estándar en genética (Wigginton et al., 2005; implementado en PLINK y en el paquete `HardyWeinberg` de R).
+
+**Tests suaves y descomposiciones.** Los tests suaves de Neyman (1937) y las descomposiciones de $X^2$ en componentes ortogonales (Rayner y Best, 1989) permiten contrastar alternativas concretas (desplazamiento, dispersión) con más potencia que el ómnibus.
+
+**Bootstrap paramétrico.** Cuando los parámetros se estiman con los datos sin agrupar o el modelo es complejo, se simulan muestras del modelo ajustado, se recalcula el estadístico en cada una y se compara el observado con esa distribución. Resuelve el problema de Chernoff-Lehmann sin aproximaciones.
+
+**Enfoque bayesiano.** Se pueden obtener factores de Bayes comparando el modelo multinomial con proporciones fijas frente a uno con proporciones libres bajo una distribución a priori de Dirichlet (disponible en JASP, "Bayesian multinomial test").
+
+## Uso en la literatura
+
+En genética, el test de Hardy-Weinberg es un paso estándar de control de calidad en los estudios de asociación (filtro de marcadores en los controles) y un contraste de interés en sí mismo en genética de poblaciones. Las proporciones mendelianas siguen siendo un ejemplo de manual y se aplican en mejora vegetal y animal.
+
+La ley de Benford se usa en auditoría forense y en análisis de integridad de datos (contabilidad pública, resultados electorales, datos científicos), aunque su aplicación a datos que no abarcan varios órdenes de magnitud es una fuente conocida de falsos positivos.
+
+En ciencias sociales y de la salud se usa para comparar la composición de una muestra con la de la población de referencia (representatividad) y para comprobar si las respuestas se reparten uniformemente entre opciones.
+
+Para variables continuas, las revisiones metodológicas y las guías desaconsejan la χ² agrupada como test de normalidad, en favor de Shapiro-Wilk o de inspección gráfica (QQ).
+
+## Referencias
+
+- Chernoff, H., y Lehmann, E. L. (1954). The use of maximum likelihood estimates in χ² tests for goodness of fit. *Annals of Mathematical Statistics*, 25(3), 579–586.
+- Cochran, W. G. (1952). The χ² test of goodness of fit. *Annals of Mathematical Statistics*, 23(3), 315–345.
+- Cohen, J. (1988). *Statistical power analysis for the behavioral sciences* (2.ª ed.). Lawrence Erlbaum.
+- Cressie, N., y Read, T. R. C. (1984). Multinomial goodness-of-fit tests. *Journal of the Royal Statistical Society: Series B*, 46(3), 440–464.
+- Fisher, R. A. (1922). On the interpretation of χ² from contingency tables, and the calculation of P. *Journal of the Royal Statistical Society*, 85(1), 87–94.
+- Fisher, R. A. (1924). The conditions under which χ² measures the discrepancy between observation and hypothesis. *Journal of the Royal Statistical Society*, 87(3), 442–450.
+- Fisher, R. A. (1936). Has Mendel's work been rediscovered? *Annals of Science*, 1(2), 115–137.
+- Hardy, G. H. (1908). Mendelian proportions in a mixed population. *Science*, 28(706), 49–50.
+- Mann, H. B., y Wald, A. (1942). On the choice of the number of class intervals in the application of the chi square test. *Annals of Mathematical Statistics*, 13(3), 306–317.
+- Nigrini, M. J. (2012). *Benford's law: Applications for forensic accounting, auditing, and fraud detection*. Wiley.
+- Pearson, K. (1900). On the criterion that a given system of deviations from the probable in the case of a correlated system of variables is such that it can be reasonably supposed to have arisen from random sampling. *Philosophical Magazine*, Serie 5, 50(302), 157–175.
+- Rayner, J. C. W., y Best, D. J. (1989). *Smooth tests of goodness of fit*. Oxford University Press.
+- Wigginton, J. E., Cutler, D. J., y Abecasis, G. R. (2005). A note on exact tests of Hardy-Weinberg equilibrium. *American Journal of Human Genetics*, 76(5), 887–893.

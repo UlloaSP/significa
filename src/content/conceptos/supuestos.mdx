@@ -1,0 +1,495 @@
+---
+titulo: "Supuestos y diagnóstico"
+corto: "Supuestos y diagnóstico"
+seccion: decisiones
+orden: 10
+resumen: "Qué exige cada test para que sus valores p e intervalos signifiquen lo que dicen, cuáles de esas exigencias son críticas según el diseño y el tamaño muestral, cómo diagnosticarlas con gráficos antes que con tests, y qué hacer cuando fallan."
+---
+import Nota from "../../components/Nota.astro";
+import Codigo from "../../components/Codigo.astro";
+import QQ from "../../components/graficas/QQ.astro";
+import Histograma from "../../components/graficas/Histograma.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Galeria from "../../components/Galeria.astro";
+import { lognormal, uniforme, normal } from "../../lib/estadistica";
+
+export const asim = lognormal(40, 0, 0.6, 5);
+export const asimLog = asim.map((v) => Math.log(v));
+export const xs = uniforme(100, 0, 10, 3);
+export const ruido = normal(100, 0, 1, 4);
+export const yHetero = xs.map((x, i) => 5 + 2 * x + ruido[i] * (0.3 + 0.4 * x));
+export const yHomo = xs.map((x, i) => 5 + 2 * x + ruido[i] * 2);
+
+## Qué es un supuesto
+
+Todo test se apoya en un modelo de probabilidad para los datos. A partir de ese modelo se deduce la distribución del estadístico de contraste cuando la [hipótesis nula H₀](/conceptos/hipotesis/) es cierta, y de esa distribución salen el [valor p](/conceptos/valor-p/) y el [intervalo de confianza (IC)](/conceptos/intervalos-confianza/). Un supuesto es cualquier condición del modelo que se usa en esa deducción. Si la condición no se cumple, la distribución de referencia deja de ser la correcta y el valor p pierde su significado nominal: un test con α = 0.05 puede rechazar una H₀ cierta el 2 % o el 18 % de las veces.
+
+<Nota tipo="definicion">
+Un procedimiento es **válido** (o controla el error tipo I) si, bajo H₀, rechaza con probabilidad igual o inferior a α. Es **robusto** frente a la violación de un supuesto si sigue siendo aproximadamente válido cuando ese supuesto falla. La robustez de validez es distinta de la robustez de eficiencia: un test puede mantener su α y aun así perder mucha [potencia](/conceptos/potencia/).
+</Nota>
+
+Conviene separar tres consecuencias de un supuesto violado, porque piden respuestas distintas:
+
+1. **Validez.** La tasa real de [errores tipo I](/conceptos/errores/) se aleja de α y la cobertura real del IC se aleja del 95 %. Es el fallo grave, porque invalida la conclusión.
+2. **Eficiencia.** El test sigue siendo válido pero pierde potencia frente a una alternativa mejor adaptada a los datos. Con colas pesadas, por ejemplo, la t de Student conserva aproximadamente su α pero detecta peor un desplazamiento que un test basado en rangos o en medias recortadas.
+3. **Interpretación.** El estadístico sigue funcionando, pero el parámetro que estima ya no es el que interesa. La media de una distribución muy asimétrica de costes hospitalarios existe y se puede contrastar, pero quizá no describa a la persona típica.
+
+Los supuestos no tienen todos el mismo peso. Su importancia depende del test, de que los grupos tengan tamaños iguales o no, del tamaño muestral y de si el contraste es bilateral o unilateral. El resto de la página recorre cada supuesto con esa vara de medir.
+
+## Independencia
+
+Casi todos los tests clásicos suponen que las observaciones (o los errores del modelo) son independientes entre sí, o al menos que la dependencia está modelada. Es el supuesto más crítico y el que menos se puede arreglar a posteriori, porque no se refleja en la forma de los datos sino en cómo se obtuvieron.
+
+La razón es aritmética. El [error típico (ET)](/conceptos/distribuciones-muestrales/) de una media de $n$ observaciones con varianza $\sigma^2$ es $\sigma/\sqrt{n}$ solo si las covarianzas son nulas. Si los datos llegan en conglomerados de tamaño $m$ (receptores dentro de centros de trasplante, pacientes dentro de hospitales, medidas repetidas dentro de una persona) con correlación intraclase $\rho$, la varianza de la media se multiplica por el **efecto de diseño**
+
+$$
+\text{Deff} = 1 + (m - 1)\,\rho .
+$$
+
+Con centros de $m = 20$ receptores y una correlación intraclase modesta, $\rho = 0.05$, el efecto de diseño es $1 + 19 \times 0.05 = 1.95$. El ET verdadero es $\sqrt{1.95} = 1.40$ veces el que calcula un test que trata a los receptores como independientes. El estadístico ingenuo queda inflado en ese factor, y un contraste bilateral con valor crítico 1.96 rechaza en realidad cuando el estadístico correcto supera $1.96 / 1.40 = 1.40$. La tasa real de error tipo I es
+
+$$
+P\big(\lvert Z \rvert > 1.404\big) = 0.160,
+$$
+
+más del triple de lo declarado. Una simulación con 10 centros de 20 receptores por brazo, sin efecto real y una t de Student ingenua, da una tasa de rechazo de 0.160, la misma cifra.
+
+<Nota tipo="cuidado">
+La dependencia positiva no se nota en un histograma ni en un QQ: los datos parecen normales y homocedásticos, y el test es falso. Por eso la independencia se comprueba por **diseño** (cómo se muestreó, qué unidad se aleatorizó, si hay medidas repetidas) y no con un test de bondad de ajuste.
+</Nota>
+
+Tres situaciones generan la mayor parte de las violaciones en la práctica:
+
+- **Agrupamiento.** La unidad de aleatorización (el centro de trasplante, la camada, el hospital) es mayor que la unidad de medida. Analizar las unidades de medida como si fueran independientes es la **pseudorreplicación** que Hurlbert (1984) documentó en ecología y que sigue siendo frecuente en estudios con animales y cultivos celulares.
+- **Medidas repetidas.** Varias medidas del mismo sujeto. Se resuelve con diseños pareados ([t pareada](/tests/t-pareada/), [Wilcoxon de rangos con signo](/tests/wilcoxon-signo-rango/)), [ANOVA de medidas repetidas](/tests/anova-medidas-repetidas/) o, mejor, [modelos lineales mixtos](/tests/modelos-mixtos/).
+- **Orden temporal o espacial.** Observaciones cercanas en el tiempo o el espacio se parecen. En regresión con series se diagnostica con la función de autocorrelación de los residuos y con [Durbin-Watson y Breusch-Godfrey](/tests/durbin-watson/) o [Ljung-Box](/tests/ljung-box/).
+
+Los remedios pasan por modelar la dependencia: efectos aleatorios en un modelo mixto, ecuaciones de estimación generalizadas ([GEE](/tests/gee/)) con errores típicos robustos por conglomerado, o, como mínimo, agregar al nivel de la unidad independiente y analizar las medias por conglomerado.
+
+## Normalidad: ¿de qué exactamente?
+
+Es el supuesto más comprobado y el peor entendido. Ningún test clásico exige que la variable respuesta, tomada en bruto y mezclando grupos, sea normal. Lo que se supone normal depende del modelo:
+
+<div className="tabla-desplazable">
+
+| Procedimiento | Qué se supone normal |
+|---|---|
+| [t de una muestra](/tests/t-una-muestra/) | La distribución de la variable en la población |
+| [t pareada](/tests/t-pareada/) | Las **diferencias** dentro de cada par, no cada medida por separado |
+| [t de Student](/tests/t-student/), [t de Welch](/tests/t-welch/) | La variable dentro de **cada grupo** |
+| [ANOVA de una vía](/tests/anova-una-via/), [ANOVA factorial](/tests/anova-factorial/) | Los **errores** (residuos: observación menos media de su celda) |
+| [Regresión lineal](/tests/regresion-lineal/), [ANCOVA](/tests/ancova/) | Los errores condicionados a los predictores, nunca la $y$ marginal |
+| [r de Pearson](/tests/pearson/) (test de $\rho = 0$) | La distribución conjunta, bivariante normal, o al menos una de las dos variables normal condicionada a la otra |
+| [MANOVA](/tests/manova/), [T² de Hotelling](/tests/hotelling-t2/) | Los vectores de error, normales multivariantes |
+
+</div>
+
+Una consecuencia práctica: en una regresión de la presión arterial sobre la edad, la presión puede tener una distribución marginal bimodal (por mezclar jóvenes y mayores) con residuos perfectamente normales. Hacer un test de normalidad sobre la $y$ cruda contesta una pregunta que el modelo no plantea.
+
+### La normalidad que de verdad importa
+
+En última instancia, lo que el test necesita es que el **estadístico** tenga la distribución de referencia bajo H₀. Para estadísticos basados en medias, el teorema central del límite garantiza que la [distribución muestral](/conceptos/distribuciones-muestrales/) de la media se aproxima a la normal aunque los datos no lo sean, y la aproximación mejora con $n$. La normalidad de los datos es una condición **suficiente** para que la t sea exacta, no una condición necesaria para que sea aproximadamente válida.
+
+La rapidez de esa aproximación depende sobre todo de la asimetría. Con datos simétricos de colas moderadas, la t es casi exacta con $n$ pequeños. Con asimetría fuerte (tiempos de reacción, concentraciones, costes), la distribución de la media converge despacio; los contrastes unilaterales son los que más sufren, porque la asimetría desplaza la probabilidad de una cola a la otra en lugar de compensarse. En el caso de dos grupos con tamaños y formas iguales, las asimetrías de ambos grupos se cancelan en buena parte en la diferencia de medias y la t bilateral resiste bien.
+
+<Nota tipo="idea">
+Con muestras grandes, los tests de normalidad detectan desviaciones irrelevantes y el test principal ya no las necesita. Con muestras pequeñas, los tests de normalidad no tienen potencia para detectar desviaciones que sí importan. El test de normalidad es más fiable precisamente cuando menos falta hace.
+</Nota>
+
+Lumley, Diehr, Emerson y Chen (2002) revisaron este punto para grandes bases de datos de salud pública y concluyeron que, con los tamaños habituales en ese campo, la t y la regresión lineal son válidas aunque los datos estén lejos de la normalidad; la objeción razonable pasa a ser de eficiencia o de interpretación, no de validez. Para ANOVA, las simulaciones de Schmider et al. (2010) y Blanca et al. (2017) muestran que el test F mantiene un error tipo I cercano al nominal con muy distintas formas no normales cuando los grupos tienen tamaños iguales.
+
+### Colas pesadas: el problema es la potencia
+
+Las colas pesadas (más atípicos que los que predice la normal) apenas alteran la validez de la t, pero inflan la varianza de la media y le quitan potencia. Es el argumento central de la [estadística robusta](/conceptos/robustez/): con un 10 % de contaminación por observaciones de varianza nueve veces mayor, la media recortada al 20 % es más eficiente que la media, mientras que con datos normales pierde poco. Las alternativas naturales son la [t de Yuen](/tests/t-yuen/), los [tests de permutación](/tests/permutacion/) y los tests de rangos como la [U de Mann-Whitney](/tests/mann-whitney/) o [Brunner-Munzel](/tests/brunner-munzel/).
+
+## Homocedasticidad
+
+La **homocedasticidad** es la igualdad de varianzas de los errores entre grupos, o a lo largo de los valores ajustados en una regresión. La t de Student y el ANOVA clásico la usan para combinar las varianzas de los grupos en una sola estimación, la varianza combinada $s_p^2$. Si las varianzas difieren, $s_p^2$ es un promedio ponderado por los grados de libertad que no estima ninguna varianza real, y el ET de la diferencia sale mal.
+
+El daño depende de cómo se combinen los tamaños con las varianzas:
+
+- **Tamaños iguales**: la t de Student es notablemente robusta (Box, 1954, para el ANOVA). Los errores se compensan.
+- **El grupo pequeño tiene la varianza grande**: $s_p^2$ queda dominada por el grupo grande, que tiene poca varianza, el ET se subestima y el test es **liberal** (rechaza de más).
+- **El grupo grande tiene la varianza grande**: el ET se sobrestima y el test es **conservador** (rechaza de menos y pierde potencia).
+
+Una simulación con 50 000 réplicas por escenario y H₀ cierta lo cuantifica:
+
+<div className="tabla-desplazable">
+
+| $n_1$, $n_2$ | $\sigma_1$, $\sigma_2$ | Error tipo I de la t de Student | Error tipo I de la t de Welch |
+|---|---|---|---|
+| 10, 40 | 2, 1 | 0.186 | 0.052 |
+| 40, 10 | 2, 1 | 0.005 | 0.051 |
+| 25, 25 | 2, 1 | 0.051 | 0.048 |
+| 25, 25 | 1, 1 | 0.049 | 0.048 |
+
+</div>
+
+<Barras titulo="Error tipo I real con α = 0.05 según el escenario" categorias={["n 10/40, σ 2/1", "n 40/10, σ 2/1", "n 25/25, σ 2/1", "n 25/25, σ 1/1"]} series={[{ nombre: "t de Student", valores: [0.186, 0.005, 0.051, 0.049] }, { nombre: "t de Welch", valores: [0.052, 0.051, 0.048, 0.048] }]} etiquetaY="Proporción de rechazos con H₀ cierta" pie="Resultado de 50 000 simulaciones por escenario con datos normales (código al final de la página). La t de Student se desvía mucho cuando los tamaños son desiguales y las varianzas también; la t de Welch se mantiene cerca de 0.05 en los cuatro casos, incluido el de varianzas iguales." />
+
+La última fila muestra el argumento decisivo a favor de usar [la t de Welch](/tests/t-welch/) por defecto: cuando las varianzas son iguales, Welch apenas pierde nada; cuando no lo son, Student puede fallar por completo. Ruxton (2006) y Delacre, Lakens y Leys (2017) llegan a la misma recomendación. Para más de dos grupos, el equivalente es el [ANOVA de Welch](/tests/anova-welch/) seguido de [Games-Howell](/tests/games-howell/).
+
+En regresión, la heterocedasticidad (por ejemplo, un error que crece con el valor ajustado) deja los coeficientes de mínimos cuadrados insesgados pero vuelve incorrectos sus ET. El remedio estándar son los **errores típicos consistentes con heterocedasticidad** de White (1980); Long y Ervin (2000) recomiendan la variante HC3 con muestras pequeñas. Los tests formales son [Breusch-Pagan y White](/tests/breusch-pagan/); para grupos, [Levene](/tests/levene/), [Brown-Forsythe](/tests/brown-forsythe/) y [Fligner-Killeen](/tests/fligner-killeen/) son preferibles a [Bartlett](/tests/bartlett/) y a la [F de razón de varianzas](/tests/f-varianzas/), que son muy sensibles a la no normalidad.
+
+<Nota tipo="cuidado">
+Que el test de Levene no sea significativo no demuestra que las varianzas sean iguales. Con 10 observaciones por grupo, una razón de desviaciones típicas de 2 pasa inadvertida con frecuencia. Si la decisión depende de ese test, hereda su falta de potencia.
+</Nota>
+
+## Linealidad y aditividad
+
+Los modelos lineales suponen que la media de la respuesta es una función lineal **de los parámetros**. Un término cuadrático $\beta_2 x^2$ es perfectamente lineal en ese sentido; lo que el supuesto prohíbe es que la forma verdadera sea distinta de la especificada. Si la relación real es curva y se ajusta una recta, los residuos muestran un patrón sistemático, el coeficiente estima una pendiente promedio que puede no tener sentido y los ET dejan de ser fiables porque el error incluye el sesgo de especificación.
+
+La [r de Pearson](/tests/pearson/) mide solo asociación **lineal**: una relación en U perfecta puede dar $r \approx 0$. Si se sospecha una relación monótona no lineal, [ρ de Spearman](/tests/spearman/) o [τ de Kendall](/tests/kendall/); si la dependencia puede ser no monótona, la [correlación de distancias o HSIC](/tests/correlacion-distancia/).
+
+La **aditividad** es la misma idea aplicada a varios factores: el efecto de un factor no depende del nivel de otro. En un ANOVA factorial completo no es un supuesto, porque la interacción se estima y se contrasta. Sí lo es en los modelos sin término de interacción: el ANOVA de medidas repetidas con una observación por celda sujeto × condición, el [test de Friedman](/tests/friedman/) o el ANCOVA clásico, que supone pendientes iguales en todos los grupos (homogeneidad de pendientes, que es una forma de aditividad entre covariable y factor). Tukey (1949) propuso un test de un grado de libertad para la no aditividad en tablas de dos vías sin replicación.
+
+El diagnóstico es gráfico: residuos frente a valores ajustados y frente a cada predictor, gráficos de interacción y, para ANCOVA, una recta por grupo. Los remedios son reespecificar el modelo (términos polinómicos, splines, transformar $x$), añadir la interacción o usar modelos aditivos generalizados.
+
+## Esfericidad
+
+En el [ANOVA de medidas repetidas](/tests/anova-medidas-repetidas/) univariante, el test F supone **esfericidad**: todas las diferencias entre pares de condiciones tienen la misma varianza. Con dos condiciones se cumple siempre; con tres o más, rara vez de forma exacta, porque las medidas próximas en el tiempo suelen correlacionar más que las alejadas. Si la esfericidad falla, la F es liberal.
+
+La magnitud de la violación se resume en el $\varepsilon$ de Box, que vale 1 con esfericidad y tiene un mínimo de $1/(k - 1)$ con $k$ condiciones. Greenhouse y Geisser (1959) y Huynh y Feldt (1976) propusieron estimarlo y multiplicar por él ambos grados de libertad de la F:
+
+$$
+F \sim F\big(\hat\varepsilon\,(k - 1),\; \hat\varepsilon\,(k - 1)(n - 1)\big).
+$$
+
+El [test de Mauchly](/tests/mauchly/) contrasta la esfericidad, pero tiene poca potencia con $n$ pequeño y es sensible a la no normalidad. La práctica recomendada es aplicar la corrección de Greenhouse-Geisser **siempre** (cuando hay esfericidad, $\hat\varepsilon \approx 1$ y no cambia casi nada) o evitar el problema con el enfoque multivariante (MANOVA de perfiles) o con un modelo mixto que estime la estructura de covarianza.
+
+## Ausencia de atípicos influyentes
+
+Un **atípico** es una observación alejada del patrón del resto. Lo que importa para la inferencia no es que exista, sino que sea **influyente**: que al quitarla cambien de forma apreciable las estimaciones o la conclusión. En regresión, la influencia combina dos ingredientes:
+
+- **Apalancamiento** $h_{ii}$: lo lejos que está el valor de los predictores de la observación $i$ respecto al centro de los predictores. Es el elemento diagonal de la matriz sombrero $H = X(X^\top X)^{-1}X^\top$.
+- **Residuo** grande: la observación no sigue la tendencia.
+
+La distancia de Cook (1977) une ambos:
+
+$$
+D_i = \frac{e_i^2}{p\, s^2}\,\frac{h_{ii}}{(1 - h_{ii})^2},
+$$
+
+con $e_i$ el residuo, $p$ el número de coeficientes y $s^2$ la varianza residual. No hay un umbral universal; $4/n$ se usa como bandera para revisar, no como regla de exclusión.
+
+<Nota tipo="cuidado">
+Eliminar atípicos porque "salen" del test de [Grubbs](/tests/grubbs/) o de una regla de 3 DE, y luego analizar como si nunca hubieran existido, es uno de los grados de libertad del investigador que inflan los falsos positivos (véase [crisis de replicación](/conceptos/crisis-replicacion/)). Un dato se excluye por una razón sustantiva documentada (error de registro, criterio de exclusión del protocolo) o se usa un método que lo pondere a la baja de forma automática y predeclarada.
+</Nota>
+
+La respuesta preferible es analítica: reportar el análisis con y sin la observación (análisis de sensibilidad) o usar métodos robustos que limiten la influencia por construcción: medias recortadas, M-estimadores, regresión robusta MM, [regresión cuantílica](/tests/regresion-cuantilica/). Se desarrolla en [estadística robusta](/conceptos/robustez/).
+
+## Frecuencias esperadas suficientes
+
+Los tests de [χ² de independencia](/tests/chi-cuadrado-independencia/), de [bondad de ajuste](/tests/chi-cuadrado-bondad/) y el [test G](/tests/g-test/) comparan frecuencias observadas con esperadas mediante un estadístico cuya distribución χ² es solo asintótica. La aproximación necesita que las frecuencias **esperadas**, no las observadas, sean suficientemente grandes. La regla de Cochran (1954) es la más citada: ninguna frecuencia esperada menor que 1 y no más del 20 % de las celdas con esperada menor que 5.
+
+Si no se cumple, las opciones son el [test exacto de Fisher](/tests/fisher-exacto/) o el de [Barnard o Boschloo](/tests/barnard/) en tablas 2×2, el valor p exacto o por Monte Carlo en tablas mayores, el [binomial exacto](/tests/binomial-exacto/) para una proporción, o agrupar categorías cuando tiene sentido sustantivo hacerlo. La relación entre versiones exactas y asintóticas se trata en [exactos y asintóticos](/conceptos/exactos-asintoticos/).
+
+## Proporcionalidad de riesgos
+
+La [regresión de Cox](/tests/cox/) supone que el cociente de riesgos instantáneos entre dos individuos es constante en el tiempo: $h(t \mid x) = h_0(t)\, e^{\beta x}$. El [log-rank](/tests/log-rank/) es el test score de ese modelo y es más potente precisamente bajo riesgos proporcionales. Si las curvas se cruzan, o si un tratamiento actúa solo al principio, el cociente de riesgos (HR) estimado es un promedio ponderado difícil de interpretar y el log-rank pierde potencia.
+
+El diagnóstico clásico son los residuos de Schoenfeld escalados representados frente al tiempo: una tendencia indica que el coeficiente cambia con el tiempo. Grambsch y Therneau (1994) formalizaron el test correspondiente (`cox.zph` en R). También ayuda representar $\log(-\log \hat S(t))$ frente a $\log t$: con riesgos proporcionales, las curvas de los grupos son paralelas. Los remedios incluyen estratificar por la variable problemática, introducir coeficientes dependientes del tiempo o cambiar de medida de efecto, por ejemplo al tiempo medio restringido de supervivencia ([RMST](/tests/rmst/)).
+
+## Intercambiabilidad
+
+Los [tests de permutación](/tests/permutacion/) y muchos tests de rangos no suponen normalidad, pero sí **intercambiabilidad** bajo H₀: la distribución conjunta de los datos no cambia si se permutan las etiquetas de grupo. Ese supuesto se cumple automáticamente si H₀ afirma que las dos distribuciones son **idénticas**. No se cumple si H₀ afirma algo más débil, como que las medias son iguales pero las varianzas pueden diferir.
+
+La consecuencia es sutil y muy común: un test de permutación de la diferencia de medias, o una U de Mann-Whitney, con varianzas o formas distintas en los grupos no es un test exacto de igualdad de medias ni de medianas. Con tamaños desiguales puede ser liberal o conservador, igual que la t de Student. Las alternativas que relajan el supuesto son [Brunner-Munzel](/tests/brunner-munzel/) (contrasta $P(X \lt Y) = 1/2$ sin pedir formas iguales), las permutaciones de estadísticos studentizados como el de Welch y el [bootstrap](/tests/bootstrap/) centrado bajo la nula.
+
+<Nota tipo="avanzado">
+La intercambiabilidad es también el supuesto de fondo de los modelos con efectos aleatorios (de Finetti) y de los métodos de predicción conformal. En diseños aleatorizados, la propia aleatorización la garantiza bajo la H₀ nítida de Fisher ("el tratamiento no tiene efecto sobre ninguna unidad"), y por eso el test de aleatorización es exacto sin supuestos sobre la población.
+</Nota>
+
+## Qué supuestos son críticos
+
+No todos los supuestos pesan lo mismo. La tabla resume la experiencia de las simulaciones publicadas y de la teoría asintótica para los casos más habituales.
+
+<div className="tabla-desplazable">
+
+| Supuesto | Gravedad si falla | Cuándo importa menos | Cuándo importa más |
+|---|---|---|---|
+| Independencia | Crítica para la validez en cualquier $n$ | Nunca deja de importar | Conglomerados grandes, series temporales, pseudorreplicación |
+| Normalidad de errores | Moderada para validez, alta para eficiencia con colas pesadas | $n$ grande, grupos iguales, contraste bilateral | $n$ pequeño, asimetría fuerte, contraste unilateral, predicción individual |
+| Homocedasticidad | Alta con tamaños desiguales | Grupos de igual tamaño | El grupo pequeño tiene la varianza grande |
+| Linealidad o especificación | Alta: sesgo, no solo error de ET | Rango estrecho de $x$ | Extrapolación, efectos curvos fuertes |
+| Esfericidad | Alta en ANOVA de medidas repetidas | Dos condiciones | Muchas condiciones, medidas espaciadas en el tiempo |
+| Atípicos influyentes | Alta para medias y regresión por mínimos cuadrados | Métodos robustos, rangos | $n$ pequeño, atípico con apalancamiento alto |
+| Frecuencias esperadas | Moderada | Tablas grandes con esperadas altas | Tablas dispersas, celdas con esperada menor que 1 |
+| Riesgos proporcionales | Moderada a alta para interpretar el HR | Seguimiento corto, efectos estables | Curvas que se cruzan, efectos que se diluyen |
+| Intercambiabilidad | Alta con tamaños desiguales y dispersiones distintas | H₀ de distribuciones idénticas | Contrastar medias o medianas con formas distintas |
+
+</div>
+
+La regla general es que **independencia y especificación** son los supuestos cuya violación no se arregla con más datos. La normalidad sí se diluye con $n$, la heterocedasticidad se neutraliza con métodos que no la suponen y las frecuencias esperadas pequeñas tienen versiones exactas.
+
+## Diagnóstico gráfico primero
+
+Los gráficos de diagnóstico muestran **cuánto** y **cómo** se viola un supuesto, que es lo que hace falta para decidir. Un test de supuestos solo informa de si la desviación es detectable con el $n$ disponible, que no es la pregunta.
+
+### Gráfico cuantil-cuantil de los residuos
+
+El gráfico QQ representa los cuantiles observados frente a los esperados bajo normalidad. Si los puntos siguen la recta, la normalidad es razonable; una curva en forma de arco indica asimetría; una S con los extremos separados de la recta indica colas pesadas. La banda de confianza ayuda a no sobreinterpretar el ruido de los extremos.
+
+Las tres figuras siguientes usan la bilirrubina total (mg/dL) de 40 receptores de trasplante hepático, simulada con una distribución lognormal de mediana 1 mg/dL.
+
+<Galeria>
+
+<QQ titulo="Bilirrubina total de 40 receptores" valores={asim} banda etiquetaY="Cuantiles de bilirrubina (mg/dL)" pie="Datos simulados. Qué mirar: la curva cóncava hacia arriba y los puntos de la derecha muy por encima de la recta delatan asimetría positiva. Es el patrón típico de tiempos, concentraciones y costes, y de analíticas como la bilirrubina." />
+
+<QQ titulo="La misma bilirrubina en escala logarítmica" valores={asimLog} banda etiquetaY="Cuantiles de log bilirrubina" pie="Tras la transformación logarítmica, los puntos caen dentro de la banda. El análisis en escala log compara medias geométricas, y los resultados se interpretan como razones." />
+
+<Histograma titulo="Bilirrubina total con la normal ajustada" grupos={[{ nombre: "Bilirrubina (n = 40)", valores: asim }]} normal etiquetaX="Bilirrubina total (mg/dL)" pie="El histograma confirma la asimetría, pero con n = 40 su forma depende mucho del número de clases. El QQ es más sensible y menos arbitrario para juzgar la cola." />
+
+</Galeria>
+
+### Residuos frente a valores ajustados
+
+Es el gráfico más informativo de un modelo lineal porque diagnostica a la vez linealidad y homocedasticidad. Lo que se espera es una nube sin estructura alrededor de cero. Una curva indica mala especificación; un embudo, heterocedasticidad.
+
+Las dos figuras siguientes simulan la regresión del nivel valle de tacrolimus (ng/mL) sobre la dosis diaria (mg) en 100 receptores.
+
+<Galeria>
+
+<Dispersion titulo="Residuos con varianza constante" x={xs} y={yHomo} modo="residuos" etiquetaX="Nivel valle ajustado (ng/mL)" etiquetaY="Residuo (ng/mL)" pie="Datos simulados. Nube horizontal de anchura constante: ni curvatura ni embudo. Es lo que se espera si el modelo está bien especificado y es homocedástico." />
+
+<Dispersion titulo="Residuos con varianza creciente" x={xs} y={yHetero} modo="residuos" etiquetaX="Nivel valle ajustado (ng/mL)" etiquetaY="Residuo (ng/mL)" pie="Datos simulados. Embudo que se abre hacia la derecha: la DE del error crece con el nivel ajustado, como es habitual con concentraciones de fármacos. Los coeficientes siguen siendo insesgados, pero sus ET clásicos son incorrectos. Remedios: ET HC3, transformación logarítmica o un modelo lineal generalizado con la varianza adecuada." />
+
+</Galeria>
+
+Otros gráficos completan el diagnóstico: escala-localización ($\sqrt{\lvert e_i^{*} \rvert}$ frente a ajustados) para la varianza, residuos frente a apalancamiento con contornos de la distancia de Cook para la influencia, residuos frente al orden de recogida o al tiempo para la independencia, y la función de autocorrelación de los residuos en series. En R, `plot(modelo)` produce los cuatro primeros de una vez; el paquete `performance` (`check_model()`) añade comprobaciones predictivas. Kozak y Piepho (2018) defienden explícitamente esta inspección gráfica frente a los tests de supuestos en ANOVA.
+
+<Nota tipo="idea">
+Un truco para entrenar el ojo: generar varios conjuntos de residuos simulados bajo el modelo (normales, con la misma $n$) y colocar el gráfico real entre ellos. Si no se distingue, la desviación observada es compatible con el ruido. Es la idea de la "inferencia visual" de Buja et al. (2009).
+</Nota>
+
+## Por qué los tests previos de supuestos como filtro son problemáticos
+
+Una práctica extendida consiste en encadenar decisiones: si Shapiro-Wilk no rechaza, t de Student; si rechaza, Mann-Whitney. Si Levene no rechaza, varianzas iguales; si rechaza, Welch. Parece prudente y tiene varios defectos.
+
+1. **La potencia del pretest va al revés de lo necesario.** Con $n$ pequeño, el [test de Shapiro-Wilk](/tests/shapiro-wilk/) casi nunca rechaza y deja pasar distribuciones problemáticas; con $n$ grande rechaza desviaciones triviales cuando el teorema central del límite ya protege el test principal.
+2. **El no rechazo no es evidencia de cumplimiento.** Un pretest no significativo no demuestra normalidad ni igualdad de varianzas. Concluirlo es el error de confundir ausencia de evidencia con evidencia de ausencia.
+3. **El procedimiento en dos etapas tiene su propio error tipo I.** El test principal se aplica solo a las muestras que superaron el filtro, que no son una muestra aleatoria de las posibles. Su distribución condicional ya no es la de referencia.
+
+Box (1953) lo expresó con una imagen que se sigue citando: hacer el test previo de varianzas es como salir al mar en un bote de remos para averiguar si las condiciones son lo bastante tranquilas para que zarpe un transatlántico. El test F de varianzas es mucho más sensible a la no normalidad que el ANOVA cuya validez pretende vigilar.
+
+Zimmerman (2004) estudió por simulación el uso de un test previo de igualdad de varianzas para elegir entre Student y Welch y encontró que el procedimiento condicional distorsiona el error tipo I; su recomendación fue usar la t de Welch de forma incondicional cuando los tamaños muestrales difieren. Rochon, Gondan y Kieser (2012) analizaron el esquema Shapiro-Wilk → t o Mann-Whitney y concluyeron que el pretest de normalidad no es recomendable: la decisión entre un test paramétrico y uno no paramétrico debe tomarse antes de ver los datos, con el conocimiento previo de la variable.
+
+Una simulación pequeña ilustra el tercer punto. Con datos exponenciales, $n = 10$ por grupo y H₀ cierta, el procedimiento en dos etapas rechaza el 4.9 % de las veces en conjunto, lo que parece correcto. Pero solo el 30 % de las réplicas superan los dos Shapiro-Wilk, y en ese subconjunto la t de Student rechaza el **7.3 %** de las veces. El test que el investigador reporta (la t, "porque los datos eran normales") tiene un error tipo I condicional un 46 % mayor que el declarado.
+
+<Nota tipo="literatura">
+Las guías metodológicas actuales coinciden en el fondo: elegir el análisis por diseño y conocimiento previo, preferir procedimientos que no necesiten el supuesto dudoso (Welch, ET robustos, modelos generalizados) y usar los gráficos para describir y justificar, no como interruptor automático. Los tests de supuestos tienen sentido como descripción cuantitativa de una desviación, o cuando la propia pregunta científica es sobre la forma o la varianza.
+</Nota>
+
+## Remedios
+
+Cuando un supuesto falla, hay dos estrategias: transformar los datos para que el modelo encaje, o cambiar el modelo para que encaje con los datos. Las alternativas modernas casi siempre siguen la segunda.
+
+### Transformaciones: logaritmo y Box-Cox
+
+El **logaritmo** es la transformación más útil porque tiene interpretación directa. Convierte efectos multiplicativos en aditivos, estabiliza varianzas que crecen proporcionalmente a la media y simetriza distribuciones lognormales. Una diferencia de medias en escala log, al deshacer la transformación, es una **razón de medias geométricas**: si $\bar{y}_1 - \bar{y}_2 = 0.18$ en log natural, el grupo 1 tiene una media geométrica $e^{0.18} = 1.20$ veces la del grupo 2.
+
+Box y Cox (1964) generalizaron la idea a una familia indexada por $\lambda$:
+
+$$
+y^{(\lambda)} =
+\begin{cases}
+\dfrac{y^{\lambda} - 1}{\lambda}, & \lambda \neq 0,\\[2mm]
+\log y, & \lambda = 0,
+\end{cases}
+$$
+
+definida para $y \gt 0$. Incluye como casos el logaritmo ($\lambda = 0$), la raíz cuadrada ($\lambda = 1/2$), la inversa ($\lambda = -1$) y la identidad ($\lambda = 1$). El valor de $\lambda$ se estima por [máxima verosimilitud](/conceptos/verosimilitud/) suponiendo que $y^{(\lambda)}$ es normal, lo que exige incluir el jacobiano de la transformación en la verosimilitud perfilada:
+
+$$
+\ell(\lambda) = -\frac{n}{2}\log \hat\sigma^2(\lambda) + (\lambda - 1)\sum_{i=1}^{n} \log y_i .
+$$
+
+**Ejemplo.** Doce concentraciones plasmáticas de un fármaco (en mg/L; datos ilustrativos): 1.2, 1.9, 2.3, 2.8, 3.1, 3.9, 4.4, 5.6, 6.8, 8.9, 12.5 y 21.0. La media es 6.20 y la mediana 4.15; la asimetría muestral es 1.64. El estimador de máxima verosimilitud es $\hat\lambda = -0.17$, con IC 95 % basado en la razón de verosimilitudes $[-0.88,\ 0.52]$. El intervalo incluye 0, de modo que el logaritmo es una elección compatible con los datos y mucho más fácil de interpretar que $y^{-0.17}$. En escala log la asimetría baja a 0.29. La media geométrica, $\exp(\overline{\log y}) = 4.50$, queda cerca de la mediana, como cabe esperar si $\log y$ es aproximadamente simétrica.
+
+<Nota tipo="cuidado">
+Una transformación cambia la pregunta. Una t sobre $\log y$ contrasta medias geométricas, no aritméticas; y la media de $y$ no es la exponencial de la media de $\log y$. Si la pregunta es sobre la media aritmética (costes totales, por ejemplo), transformar responde a otra cosa: conviene un modelo lineal generalizado con enlace log, que modela $\log E(y)$ en lugar de $E(\log y)$.
+</Nota>
+
+Otras transformaciones con motivación teórica son la raíz cuadrada para conteos de Poisson y el arcoseno de la raíz para proporciones, aunque para ambos tipos de datos hoy se prefiere el modelo generalizado directo (Warton y Hui, 2011, lo argumentan para proporciones). Las transformaciones de rango (rank-based inverse normal) aparecen en genética, pero cambian por completo la escala del efecto.
+
+### Welch por defecto
+
+Para comparar medias, la t de Welch y el ANOVA de Welch no suponen homocedasticidad y pierden muy poco cuando las varianzas son iguales. Usarlos por defecto elimina una decisión y un pretest. En regresión, el equivalente son los ET HC3.
+
+### Métodos robustos
+
+Medias recortadas ([t de Yuen](/tests/t-yuen/)), M-estimadores, regresión robusta MM y regresión cuantílica limitan la influencia de las colas y los atípicos. Mantienen buena eficiencia con datos normales y ganan mucha con colas pesadas. Ver [estadística robusta](/conceptos/robustez/).
+
+### Modelos lineales generalizados
+
+Si la respuesta es un conteo, una proporción, una variable positiva asimétrica o un tiempo, lo natural es elegir una distribución de la familia exponencial con la relación media-varianza adecuada (Nelder y Wedderburn, 1972): [Poisson o binomial negativa](/tests/regresion-poisson/) para conteos, [logística](/tests/regresion-logistica/) para binarios, [ordinal](/tests/regresion-ordinal/) para escalas tipo Likert, gamma con enlace log para costes. La heterocedasticidad deja de ser una violación porque forma parte del modelo.
+
+### Bootstrap y permutación
+
+El [bootstrap](/tests/bootstrap/) (Efron, 1979) aproxima la distribución muestral del estimador remuestreando los datos y no necesita suponer su forma. Para IC, los intervalos BCa o el bootstrap-t son preferibles al percentil simple con muestras pequeñas y asimétricas. El [test de permutación](/tests/permutacion/) es exacto bajo intercambiabilidad. Ninguno de los dos corrige la falta de independencia; para datos agrupados hay que remuestrear conglomerados completos.
+
+### Modelar la dependencia
+
+Para la independencia no hay transformación posible. Hay que modelar la estructura: [modelos mixtos](/tests/modelos-mixtos/), [GEE](/tests/gee/), ET robustos por conglomerado, modelos de series temporales.
+
+## Tabla de referencia: supuesto, tests, comprobación y remedio
+
+<div className="tabla-desplazable">
+
+| Supuesto | Tests que lo requieren | Cómo comprobarlo | Remedio si falla |
+|---|---|---|---|
+| Independencia de observaciones o errores | Prácticamente todos: [t de Student](/tests/t-student/), [ANOVA](/tests/anova-una-via/), [χ²](/tests/chi-cuadrado-independencia/), [regresión](/tests/regresion-lineal/), [Mann-Whitney](/tests/mann-whitney/), [Kruskal-Wallis](/tests/kruskal-wallis/), [Pearson](/tests/pearson/) | Diseño del estudio; residuos frente a orden o tiempo; autocorrelación; [Durbin-Watson](/tests/durbin-watson/), [Ljung-Box](/tests/ljung-box/) | [Modelos mixtos](/tests/modelos-mixtos/), [GEE](/tests/gee/), ET por conglomerado, diseños pareados ([t pareada](/tests/t-pareada/), [McNemar](/tests/mcnemar/)) |
+| Normalidad de errores o diferencias | [t de una muestra](/tests/t-una-muestra/), [t pareada](/tests/t-pareada/), [t de Student](/tests/t-student/), [t de Welch](/tests/t-welch/), [ANOVA](/tests/anova-una-via/), [regresión lineal](/tests/regresion-lineal/), [Pearson](/tests/pearson/) (inferencia) | QQ de residuos o diferencias; histograma; como descripción, [Shapiro-Wilk](/tests/shapiro-wilk/), [Anderson-Darling](/tests/anderson-darling/), [D'Agostino-Pearson](/tests/dagostino-pearson/) | $n$ suficiente (teorema central del límite); transformación log o Box-Cox; [bootstrap](/tests/bootstrap/); [t de Yuen](/tests/t-yuen/); [Mann-Whitney](/tests/mann-whitney/), [Wilcoxon](/tests/wilcoxon-signo-rango/), [Kruskal-Wallis](/tests/kruskal-wallis/); GLM |
+| Normalidad multivariante | [MANOVA](/tests/manova/), [T² de Hotelling](/tests/hotelling-t2/) | QQ de distancias de Mahalanobis frente a χ² | [PERMANOVA](/tests/permanova/), bootstrap, transformaciones por variable |
+| Homocedasticidad | [t de Student](/tests/t-student/), [ANOVA de una vía](/tests/anova-una-via/), [ANOVA factorial](/tests/anova-factorial/), [Tukey HSD](/tests/tukey-hsd/), [regresión lineal](/tests/regresion-lineal/) | Cajas por grupo; residuos frente a ajustados; escala-localización; [Levene](/tests/levene/), [Brown-Forsythe](/tests/brown-forsythe/), [Fligner-Killeen](/tests/fligner-killeen/), [Breusch-Pagan](/tests/breusch-pagan/) | [t de Welch](/tests/t-welch/), [ANOVA de Welch](/tests/anova-welch/), [Games-Howell](/tests/games-howell/), ET HC3, transformación, GLM, mínimos cuadrados ponderados |
+| Linealidad o forma funcional | [Regresión lineal](/tests/regresion-lineal/), [logística](/tests/regresion-logistica/), [ANCOVA](/tests/ancova/), [Pearson](/tests/pearson/) | Dispersión con suavizado; residuos frente a cada predictor; residuos parciales | Polinomios o splines; transformar $x$; [Spearman](/tests/spearman/), [Kendall](/tests/kendall/); [dCor o HSIC](/tests/correlacion-distancia/) |
+| Aditividad u homogeneidad de pendientes | [ANCOVA](/tests/ancova/), [ANOVA de medidas repetidas](/tests/anova-medidas-repetidas/) con una observación por celda, [Friedman](/tests/friedman/) | Gráfico de interacción; una recta por grupo; test de no aditividad de Tukey | Incluir la interacción; modelos con pendientes aleatorias; [ART ANOVA](/tests/art-anova/) para factoriales no paramétricos |
+| Esfericidad | [ANOVA de medidas repetidas](/tests/anova-medidas-repetidas/) univariante | Varianzas de las diferencias entre pares; [Mauchly](/tests/mauchly/) | Greenhouse-Geisser o Huynh-Feldt; MANOVA de perfiles; [modelos mixtos](/tests/modelos-mixtos/); [Friedman](/tests/friedman/) |
+| Ausencia de atípicos influyentes | Tests de medias ([t](/tests/t-student/), [ANOVA](/tests/anova-una-via/)), [Pearson](/tests/pearson/), [regresión](/tests/regresion-lineal/) | Cajas; residuos estudentizados; apalancamiento; distancia de Cook; [Grubbs](/tests/grubbs/) solo como descripción | Análisis de sensibilidad; [t de Yuen](/tests/t-yuen/); M-estimadores; regresión robusta; [regresión cuantílica](/tests/regresion-cuantilica/); [Spearman](/tests/spearman/) |
+| Frecuencias esperadas suficientes | [χ² de independencia](/tests/chi-cuadrado-independencia/), [χ² de bondad](/tests/chi-cuadrado-bondad/), [test G](/tests/g-test/), [z de proporciones](/tests/z-proporciones/), [McNemar](/tests/mcnemar/) asintótico | Tabla de esperadas (regla de Cochran) | [Fisher exacto](/tests/fisher-exacto/), [Barnard](/tests/barnard/), [binomial exacto](/tests/binomial-exacto/), Monte Carlo, McNemar exacto, agrupar categorías |
+| Riesgos proporcionales | [Cox](/tests/cox/), [log-rank](/tests/log-rank/) (óptimo bajo ese supuesto) | Residuos de Schoenfeld frente al tiempo; test de Grambsch-Therneau; curvas $\log(-\log S)$ | Estratificar; coeficientes dependientes del tiempo; [RMST](/tests/rmst/); tests ponderados (Fleming-Harrington) |
+| Intercambiabilidad bajo H₀ | [Permutación](/tests/permutacion/), [Mann-Whitney](/tests/mann-whitney/), [Kruskal-Wallis](/tests/kruskal-wallis/), [PERMANOVA](/tests/permanova/) | Comparar dispersión y forma entre grupos (cajas, ECDF) | [Brunner-Munzel](/tests/brunner-munzel/); permutación de estadísticos studentizados; [bootstrap](/tests/bootstrap/) |
+| Escala de medida adecuada | Tests de medias con datos ordinales; [Pearson](/tests/pearson/) | Conocimiento de la variable ([escalas](/conceptos/poblacion-muestra/)) | [Regresión ordinal](/tests/regresion-ordinal/), tests de rangos, [Kendall](/tests/kendall/) |
+
+</div>
+
+## Código
+
+<Codigo titulo="Simulación Student frente a Welch, dos etapas con pretest y Box-Cox">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy statsmodels
+import numpy as np
+from scipy import stats
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+import pandas as pd
+
+# 1) Error tipo I de Student y Welch con H0 cierta (simulación vectorizada)
+rng = np.random.default_rng(2024)
+R = 50_000
+
+def tasa(n1, n2, s1, s2):
+    a = rng.normal(0, s1, (R, n1))
+    b = rng.normal(0, s2, (R, n2))
+    p_st = stats.ttest_ind(a, b, axis=1).pvalue
+    p_we = stats.ttest_ind(a, b, axis=1, equal_var=False).pvalue
+    return (p_st < 0.05).mean(), (p_we < 0.05).mean()
+
+for cfg in [(10, 40, 2, 1), (40, 10, 2, 1), (25, 25, 2, 1), (25, 25, 1, 1)]:
+    print(cfg, tasa(*cfg))
+# (10, 40, 2, 1) -> Student 0.186, Welch 0.052
+# (40, 10, 2, 1) -> Student 0.005, Welch 0.051
+# (25, 25, 2, 1) -> Student 0.051, Welch 0.048
+# (25, 25, 1, 1) -> Student 0.049, Welch 0.048
+
+# 2) Procedimiento en dos etapas: Shapiro-Wilk en cada grupo -> t o Mann-Whitney
+rng = np.random.default_rng(7)
+R2, n = 20_000, 10
+rechazos = usa_t = rechazos_t = 0
+for _ in range(R2):
+    a, b = rng.exponential(1, n), rng.exponential(1, n)
+    if stats.shapiro(a).pvalue > 0.05 and stats.shapiro(b).pvalue > 0.05:
+        usa_t += 1
+        r = stats.ttest_ind(a, b).pvalue < 0.05
+        rechazos_t += r
+    else:
+        r = stats.mannwhitneyu(a, b).pvalue < 0.05
+    rechazos += r
+print(rechazos / R2, usa_t / R2, rechazos_t / usa_t)
+# 0.049 (global)   0.303 (fracción que usa t)   0.073 (error tipo I de la t condicional)
+
+# 3) Box-Cox
+x = np.array([1.2, 1.9, 2.3, 2.8, 3.1, 3.9, 4.4, 5.6, 6.8, 8.9, 12.5, 21.0])
+y, lam, ic = stats.boxcox(x, alpha=0.05)
+print(round(lam, 2), np.round(ic, 2))          # -0.17  [-0.88  0.52]
+print(round(stats.skew(x), 2), round(stats.skew(np.log(x)), 2))   # 1.64  0.29
+print(round(np.exp(np.log(x).mean()), 2))      # media geométrica 4.5
+
+# 4) Efecto de diseño y error tipo I del análisis ingenuo
+m, rho = 20, 0.05
+deff = 1 + (m - 1) * rho
+print(deff, 2 * stats.norm.sf(1.959964 / np.sqrt(deff)))   # 1.95  0.160
+
+# 5) ET robustos HC3 en regresión (nivel valle frente a dosis, heterocedástico)
+rng = np.random.default_rng(3)
+d = pd.DataFrame({"x": rng.uniform(0, 10, 100)})
+d["y"] = 5 + 2 * d.x + rng.normal(0, 1, 100) * (0.3 + 0.4 * d.x)
+clasico = smf.ols("y ~ x", d).fit()
+robusto = smf.ols("y ~ x", d).fit(cov_type="HC3")
+print(clasico.bse["x"], robusto.bse["x"])
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("MASS", "sandwich", "lmtest", "car"))
+set.seed(2024)
+
+# 1) Error tipo I de Student y Welch con H0 cierta
+tasa <- function(n1, n2, s1, s2, R = 20000) {
+  p <- replicate(R, {
+    a <- rnorm(n1, 0, s1); b <- rnorm(n2, 0, s2)
+    c(student = t.test(a, b, var.equal = TRUE)$p.value,
+      welch   = t.test(a, b)$p.value)            # t.test usa Welch por defecto
+  })
+  rowMeans(p < 0.05)
+}
+tasa(10, 40, 2, 1)   # Student ~0.19, Welch ~0.05
+tasa(40, 10, 2, 1)   # Student ~0.005, Welch ~0.05
+
+# 2) Box-Cox
+library(MASS)
+x <- c(1.2, 1.9, 2.3, 2.8, 3.1, 3.9, 4.4, 5.6, 6.8, 8.9, 12.5, 21.0)
+bc <- boxcox(lm(x ~ 1), lambda = seq(-2, 2, by = 0.01), plotit = FALSE)
+bc$x[which.max(bc$y)]     # ~ -0.17
+exp(mean(log(x)))         # media geométrica 4.50
+
+# 3) Diagnóstico gráfico de un modelo lineal
+d <- data.frame(x = runif(100, 0, 10))
+d$y <- 5 + 2 * d$x + rnorm(100) * (0.3 + 0.4 * d$x)
+mod <- lm(y ~ x, data = d)
+par(mfrow = c(2, 2)); plot(mod)    # residuos-ajustados, QQ, escala-localización, Cook
+
+# 4) ET robustos HC3
+library(sandwich); library(lmtest)
+coeftest(mod, vcov = vcovHC(mod, type = "HC3"))
+
+# 5) Esfericidad y riesgos proporcionales (referencia)
+# car::Anova(modelo_mlm, idata = ..., idesign = ~ condicion)  # Mauchly + GG/HF
+# survival::cox.zph(modelo_cox)                               # Schoenfeld
+```
+
+</Fragment>
+</Codigo>
+
+## Referencias
+
+- Blanca, M. J., Alarcón, R., Arnau, J., Bono, R. y Bendayan, R. (2017). Non-normal data: Is ANOVA still a valid option? *Psicothema*, 29(4), 552–557.
+- Box, G. E. P. (1953). Non-normality and tests on variances. *Biometrika*, 40(3/4), 318–335.
+- Box, G. E. P. (1954). Some theorems on quadratic forms applied in the study of analysis of variance problems, I. Effect of inequality of variance in the one-way classification. *Annals of Mathematical Statistics*, 25(2), 290–302.
+- Box, G. E. P. y Cox, D. R. (1964). An analysis of transformations. *Journal of the Royal Statistical Society, Series B*, 26(2), 211–252.
+- Buja, A., Cook, D., Hofmann, H., Lawrence, M., Lee, E.-K., Swayne, D. F. y Wickham, H. (2009). Statistical inference for exploratory data analysis and model diagnostics. *Philosophical Transactions of the Royal Society A*, 367(1906), 4361–4383.
+- Cochran, W. G. (1954). Some methods for strengthening the common χ² tests. *Biometrics*, 10(4), 417–451.
+- Cook, R. D. (1977). Detection of influential observation in linear regression. *Technometrics*, 19(1), 15–18.
+- Delacre, M., Lakens, D. y Leys, C. (2017). Why psychologists should by default use Welch's t-test instead of Student's t-test. *International Review of Social Psychology*, 30(1), 92–101.
+- Efron, B. (1979). Bootstrap methods: Another look at the jackknife. *The Annals of Statistics*, 7(1), 1–26.
+- Grambsch, P. M. y Therneau, T. M. (1994). Proportional hazards tests and diagnostics based on weighted residuals. *Biometrika*, 81(3), 515–526.
+- Greenhouse, S. W. y Geisser, S. (1959). On methods in the analysis of profile data. *Psychometrika*, 24(2), 95–112.
+- Hurlbert, S. H. (1984). Pseudoreplication and the design of ecological field experiments. *Ecological Monographs*, 54(2), 187–211.
+- Huynh, H. y Feldt, L. S. (1976). Estimation of the Box correction for degrees of freedom from sample data in randomized block and split-plot designs. *Journal of Educational Statistics*, 1(1), 69–82.
+- Kozak, M. y Piepho, H.-P. (2018). What's normal anyway? Residual plots are more telling than significance tests when checking ANOVA assumptions. *Journal of Agronomy and Crop Science*, 204(1), 86–98.
+- Long, J. S. y Ervin, L. H. (2000). Using heteroscedasticity consistent standard errors in the linear regression model. *The American Statistician*, 54(3), 217–224.
+- Lumley, T., Diehr, P., Emerson, S. y Chen, L. (2002). The importance of the normality assumption in large public health data sets. *Annual Review of Public Health*, 23, 151–169.
+- Mauchly, J. W. (1940). Significance test for sphericity of a normal n-variate distribution. *Annals of Mathematical Statistics*, 11(2), 204–209.
+- Nelder, J. A. y Wedderburn, R. W. M. (1972). Generalized linear models. *Journal of the Royal Statistical Society, Series A*, 135(3), 370–384.
+- Rochon, J., Gondan, M. y Kieser, M. (2012). To test or not to test: Preliminary assessment of normality when comparing two independent samples. *BMC Medical Research Methodology*, 12, 81.
+- Ruxton, G. D. (2006). The unequal variance t-test is an underused alternative to Student's t-test and the Mann–Whitney U test. *Behavioral Ecology*, 17(4), 688–690.
+- Schmider, E., Ziegler, M., Danay, E., Beyer, L. y Bühner, M. (2010). Is it really robust? Reinvestigating the robustness of ANOVA against violations of the normal distribution assumption. *Methodology*, 6(4), 147–151.
+- Tukey, J. W. (1949). One degree of freedom for non-additivity. *Biometrics*, 5(3), 232–242.
+- Warton, D. I. y Hui, F. K. C. (2011). The arcsine is asinine: The analysis of proportions in ecology. *Ecology*, 92(1), 3–10.
+- White, H. (1980). A heteroskedasticity-consistent covariance matrix estimator and a direct test for heteroskedasticity. *Econometrica*, 48(4), 817–838.
+- Zimmerman, D. W. (2004). A note on preliminary tests of equality of variances. *British Journal of Mathematical and Statistical Psychology*, 57(1), 173–181.

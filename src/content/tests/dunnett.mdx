@@ -1,0 +1,365 @@
+---
+titulo: "Dunnett: todos los tratamientos frente a un control"
+corto: "Dunnett"
+alias: ["Dunnett's test", "prueba de Dunnett", "comparaciones múltiples con un control", "many-to-one comparisons", "MCC"]
+familia: post-hoc
+orden: 30
+tipo: paramétrico
+anio: 1955
+autores: "Charles W. Dunnett (1955, 1964)"
+pregunta: "Tras un experimento con un grupo control y varios tratamientos, ¿qué tratamientos difieren del control, controlando la probabilidad de algún falso positivo entre esas comparaciones?"
+resumen: "Compara cada tratamiento solo con el control, usando el valor crítico exacto de una t multivariante que tiene en cuenta que todas las comparaciones comparten el mismo control. Con normalidad y homocedasticidad controla exactamente la tasa de error por familia, también con n desiguales, y es más potente que Tukey o Bonferroni para esa familia. Admite versiones unilaterales."
+respuesta: "Cuantitativa continua (intervalo o razón)"
+escala: [continua]
+predictor: "Factor con un nivel control y k − 1 ≥ 2 tratamientos"
+diseno: "k grupos independientes, uno de ellos control (placebo, vehículo, referencia); también medias marginales de modelos lineales"
+uso: 3
+usoNota: "Estándar en toxicología, farmacología preclínica, ensayos de dosis y agronomía; es la opción recomendada cuando la única pregunta es qué tratamientos difieren del control."
+requisitos:
+  - texto: "Respuesta cuantitativa medida en escala de intervalo o razón"
+    critico: true
+    comprobar: "Por la naturaleza de la variable."
+    siFalla: "Tests de rangos frente a un control (Steel; Dunn con solo las comparaciones frente al control) o modelos ordinales."
+  - texto: "Un grupo control identificado antes de ver los datos"
+    critico: true
+    comprobar: "Plan de análisis o protocolo: el control es el placebo, el vehículo o el tratamiento de referencia."
+    siFalla: "Si el 'control' se elige a posteriori (por ejemplo, el grupo con la media más baja), la familia ya no es la de Dunnett: Tukey para todas las parejas o MCB de Hsu."
+  - texto: "Observaciones independientes dentro y entre grupos"
+    critico: true
+    comprobar: "Por diseño: aleatorización, sin medidas repetidas ni agrupamiento."
+    siFalla: "Modelos mixtos y contrastes frente al control con multcomp o emmeans."
+  - texto: "Errores con distribución normal en cada grupo"
+    critico: false
+    comprobar: "QQ de residuos y cajas por grupo."
+    siFalla: "Robusto con n moderado y distribuciones simétricas; con asimetría o atípicos, Steel (rangos) o comparaciones de medias recortadas."
+  - texto: "Varianzas iguales en todos los grupos (homocedasticidad)"
+    critico: true
+    comprobar: "Cajas y DE por grupo; Levene como apoyo. Prestar atención especial a la varianza del control, que interviene en todas las comparaciones."
+    siFalla: "t de Welch frente al control con ajuste de Holm, Dunnett T3 restringido a esas comparaciones, o multcomp con errores típicos sándwich."
+  - texto: "Equilibrio no necesario; asignación óptima con el control algo mayor"
+    critico: false
+    comprobar: "Contando n por grupo."
+    siFalla: "No hay fallo: el valor crítico se recalcula con las correlaciones de los n observados. Para planificar, n₀ ≈ n·√(k − 1)."
+efecto: "Diferencia frente al control con IC simultáneo (bilateral o unilateral); d estandarizada con la raíz del MSE"
+alternativas: ["tukey-hsd", "bonferroni-holm", "contrastes-planificados", "games-howell", "dunn"]
+graficas: ["Forest", "MediasIC", "Cajas", "Barras"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const placebo = [3, 5, 3, 6, 4, 3];
+export const d100 = [6, 9, 5, 8, 10, 4];
+export const d200 = [12, 9, 14, 10, 11, 10];
+export const d300 = [13, 10, 15, 12, 9, 13];
+
+## Qué pregunta responde
+
+Muchos experimentos tienen un grupo de referencia y varios tratamientos, y la pregunta no es qué parejas difieren entre sí sino **qué tratamientos se distinguen del control**:
+
+- **Toxicología regulatoria**: varias dosis de una sustancia frente al vehículo, para identificar la dosis más alta sin efecto adverso observado (NOAEL).
+- **Farmacología preclínica**: tres compuestos candidatos frente a placebo o frente al fármaco de referencia.
+- **Agronomía**: varios fertilizantes o variedades nuevas frente a la variedad testigo.
+- **Biología celular**: varios ARN de interferencia frente a un control no dirigido.
+
+Con k grupos hay $k - 1$ comparaciones frente al control, frente a $k(k-1)/2$ parejas. Proteger solo las primeras permite usar un umbral menos exigente y gana [potencia](/conceptos/potencia/) sin perder el control de la tasa de error por familia (FWER) sobre la familia que de verdad interesa.
+
+## Gráficas habituales
+
+Las gráficas usan los datos ilustrativos del ejemplo resuelto. Veinticuatro receptores de trasplante hepático estables, con una dosis fija de tacrolimus, se asignan al azar a placebo o a una de tres dosis de un antifúngico azólico (100, 200 o 300 mg/día), seis por grupo. La respuesta es el nivel valle de tacrolimus en sangre total al séptimo día (ng/mL). El placebo es el control fijado en el protocolo: la pregunta es qué dosis del azol cambian el nivel respecto a él.
+
+<Galeria>
+
+<Cajas titulo="Nivel valle de tacrolimus por grupo" grupos={[{ nombre: "Placebo (control)", valores: placebo }, { nombre: "100 mg", valores: d100 }, { nombre: "200 mg", valores: d200 }, { nombre: "300 mg", valores: d300 }]} modo="nube" etiquetaY="Tacrolimus valle (ng/mL)" pie="Cada punto es un paciente. Conviene mirar sobre todo el control, que entra en las tres comparaciones: aquí no tiene atípicos y su dispersión es la menor. Si el control fuera mucho más disperso que los grupos tratados, la varianza común subestimaría la suya." />
+
+<MediasIC titulo="Medias por grupo con IC 95 % individuales" grupos={[{ nombre: "Placebo", valores: placebo }, { nombre: "100 mg", valores: d100 }, { nombre: "200 mg", valores: d200 }, { nombre: "300 mg", valores: d300 }]} etiquetaY="Tacrolimus valle (ng/mL)" pie="Sirve para describir, no para decidir. El IC de 100 mg se solapa con el del placebo y, aun así, la diferencia es significativa con Dunnett (véase el ejemplo resuelto): el solapamiento de IC individuales no es un test." />
+
+<Forest titulo="Diferencias frente al placebo: IC 95 % simultáneos de Dunnett y de Tukey" filas={[{ etiqueta: "100 mg (Dunnett)", est: 3, li: 0.14, ls: 5.86 }, { etiqueta: "100 mg (Tukey)", est: 3, li: -0.15, ls: 6.15 }, { etiqueta: "200 mg (Dunnett)", est: 7, li: 4.14, ls: 9.86 }, { etiqueta: "200 mg (Tukey)", est: 7, li: 3.85, ls: 10.15 }, { etiqueta: "300 mg (Dunnett)", est: 8, li: 5.14, ls: 10.86 }, { etiqueta: "300 mg (Tukey)", est: 8, li: 4.85, ls: 11.15 }]} referencia={0} etiquetaX="Diferencia con el placebo (ng/mL), IC 95 % simultáneo" pie="La gráfica característica de Dunnett, con los intervalos de Tukey para las mismas comparaciones. Los de Dunnett son más estrechos (±2.86 frente a ±3.15 ng/mL) porque protegen tres comparaciones, no seis, y el de 100 mg deja de cruzar el cero." />
+
+<Barras titulo="Potencia para 100 mg frente a placebo (d = 1.5) según n por grupo" categorias={["n = 6", "n = 8", "n = 10", "n = 12"]} series={[{ nombre: "Dunnett unilateral", valores: [0.66, 0.80, 0.88, 0.94] }, { nombre: "Dunnett bilateral", valores: [0.53, 0.69, 0.81, 0.89] }, { nombre: "Bonferroni (3)", valores: [0.50, 0.67, 0.80, 0.88] }, { nombre: "Tukey (6 pares)", valores: [0.44, 0.61, 0.74, 0.84] }]} etiquetaY="Potencia" pie="Simulación propia con 40 000 réplicas, con medias de 4, 7, 11 y 12 ng/mL y DE de 2 ng/mL como en el ejemplo: probabilidad de detectar la diferencia de 3 ng/mL entre 100 mg y placebo. La ventaja de Dunnett sobre Bonferroni es pequeña con tres comparaciones y crece con el número de grupos tratados." />
+
+</Galeria>
+
+## Origen e historia
+
+Charles W. Dunnett, estadístico de los laboratorios Lederle (American Cyanamid) y después de la Universidad McMaster, publicó el método en 1955 en el *Journal of the American Statistical Association*. Su aportación fue reconocer que las $k - 1$ comparaciones frente al control están correlacionadas (todas comparten la media del control y el estimador de la varianza) y calcular el valor crítico exacto a partir de su distribución conjunta, una t multivariante. Publicó tablas para el caso bilateral y unilateral, que amplió y corrigió en 1964.
+
+Dunnett (1955) también analizó la asignación de participantes y mostró que conviene que el control tenga más observaciones que cada tratamiento, aproximadamente $\sqrt{k-1}$ veces más. Las tablas impresas quedaron obsoletas cuando Genz y Bretz desarrollaron algoritmos eficientes para integrar la normal y la t multivariantes (Genz y Bretz, 2009); con ellos, `multcomp` y `scipy.stats.dunnett` calculan valores críticos y valores p exactos para cualquier configuración de tamaños. Dunnett y Tamhane (1991) propusieron una versión escalonada descendente, más potente, sin intervalos simultáneos.
+
+## Intuición
+
+Si se comparan tres tratamientos con un mismo placebo y, por azar, la media del placebo sale baja, **las tres** diferencias saldrán altas a la vez. Las tres comparaciones no son independientes: están positivamente correlacionadas. Bonferroni ignora esa correlación y trata el peor caso (eventos disjuntos), así que reparte α de forma demasiado conservadora. Tukey protege además comparaciones entre tratamientos que no interesan.
+
+Dunnett calcula exactamente la probabilidad de que el **máximo** de las $k - 1$ estadísticas t supere un umbral, teniendo en cuenta su correlación, y elige el umbral que hace esa probabilidad igual a α. El resultado está entre la t sin ajustar y la de Bonferroni.
+
+## Hipótesis
+
+Con el control como grupo 0 y los tratamientos $i = 1, \dots, k-1$:
+
+$$
+H_0^{(i)}: \mu_i = \mu_0 \qquad \text{frente a} \qquad H_1^{(i)}: \mu_i \neq \mu_0 \quad \text{(bilateral)}
+$$
+
+o, si solo interesa una dirección fijada de antemano,
+
+$$
+H_1^{(i)}: \mu_i > \mu_0 \quad \text{o bien} \quad H_1^{(i)}: \mu_i < \mu_0 \quad \text{(unilateral)}
+$$
+
+La versión unilateral es legítima cuando la dirección opuesta no tendría consecuencias para la decisión (por ejemplo, un estudio de interacción que solo pregunta si un fármaco eleva la exposición a otro, y en el que un descenso no cambiaría ninguna decisión). Su uso tiene que figurar en el protocolo.
+
+## Estadístico de contraste
+
+Para cada tratamiento,
+
+$$
+t_i = \frac{\bar y_i - \bar y_0}{\sqrt{\text{MSE}\left(\dfrac{1}{n_i} + \dfrac{1}{n_0}\right)}}, \qquad i = 1, \dots, k-1
+$$
+
+donde MSE es el cuadrado medio del error del ANOVA con $\nu = N - k$ [grados de libertad](/conceptos/grados-libertad/), calculado con **todos** los grupos.
+
+### Distribución conjunta
+
+Bajo normalidad, homocedasticidad y las hipótesis nulas, el vector $(t_1, \dots, t_{k-1})$ sigue una **t multivariante** con $\nu$ gl y matriz de correlación
+
+$$
+\rho_{ij} = \lambda_i \lambda_j, \qquad \lambda_i = \sqrt{\frac{n_i}{n_i + n_0}}
+$$
+
+La correlación aparece porque cada numerador contiene $-\bar y_0$ y todos los denominadores contienen el mismo MSE. Con grupos iguales, $\rho_{ij} = 1/2$.
+
+El valor crítico bilateral $d_{\alpha}$ resuelve
+
+$$
+P\left(\max_{i} \lvert T_i \rvert \le d_\alpha\right) = 1 - \alpha
+$$
+
+y el unilateral (por ejemplo, para $H_1: \mu_i > \mu_0$) resuelve $P(\max_i T_i \le d_\alpha) = 1 - \alpha$. Se rechaza $H_0^{(i)}$ cuando $\lvert t_i \rvert > d_\alpha$ (o $t_i > d_\alpha$). El valor p ajustado es $P(\max_i \lvert T_i \rvert \ge \lvert t_i \rvert)$, y los intervalos simultáneos son
+
+$$
+(\bar y_i - \bar y_0) \pm d_\alpha \sqrt{\text{MSE}\left(\frac{1}{n_i} + \frac{1}{n_0}\right)}
+$$
+
+o, en la versión unilateral, cotas inferiores $(\bar y_i - \bar y_0) - d_\alpha\,\text{ET}_i$.
+
+### Exactitud
+
+Como las correlaciones dependen solo de los tamaños muestrales (conocidos) y no de parámetros desconocidos, el control de la FWER es **exacto** también con n desiguales: la cobertura simultánea es exactamente 1 − α en cualquier configuración de medias. Esto lo distingue de Tukey-Kramer, que con n desiguales es solo conservador. La única aproximación es numérica: la integral de la t multivariante se calcula por métodos cuasi Monte Carlo, y el valor p puede variar en la cuarta cifra decimal entre ejecuciones.
+
+### Test global que le precede
+
+Ninguno es necesario. Dunnett controla la FWER por sí mismo y su familia no coincide con la del F del ANOVA (que también incluye diferencias entre tratamientos), así que condicionar a un F significativo solo resta potencia.
+
+## Requisitos y supuestos en detalle
+
+**Control definido de antemano.** Es el supuesto que distingue a Dunnett de cualquier otro post hoc. Si el grupo de referencia se elige mirando los datos (el de menor media, el más "limpio"), la familia efectiva es mayor y la FWER no está controlada. Para "¿cuál es el mejor tratamiento?" existe un procedimiento propio, las comparaciones múltiples con el mejor (MCB) de Hsu (1996).
+
+**Independencia.** Como en el ANOVA. Con medidas repetidas (cada animal medido con varias dosis) el MSE entre sujetos no es el término de error correcto.
+
+**Normalidad.** Afecta a la exactitud del valor crítico; con n moderado y distribuciones simétricas el efecto es pequeño. Los atípicos en el **control** son especialmente dañinos, porque desplazan a la vez todas las diferencias.
+
+**Homocedasticidad.** El MSE común supone varianzas iguales. Si el control es mucho más (o menos) variable que los tratamientos, todos los errores típicos quedan mal estimados en la misma dirección. En toxicología es frecuente que la varianza crezca con la dosis; en ese caso conviene la t de Welch frente al control con ajuste, o un modelo con varianzas por grupo.
+
+**Equilibrio.** No es necesario para la validez. Para la eficiencia, la asignación óptima da más observaciones al control.
+
+## Cómo comprobar los supuestos
+
+- **Cajas o nubes por grupo**, con atención al control: su dispersión y sus atípicos afectan a todas las comparaciones.
+- **QQ de los residuos del ANOVA** combinados.
+- **DE por grupo** y su relación con la media (patrón de embudo).
+- [Levene](/tests/levene/) o [Brown-Forsythe](/tests/brown-forsythe/) como apoyo, no como filtro; con seis observaciones por grupo tienen muy poca potencia.
+
+## Robustez y qué hacer si fallan
+
+- **No normalidad moderada**: Dunnett se comporta como Tukey, con FWER cercana a la nominal y pérdida de potencia con colas pesadas.
+- **Varianzas desiguales**: t de Welch de cada tratamiento frente al control con ajuste de [Holm](/tests/bonferroni-holm/); o Dunnett T3 limitado a esas comparaciones; o `multcomp::glht` con matriz de covarianzas sándwich (`vcov = sandwich`), que mantiene la lógica de la t multivariante.
+- **Datos ordinales o muy asimétricos**: test de Steel (1959) basado en rangos de Wilcoxon frente al control, o [Dunn](/tests/dunn/) restringido a las comparaciones con el control.
+- **Dependencia**: [modelos mixtos](/tests/modelos-mixtos/) y contrastes "tratamiento frente a control" en emmeans con ajuste por la t multivariante.
+
+## Tamaño del efecto e intervalos
+
+La diferencia $\bar y_i - \bar y_0$ con su intervalo simultáneo es el resultado principal; en un ensayo de dosis es directamente interpretable (ng/mL, kg/ha, porcentaje de inhibición). Como [tamaño del efecto](/conceptos/tamano-efecto/) estandarizado, $d_i = (\bar y_i - \bar y_0)/\sqrt{\text{MSE}}$, o la Δ de Glass con la DE del control cuando se sospecha que el tratamiento cambia la dispersión. Los [intervalos de confianza](/conceptos/intervalos-confianza/) unilaterales simultáneos son especialmente útiles en seguridad: la cota superior de un efecto adverso es la que importa.
+
+## Potencia y tamaño muestral
+
+**Asignación óptima.** Para un tamaño total fijo, la anchura de los intervalos se minimiza aproximadamente con
+
+$$
+n_0 \approx n\sqrt{k-1}
+$$
+
+donde $n$ es el tamaño de cada grupo tratado (Dunnett, 1955). La ganancia es moderada. Con 24 participantes y tres tratamientos, pasar de 6-6-6-6 a 9 en el control y 5 en cada tratamiento reduce el ET de cada diferencia de $0.577\sigma$ a $0.558\sigma$; el valor crítico sube ligeramente (de 2.540 a 2.568, porque la correlación baja de 0.50 a 0.36) y la semianchura del intervalo pasa de $1.467\sigma$ a $1.432\sigma$.
+
+**Potencia comparada.** Simulación con 40 000 réplicas (medias 4, 7, 11 y 12 ng/mL, σ = 2 ng/mL), potencia para la comparación 100 mg frente a placebo (diferencia 3, d = 1.5):
+
+<div className="tabla-desplazable">
+
+| n por grupo | Dunnett bilateral | Dunnett unilateral | Bonferroni (3 comparaciones) | Tukey (6 parejas) |
+|---|---|---|---|---|
+| 6 | 0.53 | 0.66 | 0.50 | 0.44 |
+| 8 | 0.69 | 0.80 | 0.67 | 0.61 |
+| 10 | 0.81 | 0.88 | 0.80 | 0.74 |
+| 12 | 0.89 | 0.94 | 0.88 | 0.84 |
+
+</div>
+
+Dunnett siempre supera a Bonferroni y a Tukey para esta familia; la versión unilateral, cuando está justificada, ahorra unos dos participantes por grupo. `multcomp` y `pwr` no tienen una función de potencia específica para Dunnett; la simulación es directa y es lo recomendable.
+
+## Ejemplo resuelto
+
+Son los datos ilustrativos de [Tukey HSD](/tests/tukey-hsd/): nivel valle de tacrolimus (ng/mL) al séptimo día en 24 receptores de trasplante hepático asignados a placebo o a tres dosis de un antifúngico azólico, seis por grupo. Ahora el protocolo solo pregunta qué dosis difieren del placebo.
+
+<div className="tabla-desplazable">
+
+| Grupo | Datos | Media | DE |
+|---|---|---|---|
+| Placebo (control) | 3, 5, 3, 6, 4, 3 | 4 | 1.26 |
+| 100 mg | 6, 9, 5, 8, 10, 4 | 7 | 2.37 |
+| 200 mg | 12, 9, 14, 10, 11, 10 | 11 | 1.79 |
+| 300 mg | 13, 10, 15, 12, 9, 13 | 12 | 2.19 |
+
+</div>
+
+**Paso 1. MSE y ET.** Del ANOVA, $\text{MSE} = 76/20 = 3.8$ con 20 gl. Con grupos de 6, el ET de cada diferencia es $\sqrt{3.8\,(1/6 + 1/6)} = 1.1255$.
+
+**Paso 2. Estadísticos.** $t_{10} = 3/1.1255 = 2.666$, $t_{20} = 7/1.1255 = 6.220$, $t_{30} = 8/1.1255 = 7.108$.
+
+**Paso 3. Valor crítico.** Con tres comparaciones, correlación 0.5 y 20 gl, la t multivariante da $d_{0.05} = 2.540$ (bilateral) y $2.192$ (unilateral). Como referencia, Bonferroni con tres comparaciones exigiría $t_{0.05/6;\,20} = 2.613$ y Tukey, $q_{0.05;4,20}/\sqrt2 = 2.799$.
+
+**Paso 4. Decisión.** Las tres estadísticas superan 2.540:
+
+<div className="tabla-desplazable">
+
+| Comparación | Diferencia | $t$ | $p$ Dunnett bilateral | IC 95 % simultáneo | Cota inferior unilateral |
+|---|---|---|---|---|---|
+| 100 mg − placebo | 3.0 | 2.666 | 0.039 | [0.14, 5.86] | 0.53 |
+| 200 mg − placebo | 7.0 | 6.220 | 0.00001 | [4.14, 9.86] | 4.53 |
+| 300 mg − placebo | 8.0 | 7.108 | 0.000001 | [5.14, 10.86] | 5.53 |
+
+</div>
+
+Los intervalos son $d \pm 2.540 \times 1.1255 = d \pm 2.86$. Con FWER del 5 %, las tres dosis elevan el nivel valle respecto al placebo. La de 100 mg queda cerca del límite: su intervalo empieza en 0.14 ng/mL, compatible con un aumento muy pequeño. Con Tukey, esa misma comparación tenía $p = 0.065$; con Bonferroni para tres comparaciones, $p = 3 \times 0.0149 = 0.045$. Declarar antes de ver los datos que solo interesan las comparaciones con el control es lo que da derecho a usar el umbral más bajo.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: Dunnett">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pandas scikit-posthocs   (scipy >= 1.11 para stats.dunnett)
+import numpy as np
+import pandas as pd
+from scipy import stats
+from scipy.optimize import brentq
+import scikit_posthocs as sp
+
+placebo = [3, 5, 3, 6, 4, 3]
+d100 = [6, 9, 5, 8, 10, 4]
+d200 = [12, 9, 14, 10, 11, 10]
+d300 = [13, 10, 15, 12, 9, 13]
+
+# 1) scipy: bilateral, con IC simultáneos al 95 %
+r = stats.dunnett(d100, d200, d300, control=placebo, random_state=1)
+print(r.statistic.round(3))        # [2.666 6.22  7.108]
+print(r.pvalue.round(4))           # [0.0385 0.     0.    ] (integración numérica: puede variar en el 4.º decimal)
+ic = r.confidence_interval()
+print(ic.low.round(2), ic.high.round(2))  # [0.14 4.14 5.14] [ 5.86  9.86 10.86]
+
+# 2) Unilateral: ¿cada dosis eleva el nivel valle por encima del placebo?
+r1 = stats.dunnett(d100, d200, d300, control=placebo, alternative="greater", random_state=1)
+print(r1.pvalue.round(4))          # [0.0193 0.     0.    ]
+print(r1.confidence_interval().low.round(2))  # [0.53 4.53 5.53]
+
+# 3) scikit-posthocs, con el control nombrado
+df = pd.DataFrame({
+    "dosis": ["Placebo"] * 6 + ["100 mg"] * 6 + ["200 mg"] * 6 + ["300 mg"] * 6,
+    "valle": placebo + d100 + d200 + d300,
+})
+print(sp.posthoc_dunnett(df, val_col="valle", group_col="dosis", control="Placebo", to_matrix=False))
+
+# 4) El valor crítico sale de una t multivariante con correlación 0.5
+R = np.full((3, 3), 0.5)
+np.fill_diagonal(R, 1.0)
+mvt = stats.multivariate_t(shape=R, df=20, seed=3)
+cobertura = lambda c: mvt.cdf(np.full(3, c), lower_limit=np.full(3, -c))
+print(round(brentq(lambda c: cobertura(c) - 0.95, 2, 3.5), 3))   # 2.54
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("multcomp", "emmeans", "DescTools"))
+valle <- c(3, 5, 3, 6, 4, 3,  6, 9, 5, 8, 10, 4,
+           12, 9, 14, 10, 11, 10,  13, 10, 15, 12, 9, 13)
+dosis <- factor(rep(c("Placebo", "100 mg", "200 mg", "300 mg"), each = 6),
+                levels = c("Placebo", "100 mg", "200 mg", "300 mg"))  # el control, primero
+fit <- aov(valle ~ dosis)
+
+# 1) multcomp: t multivariante exacta
+library(multcomp)
+dn <- glht(fit, linfct = mcp(dosis = "Dunnett"))
+summary(dn)        # t = 2.666, 6.220, 7.108; p ajustado 100 mg ≈ 0.039
+confint(dn)        # [0.14, 5.86], [4.14, 9.86], [5.14, 10.86]
+
+# Unilateral (dosis > placebo)
+dn1 <- glht(fit, linfct = mcp(dosis = "Dunnett"), alternative = "greater")
+summary(dn1)       # p ajustado 100 mg ≈ 0.019
+confint(dn1)       # cotas inferiores 0.53, 4.53, 5.53
+
+# 2) emmeans: "trt.vs.ctrl"; adjust = "mvt" para el cálculo exacto
+library(emmeans)
+emm <- emmeans(fit, ~ dosis)
+contrast(emm, method = "trt.vs.ctrl", ref = 1, adjust = "mvt")
+
+# 3) DescTools
+library(DescTools)
+DunnettTest(valle ~ dosis, control = "Placebo")
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Se compararon las tres dosis con el placebo mediante el procedimiento de Dunnett (bilateral, FWER = .05), con el MSE del ANOVA (3.8, 20 gl). Las tres dosis del azol elevaron el nivel valle de tacrolimus respecto al placebo: 100 mg/día, diferencia de 3.0 ng/mL, IC 95 % simultáneo [0.14, 5.86], *t*(20) = 2.67, *p* = .039; 200 mg, 7.0 ng/mL [4.14, 9.86], *t*(20) = 6.22, *p* < .001; 300 mg, 8.0 ng/mL [5.14, 10.86], *t*(20) = 7.11, *p* < .001.
+
+No omitas: cuál era el control y que se fijó de antemano; si el test fue unilateral (y por qué); las medias, DE y n por grupo; los IC simultáneos. Si el valor p se calculó por integración numérica, basta con dos o tres decimales.
+
+## Errores frecuentes
+
+- **Elegir el control después de ver los datos**, o comparar todo con el grupo "más extremo". La familia deja de ser la de Dunnett.
+- **Usar Dunnett y luego comparar también los tratamientos entre sí** con el mismo umbral. Esas comparaciones quedan fuera de la protección; si interesan, la familia es la de Tukey.
+- **Usar la versión unilateral sin justificarla** en el protocolo, o decidir el sentido tras ver los datos.
+- **Ignorar la heterocedasticidad cuando la varianza crece con la dosis**, situación típica en toxicología.
+- **Confundir "no difiere del control" con "es seguro".** En toxicología, la ausencia de significación con pocos animales no demuestra ausencia de efecto; hacen falta IC y, si se quiere concluir equivalencia o no inferioridad, un diseño para ello ([TOST](/tests/tost/)).
+- **Desaprovechar la asignación óptima**: con un control mayor (n₀ ≈ n√(k − 1)) se gana precisión gratis.
+
+## Variantes, extensiones y estado del arte
+
+- **Dunnett escalonado descendente** (Dunnett y Tamhane, 1991): compara primero el estadístico mayor con el valor crítico para k − 1 comparaciones, luego el siguiente con el de k − 2, etc. Más potente, sin IC simultáneos. Es un caso del principio de cierre (véase [Bonferroni, Holm y afines](/tests/bonferroni-holm/)).
+- **Modelos lineales generales**: `multcomp` aplica la misma lógica a contrastes frente a un control en modelos con covariables, bloques o efectos aleatorios (Hothorn, Bretz y Westfall, 2008).
+- **Varianzas desiguales**: errores típicos sándwich con la t multivariante (Herberich, Sikorski y Hothorn, 2010), o t de Welch con Holm.
+- **No paramétricos**: test de Steel (1959) con rangos de Wilcoxon frente al control; Dunn restringido al control.
+- **Dosis-respuesta**: si las dosis están ordenadas y se espera monotonía, los contrastes de tendencia (Williams, 1971) o los contrastes de Williams en `multcomp` son más potentes que Dunnett para hallar la menor dosis eficaz. Véanse también los [contrastes planificados](/tests/contrastes-planificados/).
+- **Comparaciones con el mejor (MCB)** de Hsu, cuando el objetivo es identificar el mejor tratamiento y no compararlos con un control.
+
+## Uso en la literatura
+
+Dunnett es el método estándar en toxicología y en farmacología preclínica, donde los diseños con un vehículo y varias dosis son la norma; las directrices de ensayo de toxicidad y los análisis estadísticos que las acompañan lo citan con frecuencia junto con el test de Williams. Es también habitual en agronomía (variedades frente a testigo) y en biología celular y molecular. Un error común en estas áreas es aplicar Tukey por costumbre cuando el protocolo solo pregunta por el control, con la consiguiente pérdida de potencia.
+
+## Referencias
+
+- Dunnett, C. W. (1955). A multiple comparison procedure for comparing several treatments with a control. *Journal of the American Statistical Association*, 50(272), 1096–1121.
+- Dunnett, C. W. (1964). New tables for multiple comparisons with a control. *Biometrics*, 20(3), 482–491.
+- Dunnett, C. W., y Tamhane, A. C. (1991). Step-down multiple tests for comparing treatments with a control in unbalanced one-way layouts. *Statistics in Medicine*, 10(6), 939–947.
+- Genz, A., y Bretz, F. (2009). *Computation of Multivariate Normal and t Probabilities*. Springer.
+- Herberich, E., Sikorski, J., y Hothorn, T. (2010). A robust procedure for comparing multiple means under heteroscedasticity in unbalanced designs. *PLoS ONE*, 5(3), e9788.
+- Hothorn, T., Bretz, F., y Westfall, P. (2008). Simultaneous inference in general parametric models. *Biometrical Journal*, 50(3), 346–363.
+- Hsu, J. C. (1996). *Multiple Comparisons: Theory and Methods*. Chapman & Hall.
+- Steel, R. G. D. (1959). A multiple comparison rank sum test: Treatments versus control. *Biometrics*, 15(4), 560–572.
+- Williams, D. A. (1971). A test for differences between treatment means when several dose levels are compared with a zero dose control. *Biometrics*, 27(1), 103–117.

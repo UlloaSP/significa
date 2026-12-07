@@ -1,0 +1,39 @@
+---
+// Forest plot: estimaciones con intervalos (tamaños del efecto, comparaciones post-hoc, metaanálisis).
+import Figura from "./Figura.astro";
+import Lienzo from "./Lienzo.astro";
+import { crearMarco, dominio, fmt } from "../../lib/svg";
+
+interface Props {
+  titulo: string;
+  filas: { etiqueta: string; est: number; li: number; ls: number; peso?: number; resumen?: boolean }[];
+  referencia?: number;
+  etiquetaX?: string;
+  log?: boolean;
+  pie?: string;
+  simulado?: boolean;
+}
+const { titulo, filas, referencia = 0, etiquetaX = "Estimación con IC 95 %", log = false, pie, simulado = false } = Astro.props;
+const t = (v: number) => (log ? Math.log10(v) : v);
+const alto = Math.max(200, 56 + filas.length * 30);
+const etiqueta = Math.max(...filas.map((f) => f.etiqueta.length)) * 7 + 24;
+const k = crearMarco({ alto, x: { dominio: dominio([...filas.flatMap((f) => [t(f.li), t(f.ls)]), t(referencia)], { pad: 0.06 }), etiqueta: etiquetaX + (log ? " (escala log)" : ""), formato: log ? (v) => fmt(10 ** v) : undefined }, y: { categorias: filas.map((f) => f.etiqueta).reverse() }, margen: { izquierda: Math.min(240, etiqueta), derecha: 150 } });
+const pmax = Math.max(...filas.map((f) => f.peso ?? 1));
+---
+<Figura titulo={titulo} pie={pie ?? `Si un intervalo cruza la línea de referencia (${fmt(referencia)}), esa estimación es compatible con ausencia de efecto al nivel elegido.`} simulado={simulado}>
+  <Lienzo marco={k} descripcion={`${titulo}. ` + filas.map((f) => `${f.etiqueta}: ${fmt(f.est)} [${fmt(f.li)}, ${fmt(f.ls)}]`).join("; ")} rejillaX rejillaY={false}>
+    <line x1={k.sx(t(referencia))} x2={k.sx(t(referencia))} y1={k.y1} y2={k.y0} stroke="var(--rojo)" stroke-width="1.5" stroke-dasharray="6 4" />
+    {filas.map((f) => {
+      const y = k.by!.centro(f.etiqueta);
+      return (
+        <g>
+          <line x1={k.sx(t(f.li))} x2={k.sx(t(f.ls))} y1={y} y2={y} stroke="var(--tinta)" stroke-width="2" stroke-linecap="round" />
+          {f.resumen
+            ? <path d={`M${k.sx(t(f.li))},${y}L${k.sx(t(f.est))},${y - 8}L${k.sx(t(f.ls))},${y}L${k.sx(t(f.est))},${y + 8}Z`} fill="var(--rojo)" />
+            : <rect x={k.sx(t(f.est)) - 4 - 4 * ((f.peso ?? 1) / pmax)} y={y - 4 - 4 * ((f.peso ?? 1) / pmax)} width={8 + 8 * ((f.peso ?? 1) / pmax)} height={8 + 8 * ((f.peso ?? 1) / pmax)} fill="var(--s1)" rx="1" />}
+          <text x={k.x1 + 10} y={y + 4} class="anotacion tabular">{`${fmt(f.est, 2)} [${fmt(f.li, 2)}, ${fmt(f.ls, 2)}]`}</text>
+        </g>
+      );
+    })}
+  </Lienzo>
+</Figura>

@@ -1,0 +1,486 @@
+---
+titulo: "Test de Dunn: comparaciones por pares tras Kruskal-Wallis"
+corto: "Dunn"
+alias: ["Dunn's test", "Dunn-Bonferroni", "prueba de Dunn", "comparaciones múltiples con sumas de rangos"]
+familia: post-hoc
+orden: 80
+tipo: no paramétrico
+anio: 1964
+autores: "Olive Jean Dunn"
+pregunta: "Tras un Kruskal-Wallis significativo, ¿qué pares de grupos difieren en sus rangos medios?"
+resumen: "Compara cada par de grupos mediante la diferencia de sus rangos medios calculados sobre la muestra conjunta, con un estadístico z y un ajuste de valores p (Bonferroni, Holm u otro). Es el post hoc más usado tras Kruskal-Wallis; es sencillo y coherente con el test global, pero algo conservador."
+respuesta: "Ordinal o cuantitativa (al menos ordinal)"
+escala: [ordinal, continua]
+predictor: "Factor con k ≥ 3 niveles independientes"
+diseno: "k grupos independientes, entre sujetos; tamaños iguales o distintos"
+uso: 4
+usoNota: "Es el post hoc por defecto tras Kruskal-Wallis en biomedicina, ecología y psicología, en buena parte porque lo ofrecen SPSS, Stata, GraphPad Prism y los paquetes de R más usados."
+requisitos:
+  - texto: "Respuesta al menos ordinal: los valores pueden ordenarse de forma significativa"
+    critico: true
+    comprobar: "Por la naturaleza de la medida: escalas, recuentos, tiempos, puntuaciones ordinales."
+    siFalla: "Si la respuesta es nominal, compara proporciones (χ² de independencia y sus residuos, o regresión logística multinomial)."
+  - texto: "Observaciones independientes dentro de cada grupo y entre grupos"
+    critico: true
+    comprobar: "Por diseño: una medida por unidad, sin agrupamiento (aulas, camadas, centros) ni medidas repetidas."
+    siFalla: "Con medidas repetidas, Friedman seguido de Nemenyi, Conover o Wilcoxon pareado con ajuste; con agrupamiento, modelos mixtos u ordinales con efectos aleatorios."
+  - texto: "Los grupos son muestras independientes de k poblaciones (diseño entre sujetos)"
+    critico: true
+    comprobar: "Cada unidad aparece en un solo grupo."
+    siFalla: "Para bloques o sujetos medidos en todas las condiciones, usa los post hoc de Friedman."
+  - texto: "Para leer las diferencias como diferencias de mediana o de posición, las distribuciones deben tener forma y dispersión parecidas"
+    critico: false
+    comprobar: "Cajas, violines o ECDF por grupo; comparar rangos intercuartílicos y asimetría."
+    siFalla: "Interpreta el resultado como dominancia estocástica (efectos relativos) o usa comparaciones de Brunner-Munzel por pares, que no suponen varianzas iguales."
+  - texto: "Empates tratados con rangos medios y corrección de la varianza"
+    critico: false
+    comprobar: "Cuenta los valores repetidos; en escalas Likert cortas casi todo son empates."
+    siFalla: "Usa la varianza corregida por empates (la aplican por defecto scikit-posthocs, FSA, PMCMRplus y dunn.test); con muchísimos empates, valora la regresión ordinal."
+  - texto: "Tamaño muestral suficiente para la aproximación normal del estadístico z"
+    critico: false
+    comprobar: "Con menos de 5 o 6 observaciones por grupo la aproximación es dudosa."
+    siFalla: "Versión de permutación de las diferencias de rangos medios, o comparaciones exactas de Mann-Whitney por pares con ajuste."
+  - texto: "Kruskal-Wallis previo significativo (práctica habitual, no requisito formal)"
+    critico: false
+    comprobar: "Ejecuta Kruskal-Wallis con la misma corrección por empates."
+    siFalla: "Con Bonferroni o Holm el FWER queda controlado aunque se omita el test global; si el global no es significativo y se informan pares, decláralo."
+efecto: "Diferencia de rangos medios con IC simultáneo; por pares, δ de Cliff o correlación biserial de rangos y probabilidad de superioridad; ε² para el test global"
+alternativas: ["conover-iman", "nemenyi", "mann-whitney", "brunner-munzel", "bonferroni-holm", "kruskal-wallis"]
+graficas: ["Cajas", "Forest", "DistribucionNula", "Barras"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const estandar = [11, 12, 12, 13, 14, 15, 17, 20];
+export const parcial = [9, 10, 11, 11, 12, 13, 14, 16];
+export const completo = [8, 8, 9, 9, 9, 10, 11, 13];
+
+## Qué pregunta responde
+
+El [test de Kruskal-Wallis](/tests/kruskal-wallis/) dice si al menos uno de k grupos independientes tiende a dar valores más altos o más bajos que los demás, pero no dice cuál. El test de Dunn responde a esa segunda pregunta: para cada par de grupos, ¿difieren sus rangos medios más de lo que cabría esperar por azar, una vez ajustado el hecho de hacer varias comparaciones a la vez?
+
+Usos típicos:
+
+- **Medicina clínica:** estancia hospitalaria, escalas de dolor o puntuaciones funcionales comparadas entre tres o más tratamientos, cuando la variable es asimétrica o tiene techo.
+- **Ecología:** abundancia de especies o biomasa en varios hábitats, con distribuciones muy sesgadas y muchos ceros.
+- **Psicología y educación:** respuestas ordinales (Likert agregadas, rúbricas) entre varios grupos de intervención.
+- **Microbiología y biología celular:** recuentos de colonias o intensidades de fluorescencia en varias condiciones, a menudo con n pequeños por grupo.
+
+Es el análogo no paramétrico de las comparaciones por pares tras un [ANOVA de una vía](/tests/anova-una-via/), con una diferencia importante: no compara medias, sino rangos, y lo hace usando los rangos de **todos** los grupos a la vez.
+
+## Gráficas habituales
+
+Las gráficas usan los datos del ejemplo resuelto: días de estancia hospitalaria tras un trasplante hepático en 24 receptores, 8 con cada uno de tres protocolos de recuperación (estándar, ERAS parcial y ERAS completo; ERAS es la recuperación intensificada tras cirugía). La estancia es un recuento de días sesgado a la derecha y con empates. Datos ilustrativos.
+
+<Galeria>
+
+<Cajas titulo="Días de estancia tras el trasplante por protocolo" grupos={[{ nombre: "Estándar", valores: estandar }, { nombre: "ERAS parcial", valores: parcial }, { nombre: "ERAS completo", valores: completo }]} modo="caja" etiquetaY="Días de hospitalización" pie="La variable original, la que entiende el lector clínico. Qué mirar: el desplazamiento de las medianas (13.5, 11.5 y 9 días), los empates y si las cajas tienen anchura y asimetría parecidas. La dispersión algo mayor del grupo estándar aconseja leer el resultado como dominancia estocástica más que como diferencia exacta de medianas." />
+
+<Forest titulo="Diferencias de rangos medios con IC simultáneos de Bonferroni (95 %)" filas={[{ etiqueta: "Estándar − ERAS parcial", est: 4.6875, li: -3.72, ls: 13.09 }, { etiqueta: "Estándar − ERAS completo", est: 11.4375, li: 3.03, ls: 19.84 }, { etiqueta: "ERAS parcial − ERAS completo", est: 6.75, li: -1.66, ls: 15.16 }]} referencia={0} etiquetaX="Diferencia de rangos medios" simulado={false} pie="Resume el post hoc entero: cuánto se separa cada par, con qué precisión y si el intervalo excluye el 0. Las unidades son rangos de una muestra de 24, no días. Solo el par estándar frente a ERAS completo excluye el 0. Los intervalos son de Bonferroni porque Holm no da intervalos simultáneos sencillos." />
+
+<DistribucionNula titulo="z de estándar frente a ERAS completo y región de rechazo de Bonferroni" dist="normal" observado={3.257} alfa={0.0167} etiquetaX="z" pie="Muestra qué hace el ajuste por multiplicidad: con 3 comparaciones, el umbral pasa de 1.96 a 2.394 (α/3 = 0.0167 por par). El z observado, 3.257, cae en la región de rechazo; el de ERAS parcial frente a ERAS completo, 1.92, no llegaría ni al umbral sin ajustar." />
+
+<Barras titulo="Valores p por par: sin ajustar, Holm y Bonferroni" categorias={["Est. − parcial", "Est. − completo", "Parcial − completo"]} series={[{ nombre: "Sin ajustar", valores: [0.1819, 0.0011, 0.0546] }, { nombre: "Holm", valores: [0.1819, 0.0034, 0.1092] }, { nombre: "Bonferroni", valores: [0.5458, 0.0034, 0.1637] }]} etiquetaY="Valor p" pie="El ajuste de Holm nunca da valores p mayores que Bonferroni. Una barra que pasa de estar por debajo de 0.05 a estar por encima indica que el par solo era significativo sin control de la multiplicidad." />
+
+</Galeria>
+
+Si informas muchas comparaciones, una alternativa compacta es la **notación de letras** (grupos que comparten letra no difieren), que `scikit-posthocs` genera con `compact_letter_display` y R con `multcompView`.
+
+## Origen e historia
+
+Olive Jean Dunn, bioestadística de la UCLA, publicó en 1961 en el *Journal of the American Statistical Association* el artículo "Multiple comparisons among means", donde sistematizó el uso de la desigualdad de Bonferroni para construir intervalos simultáneos. Por eso el ajuste de Bonferroni se llama a veces **Dunn-Bonferroni**. Tres años después, en "Multiple comparisons using rank sums" (*Technometrics*, 1964), trasladó esa misma idea al terreno de los rangos: tras ordenar conjuntamente todas las observaciones, como hace Kruskal-Wallis (Kruskal y Wallis, 1952), comparó los rangos medios de cada par con un estadístico aproximadamente normal y un umbral de Bonferroni.
+
+El procedimiento no estuvo solo. Peter Nemenyi propuso en su tesis doctoral (Princeton, 1963) una alternativa basada en la distribución del rango studentizado, y Steel (1960) y Dwass (1960) propusieron comparaciones con rangos **por pares** (reordenando cada par por separado), la idea que más tarde refinaron Critchlow y Fligner (1991). Conover e Iman (1979) añadieron una versión con t de Student sobre rangos, más potente.
+
+El test de Dunn ganó la partida en la práctica por su sencillez y por su disponibilidad en software. Hoy aparece casi siempre combinado con un ajuste más potente que Bonferroni, como el de Holm, y Dinno (2015, *Stata Journal*) popularizó su implementación con ajustes modernos.
+
+## Intuición
+
+Ordena las N observaciones de todos los grupos juntas y sustitúyelas por sus rangos (1 a la más pequeña, N a la más grande). Si los k grupos vinieran de la misma población, cada grupo sería una muestra al azar de esos rangos y su rango medio rondaría $(N+1)/2$. Un grupo con valores sistemáticamente altos acumula rangos altos.
+
+Para comparar dos grupos, Dunn mira la diferencia entre sus rangos medios y la divide por su error típico bajo H₀. Ese error típico se deduce de forma exacta del muestreo sin reposición de los rangos, así que no hay que estimar ninguna varianza de los datos originales: solo hace falta saber cuántas observaciones hay y cuántos empates. El resultado es un z que se compara con la normal estándar, y el valor p se ajusta porque se hacen $m = k(k-1)/2$ comparaciones.
+
+Usar los rangos conjuntos tiene dos caras. A favor: la comparación es coherente con el Kruskal-Wallis que la precede, porque ambos usan exactamente los mismos rangos. En contra: el rango de una observación del grupo A depende también de cuántas observaciones del grupo C quedan por debajo de ella, de modo que la comparación A frente a B no depende solo de A y B.
+
+## Hipótesis
+
+Sean $F_1, \dots, F_k$ las distribuciones de la respuesta en los k grupos. La hipótesis global, la de Kruskal-Wallis, es
+
+$$
+H_0: F_1 = F_2 = \cdots = F_k .
+$$
+
+Para cada par $(i, j)$, el test de Dunn contrasta
+
+$$
+H_0^{(ij)}: \; \mathbb{E}(\bar R_i) = \mathbb{E}(\bar R_j) \qquad \text{frente a} \qquad H_1^{(ij)}: \; \mathbb{E}(\bar R_i) \neq \mathbb{E}(\bar R_j),
+$$
+
+donde $\bar R_i$ es el rango medio del grupo i en la ordenación conjunta. Las versiones unilaterales ($\mathbb{E}(\bar R_i) > \mathbb{E}(\bar R_j)$ o la contraria) son legítimas si la dirección se fijó de antemano para ese par.
+
+Qué significa exactamente esa esperanza es menos obvio de lo que parece. Llamemos $w_{li} = P(X_l < X_i) + \tfrac{1}{2} P(X_l = X_i)$ a la probabilidad de que una observación del grupo i supere a una del grupo l (contando la mitad de los empates). Se puede demostrar que
+
+$$
+\mathbb{E}(\bar R_i) = \frac{1}{2} + \sum_{l=1}^{k} n_l \, w_{li} = \frac{1}{2} + N \, p_i, \qquad p_i = \int H \, dF_i, \quad H = \sum_{l=1}^{k} \frac{n_l}{N} F_l .
+$$
+
+(con $w_{ii} = 1/2$). Bajo H₀ todos los $w_{li}$ valen 1/2 y se recupera $(N+1)/2$. Es decir, $p_i$ es el **efecto relativo** del grupo i frente a la mezcla de todos los grupos ponderada por los tamaños muestrales. La hipótesis nula de Dunn es $p_i = p_j$, y esa cantidad depende de los demás grupos y de los $n_l$. Brunner, Konietschke, Pauly y Puri (2017) mostraron que esta dependencia puede producir conclusiones no transitivas y que cambian si se altera el tamaño de un grupo que no interviene en la comparación. Solo cuando las distribuciones difieren únicamente en localización (mismo perfil, desplazado) la hipótesis equivale a igualdad de medianas.
+
+## Estadístico de contraste
+
+### Rangos y rangos medios
+
+Con $N = \sum_i n_i$ observaciones, asigna rangos $R_{ij}$ a la muestra conjunta (rango medio en los empates) y calcula
+
+$$
+\bar R_i = \frac{1}{n_i} \sum_{j=1}^{n_i} R_{ij}, \qquad i = 1, \dots, k .
+$$
+
+### Varianza bajo H₀
+
+Bajo $H_0$ global, los rangos de cada grupo son una muestra sin reposición del conjunto $\lbrace 1, \dots, N \rbrace$. La varianza poblacional de esos rangos es $\sigma_R^2 = (N^2-1)/12$, y la teoría del muestreo sin reposición da
+
+$$
+\operatorname{Var}(\bar R_i) = \frac{\sigma_R^2}{n_i}\,\frac{N-n_i}{N-1}, \qquad \operatorname{Cov}(\bar R_i, \bar R_j) = -\frac{\sigma_R^2}{N-1}.
+$$
+
+Al combinarlas, el término negativo de la covarianza se compensa y queda una expresión muy simple:
+
+$$
+\operatorname{Var}(\bar R_i - \bar R_j) = \frac{N(N+1)}{12}\left(\frac{1}{n_i} + \frac{1}{n_j}\right).
+$$
+
+Si hay empates, los rangos medios tienen menos varianza. Con $t_s$ el número de observaciones del s-ésimo grupo de empates, la varianza corregida es
+
+$$
+\sigma^2 = \frac{N(N+1)}{12} - \frac{\sum_s (t_s^3 - t_s)}{12\,(N-1)} .
+$$
+
+### El estadístico z
+
+$$
+z_{ij} = \frac{\bar R_i - \bar R_j}{\sqrt{\sigma^2 \left( \dfrac{1}{n_i} + \dfrac{1}{n_j} \right)}} .
+$$
+
+Por el teorema central del límite para muestreo sin reposición, $z_{ij}$ se distribuye aproximadamente como una normal estándar bajo $H_0$. El [valor p](/conceptos/valor-p/) sin ajustar (la probabilidad, si H₀ fuera cierta, de obtener un z al menos tan extremo como el observado) es $p_{ij} = 2\,[1 - \Phi(\lvert z_{ij} \rvert)]$.
+
+### El ajuste por multiplicidad
+
+Con $m = k(k-1)/2$ pares, la versión original usa Bonferroni: se rechaza $H_0^{(ij)}$ si $\lvert z_{ij} \rvert > z_{1-\alpha/(2m)}$, o, de forma equivalente, si $m\,p_{ij} \le \alpha$. Así se controla la **tasa de error por familia** (FWER, la probabilidad de cometer al menos un falso positivo en el conjunto de comparaciones; ver [comparaciones múltiples](/conceptos/comparaciones-multiples/)). Hoy se prefiere el procedimiento escalonado de Holm, que controla el mismo FWER con más [potencia](/conceptos/potencia/) y sin supuestos adicionales; los detalles están en [Bonferroni, Holm y afines](/tests/bonferroni-holm/). Si el objetivo es explorar y se tolera una fracción de falsos descubrimientos, el ajuste de [Benjamini-Hochberg](/tests/benjamini-hochberg/) controla la FDR.
+
+<Nota tipo="cuidado">
+El estadístico es asintótico: no hay versión exacta en las implementaciones habituales. Con grupos muy pequeños, la normalidad de $z_{ij}$ es una aproximación gruesa y conviene una versión de permutación.
+</Nota>
+
+### Relación con Nemenyi y con Conover-Iman
+
+Las tres pruebas usan la misma diferencia de rangos medios. [Nemenyi](/tests/nemenyi/) compara $\sqrt{2}\,\lvert z_{ij} \rvert$ con la distribución del rango studentizado (control simultáneo como en Tukey, en vez de Bonferroni). [Conover-Iman](/tests/conover-iman/) sustituye $\sigma^2$, que es la varianza **total** de los rangos, por la varianza **dentro de los grupos** de los rangos, y usa una t de Student. Cuando los grupos difieren, la varianza total incluye la variación entre grupos, así que el error típico de Dunn se infla justo cuando hay efecto: esa es la fuente de su conservadurismo.
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** La deducción de la varianza supone que, bajo H₀, todas las asignaciones de rangos a grupos son igualmente probables. Si hay agrupamiento (pacientes de un mismo hospital, crías de una misma camada), las observaciones de una misma unidad comparten rangos parecidos, la varianza real es mayor que $\sigma^2$ y los valores p salen demasiado pequeños. No hay corrección dentro del test: hay que cambiar de modelo.
+
+**Escala al menos ordinal.** Solo se usa el orden. Por eso el test es invariante a cualquier transformación monótona (logaritmo, raíz), una propiedad muy útil con datos sesgados.
+
+**Forma de las distribuciones.** Bajo $H_0$ global no hace falta ningún supuesto de forma: el test es válido. El problema aparece al **interpretar** un rechazo. Si las dispersiones difieren, un grupo puede acumular rangos extremos en ambas colas y la diferencia de rangos medios no se traduce limpiamente en una diferencia de medianas. Además, como Kruskal-Wallis, el test pierde validez como contraste de igualdad de medianas cuando las varianzas difieren: la hipótesis que realmente contrasta es la de los efectos relativos $p_i$.
+
+**Empates.** Con rangos medios y la corrección de $\sigma^2$, los empates moderados no son un problema. Con muy pocos valores distintos (por ejemplo, una escala de 1 a 5), casi toda la información está en los empates y la aproximación normal empeora.
+
+**Test global previo.** Con un ajuste de Bonferroni o Holm, el FWER está controlado tanto si se ha hecho antes Kruskal-Wallis como si no, así que el test global no es un requisito formal. Filtrar por el global, de hecho, hace al procedimiento algo más conservador. Aun así, casi todos los textos aplicados y los revisores esperan verlo, y su significación da una lectura de conjunto. Lo que no es aceptable es aplicar Dunn sin ajustar con el argumento de que el global ya "protegió" las comparaciones: esa protección solo funciona bien con k = 3 (lo explica la página del [LSD de Fisher](/tests/lsd-fisher/)).
+
+## Cómo comprobar los supuestos
+
+- **Independencia y diseño:** se comprueban leyendo el protocolo, no con un test.
+- **Forma y dispersión:** gráficos de cajas o violines por grupo con los puntos superpuestos, o funciones de distribución empíricas. Busca colas mucho más largas en un grupo o rangos intercuartílicos muy distintos.
+- **Empates:** una tabla de frecuencias de los valores. Si los empates abarcan más de la mitad de la muestra, anótalo en el informe.
+- **Tamaño por grupo:** si algún grupo tiene menos de 5 o 6 observaciones, compara el resultado con una versión de permutación.
+
+<Nota tipo="cuidado">
+No uses tests de [Levene](/tests/levene/) o [Fligner-Killeen](/tests/fligner-killeen/) como filtro automático para decidir si "se puede" aplicar Dunn. Con n pequeños no detectan diferencias relevantes, y con n grandes detectan diferencias irrelevantes. La pregunta útil es si la interpretación que vas a dar (mediana, posición, dominancia) es compatible con lo que muestran los gráficos.
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+Como test de la hipótesis de distribuciones idénticas, Dunn es robusto: su validez no depende de la normalidad y es insensible a atípicos, porque un valor extremo solo puede ocupar el rango N. Su punto débil es la **potencia**. Una simulación propia de esta página (10 000 réplicas, k = 3, n = 10 por grupo, datos normales desplazados 0, 0.6 y 1.2 DE) da estas tasas de rechazo con ajuste de Holm:
+
+<div className="tabla-desplazable">
+
+| Par | Diferencia real | Dunn + Holm | Conover-Iman + Holm |
+|---|---|---|---|
+| 1 frente a 2 | 0.6 DE | 0.11 | 0.17 |
+| 1 frente a 3 | 1.2 DE | 0.51 | 0.54 |
+| 2 frente a 3 | 0.6 DE | 0.10 | 0.17 |
+
+</div>
+
+Bajo H₀ completa, en la misma simulación, el FWER de Dunn con Holm fue 0.041 (k = 3) y 0.031 (k = 5): por debajo del 0.05 nominal. Ese margen es potencia perdida.
+
+Alternativas según el problema:
+
+- **Más potencia con el mismo enfoque de rangos conjuntos:** [Conover-Iman](/tests/conover-iman/).
+- **Comparaciones que no dependan de los demás grupos:** reordenar cada par por separado, con [Mann-Whitney](/tests/mann-whitney/) por pares y ajuste de Holm, o el procedimiento de Steel-Dwass-Critchlow-Fligner, que controla el FWER de forma simultánea.
+- **Varianzas distintas:** comparaciones de [Brunner-Munzel](/tests/brunner-munzel/) por pares o los procedimientos de efectos relativos del paquete `nparcomp` (Konietschke, Hothorn y Brunner, 2012), que dan además intervalos simultáneos.
+- **Todos frente a un control:** reduce el número de comparaciones a $k-1$ (Dunn-Bonferroni frente al control o el test de Steel, 1959).
+- **Alternativa ordenada (dosis crecientes):** [Jonckheere-Terpstra](/tests/jonckheere-terpstra/) en lugar de comparaciones por pares.
+- **Datos agrupados o con covariables:** modelos ordinales o mixtos.
+
+## Tamaño del efecto e intervalos
+
+El [tamaño del efecto](/conceptos/tamano-efecto/) más directo es la propia **diferencia de rangos medios**, con un intervalo de confianza simultáneo tipo Bonferroni:
+
+$$
+(\bar R_i - \bar R_j) \pm z_{1-\alpha/(2m)} \sqrt{\sigma^2 \left( \frac{1}{n_i} + \frac{1}{n_j} \right)} .
+$$
+
+Su inconveniente es que está en "unidades de rango", que dependen de N. Para cada par conviene informar además una medida independiente de N:
+
+- **δ de Cliff** (equivalente a la correlación biserial de rangos): $\delta = P(X_i > X_j) - P(X_i < X_j)$, entre −1 y 1. Se obtiene del U de Mann-Whitney del par como $\delta = 2U/(n_i n_j) - 1$.
+- **Probabilidad de superioridad** $A = U/(n_i n_j)$ (Vargha y Delaney la llaman A), entre 0 y 1, con 0.5 como ausencia de efecto.
+- **Diferencia de Hodges-Lehmann**: la mediana de todas las diferencias $x_i - x_j$, en las unidades originales.
+
+Para el test global, $\varepsilon^2_H = H/(N-1)$ resume la proporción de variabilidad de los rangos asociada al factor.
+
+Los valores de referencia de δ de Cliff que se citan a menudo (pequeño 0.15, mediano 0.33, grande 0.47) proceden de convertir los umbrales de Cohen y heredan sus límites: la relevancia depende del contexto.
+
+## Potencia y tamaño muestral
+
+No existe una fórmula cerrada para la potencia del test de Dunn con un ajuste escalonado. Dos vías prácticas:
+
+1. **Aproximación por eficiencia relativa.** Bajo normalidad, los tests de rangos tienen una eficiencia relativa asintótica de $3/\pi \approx 0.955$ respecto a sus análogos paramétricos (la proporción de observaciones que el test paramétrico necesita para igualar la potencia). Una aproximación grosera es calcular el n para un t con Bonferroni y dividirlo por 0.955. Dunn queda por debajo de esa referencia porque su error típico usa la varianza total de los rangos.
+2. **Simulación**, la opción recomendable: genera datos con la forma esperada (asimetría, empates), aplica Kruskal-Wallis y Dunn con el ajuste previsto y cuenta la proporción de rechazos del par de interés. La tabla de la sección anterior es un ejemplo: con n = 10 por grupo y una diferencia de 0.6 DE, la potencia por par ronda el 10 %, de modo que harían falta muchas más observaciones.
+
+## Ejemplo resuelto
+
+Una unidad de trasplante hepático compara los días de estancia hospitalaria tras el trasplante con tres protocolos de recuperación: **estándar**, **ERAS parcial** y **ERAS completo** (ERAS: recuperación intensificada tras cirugía). Hay 8 receptores por grupo. La estancia es un recuento sesgado a la derecha, con empates (datos ilustrativos):
+
+<div className="tabla-desplazable">
+
+| Grupo | Días | Mediana |
+|---|---|---|
+| Estándar | 11, 12, 12, 13, 14, 15, 17, 20 | 13.5 |
+| ERAS parcial | 9, 10, 11, 11, 12, 13, 14, 16 | 11.5 |
+| ERAS completo | 8, 8, 9, 9, 9, 10, 11, 13 | 9.0 |
+
+</div>
+
+**Paso 1. Rangos conjuntos.** Con N = 24, los valores repetidos reciben el rango medio: los dos 8 ocupan los rangos 1 y 2 y reciben 1.5; los cuatro 9 ocupan 3 a 6 y reciben 4.5; los dos 10 reciben 7.5; los cuatro 11, 10.5; los tres 12, 14; los tres 13, 17; los dos 14, 19.5; y 15, 16, 17 y 20 reciben 21, 22, 23 y 24.
+
+<div className="tabla-desplazable">
+
+| Grupo | Rangos | Suma | Rango medio |
+|---|---|---|---|
+| Estándar | 10.5, 14, 14, 17, 19.5, 21, 23, 24 | 143.0 | 17.875 |
+| ERAS parcial | 4.5, 7.5, 10.5, 10.5, 14, 17, 19.5, 22 | 105.5 | 13.1875 |
+| ERAS completo | 1.5, 1.5, 4.5, 4.5, 4.5, 7.5, 10.5, 17 | 51.5 | 6.4375 |
+
+</div>
+
+Comprobación: $143 + 105.5 + 51.5 = 300 = 24 \cdot 25 / 2$.
+
+**Paso 2. Kruskal-Wallis.** Sin corregir,
+
+$$
+H_0^{\ast} = \frac{12}{24 \cdot 25} \cdot \frac{143^2 + 105.5^2 + 51.5^2}{8} - 3 \cdot 25 = 0.02 \cdot 4278.94 - 75 = 10.579 .
+$$
+
+Los grupos de empates tienen tamaños 2, 4, 2, 4, 3, 3 y 2, así que $\sum (t_s^3 - t_s) = 6 + 60 + 6 + 60 + 24 + 24 + 6 = 186$. El factor de corrección es $C = 1 - 186/(24^3 - 24) = 0.98652$ y $H = 10.579 / 0.98652 = 10.723$, con 2 gl: $p = 0.0047$. Hay diferencias globales.
+
+**Paso 3. Varianza corregida y error típico.**
+
+$$
+\sigma^2 = \frac{24 \cdot 25}{12} - \frac{186}{12 \cdot 23} = 50 - 0.674 = 49.326, \qquad
+ET = \sqrt{49.326 \left( \tfrac{1}{8} + \tfrac{1}{8} \right)} = 3.5116 .
+$$
+
+Como los tres grupos tienen n = 8, el error típico es el mismo para los tres pares.
+
+**Paso 4. Estadísticos z y valores p.**
+
+<div className="tabla-desplazable">
+
+| Par | $\bar R_i - \bar R_j$ | z | p sin ajustar | p Holm | p Bonferroni |
+|---|---|---|---|---|---|
+| Estándar − ERAS parcial | 4.6875 | 1.335 | 0.1819 | 0.1819 | 0.5458 |
+| Estándar − ERAS completo | 11.4375 | 3.257 | 0.0011 | 0.0034 | 0.0034 |
+| ERAS parcial − ERAS completo | 6.7500 | 1.922 | 0.0546 | 0.1092 | 0.1637 |
+
+</div>
+
+**Paso 5. Ajuste de Holm.** Ordena los valores p de menor a mayor y multiplícalos por $m, m-1, \dots$: $0.001126 \times 3 = 0.0034$; $0.0546 \times 2 = 0.1092$; $0.1819 \times 1 = 0.1819$. Holm se detiene en el primer par no significativo, así que solo se rechaza la igualdad entre estándar y ERAS completo.
+
+**Paso 6. Intervalos simultáneos (Bonferroni).** El valor crítico es $z_{1-0.05/6} = 2.394$ y la semiamplitud $2.394 \times 3.5116 = 8.41$:
+
+- Estándar − ERAS parcial: 4.69 [−3.72, 13.09]
+- Estándar − ERAS completo: 11.44 [3.03, 19.84]
+- ERAS parcial − ERAS completo: 6.75 [−1.66, 15.16]
+
+**Paso 7. Tamaño del efecto por pares.** Con el U de Mann-Whitney de cada par: estándar frente a ERAS completo, $U = 60$ de 64 posibles, $\delta = 0.875$ y diferencia de Hodges-Lehmann de 4 días; estándar frente a ERAS parcial, $\delta = 0.47$ (2 días); ERAS parcial frente a ERAS completo, $\delta = 0.64$ (2 días).
+
+**Interpretación.** El protocolo ERAS completo se asocia a estancias claramente más cortas que el estándar (mediana 9 frente a 13.5 días). Los datos no permiten afirmar, con control del FWER, que ERAS parcial difiera de los otros dos, aunque la diferencia con ERAS completo tiene un δ de Cliff grande (0.64) y un valor p sin ajustar de 0.055. Con 8 receptores por grupo, "no significativo" aquí significa sobre todo "impreciso". La página de [Conover-Iman](/tests/conover-iman/) analiza estos mismos datos con un procedimiento más potente.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: Kruskal-Wallis y Dunn con ajuste de Holm">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pandas statsmodels scikit-posthocs
+import itertools
+import numpy as np
+import pandas as pd
+from scipy import stats
+from statsmodels.stats.multitest import multipletests
+import scikit_posthocs as sp
+
+# Días de hospitalización tras el trasplante hepático según el protocolo
+# de recuperación (datos ilustrativos)
+dias = {
+    "Estándar":      [11, 12, 12, 13, 14, 15, 17, 20],
+    "ERAS parcial":  [9, 10, 11, 11, 12, 13, 14, 16],
+    "ERAS completo": [8, 8, 9, 9, 9, 10, 11, 13],
+}
+df = pd.DataFrame([(g, v) for g, vs in dias.items() for v in vs],
+                  columns=["grupo", "dias"])
+
+# 1. Test global de Kruskal-Wallis (scipy ya corrige por empates)
+H, p_kw = stats.kruskal(*dias.values())
+print(f"H = {H:.2f}, p = {p_kw:.4f}")          # H = 10.72, p = 0.0047
+
+# 2. Dunn a mano con rangos conjuntos
+df["rango"] = stats.rankdata(df["dias"])        # rangos medios en los empates
+N = len(df)
+_, t = np.unique(df["dias"], return_counts=True)
+sigma2 = N * (N + 1) / 12 - np.sum(t**3 - t) / (12 * (N - 1))
+medios = df.groupby("grupo", sort=False)["rango"].mean()
+n = df.groupby("grupo", sort=False).size()
+pares, z, p = [], [], []
+for a, b in itertools.combinations(medios.index, 2):
+    et = np.sqrt(sigma2 * (1 / n[a] + 1 / n[b]))
+    z_ab = (medios[a] - medios[b]) / et
+    pares.append(f"{a} - {b}")
+    z.append(z_ab)
+    p.append(2 * stats.norm.sf(abs(z_ab)))
+p_holm = multipletests(p, method="holm")[1]
+print(pd.DataFrame({"z": z, "p": p, "p_holm": p_holm}, index=pares).round(4))
+#                                    z       p  p_holm
+# Estándar - ERAS parcial       1.3349  0.1819  0.1819
+# Estándar - ERAS completo      3.2570  0.0011  0.0034
+# ERAS parcial - ERAS completo  1.9222  0.0546  0.1092
+
+# 3. Lo mismo con scikit-posthocs (matriz de valores p ajustados)
+print(sp.posthoc_dunn(df, val_col="dias", group_col="grupo",
+                      p_adjust="holm").round(4))
+#                ERAS completo  ERAS parcial  Estándar
+# ERAS completo         1.0000        0.1092    0.0034
+# ERAS parcial          0.1092        1.0000    0.1819
+# Estándar              0.0034        0.1819    1.0000
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("FSA", "dunn.test", "PMCMRplus", "rstatix"))
+d <- data.frame(
+  grupo = factor(rep(c("Estándar", "ERAS parcial", "ERAS completo"), each = 8),
+                 levels = c("Estándar", "ERAS parcial", "ERAS completo")),
+  dias  = c(11, 12, 12, 13, 14, 15, 17, 20,
+            9, 10, 11, 11, 12, 13, 14, 16,
+            8, 8, 9, 9, 9, 10, 11, 13)
+)
+
+# 1. Kruskal-Wallis (base R corrige por empates)
+kruskal.test(dias ~ grupo, data = d)
+# Kruskal-Wallis chi-squared = 10.723, df = 2, p-value = 0.004693
+
+# 2. Dunn a mano
+r   <- rank(d$dias)                      # rangos medios en los empates
+N   <- nrow(d)
+emp <- table(d$dias)
+s2  <- N * (N + 1) / 12 - sum(emp^3 - emp) / (12 * (N - 1))
+rm  <- tapply(r, d$grupo, mean)
+n   <- tapply(r, d$grupo, length)
+pares <- combn(levels(d$grupo), 2)
+z <- apply(pares, 2, function(p)
+  (rm[p[1]] - rm[p[2]]) / sqrt(s2 * (1 / n[p[1]] + 1 / n[p[2]])))
+p <- 2 * pnorm(-abs(z))
+data.frame(par = paste(pares[1, ], "-", pares[2, ]), z = round(z, 4),
+           p = round(p, 4), p_holm = round(p.adjust(p, "holm"), 4))
+# z = 1.3349, 3.2570, 1.9222; p_holm = 0.1819, 0.0034, 0.1092
+
+# 3. Paquetes (todos aplican la corrección por empates)
+FSA::dunnTest(dias ~ grupo, data = d, method = "holm")
+PMCMRplus::kwAllPairsDunnTest(dias ~ grupo, data = d, p.adjust.method = "holm")
+rstatix::dunn_test(d, dias ~ grupo, p.adjust.method = "holm")
+
+# dunn.test informa por defecto p = P(Z >= |z|), es decir, UNILATERAL,
+# y rechaza si p <= alfa/2. Con altp = TRUE da el p bilateral habitual.
+dunn.test::dunn.test(d$dias, d$grupo, method = "holm", altp = TRUE)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> La estancia hospitalaria tras el trasplante hepático difirió entre protocolos de recuperación, Kruskal-Wallis $H(2) = 10.72$, $p = .005$, $\varepsilon^2 = 0.47$. Las comparaciones por pares de Dunn con ajuste de Holm mostraron estancias más cortas con ERAS completo que con el protocolo estándar (mediana 9 frente a 13.5 días; $z = 3.26$, $p_{\text{Holm}} = .003$; δ de Cliff = 0.88). Las diferencias entre ERAS parcial y estándar ($z = 1.33$, $p_{\text{Holm}} = .182$, δ = 0.47) y entre ERAS parcial y ERAS completo ($z = 1.92$, $p_{\text{Holm}} = .109$, δ = 0.64) no fueron significativas.
+
+Qué no omitir:
+
+- El test global con su estadístico, gl y valor p, y si se corrigió por empates.
+- El nombre del post hoc **y** del ajuste (Dunn con Holm no es lo mismo que Dunn con Bonferroni).
+- Si los valores p son bilaterales (ver la advertencia sobre `dunn.test`).
+- Medianas (o rangos intercuartílicos) por grupo, para que el lector pueda traducir los rangos a la escala original.
+- Un tamaño del efecto por par, no solo valores p.
+- El número total de comparaciones de la familia.
+
+## Errores frecuentes
+
+1. **No ajustar los valores p.** Informar los p de Dunn "crudos" con tres o más grupos infla el FWER: en la simulación de esta página, con k = 5 y sin ajuste, el FWER bajo H₀ completa llegó a 0.29.
+2. **Confundir el p unilateral de `dunn.test` con uno bilateral.** El paquete de R y el comando de Stata de Dinno informan por defecto $P(Z \ge \lvert z \rvert)$ y rechazan cuando ese valor es menor o igual que α/2. Quien lo compara con 0.05 duplica en la práctica su α.
+3. **Hacer Mann-Whitney por pares y llamarlo Dunn.** Son procedimientos distintos: Mann-Whitney reordena cada par por separado; Dunn usa los rangos conjuntos. Ambos son defendibles, pero hay que decir cuál se usó.
+4. **Interpretar los resultados como diferencias de medianas sin mirar las formas.** Con dispersiones distintas, Dunn compara efectos relativos, no medianas.
+5. **Concluir "no hay diferencia" de un par no significativo.** Con n pequeños, la potencia por par es baja. Informa el intervalo y el tamaño del efecto.
+6. **Elegir el ajuste a posteriori** probando Bonferroni, Holm y BH hasta que "salga". El ajuste se fija en el plan de análisis.
+7. **Ignorar la no transitividad.** Añadir o quitar un grupo cambia los rangos de todos y puede alterar las conclusiones sobre pares que no involucran a ese grupo.
+
+## Variantes, extensiones y estado del arte
+
+- **Ajustes:** Bonferroni (original), Šidák, Holm, Hochberg y [Benjamini-Hochberg](/tests/benjamini-hochberg/) se aplican sobre los mismos valores p. Holm es la elección por defecto razonable cuando se quiere controlar el FWER.
+- **Dunn frente a un control:** solo $k-1$ comparaciones, con el consiguiente aumento de potencia. Demšar (2006) lo usa como "Bonferroni-Dunn" para comparar algoritmos con uno de referencia.
+- **[Nemenyi](/tests/nemenyi/)** para Kruskal-Wallis: misma diferencia de rangos medios, con la distribución del rango studentizado en lugar de Bonferroni.
+- **[Conover-Iman](/tests/conover-iman/):** t sobre rangos con la varianza dentro de grupos; más potente.
+- **Steel-Dwass-Critchlow-Fligner (DSCF):** rangos por pares, control simultáneo del FWER, comparaciones que no dependen de los demás grupos. Disponible como `posthoc_dscf` en `scikit-posthocs` y `dscfAllPairsTest` en `PMCMRplus`.
+- **Efectos relativos e intervalos simultáneos:** el enfoque de Brunner, Konietschke y colaboradores (paquete `nparcomp`) estima $P(X_i < X_j)$ por pares con intervalos de confianza simultáneos y admite varianzas distintas. Konietschke et al. (2015) describen el paquete en el *Journal of Statistical Software*. Es la opción más sólida cuando el objetivo es estimar y no solo contrastar.
+- **Versiones de permutación:** permutar las etiquetas de grupo y recalcular el máximo de $\lvert z_{ij} \rvert$ da un control exacto del FWER con n pequeños.
+- **Diseños más complejos:** con covariables o varios factores, los [ANOVA de rangos alineados](/tests/art-anova/) o la regresión ordinal con contrastes y medias marginales sustituyen a Kruskal-Wallis más Dunn.
+
+## Uso en la literatura
+
+Kruskal-Wallis seguido de Dunn es el flujo no paramétrico por defecto en muchos artículos de biomedicina experimental, microbiología, ecología y ciencias del comportamiento, en gran parte porque es la opción que ofrecen GraphPad Prism y SPSS (en SPSS, las comparaciones por pares que acompañan a Kruskal-Wallis se basan en el procedimiento de Dunn con ajuste de Bonferroni). En aprendizaje automático, su uso como "Bonferroni-Dunn" frente a un algoritmo de referencia se difundió con Demšar (2006).
+
+Las guías de comunicación estadística (las directrices SAMPL para revistas biomédicas, por ejemplo) piden identificar el procedimiento de comparación múltiple y el ajuste usado; con Dunn, eso implica nombrar ambos. Una crítica recurrente en la literatura metodológica es que a menudo se presenta como test de medianas sin comprobar las formas de las distribuciones, y que se usa por inercia cuando Conover-Iman o los procedimientos de efectos relativos serían más potentes o más interpretables.
+
+## Referencias
+
+- Brunner, E., Konietschke, F., Pauly, M. y Puri, M. L. (2017). Rank-based procedures in factorial designs: hypotheses about non-parametric treatment effects. *Journal of the Royal Statistical Society: Series B*, 79(5), 1463–1485.
+- Conover, W. J. (1999). *Practical nonparametric statistics* (3.ª ed.). Wiley.
+- Conover, W. J. e Iman, R. L. (1979). *On multiple-comparisons procedures* (Informe técnico LA-7677-MS). Los Alamos Scientific Laboratory.
+- Critchlow, D. E. y Fligner, M. A. (1991). On distribution-free multiple comparisons in the one-way analysis of variance. *Communications in Statistics: Theory and Methods*, 20(1), 127–139.
+- Demšar, J. (2006). Statistical comparisons of classifiers over multiple data sets. *Journal of Machine Learning Research*, 7, 1–30.
+- Dinno, A. (2015). Nonparametric pairwise multiple comparisons in independent groups using Dunn's test. *The Stata Journal*, 15(1), 292–300.
+- Dunn, O. J. (1961). Multiple comparisons among means. *Journal of the American Statistical Association*, 56(293), 52–64.
+- Dunn, O. J. (1964). Multiple comparisons using rank sums. *Technometrics*, 6(3), 241–252.
+- Dwass, M. (1960). Some k-sample rank-order tests. En I. Olkin et al. (Eds.), *Contributions to probability and statistics*. Stanford University Press.
+- Hollander, M., Wolfe, D. A. y Chicken, E. (2014). *Nonparametric statistical methods* (3.ª ed.). Wiley.
+- Konietschke, F., Hothorn, L. A. y Brunner, E. (2012). Rank-based multiple test procedures and simultaneous confidence intervals. *Electronic Journal of Statistics*, 6.
+- Konietschke, F., Placzek, M., Schaarschmidt, F. y Hothorn, L. A. (2015). nparcomp: An R software package for nonparametric multiple comparisons and simultaneous confidence intervals. *Journal of Statistical Software*, 64(9).
+- Kruskal, W. H. y Wallis, W. A. (1952). Use of ranks in one-criterion variance analysis. *Journal of the American Statistical Association*, 47(260), 583–621.
+- Nemenyi, P. (1963). *Distribution-free multiple comparisons* (Tesis doctoral). Princeton University.
+- Steel, R. G. D. (1959). A multiple comparison rank sum test: treatments versus control. *Biometrics*, 15(4), 560–572.
+- Steel, R. G. D. (1960). A rank sum test for comparing all pairs of treatments. *Technometrics*, 2(2), 197–207.

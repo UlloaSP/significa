@@ -1,0 +1,399 @@
+---
+titulo: "Inferencia bayesiana"
+corto: "Inferencia bayesiana"
+seccion: decisiones
+orden: 50
+resumen: "Cómo se actualiza una distribución previa con los datos para obtener una distribución posterior, cómo se eligen los priors, qué son los intervalos de credibilidad, el factor de Bayes y la ROPE, cómo funciona el MCMC y cómo se diagnostica, y en qué difiere sistemáticamente del enfoque frecuentista."
+---
+import Nota from "../../components/Nota.astro";
+import Codigo from "../../components/Codigo.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Forest from "../../components/graficas/Forest.astro";
+
+## Probabilidad sobre los parámetros
+
+En la estadística frecuentista, un parámetro (la eficacia de un fármaco, una proporción poblacional) es una constante desconocida y la probabilidad se reserva para los datos, que varían de una muestra a otra. La inferencia bayesiana usa la probabilidad también para describir la **incertidumbre sobre el parámetro**. Eso permite aplicar al parámetro el teorema de Bayes:
+
+$$
+p(\theta \mid x) = \frac{p(x \mid \theta)\, p(\theta)}{p(x)}, \qquad
+p(x) = \int p(x \mid \theta)\, p(\theta)\, d\theta .
+$$
+
+Cada término tiene nombre:
+
+<Nota tipo="definicion">
+- **Prior** o distribución previa, $p(\theta)$: lo que se sabe o se supone sobre $\theta$ antes de ver estos datos.
+- **Verosimilitud**, $p(x \mid \theta)$: la misma función que en el enfoque clásico (ver [verosimilitud](/conceptos/verosimilitud/)), leída como función de $\theta$.
+- **Posterior** o distribución posterior, $p(\theta \mid x)$: la incertidumbre sobre $\theta$ después de ver los datos.
+- **Verosimilitud marginal** o evidencia, $p(x)$: la probabilidad de los datos promediada sobre el prior. Es una constante de normalización para la posterior y la pieza central del factor de Bayes.
+</Nota>
+
+Como $p(x)$ no depende de $\theta$, la regla suele escribirse "posterior ∝ verosimilitud × prior". Todo lo que la inferencia bayesiana dice sobre $\theta$ (estimaciones, intervalos, probabilidades de hipótesis, predicciones) se obtiene resumiendo la posterior.
+
+<Nota tipo="historia">
+Thomas Bayes resolvió el caso binomial con prior uniforme en un ensayo publicado póstumamente en 1763. Laplace llegó al mismo resultado de forma independiente en 1774 y lo convirtió en un método general. Durante gran parte del siglo XX, la escuela de Fisher, Neyman y Pearson desplazó al enfoque bayesiano, defendido entre otros por Jeffreys (1939) y Savage (1954). El resurgimiento llegó con el cálculo: el muestreo de Gibbs y el MCMC (Gelfand y Smith, 1990) hicieron posibles posteriores que no tienen forma cerrada.
+</Nota>
+
+## Un ejemplo conjugado
+
+Se usa el mismo ejemplo que en la página de [verosimilitud](/conceptos/verosimilitud/): 20 receptores de trasplante hepático prueban las dos pautas de tacrolimus (dos dosis diarias y liberación prolongada en una dosis) y 14 prefieren la de una dosis (datos ilustrativos). El parámetro $p$ es la proporción de pacientes que prefieren la pauta de una dosis; $p = 0.5$ significa que no hay preferencia.
+
+Si el prior es una distribución **beta**, $p \sim \text{Beta}(a, b)$, con densidad proporcional a $p^{a-1}(1-p)^{b-1}$, la posterior es
+
+$$
+p(p \mid x) \propto \underbrace{p^{14}(1-p)^{6}}_{\text{verosimilitud}} \cdot \underbrace{p^{a-1}(1-p)^{b-1}}_{\text{prior}}
+= p^{a + 14 - 1}(1 - p)^{b + 6 - 1},
+$$
+
+otra beta: $\text{Beta}(a + 14,\ b + 6)$. Cuando el prior y la posterior pertenecen a la misma familia, el prior se llama **conjugado**. Los parámetros $a$ y $b$ se interpretan como "éxitos y fracasos previos": un $\text{Beta}(10, 10)$ equivale a haber visto 20 pacientes imaginarios, 10 con cada preferencia.
+
+Con el prior uniforme $\text{Beta}(1, 1)$, la posterior es $\text{Beta}(15, 7)$:
+
+- Media posterior: $15/22 = 0.682$.
+- Moda posterior: $14/20 = 0.700$, que coincide con el estimador de máxima verosimilitud.
+- Mediana posterior: 0.687.
+- DE posterior: 0.097.
+
+La media posterior es un promedio ponderado de la media previa y la proporción observada:
+
+$$
+E(p \mid x) = \frac{a + k}{a + b + n} = \frac{a + b}{a + b + n}\cdot\frac{a}{a + b} + \frac{n}{a + b + n}\cdot\frac{k}{n}.
+$$
+
+El peso de los datos, $n/(a + b + n)$, crece con $n$. Con pocos datos el prior pesa; con muchos, la posterior queda dominada por la verosimilitud y casi no depende del prior.
+
+<Barras titulo="Prior Beta(10, 10), verosimilitud y posterior Beta(24, 16): probabilidad en cada intervalo de p" categorias={["0–0.1", "0.1–0.2", "0.2–0.3", "0.3–0.4", "0.4–0.5", "0.5–0.6", "0.6–0.7", "0.7–0.8", "0.8–0.9", "0.9–1"]} series={[{ nombre: "Prior Beta(10, 10)", valores: [0, 0.002, 0.031, 0.154, 0.314, 0.314, 0.154, 0.031, 0.002, 0] }, { nombre: "Verosimilitud normalizada", valores: [0, 0, 0, 0.003, 0.036, 0.161, 0.35, 0.341, 0.105, 0.003] }, { nombre: "Posterior Beta(24, 16)", valores: [0, 0, 0, 0.005, 0.094, 0.392, 0.414, 0.092, 0.002, 0] }]} etiquetaX="Intervalo de p" etiquetaY="Probabilidad" pie="p es la proporción de receptores que prefieren la pauta de tacrolimus de una dosis diaria (14 de 20 la prefirieron). Con un prior que concentra la masa cerca de 0.5 (sin preferencia), la posterior queda entre el prior y la verosimilitud, y es más estrecha que ambos: combina 20 pacientes imaginarios con 20 reales. La verosimilitud normalizada es la posterior que daría un prior uniforme." />
+
+## Elegir el prior
+
+El prior es la parte más discutida del enfoque bayesiano y la que exige más justificación. Hay tres grandes familias.
+
+### Priors informativos
+
+Incorporan conocimiento sustantivo: resultados de estudios previos, metaanálisis, opinión de expertos elicitada de forma estructurada o restricciones físicas. Son legítimos y útiles, por ejemplo para "tomar prestada" información de ensayos históricos en enfermedades raras, pero cuanto más pesan en la conclusión más importa justificarlos y mostrar qué pasa con otros priors.
+
+### Priors débilmente informativos
+
+Son la opción por defecto en la práctica moderna (Gelman et al., 2008). No intentan representar el conocimiento previo con precisión; solo excluyen valores absurdos y estabilizan la estimación. Ejemplos habituales:
+
+- Coeficientes de una regresión logística con predictores reescalados (Gelman et al., 2008, los llevan a DE 0.5): $\text{Cauchy}(0, 2.5)$, o $N(0, 2.5)$ como en `rstanarm`. Un coeficiente de 10 en escala logit (odds ratio de 22 000 por unidad del predictor reescalado) es casi imposible en la práctica, y el prior lo refleja.
+- Desviaciones típicas de efectos aleatorios: half-Cauchy o half-t (Gelman, 2006) o exponenciales, en lugar de las inversas gamma con parámetros muy pequeños, que resultan ser muy informativas cerca de cero.
+- Matrices de correlación: distribución LKJ (Lewandowski, Kurowicka y Joe, 2009).
+
+Su adecuación se comprueba con **simulaciones predictivas previas**: generar datos a partir del prior y verificar que tienen un rango verosímil.
+
+### Priors de referencia y no informativos
+
+Buscan que los datos "hablen solos". El prior uniforme es la idea intuitiva, pero no es invariante: uniforme en $p$ no es uniforme en $\log(p/(1-p))$. Jeffreys (1946) propuso tomar el prior proporcional a $\sqrt{I(\theta)}$, con $I$ la información de Fisher, que es invariante a reparametrizaciones; para la binomial es $\text{Beta}(1/2, 1/2)$. Bernardo (1979) generalizó la idea con los priors de referencia, que maximizan la información esperada que aportarán los datos. Muchos de estos priors son **impropios** (no integran 1). Pueden dar posteriores propias, pero no sirven para calcular factores de Bayes.
+
+### Análisis de sensibilidad
+
+Con 20 datos, el prior se nota. Tres priors razonables para el mismo ejemplo:
+
+<div className="tabla-desplazable">
+
+| Prior | Posterior | Media posterior | IC de credibilidad 95 % (ETI) | $P(p \gt 0.5 \mid x)$ |
+|---|---|---|---|---|
+| Uniforme, Beta(1, 1) | Beta(15, 7) | 0.682 | [0.478, 0.854] | 0.961 |
+| Jeffreys, Beta(0.5, 0.5) | Beta(14.5, 6.5) | 0.690 | [0.483, 0.864] | 0.965 |
+| Escéptico, Beta(10, 10) | Beta(24, 16) | 0.600 | [0.446, 0.744] | 0.900 |
+
+</div>
+
+Los dos priors poco informativos dan resultados casi idénticos. El escéptico, que equivale a 20 pacientes previos repartidos por igual entre ambas preferencias, desplaza la estimación hacia 0.5 y reduce la probabilidad posterior de que $p$ supere 0.5. Reportar esta tabla es más honesto que reportar solo un prior.
+
+## Intervalos de credibilidad
+
+Un **intervalo de credibilidad** del 95 % contiene el parámetro con probabilidad posterior 0.95. Es la interpretación que mucha gente atribuye erróneamente al [intervalo de confianza](/conceptos/intervalos-confianza/) frecuentista, y en el marco bayesiano es correcta, condicionada al modelo y al prior.
+
+Hay dos formas habituales de construirlo:
+
+- **Intervalo de colas iguales (ETI)**: deja un 2.5 % de la posterior a cada lado; sus límites son los cuantiles 0.025 y 0.975. Con la posterior $\text{Beta}(15, 7)$: [0.478, 0.854].
+- **Intervalo de máxima densidad posterior (HDI o HPD)**: el intervalo más corto que contiene el 95 % de la probabilidad; todo punto dentro tiene más densidad que cualquier punto fuera. Con la misma posterior: [0.491, 0.864].
+
+<Forest titulo="Intervalos al 95 % para p con 14 de 20 receptores que prefieren una dosis diaria" filas={[{ etiqueta: "Credibilidad ETI, prior uniforme", est: 0.687, li: 0.478, ls: 0.854 }, { etiqueta: "Credibilidad HDI, prior uniforme", est: 0.7, li: 0.491, ls: 0.864 }, { etiqueta: "Credibilidad ETI, prior Beta(10, 10)", est: 0.602, li: 0.446, ls: 0.744 }, { etiqueta: "Confianza de Wilson (score)", est: 0.7, li: 0.481, ls: 0.855 }, { etiqueta: "Confianza exacta (Clopper-Pearson)", est: 0.7, li: 0.457, ls: 0.881 }]} referencia={0.5} etiquetaX="Proporción que prefiere la pauta de una dosis (p)" simulado={false} pie="Línea vertical: 0.5, ausencia de preferencia. El punto central es la mediana posterior (ETI), la moda (HDI) o el estimador de máxima verosimilitud (intervalos de confianza). Con priors poco informativos, los intervalos bayesianos y los frecuentistas son numéricamente parecidos; el prior escéptico los desplaza hacia 0.5." />
+
+Con posteriores simétricas, ETI y HDI coinciden. Con posteriores asimétricas, el HDI es más corto y se desplaza hacia la moda. El ETI tiene la ventaja de ser **invariante** a transformaciones monótonas (el ETI de $\log p$ es el logaritmo del ETI de $p$), cosa que el HDI no cumple, y su estimación por MCMC es más estable.
+
+## Probabilidades posteriores directas
+
+La posterior permite responder sin rodeos preguntas que el enfoque frecuentista solo aborda de forma indirecta:
+
+- $P(p \gt 0.5 \mid x) = 0.961$ con prior uniforme.
+- $P(p \gt 0.6 \mid x)$, $P(0.45 \lt p \lt 0.55 \mid x)$ o la probabilidad de que el efecto supere un umbral clínicamente relevante se calculan igual, integrando la posterior.
+
+<Nota tipo="cuidado">
+$P(p \gt 0.5 \mid x) = 0.961$ no es "1 menos el valor p" ni tiene por qué coincidir con él. El valor p unilateral del test binomial exacto es 0.058 y el bilateral 0.115. La probabilidad posterior responde a otra pregunta y depende del prior. Con prior uniforme, para un parámetro de localización con muestras grandes, la probabilidad posterior de que el efecto sea positivo se aproxima a 1 menos el valor p unilateral, pero esa coincidencia no se puede extrapolar a otros casos.
+</Nota>
+
+## El factor de Bayes
+
+Para comparar dos hipótesis o modelos, $H_0$ y $H_1$, el teorema de Bayes en forma de odds da
+
+$$
+\underbrace{\frac{P(H_1 \mid x)}{P(H_0 \mid x)}}_{\text{odds posteriores}} =
+\underbrace{\frac{p(x \mid H_1)}{p(x \mid H_0)}}_{\text{factor de Bayes } \text{BF}_{10}} \times
+\underbrace{\frac{P(H_1)}{P(H_0)}}_{\text{odds previas}} .
+$$
+
+El **factor de Bayes** es el cociente de verosimilitudes marginales: cuánto más probables son los datos bajo $H_1$ que bajo $H_0$, promediando cada verosimilitud sobre el prior de los parámetros de cada hipótesis. Es la cantidad por la que los datos multiplican las odds previas, sean cuales sean. $\text{BF}_{01} = 1/\text{BF}_{10}$ cuantifica la evidencia a favor de $H_0$, algo que el valor p no puede hacer. Ver [factor de Bayes](/tests/factor-bayes/).
+
+**Ejemplo.** $H_0\colon p = 0.5$ frente a $H_1\colon p \sim \text{Beta}(1, 1)$. Bajo $H_0$, la probabilidad de los datos (sin el coeficiente binomial, que se cancela) es $0.5^{20}$. Bajo $H_1$, promediando sobre el prior uniforme, es $B(15, 7)/B(1, 1)$, con $B$ la función beta. El cociente es
+
+$$
+\text{BF}_{10} = \frac{B(15, 7)}{0.5^{20}} = 1.29 .
+$$
+
+Los datos son solo 1.29 veces más probables bajo $H_1$ que bajo $H_0$. Con el prior $\text{Beta}(10, 10)$ para $H_1$, $\text{BF}_{10} = 1.61$; con el de Jeffreys, $\text{BF}_{10} = 0.91$, es decir, evidencia ligeramente **a favor** de $H_0$.
+
+Para hipótesis nulas puntuales anidadas existe un atajo, el cociente de **Savage-Dickey**: $\text{BF}_{10}$ es la densidad previa en el valor nulo dividida por la densidad posterior en ese mismo punto. Con el prior uniforme, la densidad previa en 0.5 vale 1 y la de la posterior Beta(15, 7) en ese punto vale 0.776; el cociente, $1/0.776$, da otra vez 1.29.
+
+<div className="tabla-desplazable">
+
+| $\text{BF}_{10}$ | Kass y Raftery (1995) | Escala de Jeffreys adaptada (Lee y Wagenmakers, 2013) |
+|---|---|---|
+| 1 a 3.2 | No merece más que una mención | Anecdótica (1 a 3) |
+| 3.2 a 10 | Sustancial | Moderada (3 a 10) |
+| 10 a 100 | Fuerte | Fuerte (10 a 30), muy fuerte (30 a 100) |
+| Más de 100 | Decisiva | Extrema |
+
+</div>
+
+### Lindley y la sensibilidad al prior
+
+El mismo conjunto de datos da un valor p de 0.070 con la razón de verosimilitudes y 0.051 con Wald, cerca del umbral de significación, y un factor de Bayes de 1.29, evidencia anecdótica. La discrepancia no es casual. Lindley (1957) mostró que, para un valor p fijo, el factor de Bayes a favor de $H_0$ crece sin límite cuando $n$ aumenta: con muestras enormes, un resultado con $p = 0.01$ puede ser evidencia a favor de la nula. Es la **paradoja de Lindley** (o de Jeffreys-Lindley).
+
+El factor de Bayes depende del prior de los parámetros bajo $H_1$ mucho más que la posterior. Un prior muy disperso reparte la verosimilitud marginal de $H_1$ entre valores inverosímiles y favorece artificialmente a $H_0$. Por eso no existen priors "no informativos" para factores de Bayes, y los priors impropios no sirven. Para los contrastes habituales se han propuesto priors por defecto, como los JZS de Rouder et al. (2009) para la t, que se escala con un parámetro $r$ (0.707 por defecto en JASP y en el paquete `BayesFactor`). Reportar el factor de Bayes sin el prior es incompleto.
+
+## ROPE: región de equivalencia práctica
+
+Kruschke (2018) propuso un criterio de decisión basado en estimación en lugar del factor de Bayes. Se define una **región de equivalencia práctica (ROPE)** alrededor del valor nulo: el conjunto de valores que, a efectos prácticos, equivalen a "no hay efecto". La regla:
+
+- Si el HDI del 95 % queda entero **fuera** de la ROPE, se rechaza el valor nulo.
+- Si el HDI queda entero **dentro** de la ROPE, se acepta la equivalencia práctica.
+- En otro caso, no se decide.
+
+En el ejemplo, con ROPE [0.45, 0.55] para "sin preferencia práctica entre pautas" y prior uniforme, el HDI [0.491, 0.864] solapa con la ROPE: no hay decisión. La probabilidad posterior dentro de la ROPE es 0.083. Kruschke sugiere, a falta de un criterio del campo, una ROPE de ±0.1 DE para efectos estandarizados (la mitad del efecto "pequeño" de Cohen). La ROPE es la contrapartida bayesiana de los tests de equivalencia frecuentistas como [TOST](/tests/tost/). Ver [BEST y ROPE](/tests/best-rope/).
+
+<Nota tipo="idea">
+El factor de Bayes y la ROPE responden a preguntas distintas. El factor de Bayes compara dos modelos: ¿qué apoyan más los datos, el valor nulo exacto o la alternativa con su prior? La ROPE pregunta por la magnitud: ¿está el efecto en una zona sin importancia práctica? Un factor de Bayes grande a favor de $H_1$ es compatible con un efecto diminuto si $n$ es enorme; la ROPE lo detectaría como prácticamente nulo.
+</Nota>
+
+## MCMC: cuando no hay fórmula cerrada
+
+Los modelos conjugados son la excepción. En una regresión logística, un modelo mixto o cualquier modelo no trivial, la integral de $p(x)$ no tiene solución analítica y la posterior solo se conoce salvo una constante. Los métodos de **Monte Carlo por cadenas de Markov (MCMC)** resuelven el problema generando una secuencia de valores de $\theta$ cuya distribución, a la larga, es la posterior. Con muchas muestras se estima cualquier resumen: medias, cuantiles, probabilidades.
+
+### Metropolis y Metropolis-Hastings
+
+El algoritmo de Metropolis et al. (1953), generalizado por Hastings (1970), solo necesita evaluar la posterior salvo la constante:
+
+1. Desde el valor actual $\theta^{(t)}$, proponer $\theta^{*}$ de una distribución de propuesta, por ejemplo $N(\theta^{(t)}, \tau^2)$.
+2. Calcular el cociente $r = \dfrac{p(x \mid \theta^{*})\,p(\theta^{*})}{p(x \mid \theta^{(t)})\,p(\theta^{(t)})}$; la constante $p(x)$ se cancela.
+3. Aceptar $\theta^{*}$ con probabilidad $\min(1, r)$; si no se acepta, repetir el valor actual.
+
+Con el ejemplo binomial, cuatro cadenas de 5000 iteraciones desde valores iniciales dispersos (0.1, 0.4, 0.6, 0.9), propuesta con $\tau = 0.1$ y descartando las 1000 primeras de cada cadena, dan una tasa de aceptación cercana a 0.70, una media posterior de 0.680 y un intervalo ETI [0.477, 0.851], frente a los valores exactos 0.682 y [0.478, 0.854].
+
+### Gibbs
+
+El muestreo de Gibbs (Geman y Geman, 1984; Gelfand y Smith, 1990) actualiza cada parámetro, o bloque de parámetros, muestreando de su distribución condicional completa dados los demás. Es muy eficiente cuando esas condicionales tienen forma conocida (modelos conjugados por partes), y fue la base de BUGS y JAGS.
+
+### Hamiltoniano y NUTS
+
+Metropolis y Gibbs exploran mal las posteriores con muchos parámetros correlacionados: avanzan a pasos cortos, como un paseo aleatorio. El **Monte Carlo hamiltoniano (HMC)** (Duane et al., 1987; Neal, 2011) usa el gradiente de la log-posterior para simular la trayectoria de una partícula sobre la superficie de energía $-\log p(\theta \mid x)$, lo que permite propuestas lejanas con alta probabilidad de aceptación. El **No-U-Turn Sampler (NUTS)** de Hoffman y Gelman (2014) ajusta automáticamente la longitud de las trayectorias. NUTS es el algoritmo por defecto de Stan y de PyMC.
+
+<Nota tipo="avanzado">
+HMC tiene un diagnóstico propio que no existe en otros algoritmos: las **transiciones divergentes**. Aparecen cuando el integrador numérico no puede seguir la curvatura de la posterior, típicamente en modelos jerárquicos con pocos datos por grupo (la geometría en "embudo" de Neal). Una sola divergencia indica que la muestra puede estar sesgada. El remedio habitual es la reparametrización no centrada de los efectos aleatorios.
+</Nota>
+
+## Diagnósticos de convergencia
+
+Una cadena MCMC solo es útil si ha alcanzado la distribución estacionaria y la ha explorado bien. Nada lo garantiza, pero varios diagnósticos detectan los fallos más comunes.
+
+- **$\hat R$ (R-hat)**. Gelman y Rubin (1992) propusieron lanzar varias cadenas desde puntos dispersos y comparar la varianza entre cadenas con la varianza dentro de cada una. Si todas han convergido a la misma distribución, $\hat R \approx 1$. La versión actual (Vehtari et al., 2021) divide cada cadena en dos, normaliza por rangos y recomienda $\hat R \lt 1.01$. En el ejemplo, $\hat R = 1.001$.
+- **Tamaño muestral efectivo (ESS)**. Las muestras sucesivas de una cadena están autocorrelacionadas; el ESS es el número de muestras independientes con la misma precisión. Vehtari et al. (2021) distinguen el ESS *bulk* (centro de la distribución) y el *tail* (cuantiles extremos) y recomiendan al menos 400 en total (100 por cadena con cuatro cadenas). En el ejemplo, las 16 000 muestras tras el calentamiento equivalen a unas 1700 independientes: Metropolis con propuesta aleatoria es poco eficiente.
+- **Gráficos de traza**: valores de cada cadena a lo largo de las iteraciones. Deben parecer "orugas peludas" superpuestas, sin tendencias ni cadenas separadas.
+- **Comprobaciones predictivas posteriores**: simular datos nuevos desde la posterior y compararlos con los observados (Gabry et al., 2019). No diagnostican la convergencia sino el **ajuste** del modelo, que es igual de importante.
+
+## Comparación sistemática con el enfoque frecuentista
+
+<div className="tabla-desplazable">
+
+| Aspecto | Frecuentista | Bayesiano |
+|---|---|---|
+| Qué es la probabilidad | Frecuencia a largo plazo en repeticiones hipotéticas | Grado de incertidumbre coherente |
+| Parámetro | Constante desconocida | Variable con distribución que refleja la incertidumbre |
+| Información previa | No se incorpora formalmente | Se incorpora con el prior |
+| Resultado principal | Estimador, ET, valor p, IC | Distribución posterior completa |
+| Intervalo | IC: el 95 % de los intervalos construidos así cubren el parámetro | Credibilidad: el parámetro está dentro con probabilidad 0.95 |
+| Contraste de hipótesis | Valor p, decisión con α controlado | Factor de Bayes, probabilidades posteriores, ROPE |
+| Evidencia a favor de H₀ | No (solo tests de equivalencia) | Sí, con el factor de Bayes |
+| Reglas de parada | Afectan al valor p; la parada opcional infla el error tipo I | No afectan a la posterior (principio de verosimilitud) |
+| Multiplicidad | Correcciones del α | Modelos jerárquicos con contracción hacia la media |
+| Muestras pequeñas | Aproximaciones asintóticas dudosas | Inferencia exacta dado el modelo, pero muy sensible al prior |
+| Cálculo | Generalmente rápido | MCMC, más lento, requiere diagnósticos |
+| Garantías | Tasas de error a largo plazo, sin depender de un prior | Coherencia interna, condicionada al prior y al modelo |
+
+</div>
+
+Las diferencias se atenúan en dos direcciones. Con muestras grandes y priors no dogmáticos, el **teorema de Bernstein-von Mises** asegura que la posterior se aproxima a una normal centrada en el estimador de máxima verosimilitud con varianza igual a la inversa de la información de Fisher: los intervalos de credibilidad y de confianza coinciden numéricamente. Y muchos métodos frecuentistas modernos (regresión penalizada, estimadores de contracción, modelos mixtos) son equivalentes a estimaciones bayesianas con priors concretos.
+
+<Nota tipo="cuidado">
+Que la posterior no dependa de la regla de parada no significa que el análisis bayesiano sea inmune a la parada opcional en todos los sentidos. Las probabilidades posteriores siguen siendo coherentes, pero si el objetivo es controlar con qué frecuencia se declaran efectos falsos usando un umbral fijo de factor de Bayes, esa frecuencia sí depende del diseño de la parada. Las propiedades frecuentistas de los procedimientos bayesianos se estudian por simulación (diseños de "Bayes factor design analysis", Schönbrodt y Wagenmakers, 2018).
+</Nota>
+
+## Software
+
+<div className="tabla-desplazable">
+
+| Herramienta | Lenguaje | Para qué |
+|---|---|---|
+| Stan (Carpenter et al., 2017) | Lenguaje propio; interfaces `cmdstanr`, `rstan`, `cmdstanpy` | Modelos arbitrarios con NUTS; referencia en investigación aplicada |
+| brms (Bürkner, 2017) | R | Fórmulas de tipo `lme4` traducidas a Stan: modelos lineales, generalizados, mixtos, de supervivencia, distribucionales |
+| rstanarm | R | Modelos de regresión habituales precompilados en Stan |
+| PyMC (Abril-Pla et al., 2023) | Python | Modelos arbitrarios; NUTS y otros muestreadores; inferencia variacional |
+| Bambi | Python | Fórmulas de modelos mixtos sobre PyMC |
+| JAGS (Plummer, 2003) | Lenguaje BUGS, desde R | Gibbs y Metropolis; muy usado en ecología |
+| ArviZ (Kumar et al., 2019) | Python | Diagnósticos ($\hat R$, ESS), gráficos y comparación de modelos (LOO, WAIC) |
+| BayesFactor | R | Factores de Bayes por defecto para t, ANOVA, regresión, tablas de contingencia |
+| bayestestR (Makowski et al., 2019) | R | Resúmenes: HDI, ROPE, probabilidad de dirección |
+| JASP | Interfaz gráfica | Versiones bayesianas de los tests clásicos con priors por defecto |
+
+</div>
+
+Para reportar un análisis bayesiano, las *Bayesian Analysis Reporting Guidelines* (BARG) de Kruschke (2021) piden justificar el modelo y el prior, informar de los diagnósticos de MCMC, presentar la posterior con intervalos y, si se usan, los factores de Bayes con su prior, e incluir análisis de sensibilidad (ver [cómo reportar](/conceptos/como-reportar/)).
+
+## Código
+
+<Codigo titulo="Posterior beta-binomial, factor de Bayes, ROPE y Metropolis">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy arviz
+import numpy as np
+from scipy import stats, special, optimize
+
+n, k = 20, 14
+
+def resumen(a0, b0):
+    a, b = a0 + k, b0 + n - k
+    post = stats.beta(a, b)
+    eti = post.ppf([0.025, 0.975])
+    # HDI: el intervalo más corto con probabilidad 0.95
+    ancho = lambda lo: post.ppf(lo + 0.95) - post.ppf(lo)
+    lo = optimize.minimize_scalar(ancho, bounds=(0, 0.05), method="bounded").x
+    hdi = post.ppf([lo, lo + 0.95])
+    # Factor de Bayes: H1 p ~ Beta(a0, b0) frente a H0 p = 0.5
+    bf10 = np.exp(special.betaln(a, b) - special.betaln(a0, b0) - n * np.log(0.5))
+    print(f"Beta({a0},{b0}) -> Beta({a},{b}): media {post.mean():.3f}",
+          "ETI", eti.round(3), "HDI", hdi.round(3),
+          f"P(p>0.5) {post.sf(0.5):.3f}",
+          f"ROPE {post.cdf(0.55) - post.cdf(0.45):.3f}", f"BF10 {bf10:.2f}")
+
+for prior in [(1, 1), (0.5, 0.5), (10, 10)]:
+    resumen(*prior)
+# Beta(1,1)  -> Beta(15,7):   media 0.682 ETI [0.478 0.854] HDI [0.491 0.864] P 0.961 ROPE 0.083 BF10 1.29
+# Beta(0.5,0.5) -> Beta(14.5,6.5): media 0.690 ETI [0.483 0.864] ... P 0.965 BF10 0.91
+# Beta(10,10) -> Beta(24,16): media 0.600 ETI [0.446 0.744] ... P 0.900 BF10 1.61
+
+# Metropolis con 4 cadenas
+rng = np.random.default_rng(1)
+def logpost(p):                      # prior uniforme
+    return -np.inf if not 0 < p < 1 else k * np.log(p) + (n - k) * np.log(1 - p)
+
+def cadena(inicio, iteraciones=5000, paso=0.1):
+    x, lp = inicio, logpost(inicio)
+    salida, aceptadas = np.empty(iteraciones), 0
+    for i in range(iteraciones):
+        y = x + rng.normal(0, paso)
+        ly = logpost(y)
+        if np.log(rng.uniform()) < ly - lp:
+            x, lp = y, ly
+            aceptadas += 1
+        salida[i] = x
+    return salida, aceptadas / iteraciones
+
+cadenas = []
+for ini in [0.1, 0.4, 0.6, 0.9]:
+    c, tasa = cadena(ini)
+    cadenas.append(c[1000:])          # descartar el calentamiento
+    print("aceptación", round(tasa, 2))   # ~0.70
+cadenas = np.array(cadenas)
+print(cadenas.mean(), np.quantile(cadenas, [0.025, 0.975]))   # 0.680 [0.477 0.851]
+
+import arviz as az
+print(az.rhat(cadenas), az.ess(cadenas))   # R-hat ~1.001, ESS bulk ~1700
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+n <- 20; k <- 14
+resumen <- function(a0, b0) {
+  a <- a0 + k; b <- b0 + n - k
+  eti  <- qbeta(c(0.025, 0.975), a, b)
+  bf10 <- exp(lbeta(a, b) - lbeta(a0, b0) - n * log(0.5))
+  c(media = a / (a + b), eti_inf = eti[1], eti_sup = eti[2],
+    p_mayor_05 = pbeta(0.5, a, b, lower.tail = FALSE),
+    rope = pbeta(0.55, a, b) - pbeta(0.45, a, b), BF10 = bf10)
+}
+round(rbind(uniforme  = resumen(1, 1),
+            jeffreys  = resumen(0.5, 0.5),
+            esceptico = resumen(10, 10)), 3)
+# uniforme: 0.682 0.478 0.854 0.961 0.083 1.288
+
+# HDI con bayestestR a partir de muestras
+# install.packages("bayestestR")
+library(bayestestR)
+hdi(rbeta(1e6, 15, 7), ci = 0.95)          # ~[0.49, 0.86]
+
+# Modelo equivalente en brms (Stan), con diagnósticos
+# install.packages("brms")
+# library(brms)
+# d <- data.frame(exitos = 14, n = 20)
+# m <- brm(exitos | trials(n) ~ 1, family = binomial, data = d,
+#          prior = prior(normal(0, 1.5), class = Intercept),
+#          chains = 4, iter = 2000, seed = 1)
+# summary(m)            # Rhat y Bulk_ESS / Tail_ESS por parámetro
+# pp_check(m)           # comprobación predictiva posterior
+```
+
+</Fragment>
+</Codigo>
+
+## Referencias
+
+- Abril-Pla, O., Andreani, V., Carroll, C., et al. (2023). PyMC: A modern, and comprehensive probabilistic programming framework in Python. *PeerJ Computer Science*, 9, e1516.
+- Bayes, T. (1763). An essay towards solving a problem in the doctrine of chances. *Philosophical Transactions of the Royal Society of London*, 53, 370–418.
+- Bernardo, J. M. (1979). Reference posterior distributions for Bayesian inference. *Journal of the Royal Statistical Society, Series B*, 41(2), 113–147.
+- Bürkner, P.-C. (2017). brms: An R package for Bayesian multilevel models using Stan. *Journal of Statistical Software*, 80(1), 1–28.
+- Carpenter, B., Gelman, A., Hoffman, M. D., et al. (2017). Stan: A probabilistic programming language. *Journal of Statistical Software*, 76(1), 1–32.
+- Duane, S., Kennedy, A. D., Pendleton, B. J. y Roweth, D. (1987). Hybrid Monte Carlo. *Physics Letters B*, 195(2), 216–222.
+- Gabry, J., Simpson, D., Vehtari, A., Betancourt, M. y Gelman, A. (2019). Visualization in Bayesian workflow. *Journal of the Royal Statistical Society, Series A*, 182(2), 389–402.
+- Gelfand, A. E. y Smith, A. F. M. (1990). Sampling-based approaches to calculating marginal densities. *Journal of the American Statistical Association*, 85(410), 398–409.
+- Gelman, A. (2006). Prior distributions for variance parameters in hierarchical models. *Bayesian Analysis*, 1(3), 515–534.
+- Gelman, A., Carlin, J. B., Stern, H. S., Dunson, D. B., Vehtari, A. y Rubin, D. B. (2013). *Bayesian Data Analysis* (3.ª ed.). Chapman & Hall/CRC.
+- Gelman, A., Jakulin, A., Pittau, M. G. y Su, Y.-S. (2008). A weakly informative default prior distribution for logistic and other regression models. *The Annals of Applied Statistics*, 2(4), 1360–1383.
+- Gelman, A. y Rubin, D. B. (1992). Inference from iterative simulation using multiple sequences. *Statistical Science*, 7(4), 457–472.
+- Geman, S. y Geman, D. (1984). Stochastic relaxation, Gibbs distributions, and the Bayesian restoration of images. *IEEE Transactions on Pattern Analysis and Machine Intelligence*, 6(6), 721–741.
+- Hastings, W. K. (1970). Monte Carlo sampling methods using Markov chains and their applications. *Biometrika*, 57(1), 97–109.
+- Hoffman, M. D. y Gelman, A. (2014). The No-U-Turn Sampler: Adaptively setting path lengths in Hamiltonian Monte Carlo. *Journal of Machine Learning Research*, 15, 1593–1623.
+- Jeffreys, H. (1939). *Theory of Probability*. Oxford University Press (3.ª ed., 1961).
+- Jeffreys, H. (1946). An invariant form for the prior probability in estimation problems. *Proceedings of the Royal Society of London, Series A*, 186(1007), 453–461.
+- Kass, R. E. y Raftery, A. E. (1995). Bayes factors. *Journal of the American Statistical Association*, 90(430), 773–795.
+- Kruschke, J. K. (2015). *Doing Bayesian Data Analysis: A Tutorial with R, JAGS, and Stan* (2.ª ed.). Academic Press.
+- Kruschke, J. K. (2018). Rejecting or accepting parameter values in Bayesian estimation. *Advances in Methods and Practices in Psychological Science*, 1(2), 270–280.
+- Kruschke, J. K. (2021). Bayesian analysis reporting guidelines. *Nature Human Behaviour*, 5, 1282–1291.
+- Kumar, R., Carroll, C., Hartikainen, A. y Martin, O. (2019). ArviZ a unified library for exploratory analysis of Bayesian models in Python. *Journal of Open Source Software*, 4(33), 1143.
+- Lee, M. D. y Wagenmakers, E.-J. (2013). *Bayesian Cognitive Modeling: A Practical Course*. Cambridge University Press.
+- Lewandowski, D., Kurowicka, D. y Joe, H. (2009). Generating random correlation matrices based on vines and extended onion method. *Journal of Multivariate Analysis*, 100(9), 1989–2001.
+- Lindley, D. V. (1957). A statistical paradox. *Biometrika*, 44(1/2), 187–192.
+- Makowski, D., Ben-Shachar, M. S. y Lüdecke, D. (2019). bayestestR: Describing effects and their uncertainty, existence and significance within the Bayesian framework. *Journal of Open Source Software*, 4(40), 1541.
+- McElreath, R. (2020). *Statistical Rethinking: A Bayesian Course with Examples in R and Stan* (2.ª ed.). Chapman & Hall/CRC.
+- Metropolis, N., Rosenbluth, A. W., Rosenbluth, M. N., Teller, A. H. y Teller, E. (1953). Equation of state calculations by fast computing machines. *The Journal of Chemical Physics*, 21(6), 1087–1092.
+- Neal, R. M. (2011). MCMC using Hamiltonian dynamics. En S. Brooks, A. Gelman, G. Jones y X.-L. Meng (Eds.), *Handbook of Markov Chain Monte Carlo* (pp. 113–162). Chapman & Hall/CRC.
+- Plummer, M. (2003). JAGS: A program for analysis of Bayesian graphical models using Gibbs sampling. *Proceedings of the 3rd International Workshop on Distributed Statistical Computing (DSC 2003)*, Viena.
+- Rouder, J. N., Speckman, P. L., Sun, D., Morey, R. D. y Iverson, G. (2009). Bayesian t tests for accepting and rejecting the null hypothesis. *Psychonomic Bulletin & Review*, 16(2), 225–237.
+- Savage, L. J. (1954). *The Foundations of Statistics*. Wiley.
+- Schönbrodt, F. D. y Wagenmakers, E.-J. (2018). Bayes factor design analysis: Planning for compelling evidence. *Psychonomic Bulletin & Review*, 25(1), 128–142.
+- Vehtari, A., Gelman, A., Simpson, D., Carpenter, B. y Bürkner, P.-C. (2021). Rank-normalization, folding, and localization: An improved R̂ for assessing convergence of MCMC. *Bayesian Analysis*, 16(2), 667–718.

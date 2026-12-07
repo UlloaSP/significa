@@ -1,0 +1,550 @@
+---
+titulo: "Test de Egger y métodos para el sesgo de publicación: embudo, Begg-Mazumdar, trim-and-fill, PET-PEESE y modelos de selección"
+corto: "Egger (sesgo de publicación)"
+alias: ["Egger's regression test", "funnel plot asymmetry test", "test de asimetría del embudo", "small-study effects", "Begg and Mazumdar rank correlation test", "trim and fill"]
+familia: diagnostico
+orden: 30
+tipo: diagnóstico
+anio: 1997
+autores: "Matthias Egger, George Davey Smith, Martin Schneider y Christoph Minder (1997); Colin Begg y Madhuchhanda Mazumdar (1994); Sue Duval y Richard Tweedie (2000)"
+pregunta: "¿Muestran los estudios pequeños de un metaanálisis efectos sistemáticamente distintos de los grandes, como cabría esperar si hubiera sesgo de publicación?"
+resumen: "El test de Egger contrasta la asimetría del gráfico de embudo mediante una regresión del efecto estandarizado sobre la precisión. Detecta efectos de estudios pequeños, no sesgo de publicación como tal: la asimetría tiene varias causas posibles, el test tiene poca potencia con menos de 10 estudios y los métodos de corrección (trim-and-fill, PET-PEESE, modelos de selección) dan resultados muy dispares."
+respuesta: "Un tamaño del efecto por estudio (log OR, log RR, diferencia de medias, g de Hedges, z de Fisher…) con su error típico"
+escala: [efectos]
+predictor: "Error típico o precisión (1/ET) de cada estudio"
+diseno: "Metaanálisis con al menos unos 10 estudios independientes de tamaños variados"
+uso: 4
+usoNota: "Es el test de asimetría más usado en metaanálisis de medicina y psicología; las guías Cochrane desaconsejan aplicarlo con menos de 10 estudios, algo que muchos metaanálisis ignoran."
+requisitos:
+  - texto: "Al menos unos 10 estudios"
+    critico: true
+    comprobar: "Contar k. Con menos, el test casi nunca detecta asimetría aunque exista."
+    siFalla: "Inspeccionar el embudo de forma descriptiva y discutir el riesgo de sesgo sin contraste formal; análisis de sensibilidad a la selección."
+  - texto: "Estudios de tamaños (errores típicos) suficientemente distintos"
+    critico: true
+    comprobar: "Rango de los errores típicos en el embudo; si todos son parecidos, la regresión no tiene apoyo."
+    siFalla: "No aplicar el test; la asimetría no es evaluable."
+  - texto: "Estudios independientes"
+    critico: true
+    comprobar: "Por diseño de la revisión: un tamaño del efecto por estudio o dependencia modelada."
+    siFalla: "Variantes multinivel de Egger (ET como moderador en rma.mv) con errores típicos robustos."
+  - texto: "Error típico no ligado artificialmente al tamaño del efecto"
+    critico: true
+    comprobar: "Métrica: en g de Hedges, log OR y otras, el ET estimado depende del propio efecto y crea asimetría espuria."
+    siFalla: "Diferencia de medias estandarizada: usar sqrt(1/n1 + 1/n2) como predictor (Pustejovsky y Rodgers, 2019). Desenlaces binarios: tests de Peters o de Harbord."
+  - texto: "Heterogeneidad moderada y no asociada al tamaño del estudio"
+    critico: false
+    comprobar: "Q, I², τ y el intervalo de predicción; moderadores que difieran entre estudios grandes y pequeños."
+    siFalla: "Incluir moderadores junto al ET (Egger como metarregresión); interpretar la asimetría como posible heterogeneidad."
+  - texto: "Relación lineal entre efecto y error típico (o varianza)"
+    critico: false
+    comprobar: "Gráfico de Egger o de embudo; comparar PET (lineal en el ET) con PEESE (lineal en la varianza)."
+    siFalla: "Modelos de selección, que no suponen una forma funcional para la relación efecto-ET."
+  - texto: "Distribución de muestreo aproximadamente normal de cada efecto"
+    critico: false
+    comprobar: "Escalas logarítmicas para cocientes, z de Fisher para correlaciones, estudios no demasiado pequeños."
+    siFalla: "Cambiar de métrica o usar los tests específicos para desenlaces binarios."
+efecto: "Intersección de Egger (sesgo, en unidades de efecto estandarizado) con IC; τ de Kendall en Begg-Mazumdar; número de estudios imputados k0 y efecto ajustado en trim-and-fill; estimaciones PET y PEESE"
+alternativas: ["heterogeneidad-q", "kendall", "regresion-lineal", "factor-bayes"]
+graficas: ["Dispersion", "DistribucionNula", "Forest"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const efecto = [0.12, 0.30, 0.02, 0.33, 0.15, 0.58, 0.36, 0.72, 0.31, 0.88];
+export const precision = [12.5, 10, 8.333, 7.143, 5.556, 5, 4, 3.571, 3.03, 2.632];
+export const estandarizado = [1.5, 3, 0.167, 2.357, 0.833, 2.9, 1.44, 2.571, 0.939, 2.316];
+export const embudoX = [0.12, 0.30, 0.02, 0.33, 0.15, 0.58, 0.36, 0.72, 0.31, 0.88, 0.004, -0.216, -0.356, -0.516];
+export const embudoY = [12.5, 10, 8.333, 7.143, 5.556, 5, 4, 3.571, 3.03, 2.632, 4, 5, 3.571, 2.632];
+export const embudoG = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1];
+
+## Qué pregunta responde
+
+Un metaanálisis solo puede combinar los estudios que encuentra. Si los resultados estadísticamente significativos o favorables tienen más probabilidad de publicarse, de publicarse antes o en revistas más visibles, o si dentro de cada estudio se informan con preferencia los desenlaces significativos, la muestra de estudios disponible está sesgada y el efecto combinado sobrestima el verdadero. Es el **sesgo de publicación**, una de las causas de la [crisis de replicación](/conceptos/crisis-replicacion/).
+
+El sesgo deja una huella. Los estudios pequeños tienen errores típicos (ET) grandes y solo alcanzan la significación si su efecto observado es grande; los grandes son significativos incluso con efectos modestos. Si los pequeños con resultados nulos quedan en el cajón, los que se publican muestran efectos mayores que los grandes. Esa asociación entre tamaño del estudio y magnitud del efecto se llama **efecto de estudios pequeños** y se ve como asimetría en el **gráfico de embudo**.
+
+El test de Egger contrasta si esa asimetría es mayor de lo esperable por azar. Esta página cubre también el gráfico de embudo, el test de Begg-Mazumdar y los métodos que intentan corregir la estimación: trim-and-fill, PET-PEESE y modelos de selección.
+
+Ejemplos de uso:
+
+- En **medicina**, casi toda revisión Cochrane con 10 estudios o más presenta un embudo y un test de asimetría para cada desenlace principal.
+- En **psicología social**, los metaanálisis de efectos muy debatidos (agotamiento del ego, priming) se reanalizaron con PET-PEESE y modelos de selección, con estimaciones corregidas mucho menores o nulas.
+- En **economía**, la metarregresión FAT-PET (el test de Egger y su intersección) se usa para estimar elasticidades y efectos del salario mínimo corregidos por selección.
+- En **ecología y ciencias ambientales**, se aplica a metaanálisis de efectos de tratamientos experimentales con cientos de estimaciones.
+
+## Gráficas habituales
+
+El caso de esta página (datos simulados) es el metaanálisis de la página de [heterogeneidad](/tests/heterogeneidad-q/): 10 ensayos en trasplante hepático que comparan la inducción con basiliximab y tacrolimus diferido o a dosis reducida frente al tacrolimus a dosis estándar. Cada ensayo aporta la g de Hedges de la función renal a los 12 meses (positiva = mejor con basiliximab) y su error típico (ET); los ensayos grandes tienen ET pequeño, es decir, precisión 1/ET alta.
+
+<Galeria>
+
+<Dispersion titulo="Gráfico de embudo con los ensayos imputados por trim-and-fill" x={embudoX} y={embudoY} grupos={embudoG} nombresGrupos={["Observados", "Imputados (trim-and-fill)"]} ajuste={false} etiquetaX="g de Hedges (función renal)" etiquetaY="Precisión (1/ET)" pie="Cada punto es un ensayo: efecto en horizontal y precisión en vertical (arriba, los grandes). Sin sesgo, la nube es un embudo invertido y simétrico alrededor del efecto combinado. Qué mirar: si falta una esquina inferior. Aquí los ensayos poco precisos se concentran a la derecha (efectos grandes) y el método trim-and-fill, que rellena el embudo por simetría, imputa cuatro a la izquierda. El formato habitual pone el ET en el eje vertical invertido y añade líneas a ±1.96 ET; con contornos de significación (Peters et al., 2008) se ve si los huecos caen en zonas no significativas." simulado={true} />
+
+<Dispersion titulo="Regresión de Egger: efecto estandarizado frente a precisión" x={precision} y={estandarizado} etiquetaX="Precisión (1/ET)" etiquetaY="Efecto estandarizado (y/ET)" pie="Cada punto es un ensayo: su efecto dividido por su ET (una puntuación z) frente a su precisión. Sin asimetría, la recta pasaría cerca del origen con pendiente igual al efecto combinado. Qué mirar: la recta prolongada hasta precisión 0 corta el eje vertical en 1.89 (la intersección de Egger, que el test contrasta) y su pendiente es casi nula (−0.01, la estimación PET). Puntos muy alejados a la izquierda pueden dominar la intersección." simulado={true} />
+
+<DistribucionNula titulo="Test de Egger: t con 8 gl bajo H₀" dist="t" gl={8} observado={2.618} etiquetaX="t de la intersección" pie="Si el embudo fuera simétrico, el cociente entre la intersección y su ET seguiría esta t con 8 gl (10 ensayos menos 2 parámetros). El valor observado t = 2.62 deja un área bilateral de 0.031. Qué mirar: con 10 ensayos el test tiene poca potencia, y un valor significativo indica asimetría, no necesariamente sesgo de publicación." />
+
+<Forest titulo="Efecto combinado según el método de ajuste por sesgo" etiquetaX="g de Hedges con IC 95 %" filas={[
+  { etiqueta: "Efecto común", est: 0.230, li: 0.141, ls: 0.320 },
+  { etiqueta: "Trim-and-fill (k0 = 4)", est: 0.187, li: 0.043, ls: 0.332 },
+  { etiqueta: "PEESE", est: 0.131, li: -0.011, ls: 0.272 },
+  { etiqueta: "PET", est: -0.014, li: -0.255, ls: 0.227 },
+  { etiqueta: "Efectos aleatorios (REML, HKSJ)", est: 0.276, li: 0.117, ls: 0.436, resumen: true }
+]} pie="Cada fila es una estimación del efecto medio del basiliximab sobre la función renal bajo un supuesto distinto sobre los ensayos ausentes; el rombo es el análisis principal sin ajustar. Qué mirar: si las estimaciones ajustadas coinciden con la principal (resultado robusto) o se dispersan hacia el cero, como aquí. La dispersión no dice qué método es el correcto; dice cuánto depende la conclusión del supuesto." simulado={true} />
+
+</Galeria>
+
+## Origen e historia
+
+El **gráfico de embudo** lo popularizaron Richard Light y David Pillemer en *Summing Up* (1984): si se representa el efecto de cada estudio frente a su tamaño, los estudios grandes se agrupan cerca del efecto verdadero y los pequeños se dispersan más, y la nube toma forma de embudo invertido. Un embudo al que le falta una esquina sugiere estudios ausentes.
+
+Colin Begg y Madhuchhanda Mazumdar (1994, *Biometrics*) propusieron el primer contraste formal: una correlación de rangos de Kendall entre los efectos estandarizados y sus varianzas. Tres años después, Matthias Egger, George Davey Smith, Martin Schneider y Christoph Minder publicaron en el *BMJ* (1997) un test de regresión más potente y lo aplicaron a metaanálisis cuyos resultados habían sido contradichos por grandes ensayos posteriores. Es hoy uno de los artículos más citados de la metodología médica.
+
+Sue Duval y Richard Tweedie (2000, *Biometrics* y *JASA*) propusieron **trim-and-fill**, un método no paramétrico para estimar cuántos estudios faltan y "rellenar" el embudo. En economía, T. D. Stanley desarrolló a lo largo de los años 2000 la metarregresión FAT-PET, que culminó en **PET-PEESE** (Stanley y Doucouliagos, 2014). Los **modelos de selección**, que modelan explícitamente la probabilidad de publicación en función del valor p, tienen raíces anteriores (Hedges, 1984; Iyengar y Greenhouse, 1988) y tomaron su forma más usada con Vevea y Hedges (1995).
+
+Las críticas llegaron pronto. Sterne et al. (2000) mostraron la baja potencia de los tests con pocos estudios, Terrin et al. (2003) y Lau et al. (2006) que la heterogeneidad produce asimetría sin sesgo alguno, y Peters et al. (2006) y Harbord et al. (2006) que el test de Egger tiene un error tipo I inflado con odds ratios. Las recomendaciones de Sterne et al. (2011) en el *BMJ* fijaron la práctica actual: no aplicar el test con menos de 10 estudios y no interpretar la asimetría como prueba de sesgo de publicación.
+
+## Intuición
+
+Sin sesgo ni heterogeneidad, cada efecto observado es $y_i = \theta + \varepsilon_i$ con $\varepsilon_i \sim N(0, \mathrm{ET}_i^2)$. Si se divide por el ET:
+
+$$
+\frac{y_i}{\mathrm{ET}_i} = \theta \cdot \frac{1}{\mathrm{ET}_i} + \frac{\varepsilon_i}{\mathrm{ET}_i}
+$$
+
+El efecto estandarizado (la "puntuación z" del estudio) es proporcional a la precisión, con un error de varianza 1. Representado frente a la precisión, los puntos caen alrededor de una recta **que pasa por el origen** y cuya pendiente es θ: un estudio de precisión casi nula tendría un z casi nulo.
+
+Si los estudios pequeños (poco precisos, a la izquierda) se han publicado solo cuando su z era grande, la parte izquierda de la nube sube y la recta ajustada corta el eje vertical por encima de cero. La **intersección** de la regresión mide la asimetría, y el test de Egger contrasta si es distinta de cero.
+
+<Nota tipo="idea">
+El test de Egger no busca estudios ausentes: busca una asociación entre precisión y efecto. Esa asociación aparece con el sesgo de publicación, pero también cuando los estudios pequeños son metodológicamente peores, se hicieron en poblaciones de más riesgo o aplicaron intervenciones más intensas. Detecta **efectos de estudios pequeños**, cualquiera que sea su causa.
+</Nota>
+
+## Hipótesis
+
+Modelo de Egger:
+
+$$
+\frac{y_i}{\mathrm{ET}_i} = \beta_0 + \beta_1 \frac{1}{\mathrm{ET}_i} + e_i
+$$
+
+- $H_0: \beta_0 = 0$ (embudo simétrico, sin efecto de estudios pequeños).
+- $H_1: \beta_0 \neq 0$ (asimetría). Las unilaterales $\beta_0 > 0$ o $\beta_0 < 0$ se usan si la dirección del sesgo esperado está fijada de antemano (por ejemplo, si los efectos favorables al tratamiento son positivos).
+
+Egger et al. (1997) usaron α = 0.10, por la baja potencia del test.
+
+Begg-Mazumdar: $H_0$, el τ de Kendall entre efectos estandarizados y varianzas es 0, frente a $H_1$, τ ≠ 0.
+
+## Estadístico de contraste
+
+### Test de regresión de Egger
+
+Se ajusta por mínimos cuadrados ordinarios la regresión del efecto estandarizado $z_i = y_i / \mathrm{ET}_i$ sobre la precisión $x_i = 1/\mathrm{ET}_i$. Con $\bar x$, $\bar z$, $S_{xx} = \sum (x_i - \bar x)^2$ y $S_{xz} = \sum (x_i - \bar x)(z_i - \bar z)$:
+
+$$
+\hat\beta_1 = \frac{S_{xz}}{S_{xx}}, \qquad \hat\beta_0 = \bar z - \hat\beta_1 \bar x, \qquad s^2 = \frac{1}{k-2}\sum \left(z_i - \hat\beta_0 - \hat\beta_1 x_i\right)^2
+$$
+
+$$
+\mathrm{ET}(\hat\beta_0) = s\,\sqrt{\frac{1}{k} + \frac{\bar x^2}{S_{xx}}}, \qquad t = \frac{\hat\beta_0}{\mathrm{ET}(\hat\beta_0)} \;\overset{H_0}{\sim}\; t_{k-2}
+$$
+
+La t de Student con k − 2 [grados de libertad](/conceptos/grados-libertad/) (se estiman dos coeficientes) es exacta si los errores son normales con varianza constante. El modelo estima $s^2$ en lugar de fijarlo en 1; así absorbe la heterogeneidad como un factor multiplicativo de las varianzas.
+
+**Forma equivalente.** Multiplicando el modelo por $\mathrm{ET}_i$:
+
+$$
+y_i = \beta_1 + \beta_0\, \mathrm{ET}_i + \mathrm{ET}_i\, e_i
+$$
+
+es una regresión ponderada (pesos $1/\mathrm{ET}_i^2$) del efecto sobre su ET. Los papeles se intercambian: la **pendiente** sobre el ET es la intersección de Egger (y su t es idéntico), y la **intersección** $\beta_1$ es el efecto previsto para un estudio de ET nulo, es decir, infinitamente grande. Así lo implementa `metafor::regtest(model = "lm")`, y es el punto de partida de PET.
+
+**Variante de efectos aleatorios.** `regtest()` aplicado a un modelo `rma` ajusta por defecto una metarregresión de efectos mixtos con el ET como moderador, donde la heterogeneidad es aditiva (τ²) y el contraste usa la normal. Da resultados parecidos, no idénticos.
+
+### Test de Begg-Mazumdar
+
+Se estandariza cada efecto respecto a la estimación de efecto común $\hat\theta$, usando la varianza de la diferencia:
+
+$$
+v_i^* = v_i - \frac{1}{\sum_j w_j}, \qquad y_i^* = \frac{y_i - \hat\theta}{\sqrt{v_i^*}}, \qquad w_j = \frac{1}{v_j}
+$$
+
+y se calcula el [τ de Kendall](/tests/kendall/) entre $y_i^*$ y $v_i$. Con $C$ pares concordantes y $D$ discordantes entre los $k(k-1)/2$ posibles:
+
+$$
+\tau = \frac{C - D}{k(k-1)/2}, \qquad z = \frac{C - D}{\sqrt{k(k-1)(2k+5)/18}} \;\overset{H_0}{\approx}\; N(0,1)
+$$
+
+Con k pequeño y sin empates puede usarse la distribución exacta de τ. Es un test no paramétrico: no supone linealidad, pero tiene menos potencia que Egger.
+
+### Trim-and-fill
+
+Supone que la asimetría se debe a que faltan los $k_0$ estudios más extremos de un lado y que, sin ellos, el embudo sería simétrico. Con los estudios ordenados y suponiendo que faltan en el lado izquierdo:
+
+1. Se estima el centro $\hat\mu$ con todos los estudios.
+2. Se calculan las desviaciones $d_i = y_i - \hat\mu$ de los $k$ estudios, se ordenan sus valores absolutos y se suma el rango de las desviaciones positivas: $T_n$.
+3. El estimador $L_0$ de Duval y Tweedie es
+
+$$
+L_0 = \frac{4T_n - k(k+1)}{2k - 1}
+$$
+
+y $k_0 = \max(0, \text{redondeo}(L_0))$.
+4. Se recortan los $k_0$ estudios con mayor $y_i$, se reestima $\hat\mu$ con los restantes y se vuelve al paso 2 hasta que $k_0$ no cambia.
+5. Se "rellenan" $k_0$ estudios especulares, $2\hat\mu - y_i$ con la misma varianza que los recortados, y se reestima el efecto con los $k + k_0$ estudios.
+
+Hay un estimador alternativo, $R_0$, basado en la longitud de la racha final de rangos positivos. El método produce una estimación ajustada, no un contraste con error tipo I controlado.
+
+### PET y PEESE
+
+PET (*precision-effect test*) es la regresión ponderada de la forma equivalente de Egger; su intersección estima el efecto libre de sesgo de estudios pequeños:
+
+$$
+\text{PET:}\quad y_i = \beta_0 + \beta_1 \mathrm{ET}_i + e_i, \qquad \text{PEESE:}\quad y_i = \beta_0 + \beta_1 \mathrm{ET}_i^2 + e_i
+$$
+
+ambas con pesos $1/\mathrm{ET}_i^2$. PEESE (*precision-effect estimate with standard error*) usa la varianza en lugar del ET porque, si hay un efecto real, la selección afecta sobre todo a los estudios menos precisos y la relación es curva. Stanley y Doucouliagos (2014) proponen un procedimiento condicional: si el contraste de $\beta_0 = 0$ en PET no rechaza, se informa la estimación PET; si rechaza, la de PEESE.
+
+### Modelos de selección
+
+Modelan dos procesos: cómo se generan los efectos (habitualmente un modelo de efectos aleatorios) y la probabilidad de que un estudio se publique según su [valor p](/conceptos/valor-p/), mediante una función de pesos $w(p)$. El modelo de tres parámetros (3PSM) usa un único punto de corte en $p = 0.025$ unilateral: estima μ, τ² y la probabilidad relativa de publicación de los resultados no significativos. Se ajusta por máxima [verosimilitud](/conceptos/verosimilitud/) (Vevea y Hedges, 1995). Copas y Shi (2000) proponen un modelo de selección que se usa como análisis de sensibilidad, sin estimar la intensidad de la selección.
+
+## Requisitos y supuestos en detalle
+
+**Número de estudios.** Con menos de 10 estudios la potencia del test es tan baja que un resultado no significativo no informa de nada, y uno significativo puede deberse a uno o dos estudios influyentes. Sterne et al. (2011) recomiendan no aplicar ningún test de asimetría por debajo de ese umbral.
+
+**Variedad de tamaños.** Si todos los estudios tienen un ET parecido, la precisión apenas varía y la regresión se apoya en un rango mínimo de $1/\mathrm{ET}$: la intersección queda a una distancia enorme de los datos y su ET se dispara.
+
+**Independencia.** Varios efectos del mismo estudio comparten ET y sesgo; tratarlos como independientes infla la evidencia de asimetría.
+
+**ET no ligado al efecto.** Es el supuesto que más se incumple sin saberlo. En la g de Hedges, la varianza estimada es aproximadamente $(n_1 + n_2)/(n_1 n_2) + g^2/(2(n_1 + n_2))$: un g mayor genera un ET mayor por pura construcción, de modo que el embudo es asimétrico aunque no haya sesgo y el test de Egger rechaza con más frecuencia de lo nominal (Pustejovsky y Rodgers, 2019). Con el log OR ocurre algo parecido, sobre todo con eventos frecuentes y efectos grandes (Peters et al., 2006; Harbord et al., 2006).
+
+**Heterogeneidad.** Si los estudios pequeños difieren sistemáticamente de los grandes (población de más riesgo, intervención más intensa, seguimiento más corto), el efecto verdadero cambia con el tamaño y el embudo es asimétrico sin sesgo de publicación. Con heterogeneidad grande, además, el embudo pierde su forma y todos los métodos funcionan peor. Revisa antes la [heterogeneidad](/tests/heterogeneidad-q/).
+
+**Linealidad.** El test de Egger y PET suponen que el sesgo crece linealmente con el ET. Si la selección actúa sobre el valor p, la relación real es no lineal, y PET subestima el efecto cuando este no es nulo, motivo por el que existe PEESE.
+
+## Cómo comprobar los supuestos
+
+- **Gráfico de embudo** (efecto frente a ET o precisión) antes de cualquier test: muestra cuántos estudios hay, cuánto varía su tamaño y si la asimetría depende de uno o dos estudios.
+- **Embudo con contornos de significación** (Peters et al., 2008): sombrea las regiones donde los estudios serían significativos al 1 %, 5 % y 10 %. Si los estudios "ausentes" caen en las regiones no significativas, el sesgo de publicación es plausible; si caen en zonas significativas, la asimetría probablemente tenga otra causa.
+- **Gráfico de Egger** (efecto estandarizado frente a precisión): muestra la recta, su intersección y los puntos influyentes.
+- **Análisis de influencia**: repetir el test omitiendo cada estudio.
+- **Heterogeneidad**: Q, I², τ e intervalo de predicción; si es grande, conviene explorar moderadores antes de hablar de sesgo.
+- **Métrica**: para la diferencia de medias estandarizada, comprobar si el resultado cambia al usar $\sqrt{1/n_1 + 1/n_2}$ como predictor.
+
+<Nota tipo="cuidado">
+La inspección visual del embudo es muy poco fiable: Terrin, Schmid y Lau (2005) mostraron que investigadores experimentados no distinguían embudos con y sin sesgo mejor que el azar. Úsalo para describir y detectar problemas, no como prueba.
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+**Potencia.** Sterne, Gavaghan y Egger (2000) mostraron en simulaciones que, con sesgo moderado y 10 estudios, ningún test detecta la asimetría con potencia razonable; Egger es más potente que Begg-Mazumdar, cuya potencia es especialmente baja con pocos estudios. Un test no significativo no autoriza a decir "no hay sesgo de publicación".
+
+**Error tipo I.** El test de Egger rechaza con frecuencia mayor que α cuando el efecto es grande y la métrica liga ET y efecto (odds ratios, diferencias de medias estandarizadas) y cuando hay heterogeneidad. Alternativas:
+
+- **Peters et al. (2006)**: para desenlaces binarios, regresión ponderada del log OR sobre $1/n$, que no depende del efecto.
+- **Harbord, Egger y Sterne (2006)**: versión del test basada en la puntuación eficiente y su varianza, para odds ratios.
+- **Pustejovsky y Rodgers (2019)**: para la diferencia de medias estandarizada, usar $\sqrt{1/n_1 + 1/n_2}$ en lugar del ET estimado.
+
+**Corrección del efecto.** Ningún método funciona bien en todas las condiciones. La comparación por simulación de Carter, Schönbrodt, Gervais y Hilgard (2019) concluye que trim-and-fill corrige muy poco cuando hay sesgo, que PET-PEESE puede sobrecorregir y tiene mucha variabilidad con heterogeneidad o pocos estudios (lo que Stanley, 2017, también reconoce) y que el modelo de selección de tres parámetros se comporta razonablemente en bastantes escenarios, pero ninguno es fiable en todos. Su recomendación: aplicar varios métodos como análisis de sensibilidad y no confiar en uno solo. Terrin et al. (2003) mostraron que trim-and-fill, con heterogeneidad, "corrige" un sesgo inexistente.
+
+## Tamaño del efecto e intervalos
+
+- **Intersección de Egger $\hat\beta_0$.** Mide la asimetría en unidades de efecto estandarizado (z) para un estudio de precisión nula. No tiene valores de referencia universales; se informa con su IC y se interpreta junto al embudo.
+- **τ de Kendall** (Begg-Mazumdar): fuerza de la asociación de rangos entre efecto estandarizado y varianza, entre −1 y 1.
+- **$k_0$ y efecto ajustado** (trim-and-fill): cuántos estudios se estiman ausentes y cómo cambia el efecto combinado si se imputan.
+- **Estimaciones PET, PEESE y del modelo de selección**, con sus IC, como rango de efectos plausibles bajo distintas hipótesis de selección.
+
+Lo que se interpreta es la **discrepancia** entre el efecto sin ajustar y los ajustados. Si todos los métodos dan estimaciones parecidas, la conclusión es robusta al sesgo de publicación; si se dispersan entre cero y el efecto original, la evidencia depende de supuestos sobre la selección que los datos no pueden contrastar. Véase [tamaños del efecto](/conceptos/tamano-efecto/).
+
+## Potencia y tamaño muestral
+
+No hay fórmula cerrada útil: la potencia depende del número de estudios, de la dispersión de sus tamaños, de la heterogeneidad y del mecanismo de selección. Se estima por simulación:
+
+1. Genera k estudios con tamaños realistas (de ahí los ET) y efectos verdaderos $\theta_i \sim N(\mu, \tau^2)$.
+2. Simula efectos observados y aplica un mecanismo de selección, por ejemplo, publicar siempre los estudios significativos y solo una fracción de los demás.
+3. Aplica el test a los estudios "publicados" y cuenta la proporción de rechazos.
+
+El patrón general de las simulaciones publicadas (Sterne et al., 2000; Peters et al., 2006) es que la potencia es baja con 10 estudios, sube con el número de estudios y con la variedad de tamaños, y apenas depende del número total de participantes. Véase [potencia](/conceptos/potencia/).
+
+## Ejemplo resuelto
+
+Se usan los diez ensayos simulados de la página de [heterogeneidad](/tests/heterogeneidad-q/): inducción con basiliximab y tacrolimus diferido o reducido frente a tacrolimus estándar en trasplante hepático, con la g de Hedges de la función renal a los 12 meses (positiva = mejor con basiliximab) y su ET. El efecto medio de efectos aleatorios era 0.276 (IC HKSJ [0.117, 0.436]) y el de efecto común, 0.230.
+
+**Paso 1. Efecto estandarizado y precisión.**
+
+<div className="tabla-desplazable">
+
+| Estudio | $y_i$ | $\mathrm{ET}_i$ | $x_i = 1/\mathrm{ET}_i$ | $z_i = y_i/\mathrm{ET}_i$ |
+|---|---|---|---|---|
+| 1 | 0.12 | 0.08 | 12.500 | 1.500 |
+| 2 | 0.30 | 0.10 | 10.000 | 3.000 |
+| 3 | 0.02 | 0.12 | 8.333 | 0.167 |
+| 4 | 0.33 | 0.14 | 7.143 | 2.357 |
+| 5 | 0.15 | 0.18 | 5.556 | 0.833 |
+| 6 | 0.58 | 0.20 | 5.000 | 2.900 |
+| 7 | 0.36 | 0.25 | 4.000 | 1.440 |
+| 8 | 0.72 | 0.28 | 3.571 | 2.571 |
+| 9 | 0.31 | 0.33 | 3.030 | 0.939 |
+| 10 | 0.88 | 0.38 | 2.632 | 2.316 |
+
+</div>
+
+**Paso 2. Regresión de Egger.** $\bar x = 6.1765$, $\bar z = 1.8024$, $S_{xx} = 95.950$ y $S_{xz} = -1.3341$:
+
+$$
+\hat\beta_1 = \frac{-1.3341}{95.950} = -0.0139, \qquad \hat\beta_0 = 1.8024 - (-0.0139)(6.1765) = 1.888
+$$
+
+La suma de cuadrados residual es 8.365, así que $s^2 = 8.365/8 = 1.0457$ y $s = 1.0226$. Un $s^2$ cercano a 1 indica que la dispersión residual es la esperada por el error de muestreo.
+
+$$
+\mathrm{ET}(\hat\beta_0) = 1.0226\sqrt{\frac{1}{10} + \frac{6.1765^2}{95.950}} = 0.721, \qquad t = \frac{1.888}{0.721} = 2.618
+$$
+
+Con $t_{8,\,0.975} = 2.306$, el valor p bilateral es 0.031 y el IC 95 % de la intersección, $1.888 \pm 2.306 \times 0.721 = [0.225,\ 3.552]$. Se rechaza la simetría al 5 %: los estudios menos precisos muestran efectos mayores.
+
+La variante de efectos aleatorios (metarregresión REML con el ET como moderador) da $z = 2.50$, $p = 0.012$.
+
+**Paso 3. PET y PEESE.** En la forma equivalente, la intersección de la regresión ponderada de $y_i$ sobre $\mathrm{ET}_i$ es la pendiente de Egger: **PET = −0.014**, IC 95 % [−0.255, 0.227], $p = 0.90$. Como PET no rechaza $\beta_0 = 0$, la regla condicional se queda con PET. A título comparativo, PEESE da 0.131, IC 95 % [−0.011, 0.272].
+
+**Paso 4. Begg-Mazumdar.** Con $\hat\theta = 0.2304$ y $1/\sum w_j = 0.00209$, los efectos estandarizados $y_i^*$ son −1.682, 0.783, −1.896, 0.753, −0.462, 1.796, 0.527, 1.773, 0.244 y 1.722. De los 45 pares, 29 son concordantes y 16 discordantes:
+
+$$
+\tau = \frac{29 - 16}{45} = 0.289, \qquad z = \frac{13}{\sqrt{10 \cdot 9 \cdot 25 / 18}} = \frac{13}{11.18} = 1.163
+$$
+
+con $p = 0.245$ por la aproximación normal y $p = 0.291$ por la distribución exacta. Begg-Mazumdar no detecta la asimetría que sí detecta Egger, como cabe esperar de su menor potencia.
+
+**Paso 5. Trim-and-fill** (estimador $L_0$, estudios ausentes a la izquierda, REML en cada paso).
+
+<div className="tabla-desplazable">
+
+| Iteración | Estudios usados | Centro $\hat\mu$ | $T_n$ | $L_0$ | $k_0$ |
+|---|---|---|---|---|---|
+| 1 | 10 | 0.2763 | 37 | 2.000 | 2 |
+| 2 | 8 | 0.2242 | 43 | 3.263 | 3 |
+| 3 | 7 | 0.1901 | 45 | 3.684 | 4 |
+| 4 | 6 | 0.1822 | 46 | 3.895 | 4 |
+
+</div>
+
+En la primera iteración, $L_0 = (4 \times 37 - 110)/19 = 2.000$. El proceso converge en $k_0 = 4$: se imputan los reflejos de los cuatro estudios con mayor efecto (0.36, 0.58, 0.72 y 0.88) alrededor de 0.1822, es decir, 0.004, −0.216, −0.356 y −0.516, con los ET de los originales. El modelo REML con 14 estudios da **0.187**, IC 95 % [0.043, 0.332].
+
+**Interpretación.** Hay evidencia de efecto de estudios pequeños (Egger, $p = 0.031$). Las estimaciones ajustadas abarcan desde prácticamente cero (PET, −0.01) hasta 0.19 (trim-and-fill), frente a 0.28 sin ajustar. La conclusión honesta es que el efecto medio es sensible a supuestos sobre la selección que los datos no permiten contrastar. Antes de atribuir la asimetría al sesgo de publicación habría que descartar otras causas: si los ensayos pequeños retrasaron más el tacrolimus o redujeron más su dosis, o incluyeron receptores con peor función renal basal, la asimetría reflejaría heterogeneidad real. Diez estudios son, además, el mínimo recomendado.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: Egger, PET-PEESE, Begg y trim-and-fill">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy statsmodels
+import numpy as np
+from scipy import stats
+import statsmodels.api as sm
+
+# g de Hedges de la función renal a 12 meses (basiliximab frente a control) y su ET; 10 ensayos simulados
+yi = np.array([0.12, 0.30, 0.02, 0.33, 0.15, 0.58, 0.36, 0.72, 0.31, 0.88])
+sei = np.array([0.08, 0.10, 0.12, 0.14, 0.18, 0.20, 0.25, 0.28, 0.33, 0.38])
+vi = sei**2
+k = len(yi)
+
+# 1. Test de regresión de Egger: (y/ET) sobre (1/ET) por MCO; interesa la intersección
+egger = sm.OLS(yi / sei, sm.add_constant(1 / sei)).fit()
+b0, et0 = egger.params[0], egger.bse[0]
+print(f"Egger: b0 = {b0:.3f}, ET = {et0:.3f}, t({k-2}) = {egger.tvalues[0]:.3f}, "
+      f"p = {egger.pvalues[0]:.4f}, IC 95 % {np.round(egger.conf_int()[0], 3)}")
+# Egger: b0 = 1.888, ET = 0.721, t(8) = 2.618, p = 0.0308, IC 95 % [0.225 3.552]
+
+# 2. Forma equivalente (la de metafor::regtest(model = "lm")): y sobre ET, pesos 1/v
+wls = sm.WLS(yi, sm.add_constant(sei), weights=1 / vi).fit()
+print(f"Pendiente sobre ET = {wls.params[1]:.3f} (t = {wls.tvalues[1]:.3f}); "
+      f"intersección (PET) = {wls.params[0]:.3f}, IC {np.round(wls.conf_int()[0], 3)}")
+# Pendiente sobre ET = 1.888 (t = 2.618); intersección (PET) = -0.014, IC [-0.255  0.227]
+
+# 3. PEESE: y sobre la varianza, pesos 1/v
+peese = sm.WLS(yi, sm.add_constant(vi), weights=1 / vi).fit()
+print(f"PEESE = {peese.params[0]:.3f}, IC {np.round(peese.conf_int()[0], 3)}")
+# PEESE = 0.131, IC [-0.011  0.272]
+
+# 4. Begg-Mazumdar: tau de Kendall entre efectos estandarizados y varianzas
+w = 1 / vi
+mu_fe = np.sum(w * yi) / np.sum(w)
+v_estrella = vi - 1 / np.sum(w)
+y_estrella = (yi - mu_fe) / np.sqrt(v_estrella)
+tau, p_exacto = stats.kendalltau(y_estrella, vi)
+_, p_normal = stats.kendalltau(y_estrella, vi, method="asymptotic")
+print(f"Begg: tau = {tau:.3f}, p exacto = {p_exacto:.3f}, p normal = {p_normal:.3f}")
+# Begg: tau = 0.289, p exacto = 0.291, p normal = 0.245
+
+# 5. Trim-and-fill (estimador L0, lado izquierdo, REML en cada iteración)
+def reml(y, v):
+    t2 = 0.0
+    for _ in range(1000):
+        ws = 1 / (v + t2)
+        m = np.sum(ws * y) / np.sum(ws)
+        trP = np.sum(ws) - np.sum(ws**2) / np.sum(ws)
+        nuevo = max(0, t2 + (np.sum(ws**2 * (y - m) ** 2) - trP) / np.sum(ws**2))
+        if abs(nuevo - t2) < 1e-12:
+            break
+        t2 = nuevo
+    ws = 1 / (v + t2)
+    return np.sum(ws * y) / np.sum(ws), np.sqrt(1 / np.sum(ws)), t2
+
+orden = np.argsort(yi)
+y, v = yi[orden], vi[orden]
+k0 = 0
+while True:
+    centro = reml(y[: k - k0], v[: k - k0])[0]          # recorta los k0 mayores
+    d = y - centro
+    Tn = stats.rankdata(np.abs(d))[d > 0].sum()
+    L0 = (4 * Tn - k * (k + 1)) / (2 * k - 1)
+    nuevo = max(0, int(round(L0)))
+    print(f"  centro = {centro:.4f}, Tn = {Tn:.0f}, L0 = {L0:.3f} -> k0 = {nuevo}")
+    if nuevo == k0:
+        break
+    k0 = nuevo
+relleno = 2 * centro - y[k - k0 :]
+mu_tf, et_tf, _ = reml(np.r_[yi, relleno], np.r_[vi, v[k - k0 :]])
+print(f"k0 = {k0}; imputados = {np.round(relleno, 3)}; "
+      f"mu ajustada = {mu_tf:.3f} [{mu_tf - 1.96*et_tf:.3f}, {mu_tf + 1.96*et_tf:.3f}]")
+#   centro = 0.2763, Tn = 37, L0 = 2.000 -> k0 = 2
+#   centro = 0.2242, Tn = 43, L0 = 3.263 -> k0 = 3
+#   centro = 0.1901, Tn = 45, L0 = 3.684 -> k0 = 4
+#   centro = 0.1822, Tn = 46, L0 = 3.895 -> k0 = 4
+# k0 = 4; imputados = [ 0.004 -0.216 -0.356 -0.516]; mu ajustada = 0.187 [0.043, 0.332]
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages("metafor")
+library(metafor)
+
+# Los 10 ensayos simulados (g de Hedges de la función renal a 12 meses)
+dat <- data.frame(
+  yi  = c(0.12, 0.30, 0.02, 0.33, 0.15, 0.58, 0.36, 0.72, 0.31, 0.88),
+  sei = c(0.08, 0.10, 0.12, 0.14, 0.18, 0.20, 0.25, 0.28, 0.33, 0.38)
+)
+dat$vi <- dat$sei^2
+# Con datos brutos, escalc() calcula yi y vi; p. ej., para la g de Hedges:
+# dat <- escalc(measure = "SMD", m1i = m1, sd1i = de1, n1i = n1,
+#               m2i = m2, sd2i = de2, n2i = n2, data = brutos)
+
+res <- rma(yi, vi, data = dat, method = "REML")
+
+# Gráfico de embudo (ET en el eje vertical) y con contornos de significación
+funnel(res)
+funnel(res, level = c(90, 95, 99), shade = c("white", "gray55", "gray75"), refline = 0)
+
+# Test de Egger clásico (regresión ponderada con dispersión multiplicativa)
+regtest(res, model = "lm")
+# test for funnel plot asymmetry: t = 2.6177, df = 8, p = 0.0308
+# limit estimate (as sei -> 0): b = -0.0139 (CI: -0.2546, 0.2268)
+
+# Variante de efectos aleatorios (ET como moderador en un modelo mixto)
+regtest(res)
+# z = 2.5007, p = 0.0124
+
+# Begg-Mazumdar
+ranktest(res)
+# Kendall's tau = 0.2889; p = 0.291 (exacto) o 0.245 (aprox. normal), según la versión
+
+# Trim-and-fill (estimador L0 por defecto)
+tf <- trimfill(res)
+tf            # estudios imputados a la izquierda y estimación ajustada
+funnel(tf)    # embudo con los estudios imputados en blanco
+
+# PET y PEESE como metarregresiones ponderadas
+pet   <- lm(yi ~ sei, weights = 1 / vi, data = dat)
+peese <- lm(yi ~ vi,  weights = 1 / vi, data = dat)
+confint(pet)["(Intercept)", ]    # -0.255  0.227  (estimación -0.014)
+confint(peese)["(Intercept)", ]  # -0.011  0.272  (estimación  0.131)
+
+# Modelo de selección de tres parámetros (punto de corte en p = 0.025 unilateral)
+sel <- selmodel(res, type = "stepfun", steps = 0.025)
+sel
+```
+
+</Fragment>
+</Codigo>
+
+<Nota tipo="avanzado">
+`regtest()` aplicado a un modelo `rma` usa por defecto el mismo tipo de modelo (aquí, efectos aleatorios con REML) y contrasta el ET como moderador con la normal; `model = "lm"` reproduce el test original de Egger con la t de k − 2 gl. Otras opciones de `predictor` dan las variantes con la varianza, el tamaño muestral o su inversa (la última, cercana al test de Peters).
+</Nota>
+
+## Cómo reportarlo
+
+Frase modelo (estilo APA 7):
+
+> En los 10 ensayos que comparaban la inducción con basiliximab frente al tacrolimus estándar (desenlace: función renal a los 12 meses, g de Hedges), el gráfico de embudo mostró asimetría, con efectos mayores en los ensayos menos precisos. El test de regresión de Egger fue significativo, intersección = 1.89, IC 95 % [0.22, 3.55], t(8) = 2.62, p = .031; el test de correlación de rangos de Begg y Mazumdar no lo fue, τ = 0.29, p = .29. Como análisis de sensibilidad, trim-and-fill imputó cuatro estudios y redujo el efecto de g = 0.28 a g = 0.19, IC 95 % [0.04, 0.33]; la estimación PET fue −0.01, IC 95 % [−0.25, 0.23]. Dado el número de estudios (k = 10) y la heterogeneidad moderada, la asimetría puede reflejar sesgo de publicación o diferencias reales entre ensayos pequeños y grandes (por ejemplo, en la pauta de tacrolimus), y la estimación del efecto medio debe considerarse sensible a la selección de estudios.
+
+Qué no omitir:
+
+- El número de estudios y si se alcanzó el mínimo de 10 fijado en el protocolo.
+- El test exacto usado (Egger clásico, variante de efectos aleatorios, Peters, Harbord) y el predictor.
+- El gráfico de embudo, idealmente con contornos de significación.
+- Las estimaciones ajustadas de varios métodos, presentadas como análisis de sensibilidad, no como "el efecto verdadero".
+- Las causas alternativas de asimetría consideradas. Más pautas en [cómo reportar](/conceptos/como-reportar/).
+
+## Errores frecuentes
+
+1. **Equiparar asimetría con sesgo de publicación.** Un test significativo indica efectos de estudios pequeños, que pueden deberse a heterogeneidad, a peor calidad de los estudios pequeños, a artefactos de la métrica o al azar.
+2. **Concluir "no hay sesgo de publicación" porque el test no es significativo.** Con 10 a 20 estudios la potencia es baja; la ausencia de evidencia no es evidencia de ausencia.
+3. **Aplicar el test con menos de 10 estudios.** Ioannidis y Trikalinos (2007) encontraron, en una muestra amplia de metaanálisis, que los tests de asimetría se aplicaban con frecuencia en condiciones en las que no son apropiados.
+4. **Usar el test de Egger con odds ratios o diferencias de medias estandarizadas sin más.** El vínculo entre efecto y ET infla el error tipo I; usa Peters, Harbord o el predictor de Pustejovsky y Rodgers.
+5. **Presentar el efecto de trim-and-fill como el efecto corregido.** Es un análisis de sensibilidad con supuestos fuertes (simetría exacta, selección por magnitud del efecto) que con heterogeneidad funciona mal.
+6. **Aplicar PET-PEESE a pocos estudios con mucha heterogeneidad.** Sus estimaciones son muy variables y pueden sobrecorregir hasta cero o por debajo.
+7. **Interpretar el embudo "a ojo".** La lectura visual es poco fiable; acompáñala de contornos de significación y de tests.
+8. **Ignorar el sesgo de notificación selectiva de resultados.** El embudo no distingue entre estudios no publicados y desenlaces no informados dentro de estudios publicados; las herramientas de riesgo de sesgo y los registros de protocolos son complementarios.
+
+## Variantes, extensiones y estado del arte
+
+- **Tests para desenlaces binarios**: Peters et al. (2006), Harbord et al. (2006) y el test de Rücker basado en la transformación arcoseno, que no dependen del vínculo entre log OR y su ET.
+- **Egger como metarregresión**: añadir el ET como moderador junto a otros moderadores permite separar parte de la asimetría explicada por diferencias reales. En datos dependientes, se combina con modelos multinivel y errores típicos robustos.
+- **Modelos de selección**: además del 3PSM, funciones de pesos con varios cortes, modelos de Copas y el análisis de sensibilidad de Mathur y VanderWeele (2020), que estima cuán intensa debería ser la selección para anular el efecto. En R: `metafor::selmodel()`, `weightr`, `PublicationBias`.
+- **Métodos basados en valores p significativos**: p-curve (Simonsohn, Nelson y Simmons, 2014) y p-uniform (van Assen, van Aert y Wicherts, 2015) usan solo los resultados significativos y su distribución; suponen homogeneidad y se sesgan con heterogeneidad.
+- **Metaanálisis bayesiano robusto (RoBMA)**: Bartoš et al. (2023) promedian, mediante ponderación por la probabilidad a posteriori de cada modelo, modelos con y sin efecto, con y sin heterogeneidad y con distintos mecanismos de sesgo (modelos de selección y PET-PEESE), y dan un [factor de Bayes](/tests/factor-bayes/) para el efecto y para el sesgo. Es una de las propuestas más completas para tratar la incertidumbre sobre el mecanismo de selección.
+- **Prevención**: los registros prospectivos de ensayos y protocolos, los informes registrados (*registered reports*) y la búsqueda de literatura gris reducen el problema en origen, algo que ningún método estadístico puede hacer después.
+
+## Uso en la literatura
+
+El test de Egger es el contraste de asimetría más usado en metaanálisis de medicina, psicología, educación y ecología, muy por delante de Begg-Mazumdar; trim-and-fill es el método de ajuste más aplicado, pese a las críticas. En economía domina la metarregresión FAT-PET-PEESE. PRISMA 2020 (Page et al., 2021) pide describir los métodos para evaluar el riesgo de sesgo por resultados ausentes y presentar sus resultados, y el manual Cochrane sigue las recomendaciones de Sterne et al. (2011): tests solo con 10 estudios o más, no cuando los estudios tienen tamaños parecidos y siempre interpretando la asimetría como efecto de estudios pequeños, no como prueba de sesgo de publicación. En psicología, desde la crisis de replicación, es cada vez más habitual informar varios métodos de ajuste como análisis de sensibilidad.
+
+## Referencias
+
+- Bartoš, F., Maier, M., Wagenmakers, E.-J., Doucouliagos, H. y Stanley, T. D. (2023). Robust Bayesian meta-analysis: Model-averaging across complementary publication bias adjustment methods. *Research Synthesis Methods*, 14(1), 99–116.
+- Begg, C. B. y Mazumdar, M. (1994). Operating characteristics of a rank correlation test for publication bias. *Biometrics*, 50(4), 1088–1101.
+- Carter, E. C., Schönbrodt, F. D., Gervais, W. M. y Hilgard, J. (2019). Correcting for bias in psychology: A comparison of meta-analytic methods. *Advances in Methods and Practices in Psychological Science*, 2(2), 115–144.
+- Copas, J. y Shi, J. Q. (2000). Meta-analysis, funnel plots and sensitivity analysis. *Biostatistics*, 1(3), 247–262.
+- Duval, S. y Tweedie, R. (2000). Trim and fill: A simple funnel-plot-based method of testing and adjusting for publication bias in meta-analysis. *Biometrics*, 56(2), 455–463.
+- Duval, S. y Tweedie, R. (2000). A nonparametric "trim and fill" method of accounting for publication bias in meta-analysis. *Journal of the American Statistical Association*, 95(449), 89–98.
+- Egger, M., Davey Smith, G., Schneider, M. y Minder, C. (1997). Bias in meta-analysis detected by a simple, graphical test. *BMJ*, 315, 629–634.
+- Harbord, R. M., Egger, M. y Sterne, J. A. C. (2006). A modified test for small-study effects in meta-analyses of controlled trials with binary endpoints. *Statistics in Medicine*, 25(20), 3443–3457.
+- Ioannidis, J. P. A. y Trikalinos, T. A. (2007). The appropriateness of asymmetry tests for publication bias in meta-analyses: A large survey. *CMAJ*, 176(8), 1091–1096.
+- Lau, J., Ioannidis, J. P. A., Terrin, N., Schmid, C. H. y Olkin, I. (2006). The case of the misleading funnel plot. *BMJ*, 333, 597–600.
+- Hedges, L. V. (1984). Estimation of effect size under nonrandom sampling: The effects of censoring studies yielding statistically insignificant mean differences. *Journal of Educational Statistics*, 9(1), 61–85.
+- Iyengar, S. y Greenhouse, J. B. (1988). Selection models and the file drawer problem. *Statistical Science*, 3(1), 109–117.
+- Light, R. J. y Pillemer, D. B. (1984). *Summing Up: The Science of Reviewing Research*. Harvard University Press.
+- Mathur, M. B. y VanderWeele, T. J. (2020). Sensitivity analysis for publication bias in meta-analyses. *Journal of the Royal Statistical Society: Series C*, 69(5), 1091–1119.
+- Page, M. J., McKenzie, J. E., Bossuyt, P. M., et al. (2021). The PRISMA 2020 statement: An updated guideline for reporting systematic reviews. *BMJ*, 372, n71.
+- Peters, J. L., Sutton, A. J., Jones, D. R., Abrams, K. R. y Rushton, L. (2006). Comparison of two methods to detect publication bias in meta-analysis. *JAMA*, 295(6), 676–680.
+- Peters, J. L., Sutton, A. J., Jones, D. R., Abrams, K. R. y Rushton, L. (2008). Contour-enhanced meta-analysis funnel plots help distinguish publication bias from other causes of asymmetry. *Journal of Clinical Epidemiology*, 61(10), 991–996.
+- Pustejovsky, J. E. y Rodgers, M. A. (2019). Testing for funnel plot asymmetry of standardized mean differences. *Research Synthesis Methods*, 10(1), 57–71.
+- Simonsohn, U., Nelson, L. D. y Simmons, J. P. (2014). P-curve: A key to the file-drawer. *Journal of Experimental Psychology: General*, 143(2), 534–547.
+- Stanley, T. D. (2017). Limitations of PET-PEESE and other meta-analysis methods. *Social Psychological and Personality Science*, 8(5), 581–591.
+- Stanley, T. D. y Doucouliagos, H. (2014). Meta-regression approximations to reduce publication selection bias. *Research Synthesis Methods*, 5(1), 60–78.
+- Sterne, J. A. C., Gavaghan, D. y Egger, M. (2000). Publication and related bias in meta-analysis: Power of statistical tests and prevalence in the literature. *Journal of Clinical Epidemiology*, 53(11), 1119–1129.
+- Sterne, J. A. C., Sutton, A. J., Ioannidis, J. P. A., et al. (2011). Recommendations for examining and interpreting funnel plot asymmetry in meta-analyses of randomised controlled trials. *BMJ*, 343, d4002.
+- Terrin, N., Schmid, C. H., Lau, J. y Olkin, I. (2003). Adjusting for publication bias in the presence of heterogeneity. *Statistics in Medicine*, 22(13), 2113–2126.
+- Terrin, N., Schmid, C. H. y Lau, J. (2005). In an empirical evaluation of the funnel plot, researchers could not visually identify publication bias. *Journal of Clinical Epidemiology*, 58(9), 894–901.
+- van Assen, M. A. L. M., van Aert, R. C. M. y Wicherts, J. M. (2015). Meta-analysis using effect size distributions of only statistically significant studies. *Psychological Methods*, 20(3), 293–309.
+- Vevea, J. L. y Hedges, L. V. (1995). A general linear model for estimating effect size in the presence of publication bias. *Psychometrika*, 60(3), 419–435.
+- Viechtbauer, W. (2010). Conducting meta-analyses in R with the metafor package. *Journal of Statistical Software*, 36(3), 1–48.

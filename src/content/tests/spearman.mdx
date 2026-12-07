@@ -1,0 +1,469 @@
+---
+titulo: "Coeficiente de correlación ρ de Spearman"
+corto: "ρ de Spearman"
+alias: ["Spearman's rank correlation coefficient", "Spearman's rho", "r_s", "correlación de rangos de Spearman", "correlación por rangos"]
+familia: correlacion
+orden: 20
+tipo: no paramétrico
+anio: 1904
+autores: "Charles Spearman (1904); distribución exacta y aproximaciones de Hotelling y Pabst (1936) y Olds (1938)"
+pregunta: "¿Existe una asociación monótona (creciente o decreciente, no necesariamente lineal) entre dos variables ordinales o cuantitativas?"
+resumen: "Es la correlación de Pearson calculada sobre los rangos de cada variable. Mide la intensidad de una relación monótona, no depende de la forma de las distribuciones y limita la influencia de los atípicos. Es la opción adecuada con datos ordinales, relaciones curvas pero monótonas o distribuciones asimétricas o de colas pesadas."
+respuesta: "Dos variables al menos ordinales (ordinales con muchas categorías, o cuantitativas de cualquier distribución)"
+escala: [ordinal, continua]
+predictor: "No hay predictor: las dos variables son simétricas"
+diseno: "Una muestra de unidades independientes en la que se miden las dos variables (datos emparejados por unidad)"
+uso: 4
+usoNota: "Es la alternativa no paramétrica a Pearson más reportada en medicina, psicología y ecología, y la elección por defecto con escalas ordinales y biomarcadores asimétricos."
+requisitos:
+  - texto: "Las dos variables son al menos ordinales: sus valores se pueden ordenar con sentido"
+    critico: true
+    comprobar: "Por la naturaleza de la medida: puntuaciones, escalas ordenadas, conteos, cantidades continuas."
+    siFalla: "Con variables nominales de más de dos categorías no hay orden: usa la V de Cramér o un χ² de independencia."
+  - texto: "Pares de observaciones independientes entre sí"
+    critico: true
+    comprobar: "Por diseño: cada unidad aporta un par, sin medidas repetidas, agrupamiento ni autocorrelación temporal."
+    siFalla: "Modelos para datos dependientes (mixtos, GEE) o correlación de medidas repetidas; con series temporales, modelar la autocorrelación antes."
+  - texto: "Relación monótona entre las variables (siempre creciente o siempre decreciente, aunque sea curva)"
+    critico: true
+    comprobar: "Diagrama de dispersión de los datos originales y de los rangos; suavizado loess."
+    siFalla: "Si la relación sube y luego baja (en U o en campana), ρ puede ser casi cero con dependencia fuerte: usa la correlación de distancias, la ξ de Chatterjee o un modelo no lineal."
+  - texto: "Pocos empates, o tratamiento correcto de los empates (rangos medios y fórmula de Pearson sobre rangos)"
+    critico: false
+    comprobar: "Contar valores repetidos en cada variable; con escalas de pocas categorías habrá muchos empates."
+    siFalla: "Calcular ρ como Pearson sobre rangos medios (nunca con la fórmula de d²); valor p por permutación o aproximación t. Con muchísimos empates, τ_b de Kendall o γ de Goodman-Kruskal."
+  - texto: "Tamaño muestral suficiente para la aproximación elegida al valor p"
+    critico: false
+    comprobar: "Con n menor que unos 10–20 usa la distribución exacta (o permutación); con n mayor, la aproximación t es buena."
+    siFalla: "Con n pequeño, distribución exacta por enumeración o test de permutación."
+  - texto: "Para el IC: relación aproximadamente monótona y datos sin dependencia ni agrupamiento ocultos"
+    critico: false
+    comprobar: "Mismo diagrama de dispersión; ten presente que los IC con z de Fisher son aproximados."
+    siFalla: "IC por bootstrap por pares (percentil o BCa) o por la varianza de Bonett y Wright."
+efecto: "El propio ρ_s (correlación de rangos) con IC 95 % por la z de Fisher con varianza de Bonett-Wright o Fieller-Hartley-Pearson, o por bootstrap"
+alternativas: ["kendall", "pearson", "correlacion-distancia", "permutacion", "bootstrap", "jonckheere-terpstra"]
+graficas: ["Dispersion", "MatrizCorrelacion", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import MatrizCorrelacion from "../../components/graficas/MatrizCorrelacion.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import { normal, correlacionados } from "../../lib/estadistica";
+import Galeria from "../../components/Galeria.astro";
+
+export const meld = [9, 12, 14, 17, 19, 22, 25, 28, 31, 36];
+export const estancia = [8, 11, 10, 64, 13, 16, 14, 21, 19, 27];
+export const rangoX = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+export const rangoY = [1, 3, 2, 10, 4, 6, 5, 8, 7, 9];
+export const base = correlacionados(60, 0.6, 31, 0, 1, 0, 1);
+export const bilirrubina = base.x.map((v) => Math.round(20 * Math.exp(0.9 * v)) / 10);
+export const alt = base.y.map((v) => Math.round(60 * Math.exp(0.8 * v)));
+export const ruidoE = normal(60, 0, 1, 33);
+export const plaquetas = base.x.map((v, i) => Math.round(110 * Math.exp(-0.6 * v + 0.6 * ruidoE[i])));
+export const edad = normal(60, 55, 9, 32);
+
+## Qué pregunta responde
+
+La correlación de Spearman, $\rho_s$ (también $r_s$), mide si al ordenar las unidades por una variable quedan también ordenadas por la otra. Vale 1 si el orden coincide exactamente, −1 si es exactamente el inverso y alrededor de 0 si no hay relación de orden. Responde a una pregunta más amplia que la de [Pearson](/tests/pearson/): no exige que la relación sea una recta, solo que sea **monótona**, es decir, que al aumentar una variable la otra tienda siempre a aumentar (o siempre a disminuir), con la forma que sea.
+
+Casos de uso típicos:
+
+- **Escalas ordinales.** Correlación entre el nivel de dolor (0–10) y la limitación funcional, entre la clasificación de un tumor y un marcador, entre dos ordenaciones de jueces.
+- **Biomarcadores y variables asimétricas.** Concentraciones, tiempos de reacción, ingresos o recuentos, con distribuciones de cola larga a la derecha en las que unos pocos valores extremos dominarían la $r$ de Pearson.
+- **Relaciones que se saturan o aceleran.** Dosis-respuesta, aprendizaje con práctica, crecimiento con la edad: la relación es monótona pero no lineal.
+- **Ecología y genómica.** Asociaciones entre abundancias de especies o niveles de expresión génica, con muchos ceros y colas largas.
+- **Evaluación de modelos.** Concordancia entre la ordenación que produce un modelo y la ordenación real (por ejemplo, en recuperación de información o en estudios de validación de puntuaciones de riesgo).
+
+## Gráficas habituales
+
+Las gráficas del caso usan los datos del ejemplo resuelto (datos ilustrativos): diez receptores de trasplante hepático con su MELD en el momento del trasplante (puntos, de 9 a 36) y los días de estancia hospitalaria tras la intervención. La estancia es asimétrica: un receptor con MELD 17 estuvo 64 días ingresado, más del doble que cualquier otro.
+
+**Diagrama de dispersión de los datos originales.** Sirve para comprobar la monotonía y ver por qué Pearson y Spearman discrepan. La recta de este gráfico es la de mínimos cuadrados, que no es lo que mide Spearman.
+
+**Diagrama de dispersión de los rangos.** Es la representación de lo que calcula $\rho_s$: su correlación de Pearson es exactamente $\rho_s$. Una nube alargada alrededor de la diagonal indica asociación monótona fuerte; una nube redonda, ausencia de asociación de orden.
+
+<Galeria>
+
+<Dispersion titulo="MELD y días de estancia tras el trasplante" x={meld} y={estancia} etiquetaX="MELD en el trasplante" etiquetaY="Días de estancia" pie="Nueve receptores dibujan una tendencia creciente y bastante regular. El de 64 días, con un MELD intermedio, queda muy por encima de la recta y la aplana: Pearson baja a 0.16. A Spearman solo le importa que, en conjunto, más MELD vaya con más días." />
+
+<Dispersion titulo="Rangos del MELD frente a rangos de la estancia" x={rangoX} y={rangoY} etiquetaX="Rango del MELD" etiquetaY="Rango de la estancia" pie="En rangos, el receptor de 64 días es simplemente el rango 10 y deja de dominar la nube. La correlación de esta nube es ρ_s = 0.71. Las distancias a la diagonal son las diferencias de rangos d_i de la tabla del ejemplo resuelto." />
+
+</Galeria>
+
+**Matrices de correlación de Pearson y de Spearman.** Comparar ambas con variables asimétricas muestra qué correlaciones dependen de unos pocos valores extremos. Las celdas donde Pearson y Spearman discrepan mucho son las que hay que mirar en un diagrama de dispersión. El ejemplo simula 60 candidatos a trasplante con bilirrubina, ALT y plaquetas, tres analíticas de cola larga a la derecha, y la edad.
+
+**Distribución nula.** Con $n = 10$ la distribución exacta de $\rho_s$ es discreta; la $t$ con 8 gl es su aproximación habitual.
+
+<Galeria>
+
+<MatrizCorrelacion titulo="Matriz de Pearson: analíticas asimétricas" variables={[{ nombre: "Bilirrubina", valores: bilirrubina }, { nombre: "ALT", valores: alt }, { nombre: "Plaquetas", valores: plaquetas }, { nombre: "Edad", valores: edad }]} metodo="pearson" pie="Bilirrubina, ALT y plaquetas son exponenciales de variables normales correlacionadas: asimetría fuerte y colas largas. Pearson queda dominada por los pocos valores más altos." />
+
+<MatrizCorrelacion titulo="Matriz de Spearman: las mismas variables" variables={[{ nombre: "Bilirrubina", valores: bilirrubina }, { nombre: "ALT", valores: alt }, { nombre: "Plaquetas", valores: plaquetas }, { nombre: "Edad", valores: edad }]} metodo="spearman" pie="Como las transformaciones exponenciales son monótonas, Spearman recupera la asociación de las variables normales subyacentes. Las diferencias con la matriz de Pearson señalan correlaciones sensibles a la asimetría." />
+
+<DistribucionNula titulo="Aproximación t con 8 gl bajo independencia" dist="t" gl={8} observado={2.84} pie="Cómo se distribuiría el estadístico si MELD y estancia fueran independientes. El t de los diez receptores, 2.84, supera el valor crítico 2.306; el área en ambas colas es el valor p aproximado, 0.022. El valor p exacto por enumeración de las 10! permutaciones es algo mayor, 0.027." />
+
+</Galeria>
+
+## Origen e historia
+
+Charles Spearman, psicólogo británico que estudiaba la inteligencia, publicó en 1904 en el *American Journal of Psychology* "The proof and measurement of association between two things". El artículo hacía dos aportaciones que siguen vivas: la corrección por atenuación (la correlación entre medidas imperfectas subestima la de los rasgos verdaderos) y el uso de los **rangos** en lugar de los valores medidos para calcular la correlación. Su motivación era práctica: las medidas mentales de la época (ordenaciones de alumnos por profesores, puntuaciones sin unidad clara) no tenían una escala métrica creíble, pero sí un orden.
+
+En 1906 Spearman propuso además el *footrule*, basado en las diferencias absolutas de rangos en vez de sus cuadrados, que no prosperó tanto. La teoría inferencial llegó en la década siguiente: Hotelling y Pabst (1936) derivaron los momentos de la distribución bajo independencia y probaron su normalidad asintótica sin suponer ninguna distribución de los datos, y Olds (1938) tabuló la distribución exacta para muestras pequeñas. Kendall (1938) propuso su τ como alternativa con propiedades más limpias, y desde entonces ambos coeficientes conviven. Fieller, Hartley y Pearson (1957) estudiaron la transformación $z$ de Fisher para ambos y propusieron las varianzas que se usan para sus intervalos de confianza; Bonett y Wright (2000) las refinaron.
+
+## Intuición
+
+Sustituye cada valor por su posición en la ordenación de su variable: el menor recibe rango 1, el siguiente rango 2, y así hasta $n$. Después calcula la correlación de Pearson entre los dos vectores de rangos. Eso es todo.
+
+Al pasar a rangos ocurren tres cosas:
+
+1. **La forma de la relación deja de importar, mientras sea monótona.** Si $Y$ crece con $X$ aunque sea como un logaritmo o una exponencial, los rangos de $Y$ crecen exactamente igual que los de $X$ y su correlación es 1. Formalmente, $\rho_s$ es invariante ante cualquier transformación estrictamente creciente de cualquiera de las variables: da lo mismo usar la concentración o su logaritmo.
+2. **La forma de las distribuciones deja de importar.** Los rangos de cualquier variable continua son una permutación de $1, \dots, n$. La distribución del estadístico bajo independencia depende solo de $n$, no de cómo se distribuyan los datos: por eso el contraste es [no paramétrico](/conceptos/parametrico-no-parametrico/) y exacto.
+3. **Los atípicos pierden fuerza.** Un valor extremo solo puede ocupar el último rango: estar diez veces más lejos que el anterior no le da más peso. La influencia de cada observación queda acotada, aunque no anulada.
+
+El precio es que se descarta la información métrica: dos datos que difieren en 0.01 y dos que difieren en 100 aportan lo mismo si son contiguos en el orden. Con datos normales esto cuesta poca eficiencia; con datos de colas pesadas, se gana.
+
+## Hipótesis
+
+Sea $\rho_s$ el parámetro poblacional (la correlación entre las funciones de distribución $F_X(X)$ y $F_Y(Y)$, llamada también *grade correlation*). El contraste habitual es
+
+$$
+H_0: \rho_s = 0 \qquad \text{frente a} \qquad H_1: \rho_s \neq 0,
+$$
+
+con alternativas unilaterales $H_1: \rho_s > 0$ (tendencia creciente) o $H_1: \rho_s < 0$ (decreciente) si se fijaron de antemano.
+
+En la práctica, el contraste exacto se construye bajo una nula más fuerte, la **independencia** de $X$ e $Y$, que hace equiprobables las $n!$ asignaciones de rangos de $Y$ a los rangos de $X$. El test tiene potencia frente a alternativas monótonas; frente a dependencias no monótonas (en U) puede no tenerla en absoluto.
+
+## Estadístico de contraste
+
+### Pearson sobre rangos (la definición general)
+
+Sean $R_i$ el rango de $x_i$ entre las $x$ y $S_i$ el rango de $y_i$ entre las $y$, con **rangos medios** para los empates (si tres valores empatan en las posiciones 4, 5 y 6, los tres reciben 5). Entonces
+
+$$
+\rho_s = \frac{\sum_{i=1}^{n} (R_i - \bar R)(S_i - \bar S)}{\sqrt{\sum_{i=1}^{n} (R_i - \bar R)^2 \, \sum_{i=1}^{n} (S_i - \bar S)^2}}, \qquad \bar R = \bar S = \frac{n+1}{2}.
+$$
+
+Esta fórmula es válida siempre, con o sin empates, y es la que usan R y Python.
+
+### La fórmula con d² (solo sin empates)
+
+Si no hay empates, los rangos de cada variable son exactamente $1, \dots, n$, con suma de cuadrados centrada $\sum (R_i - \bar R)^2 = (n^3 - n)/12$. Llamando $d_i = R_i - S_i$ y usando $\sum R_i S_i = \sum R_i^2 - \tfrac12 \sum d_i^2$, la expresión anterior se simplifica a la fórmula clásica:
+
+$$
+\rho_s = 1 - \frac{6 \sum_{i=1}^{n} d_i^2}{n(n^2 - 1)}.
+$$
+
+Con ordenaciones idénticas, $\sum d_i^2 = 0$ y $\rho_s = 1$; con ordenaciones invertidas, $\sum d_i^2 = n(n^2-1)/3$ y $\rho_s = -1$.
+
+**Por qué falla con empates.** La simplificación usa que la varianza de los rangos es la de $1, \dots, n$. Con rangos medios, la varianza es menor (cada grupo de $t$ empates resta $(t^3 - t)/12$ a la suma de cuadrados), pero la fórmula con $d^2$ sigue dividiendo por la varianza sin empates. El resultado ya no es la correlación de los rangos y puede quedar muy lejos. Ejemplo extremo: dos variables dicotómicas independientes con ocho casos, $x = (1,1,1,1,2,2,2,2)$ e $y = (1,1,2,2,1,1,2,2)$, tienen una correlación de rangos exactamente 0, pero la fórmula de $d^2$ da $\sum d^2 = 64$ y $\rho_s = 1 - 384/504 = 0.24$. La fórmula corregida para empates es
+
+$$
+\rho_s = \frac{T_x + T_y - \sum d_i^2}{2\sqrt{T_x\, T_y}}, \qquad T_x = \frac{n^3 - n}{12} - \sum_{g} \frac{t_g^3 - t_g}{12},
+$$
+
+donde $t_g$ es el tamaño de cada grupo de empates en $X$ (y análogamente $T_y$). En el ejemplo, $T_x = T_y = 42 - 10 = 32$ y $\rho_s = (32 + 32 - 64)/64 = 0$. Es algebraicamente idéntica a Pearson sobre rangos medios; en la práctica, calcula directamente Pearson sobre rangos.
+
+### Distribución bajo H₀
+
+Bajo independencia y sin empates, los $n!$ emparejamientos de rangos son equiprobables, y la distribución de $\sum d_i^2$ (y por tanto la de $\rho_s$) se obtiene contando. Es simétrica alrededor de 0, con
+
+$$
+E(\rho_s) = 0, \qquad \operatorname{Var}(\rho_s) = \frac{1}{n - 1}.
+$$
+
+Hay tres formas de obtener el valor p:
+
+- **Exacta.** Enumerar todas las permutaciones (factible hasta $n \approx 10$–12 con un ordenador corriente) o usar tablas (Olds, 1938; Zar, 1972). R usa el algoritmo AS 89 de Best y Roberts (1975) cuando no hay empates y $n$ es moderado.
+- **Aproximación t.** Igual que en Pearson,
+
+$$
+t = \rho_s \sqrt{\frac{n - 2}{1 - \rho_s^2}} \;\approx\; t_{n-2},
+$$
+
+que funciona razonablemente desde $n \approx 10$ (en el ejemplo resuelto se verá que aún es algo optimista con $n = 10$) y es la que usan `scipy.stats.spearmanr` y R con `exact = FALSE` o con empates.
+
+- **Aproximación normal.** $Z = \rho_s\sqrt{n-1} \approx N(0, 1)$, consecuencia directa de la varianza anterior. Es algo peor que la $t$ en muestras pequeñas.
+
+Con **empates**, la distribución exacta cambia (depende del patrón de empates). El test de permutación sobre los rangos medios observados sigue siendo exacto; las aproximaciones $t$ y normal se aplican con $\rho_s$ calculado sobre rangos medios.
+
+### Relación con Pearson bajo normalidad
+
+Si $(X, Y)$ es normal bivariante con correlación $\rho$, el parámetro de Spearman es
+
+$$
+\rho_s = \frac{6}{\pi}\arcsin\left(\frac{\rho}{2}\right),
+$$
+
+resultado que se remonta a Pearson (1907). Es muy parecido a $\rho$ (para $\rho = 0.5$, $\rho_s = 0.483$; para $\rho = 0.9$, $\rho_s = 0.891$), pero no idéntico: no conviene mezclar ambos coeficientes en un metaanálisis sin convertirlos.
+
+## Requisitos y supuestos en detalle
+
+**Variables ordenables.** Es lo único que el coeficiente necesita de la escala. No hace falta que las distancias entre valores sean iguales: por eso es adecuado para Likert, clasificaciones y escalas ordinales. Con categorías nominales sin orden, los rangos no significan nada.
+
+**Independencia de los pares.** Igual que en Pearson, y por la misma razón: la distribución nula supone que cada par es una unidad independiente. Las medidas repetidas o los datos agrupados encogen los gl efectivos. La permutación no lo arregla, porque intercambiar pares que no son intercambiables no reproduce la distribución nula.
+
+**Monotonía.** Es el supuesto que define qué mide $\rho_s$. Si la relación es monótona, $\rho_s$ captura su intensidad aunque sea muy curva. Si no lo es (sube y baja), $\rho_s$ promedia tramos crecientes y decrecientes y puede quedar cerca de cero con una dependencia perfecta. Un $\rho_s \approx 0$ no significa independencia.
+
+**Empates.** Pocos empates apenas afectan; muchos (escalas de 3–5 categorías, recuentos con muchos ceros) exigen tres cuidados: calcular $\rho_s$ como Pearson sobre rangos medios, obtener el valor p por permutación o con la aproximación $t$ (no con tablas para datos sin empates), y recordar que el valor máximo alcanzable de $\lvert\rho_s\rvert$ queda por debajo de 1. En ese escenario, la τ_b de Kendall está diseñada expresamente para empates.
+
+**Lo que no necesita.** Ni normalidad, ni linealidad, ni homocedasticidad para que el contraste de independencia sea válido. Pero si $\rho_s = 0$ sin independencia (por ejemplo, con varianza de $Y$ que cambia con $X$), el contraste puede tener un error tipo I distinto del nominal, igual que ocurre con Pearson: el test controla el error tipo I para la nula de independencia, no para la nula $\rho_s = 0$ en general.
+
+## Cómo comprobar los supuestos
+
+1. **Diagrama de dispersión de los datos originales**, con suavizado. Lo que buscas es que la tendencia no cambie de sentido. Una curva que se aplana es compatible con Spearman; una que sube y baja, no.
+2. **Diagrama de dispersión de los rangos.** Muestra lo que realmente mide $\rho_s$. Si la relación de los datos originales era monótona, en rangos tiende a verse como una nube alrededor de una recta. Los puntos que en la escala original parecían atípicos dejan de destacar.
+3. **Recuento de empates** en cada variable (`np.unique(x, return_counts=True)` o `table(x)` en R). Si más de una fracción apreciable de los datos está empatada, decide de antemano el tratamiento.
+4. **Diseño**: revisa si hay unidades que aportan varios pares o agrupamientos.
+
+No hay supuesto distribucional que comprobar con QQ ni con tests de normalidad. Si se hace un test de normalidad para elegir entre Pearson y Spearman, el procedimiento conjunto pierde el control del error tipo I; elige por la pregunta y la escala.
+
+## Robustez y qué hacer si fallan
+
+**Eficiencia.** Con datos normales bivariantes, la eficiencia relativa asintótica de Spearman frente a Pearson para contrastar independencia es $9/\pi^2 \approx 0.912$: para la misma potencia necesita alrededor de un 10 % más de datos. Con distribuciones de colas pesadas (t con pocos gl, mezclas contaminadas), la eficiencia supera claramente el 100 %. Bishara y Hittner (2012) mostraron por simulación que con datos no normales Spearman mantiene el error tipo I y a menudo supera en potencia a Pearson.
+
+**Atípicos.** La función de influencia de $\rho_s$ es acotada, a diferencia de la de $r$ (Croux y Dehon, 2010). Pero acotada no es nula: un punto que ocupe el último rango en ambas variables suma una contribución máxima a $\sum R_i S_i$. Para atípicos bivariantes (un punto extremo en ambas variables que fabrica la relación) las *skipped correlations* son más fiables.
+
+**Relaciones no monótonas.** Ninguna corrección de Spearman las captura. Las herramientas son la [correlación de distancias](/tests/correlacion-distancia/), la ξ de Chatterjee, la D de Hoeffding o un modelo de regresión con términos no lineales.
+
+**Empates masivos.** Con variables de 3 o 4 categorías, considera τ_b de Kendall, γ de Goodman y Kruskal o un modelo de [regresión ordinal](/tests/regresion-ordinal/), que aprovechan mejor la estructura de tabla de contingencia.
+
+**Muestras muy pequeñas.** Con $n$ menor que 5 la distribución exacta no puede alcanzar $p$ menor que 0.05 en un contraste bilateral (con $n = 4$, el valor p mínimo bilateral es $2/24 = 0.083$). No hay arreglo estadístico: hacen falta más datos.
+
+## Tamaño del efecto e intervalos
+
+$\rho_s$ se interpreta como una correlación: el signo indica el sentido de la tendencia y el valor absoluto su consistencia. Los umbrales de Cohen (0.10, 0.30, 0.50) se usan por analogía, con las mismas cautelas que en Pearson.
+
+Para el **IC** se usa la transformación de Fisher, $z = \operatorname{artanh}(\rho_s)$, pero su varianza no es la de Pearson. Hay tres propuestas:
+
+$$
+\operatorname{Var}(z) \approx \frac{1}{n-3} \;\;\text{(ingenua, la de Pearson)}, \qquad \frac{1.06}{n-3} \;\;\text{(Fieller, Hartley y Pearson, 1957)}, \qquad \frac{1 + \rho_s^2/2}{n-3} \;\;\text{(Bonett y Wright, 2000)}.
+$$
+
+La de Bonett y Wright es la recomendada: crece con $\rho_s$, que es lo que ocurre de verdad, y sus IC tienen mejor cobertura cuando la correlación es alta. La de Fieller funciona bien para $\rho_s$ moderados (hasta 0.8 aproximadamente). La ingenua, que usan algunos programas, da intervalos demasiado estrechos. Una alternativa sin supuestos es el bootstrap por pares (percentil o BCa), aunque con $n$ pequeño y muchos empates la distribución bootstrap es irregular.
+
+**Interpretación probabilística.** El parámetro $\rho_s$ se puede escribir con tres observaciones independientes de la población: $\rho_s = 3\,[P(\text{concordancia}) - P(\text{discordancia})]$, donde se compara el par $(X_1, Y_1)$ con un par $(X_2, Y_3)$ formado por valores de dos unidades distintas. Es menos intuitivo que la interpretación de la τ de Kendall, que usa pares de unidades (ver [τ de Kendall](/tests/kendall/)).
+
+## Potencia y tamaño muestral
+
+Con la varianza de Bonett y Wright, la potencia bilateral para un $\rho_s$ verdadero es aproximadamente
+
+$$
+1 - \beta \approx \Phi\!\left( \frac{\operatorname{artanh}(\rho_s)\sqrt{n-3}}{\sqrt{1 + \rho_s^2/2}} - z_{1-\alpha/2}\right).
+$$
+
+Con α = 0.05 y potencia 0.80: $\rho_s = 0.30$ exige unas 89 parejas (Pearson, 85) y $\rho_s = 0.50$, unas 33 (Pearson, 30). La diferencia refleja la eficiencia de 0.91 frente a Pearson con datos normales. Si los datos son asimétricos o de colas pesadas, la comparación favorece a Spearman y el cálculo con fórmula normal es conservador. Para diseños concretos, lo más fiable es simular con la distribución esperada de los datos. Bonett y Wright (2000) dan también fórmulas de $n$ para conseguir un IC de anchura determinada.
+
+## Ejemplo resuelto
+
+Diez receptores de trasplante hepático, con su MELD en el momento del trasplante ($x$) y los días de estancia hospitalaria tras la intervención ($y$). Datos ilustrativos. El receptor 4 estuvo ingresado 64 días, más del doble que cualquier otro.
+
+<div className="tabla-desplazable">
+
+| Receptor | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| MELD $x$ | 9 | 12 | 14 | 17 | 19 | 22 | 25 | 28 | 31 | 36 |
+| Estancia $y$ (días) | 8 | 11 | 10 | 64 | 13 | 16 | 14 | 21 | 19 | 27 |
+| Rango $R_i$ | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+| Rango $S_i$ | 1 | 3 | 2 | 10 | 4 | 6 | 5 | 8 | 7 | 9 |
+| $d_i = R_i - S_i$ | 0 | −1 | 1 | −6 | 1 | 0 | 2 | 0 | 2 | 1 |
+| $d_i^2$ | 0 | 1 | 1 | 36 | 1 | 0 | 4 | 0 | 4 | 1 |
+
+</div>
+
+**1. Rangos y diferencias.** No hay empates, así que la fórmula de $d^2$ es válida: $\sum d_i^2 = 48$.
+
+**2. Coeficiente.**
+
+$$
+\rho_s = 1 - \frac{6 \times 48}{10\,(10^2 - 1)} = 1 - \frac{288}{990} = 0.7091.
+$$
+
+Calcular Pearson sobre las columnas de rangos da exactamente el mismo valor.
+
+**3. Valor p exacto.** De las $10! = 3\,628\,800$ asignaciones posibles de rangos de $y$, 97 078 dan $\lvert\rho_s\rvert \ge 0.7091$. El valor p bilateral exacto es $97\,078 / 3\,628\,800 = 0.0268$ (unilateral, 0.0134).
+
+**4. Aproximación t.**
+
+$$
+t = 0.7091\sqrt{\frac{8}{1 - 0.7091^2}} = 0.7091 \times 4.011 = 2.844, \qquad \text{gl} = 8, \qquad p = 0.0217.
+$$
+
+La aproximación es algo optimista con $n = 10$ (0.022 frente a 0.027). La normal, $Z = 0.7091 \times 3 = 2.127$, da $p = 0.033$.
+
+**5. IC 95 %.** $z = \operatorname{artanh}(0.7091) = 0.8854$.
+
+- Bonett-Wright: $\text{ET} = \sqrt{(1 + 0.7091^2/2)/7} = 0.4228$; $0.8854 \pm 1.96 \times 0.4228 = [0.0567,\; 1.7141]$; en la escala de $\rho_s$, **[0.06, 0.94]**.
+- Fieller: $\text{ET} = \sqrt{1.06/7} = 0.3891$; IC [0.12, 0.93].
+- Bootstrap percentil (9999 remuestras): [−0.03, 1.00]. Con $n = 10$ la distribución bootstrap es muy irregular (muchas remuestras repiten al receptor 4 o lo dejan fuera), y el intervalo llega al límite de 1.
+
+**6. Comparación con Pearson.** Sobre los datos originales, $r = 0.160$, $p = 0.658$, IC 95 % [−0.52, 0.72]. La diferencia se debe al receptor 4: en la escala original, sus 64 días con un MELD intermedio lo convierten en un atípico vertical que se aparta de la tendencia del resto y aplana la recta. Sin él, Pearson sube a 0.945. Spearman solo ve que es la estancia más larga (rango 10) con el cuarto MELD más bajo, y su influencia queda acotada.
+
+**Decisión e interpretación.** Con α = 0.05 se rechaza la independencia (exacto, $p = 0.027$). Un MELD más alto se asocia de forma consistente con estancias más largas, $\rho_s = 0.71$, aunque el IC [0.06, 0.94] es tan ancho que la intensidad real puede ser desde despreciable hasta muy alta. La estancia es muy asimétrica y tiene un valor extremo: el coeficiente adecuado para describir la relación es el de rangos, no Pearson.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pingouin
+import numpy as np
+from scipy import stats
+import pingouin as pg
+
+# MELD en el trasplante y días de estancia de 10 receptores
+meld = np.array([9, 12, 14, 17, 19, 22, 25, 28, 31, 36], dtype=float)
+estancia = np.array([8, 11, 10, 64, 13, 16, 14, 21, 19, 27], dtype=float)
+n = len(meld)
+
+# Rangos, d y fórmula clásica (válida porque no hay empates)
+rx, ry = stats.rankdata(meld), stats.rankdata(estancia)
+d = rx - ry
+rho = 1 - 6 * (d**2).sum() / (n * (n**2 - 1))
+print(ry, (d**2).sum(), round(rho, 4))     # [1 3 2 10 4 6 5 8 7 9] 48.0 0.7091
+
+# scipy: coeficiente y valor p por la aproximación t con n - 2 gl
+res = stats.spearmanr(meld, estancia)
+print(res.statistic, res.pvalue)           # 0.70909 0.02167
+
+# Valor p exacto: enumerar las 10! permutaciones (unos segundos)
+def rho_s(a, axis=-1):
+    ra = stats.rankdata(a, axis=axis)
+    return 1 - 6 * ((ra - ry)**2).sum(axis=axis) / (n * (n**2 - 1))
+
+exacto = stats.permutation_test((meld,), rho_s, permutation_type="pairings",
+                                n_resamples=np.inf, vectorized=True)
+print(exacto.pvalue)                       # 0.02675
+
+# IC 95 % por la z de Fisher con la varianza de Bonett y Wright (2000)
+z = np.arctanh(rho)
+et = np.sqrt((1 + rho**2 / 2) / (n - 3))
+print(np.tanh(z + np.array([-1, 1]) * 1.959964 * et))   # [0.0566 0.9371]
+
+# Variante de Fieller, Hartley y Pearson (1957)
+et_f = np.sqrt(1.06 / (n - 3))
+print(np.tanh(z + np.array([-1, 1]) * 1.959964 * et_f)) # [0.1220 0.9286]
+
+# Bootstrap por pares (percentil)
+boot = stats.bootstrap((meld, estancia),
+                       lambda a, b: stats.spearmanr(a, b).statistic,
+                       paired=True, vectorized=False, n_resamples=9999,
+                       method="percentile", random_state=2026)
+print(boot.confidence_interval)            # (-0.031, 1.000)
+
+# Comparación con Pearson
+print(stats.pearsonr(meld, estancia))      # r = 0.160, p = 0.658
+
+# pingouin (atención: su IC usa la varianza ingenua 1/(n-3))
+print(pg.corr(meld, estancia, method="spearman"))
+#            n         r          CI95     p_val     power
+# spearman  10  0.709091  [0.14, 0.93]  0.021666  0.683221
+
+# Empates: la fórmula de d² falla; Pearson sobre rangos medios es la correcta
+a = np.array([1, 1, 1, 1, 2, 2, 2, 2])
+b = np.array([1, 1, 2, 2, 1, 1, 2, 2])
+dd = stats.rankdata(a) - stats.rankdata(b)
+print(1 - 6 * (dd**2).sum() / (8 * 63), stats.spearmanr(a, b).statistic)  # 0.238 0.0
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+meld     <- c(9, 12, 14, 17, 19, 22, 25, 28, 31, 36)
+estancia <- c(8, 11, 10, 64, 13, 16, 14, 21, 19, 27)
+n <- length(meld)
+
+# Sin empates y n pequeño: valor p por el algoritmo AS 89 (cercano al exacto, 0.027)
+cor.test(meld, estancia, method = "spearman")
+# S = 48, rho = 0.7090909   (S es la suma de d²)
+
+# Aproximación t (la que usa R con empates o con exact = FALSE)
+cor.test(meld, estancia, method = "spearman", exact = FALSE)
+# p-value = 0.02167
+
+# IC 95 % con la varianza de Bonett y Wright
+rho <- cor(meld, estancia, method = "spearman")
+et  <- sqrt((1 + rho^2 / 2) / (n - 3))
+tanh(atanh(rho) + c(-1, 1) * qnorm(0.975) * et)   # 0.0566 0.9371
+
+# Valor p por permutación con el paquete coin (install.packages("coin"))
+library(coin)
+spearman_test(estancia ~ meld, distribution = approximate(nresample = 1e5))
+
+# Comparación con Pearson
+cor.test(meld, estancia)                          # r = 0.160, p = 0.658
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> El MELD en el momento del trasplante se asoció de forma monótona con los días de estancia hospitalaria posterior, ρ_s = .71, IC 95 % [.06, .94], *p* = .027 (valor p exacto bilateral, *n* = 10). Se eligió la correlación de Spearman porque la estancia tenía una distribución muy asimétrica, con un receptor de 64 días; la *r* de Pearson fue .16, *p* = .658.
+
+Qué no omitir:
+
+- que es Spearman (los lectores suelen asumir Pearson si solo pone "*r*");
+- cómo se obtuvo el valor p (exacto, aproximación $t$, permutación) y cómo se trataron los empates;
+- el método del IC, porque los programas usan varianzas distintas;
+- $n$;
+- el motivo de usar Spearman, si el plan de análisis no lo fijaba de antemano.
+
+## Errores frecuentes
+
+1. **Usar la fórmula de d² con empates.** Es el error de cálculo más común en análisis hechos a mano o en hoja de cálculo. Con empates, calcula Pearson sobre rangos medios.
+
+2. **Elegir Spearman tras un test de normalidad significativo.** Elegir según otro test altera el error tipo I del procedimiento completo, y los tests de normalidad responden a una pregunta distinta (si los datos son exactamente normales). Elige por la escala, la forma esperada de la relación y la presencia de valores extremos, preferiblemente antes de ver los datos.
+
+3. **Creer que Spearman es inmune a los atípicos.** Limita su influencia, pero un punto extremo en ambas variables sigue sumando la máxima contribución posible. Con $n$ pequeño, un solo punto puede mover $\rho_s$ varias décimas.
+
+4. **Interpretar ρ_s ≈ 0 como independencia.** Solo descarta una tendencia monótona. Las relaciones en U o con tramos de distinto signo pasan desapercibidas.
+
+5. **Presentarlo como "correlación no paramétrica de Pearson".** $\rho_s$ estima otro parámetro (la correlación de rangos poblacional), no $\rho$. Bajo normalidad son parecidos; en general, no. No mezcles coeficientes de ambos tipos en un metaanálisis sin convertirlos.
+
+6. **IC con la varianza de Pearson.** $1/(n-3)$ subestima la variabilidad de $\operatorname{artanh}(\rho_s)$, sobre todo con correlaciones altas. Usa Bonett-Wright o bootstrap.
+
+7. **Concluir "relación lineal" a partir de Spearman.** Spearman no dice nada sobre la forma; un $\rho_s$ alto es compatible con relaciones muy curvas.
+
+8. **Aplicarlo a variables nominales codificadas con números.** Asignar 1, 2, 3 a "rural, urbano, periurbano" crea un orden ficticio y un $\rho_s$ que cambia al recodificar.
+
+9. **Olvidar la dependencia de las observaciones.** Spearman no protege frente a medidas repetidas o datos agrupados; su valor p es tan engañoso como el de Pearson en esas condiciones.
+
+## Variantes, extensiones y estado del arte
+
+- **τ de Kendall.** Mide la misma idea (concordancia de orden) con pares de observaciones. Tiene mejores propiedades inferenciales, una interpretación probabilística más directa y un tratamiento explícito de empates. Ver [τ de Kendall](/tests/kendall/).
+- **Correlación parcial de Spearman.** Se calcula aplicando la fórmula de la [correlación parcial](/tests/correlacion-parcial/) a la matriz de correlaciones de rangos; `pingouin.partial_corr(method="spearman")` y `ppcor::pcor(method = "spearman")` la implementan.
+- **Correlación de rangos ponderada.** Variantes que dan más peso a los primeros puestos de las ordenaciones (por ejemplo, la τ ponderada de Vigna, 2015, disponible como `scipy.stats.weightedtau`), útiles cuando importan más las posiciones altas, como en sistemas de recomendación.
+- **Transformación inversa normal de los rangos.** Convertir los rangos en cuantiles normales y aplicar Pearson; Bishara y Hittner (2012) la encontraron competitiva en potencia con datos no normales.
+- **Comparar ρ_s.** Las técnicas de [comparar correlaciones](/tests/comparar-correlaciones/) se adaptan sustituyendo la varianza de Fisher por la de Bonett y Wright, o con bootstrap.
+- **Dependencia general.** Cuando la monotonía no está garantizada: D de Hoeffding (1948), [correlación de distancias](/tests/correlacion-distancia/) y la ξ de Chatterjee (2021), que puede verse como una "correlación de rangos" diseñada para detectar cualquier dependencia funcional.
+- **Spearman en cópulas.** $\rho_s$ depende solo de la cópula de $(X, Y)$, no de las marginales: $\rho_s = 12\int_0^1\int_0^1 C(u,v)\,du\,dv - 3$. Por eso se usa para calibrar cópulas en finanzas, hidrología y actuaría.
+- **Bayes.** Hay factores de Bayes para correlaciones de rangos basados en modelos de datos latentes normales (van Doorn, Ly, Marsman y Wagenmakers, 2018, para Kendall, y 2020 para Spearman), implementados en JASP.
+
+## Uso en la literatura
+
+Spearman es el coeficiente de correlación más reportado después de Pearson. En medicina y epidemiología aparece de forma rutinaria al correlacionar biomarcadores, escalas clínicas o puntuaciones de calidad de vida, a menudo porque las variables son asimétricas o porque los revisores lo piden ante muestras pequeñas. En ecología y microbiología se usa masivamente para redes de coocurrencia de especies o taxones, aunque allí los datos composicionales (proporciones que suman 1) generan correlaciones espurias que ningún coeficiente de rangos corrige. En psicología, se usa sobre todo con escalas ordinales y en análisis de ítems.
+
+Una costumbre extendida es reportar Spearman "porque los datos no eran normales" según un test de Shapiro-Wilk. Las recomendaciones metodológicas actuales desaconsejan esa lógica en dos pasos y piden justificar la elección por la escala y la forma de la relación, e informar del método del valor p y del IC.
+
+## Referencias
+
+- Best, D. J., y Roberts, D. E. (1975). Algorithm AS 89: The upper tail probabilities of Spearman's rho. *Journal of the Royal Statistical Society, Series C (Applied Statistics), 24*(3), 377–379.
+- Bishara, A. J., y Hittner, J. B. (2012). Testing the significance of a correlation with nonnormal data: Comparison of Pearson, Spearman, transformation, and resampling approaches. *Psychological Methods, 17*(3), 399–417.
+- Bonett, D. G., y Wright, T. A. (2000). Sample size requirements for estimating Pearson, Kendall and Spearman correlations. *Psychometrika, 65*(1), 23–28.
+- Chatterjee, S. (2021). A new coefficient of correlation. *Journal of the American Statistical Association, 116*(536), 2009–2022.
+- Croux, C., y Dehon, C. (2010). Influence functions of the Spearman and Kendall correlation measures. *Statistical Methods & Applications, 19*(4), 497–515.
+- Fieller, E. C., Hartley, H. O., y Pearson, E. S. (1957). Tests for rank correlation coefficients. I. *Biometrika, 44*(3–4), 470–481.
+- Hoeffding, W. (1948). A non-parametric test of independence. *The Annals of Mathematical Statistics, 19*(4), 546–557.
+- Hotelling, H., y Pabst, M. R. (1936). Rank correlation and tests of significance involving no assumption of normality. *The Annals of Mathematical Statistics, 7*(1), 29–43.
+- Kendall, M. G. (1938). A new measure of rank correlation. *Biometrika, 30*(1–2), 81–93.
+- Olds, E. G. (1938). Distributions of sums of squares of rank differences for small numbers of individuals. *The Annals of Mathematical Statistics, 9*(2), 133–148.
+- Spearman, C. (1904). The proof and measurement of association between two things. *The American Journal of Psychology, 15*(1), 72–101.
+- Spearman, C. (1906). "Footrule" for measuring correlation. *British Journal of Psychology, 2*(1), 89–108.
+- van Doorn, J., Ly, A., Marsman, M., y Wagenmakers, E.-J. (2018). Bayesian inference for Kendall's rank correlation coefficient. *The American Statistician, 72*(4), 303–308.
+- van Doorn, J., Ly, A., Marsman, M., y Wagenmakers, E.-J. (2020). Bayesian rank-based hypothesis testing for the rank sum test, the signed rank test, and Spearman's ρ. *Journal of Applied Statistics, 47*(16), 2984–3006.
+- Vigna, S. (2015). A weighted correlation index for rankings with ties. En *Proceedings of the 24th International Conference on World Wide Web*. ACM.
+- Zar, J. H. (1972). Significance testing of the Spearman rank correlation coefficient. *Journal of the American Statistical Association, 67*(339), 578–580.

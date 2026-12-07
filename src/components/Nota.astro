@@ -1,0 +1,45 @@
+---
+// Nota al margen del texto principal. El tipo indica su función.
+interface Props {
+  tipo?: "idea" | "cuidado" | "historia" | "literatura" | "definicion" | "avanzado";
+  titulo?: string;
+}
+const NOMBRES = {
+  idea: "Intuición",
+  cuidado: "Cuidado",
+  historia: "Historia",
+  literatura: "En la literatura",
+  definicion: "Definición",
+  avanzado: "Para profundizar",
+};
+const { tipo = "idea", titulo } = Astro.props;
+---
+<aside class={`nota nota-${tipo}`}>
+  <p class="nota-titulo">{titulo ?? NOMBRES[tipo]}</p>
+  <div class="nota-cuerpo"><slot /></div>
+</aside>
+
+<style>
+  .nota {
+    margin-block: 1.8rem;
+    padding: 1rem 1.2rem;
+    background: var(--papel-2);
+    border-radius: 6px;
+    font-size: var(--t-m);
+    line-height: 1.55;
+  }
+  .nota-titulo {
+    font-family: var(--f-titulo);
+    font-weight: 600;
+    font-size: var(--t-s);
+    margin: 0 0 0.35rem;
+    color: var(--tinta-suave);
+  }
+  .nota-cuidado .nota-titulo {
+    color: var(--rojo);
+  }
+  .nota-cuerpo :global(p:last-child),
+  .nota-cuerpo :global(ul:last-child) {
+    margin-bottom: 0;
+  }
+</style>

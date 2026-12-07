@@ -1,0 +1,452 @@
+---
+titulo: "Test de Friedman para k muestras relacionadas"
+corto: "Friedman"
+alias: ["Friedman test", "ANOVA de Friedman", "ANOVA de dos vías por rangos", "Friedman two-way analysis of variance by ranks", "friedman.test", "χ² de Friedman"]
+familia: k-relacionados
+orden: 20
+tipo: no paramétrico
+anio: 1937
+autores: "Milton Friedman (1937, 1940); corrección F de Ronald L. Iman y James M. Davenport (1980)"
+pregunta: "¿Difieren k condiciones medidas en los mismos sujetos o bloques en la ordenación que producen dentro de cada bloque?"
+resumen: "Ordena las k condiciones dentro de cada sujeto o bloque y compara las sumas de rangos de cada condición; es la alternativa por rangos al ANOVA de medidas repetidas y la extensión del test del signo a k condiciones. No necesita normalidad ni esfericidad; a cambio solo usa el orden dentro de cada bloque y pierde eficiencia con pocas condiciones."
+respuesta: "Ordinal o cuantitativa"
+escala: [ordinal, continua]
+predictor: "Un factor intrasujetos con k ≥ 3 condiciones (con k = 2 equivale al test del signo)"
+diseno: "Bloques completos: cada sujeto, juez o bloque aporta una observación en cada condición"
+uso: 4
+usoNota: "Muy usado en psicología, análisis sensorial, medicina y, desde Demšar (2006), en aprendizaje automático para comparar algoritmos en varios conjuntos de datos; sus post hoc por rangos medios están en discusión."
+requisitos:
+  - texto: "Bloques (sujetos) independientes entre sí"
+    critico: true
+    comprobar: "Por diseño: cada bloque es una unidad independiente; en aprendizaje automático, conjuntos de datos distintos, no particiones de uno mismo."
+    siFalla: "Modelos mixtos con agrupamiento de bloques; en comparación de algoritmos, no tratar los pliegues de una validación cruzada como bloques independientes."
+  - texto: "Bloques completos: cada bloque observado en las k condiciones"
+    critico: true
+    comprobar: "Contar valores perdidos por bloque."
+    siFalla: "Test de Skillings-Mack o de Durbin (bloques incompletos); modelos mixtos."
+  - texto: "Respuesta al menos ordinal y comparable dentro del bloque"
+    critico: true
+    comprobar: "Por la naturaleza de la variable: dentro de cada bloque, las condiciones deben poder ordenarse con sentido."
+    siFalla: "Q de Cochran para respuestas binarias."
+  - texto: "Bajo H₀, las k observaciones de cada bloque son intercambiables"
+    critico: true
+    comprobar: "Es la hipótesis contrastada; implica, por ejemplo, que no hay efectos de orden sistemáticos si las condiciones se aplican en secuencia."
+    siFalla: "Contrabalancear el orden de presentación; incluir el orden en un modelo."
+  - texto: "Tratamiento de empates dentro de los bloques"
+    critico: false
+    comprobar: "Contar empates por bloque; con escalas cortas (1–5, 1–10) serán frecuentes."
+    siFalla: "Rangos medios y corrección por empates (la aplica el software); con muchos empates, valor p por permutación."
+  - texto: "Número de bloques suficiente para la aproximación χ²"
+    critico: false
+    comprobar: "La χ² es conservadora con pocos bloques; con n pequeño y k pequeño, mejor la versión F de Iman-Davenport o el valor exacto."
+    siFalla: "Corrección de Iman-Davenport; valor p exacto o por permutación dentro de bloques."
+efecto: "W de Kendall (coeficiente de concordancia) con IC bootstrap; diferencias de rango medio por pares; probabilidades de superioridad pareadas o desplazamientos de Hodges-Lehmann pareados"
+alternativas: ["anova-medidas-repetidas", "page", "cochran-q", "wilcoxon-signo-rango", "modelos-mixtos", "prueba-signo"]
+graficas: ["Cajas", "Interaccion", "Barras", "DistribucionNula", "Forest"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import Interaccion from "../../components/graficas/Interaccion.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const sistemaA = [6, 5, 7, 4, 6, 5, 7, 6];
+export const sistemaB = [8, 7, 9, 7, 6, 8, 8, 9];
+export const sistemaC = [7, 7, 6, 5, 8, 6, 9, 7];
+export const sistemaD = [5, 4, 6, 3, 5, 4, 6, 5];
+
+## Qué pregunta responde
+
+El test de Friedman compara $k$ condiciones cuando cada sujeto, juez o bloque aporta una observación en cada una. Dentro de cada bloque ordena las $k$ observaciones (rango 1 a la menor, $k$ a la mayor) y comprueba si alguna condición tiende a ocupar sistemáticamente los primeros o los últimos puestos. Es la alternativa por rangos al [ANOVA de medidas repetidas](/tests/anova-medidas-repetidas/) y la extensión a $k$ condiciones de la [prueba del signo](/tests/prueba-signo/), con la que coincide cuando $k = 2$.
+
+Usos típicos:
+
+- **Análisis sensorial y estudios de preferencia:** varios catadores puntúan o clasifican todas las recetas, vinos o fragancias.
+- **Psicología y medicina:** una escala ordinal (dolor, calidad de vida, gravedad) medida en cada paciente bajo tres o más tratamientos o momentos.
+- **Aprendizaje automático:** la exactitud de varios algoritmos en una colección de conjuntos de datos, donde cada conjunto de datos es un bloque (Demšar, 2006).
+- **Agronomía y ecología:** tratamientos aplicados en bloques de campo, con respuestas muy asimétricas o con atípicos.
+- **Evaluación por jueces:** concursos, revisiones por pares o clasificaciones de candidatos por varios evaluadores.
+
+Al trabajar solo con el orden dentro de cada bloque, el test elimina por construcción las diferencias entre bloques (un paciente que puntúa todo alto y otro que puntúa todo bajo dan los mismos rangos si ordenan igual) y no necesita normalidad ni [esfericidad](/tests/mauchly/). El precio es que ignora cuánto difieren las condiciones dentro de cada bloque, solo en qué orden quedan.
+
+## Gráficas habituales
+
+El caso de esta página (datos ilustrativos): 8 receptores de trasplante hepático en tratamiento con tacrolimus usan durante dos semanas cada uno, en orden aleatorio, cuatro sistemas de apoyo para no olvidar las tomas: A, pastillero semanal; B, aplicación móvil con alarmas; C, mensajes de texto; D, hoja de horarios en papel. Al final de cada periodo puntúan la utilidad del sistema de 1 a 10. Cada paciente es un bloque que valora los cuatro sistemas.
+
+<Galeria>
+
+<Cajas titulo="Puntuaciones por sistema" grupos={[{ nombre: "A: pastillero", valores: sistemaA }, { nombre: "B: app", valores: sistemaB }, { nombre: "C: SMS", valores: sistemaC }, { nombre: "D: papel", valores: sistemaD }]} modo="caja" etiquetaX="Sistema de apoyo a la adherencia" etiquetaY="Utilidad (1–10)" pie="Las cajas muestran las puntuaciones de cada sistema por separado y ocultan qué puntuaciones son del mismo paciente. El test no compara estas cajas, sino el orden de los sistemas dentro de cada paciente: úsalas junto con los perfiles." />
+
+<Interaccion titulo="Perfiles de cuatro pacientes" nivelesA={["A: pastillero", "B: app", "C: SMS", "D: papel"]} lineas={[{ nombre: "Paciente 1", medias: [6, 8, 7, 5] }, { nombre: "Paciente 3", medias: [7, 9, 6, 6] }, { nombre: "Paciente 5", medias: [6, 6, 8, 5] }, { nombre: "Paciente 7", medias: [7, 8, 9, 6] }]} etiquetaX="Sistema" etiquetaY="Utilidad (1–10)" pie="Cada línea es un paciente. El nivel general cambia de uno a otro (unos puntúan todo más alto), pero el orden se parece: D siempre abajo, B o C arriba. Esa coincidencia en el orden es lo que detecta Friedman; perfiles que se cruzan sin patrón indicarían que no hay un sistema preferido." />
+
+<Barras titulo="Rango medio por sistema" categorias={["A: pastillero", "B: app", "C: SMS", "D: papel"]} series={[{ nombre: "Rango medio observado", valores: [2.19, 3.63, 3.13, 1.06] }, { nombre: "Esperado bajo H₀", valores: [2.5, 2.5, 2.5, 2.5] }]} etiquetaY="Rango medio dentro del paciente" pie="Dentro de cada paciente, el sistema peor valorado recibe el rango 1 y el mejor, el 4. Si los cuatro fueran igual de útiles, todos los rangos medios rondarían 2.5. Cuanto más se alejan de esa línea, mayor es el estadístico de Friedman." />
+
+<DistribucionNula titulo="Distribución χ² con 3 gl bajo H₀" dist="chi2" gl={3} observado={19.052} etiquetaX="χ² de Friedman (corregido por empates)" pie="Curva de referencia si los sistemas no difirieran. Región de rechazo a partir de 7.81; el valor p asintótico es 0.00027 y el exacto, 0.0000074. Con pocos bloques la χ² sobrestima la cola derecha, de ahí la corrección de Iman-Davenport (véase el ejemplo resuelto)." />
+
+<Forest titulo="Diferencias de rango medio con la diferencia crítica de Nemenyi" filas={[{ etiqueta: "B − A", est: 1.44, li: -0.22, ls: 3.1 }, { etiqueta: "C − A", est: 0.94, li: -0.72, ls: 2.6 }, { etiqueta: "A − D", est: 1.13, li: -0.53, ls: 2.78 }, { etiqueta: "B − C", est: 0.5, li: -1.16, ls: 2.16 }, { etiqueta: "B − D", est: 2.56, li: 0.9, ls: 4.22 }, { etiqueta: "C − D", est: 2.06, li: 0.4, ls: 3.72 }]} referencia={0} etiquetaX="Diferencia de rango medio ± CD (1.658)" pie="Cada barra es la diferencia de rango medio entre dos sistemas ± la diferencia crítica de Nemenyi. Solo B − D y C − D excluyen el 0. Ojo: estas comparaciones dependen también de los otros sistemas incluidos (crítica de Benavoli et al., más abajo)." />
+
+</Galeria>
+
+## Origen e historia
+
+Milton Friedman, entonces un joven economista, publicó el test en 1937 en el *Journal of the American Statistical Association* con un título que explica su motivación: «The use of ranks to avoid the assumption of normality implicit in the analysis of variance». Trabajaba con datos económicos muy asimétricos y propuso sustituirlos por rangos dentro de cada fila de la tabla para obtener un test de distribución libre del ANOVA de dos vías.
+
+Kendall y Babington Smith (1939) estudiaron el mismo problema desde otro ángulo, el de **m clasificaciones**: ¿concuerdan $m$ jueces al ordenar $n$ objetos? Su coeficiente de concordancia $W$ resultó ser una transformación lineal del estadístico de Friedman. Friedman (1940) comparó las aproximaciones propuestas en ambos trabajos.
+
+Iman y Davenport (1980) mostraron que la aproximación χ² es demasiado conservadora y propusieron una transformación a una F que se ajusta mejor. Quade (1979) propuso una alternativa que pondera cada bloque por su rango de variación. Las comparaciones múltiples de rangos (Nemenyi, 1963; Conover, 1999) se generalizaron en la comparación de clasificadores a partir de Demšar (2006); diez años después, Benavoli, Corani y Mangili (2016) señalaron un defecto de fondo en esos post hoc, que se discute más abajo.
+
+## Intuición
+
+Escribe los datos como una tabla con un bloque (paciente) por fila y una condición (sistema) por columna. Sustituye cada fila por sus rangos: en cada fila aparecen los números $1, \dots, k$ en algún orden. Si los sistemas fueran indistinguibles, cada paciente los ordenaría al azar y cada columna recibiría rangos altos y bajos en proporción parecida: todas las sumas de columna rondarían $n(k + 1)/2$. Si un sistema resulta más útil, acumulará rangos altos en casi todas las filas y su suma será grande.
+
+El estadístico de Friedman mide cuánto se dispersan las sumas de rangos de las columnas alrededor de ese valor esperado, escalado por la varianza que tendrían bajo H₀. Es un ANOVA de los rangos dentro de bloques: los rangos eliminan automáticamente el efecto del bloque, porque cada fila contiene siempre los mismos valores.
+
+## Hipótesis
+
+Sea $X_{ij}$ la observación del bloque $i$ en la condición $j$.
+
+- $H_0$: dentro de cada bloque, las $k$ observaciones son intercambiables; todas las ordenaciones de las condiciones tienen la misma probabilidad. En un modelo aditivo $X_{ij} = \beta_i + \tau_j + \varepsilon_{ij}$ con errores intercambiables, $H_0: \tau_1 = \cdots = \tau_k$.
+- $H_1$: alguna condición tiende a ocupar posiciones más altas (o más bajas) que otras dentro de los bloques.
+
+El test es sensible a diferencias de posición relativa dentro del bloque. No es un test de medianas de cada condición: dos condiciones con la misma mediana marginal pueden diferir en cómo se ordenan dentro de los bloques. No hay versión unilateral para $k \ge 3$; para alternativas ordenadas existe el test L de [Page](/tests/page/).
+
+## Estadístico de contraste
+
+### Sin empates
+
+Sea $r_{ij}$ el rango de $X_{ij}$ dentro del bloque $i$ y $R_j = \sum_{i=1}^{n} r_{ij}$ la suma de rangos de la condición $j$. Bajo H₀, $E[R_j] = n(k+1)/2$ y el estadístico de Friedman es
+
+$$
+\chi^2_F = \frac{12}{n\,k\,(k+1)}\sum_{j=1}^{k}\left(R_j - \frac{n(k+1)}{2}\right)^2 = \frac{12}{n\,k\,(k+1)}\sum_{j=1}^{k} R_j^2 - 3n(k+1)
+$$
+
+### Con empates
+
+Los empates dentro de un bloque reciben el rango medio. Si en el bloque $i$ hay grupos de empate de tamaños $t_{ig}$:
+
+$$
+\chi^2_F = \frac{\dfrac{12}{n\,k\,(k+1)}\displaystyle\sum_{j} R_j^2 - 3n(k+1)}{1 - \dfrac{\sum_i \sum_g (t_{ig}^3 - t_{ig})}{n\,k\,(k^2 - 1)}}
+$$
+
+Como en Kruskal-Wallis, la corrección divide por un número menor que 1 y aumenta el estadístico.
+
+### Distribución bajo H₀
+
+**Exacta.** Bajo H₀, cada bloque contribuye con una de las $k!$ permutaciones de sus rangos, todas equiprobables e independientes entre bloques. La distribución exacta se obtiene enumerando las $(k!)^n$ combinaciones (o convolucionando bloque a bloque las distribuciones de los vectores de sumas, que es mucho más rápido).
+
+**Asintótica.** Cuando $n \to \infty$, $\chi^2_F \xrightarrow{d} \chi^2_{k-1}$. Los $k$ rangos medios son aproximadamente normales y están ligados por la restricción $\sum_j R_j = nk(k+1)/2$, que resta un [grado de libertad](/conceptos/grados-libertad/).
+
+### Corrección de Iman-Davenport
+
+La aproximación χ² es conservadora con $n$ pequeño o moderado. Iman y Davenport (1980) propusieron
+
+$$
+F_{ID} = \frac{(n - 1)\,\chi^2_F}{n(k - 1) - \chi^2_F} \sim F_{k-1,\,(n-1)(k-1)}
+$$
+
+que es el F del ANOVA de dos vías aplicado a los rangos dentro de bloques. Se ajusta mejor a la distribución exacta y Demšar (2006) la recomendó para comparar clasificadores. En términos de $W$ de Kendall, $F_{ID} = (n - 1)W/(1 - W)$.
+
+<Nota tipo="cuidado">
+`pingouin.friedman(..., method="f")` calcula ese mismo valor de F, pero con los gl de la aproximación clásica para la W de Kendall: $k - 1 - 2/n$ y $(n - 1)(k - 1 - 2/n)$, no con los de Iman-Davenport. En el ejemplo resuelto da gl 2.75 y 19.25 en lugar de 3 y 21. Ambas son aproximaciones razonables, pero no son la misma, y hay que decir cuál se usó.
+</Nota>
+
+### Test de Quade
+
+Quade (1979) observó que Friedman trata igual un bloque en que las condiciones casi no difieren y uno en que difieren mucho. Su test pondera cada bloque por la amplitud de sus datos:
+
+1. Calcular el rango (máximo menos mínimo) de cada bloque y ordenar los bloques por esa amplitud: $Q_i$ es el rango del bloque $i$ entre los $n$ bloques.
+2. $S_{ij} = Q_i\left(r_{ij} - \frac{k+1}{2}\right)$, con $r_{ij}$ el rango dentro del bloque.
+3. $A = \sum_i\sum_j S_{ij}^2$, $\;B = \frac{1}{n}\sum_j \left(\sum_i S_{ij}\right)^2$.
+4. $F_Q = \dfrac{(n - 1)\,B}{A - B} \sim F_{k-1,\,(n-1)(k-1)}$ aproximadamente.
+
+Usa la información de las magnitudes entre bloques, lo que supone que son comparables (misma escala). Con $k$ pequeño (3 a 5) suele ser más potente que Friedman; con $k$ grande, Friedman lo supera (Conover, 1999). Está en R base como `quade.test()`.
+
+## Requisitos y supuestos en detalle
+
+**Independencia entre bloques.** Cada bloque debe ser una unidad independiente. En la comparación de algoritmos, los pliegues de una validación cruzada sobre un mismo conjunto de datos no son bloques independientes: comparten datos de entrenamiento.
+
+**Bloques completos.** El test clásico necesita las $k$ observaciones de cada bloque; un bloque incompleto se elimina entero. Para diseños incompletos existen el test de Durbin (1951), para bloques incompletos equilibrados, y el de Skillings y Mack (1981), para patrones de datos perdidos arbitrarios.
+
+**Intercambiabilidad bajo H₀.** Si las condiciones se aplican en secuencia (medidas repetidas en el tiempo), efectos de aprendizaje, fatiga o arrastre pueden producir diferencias sistemáticas de posición que el test atribuirá a las condiciones. El contrabalanceo del orden lo evita.
+
+**Escala.** Solo se usa el orden dentro de cada bloque, así que basta con que la respuesta sea ordinal dentro del bloque. No hace falta que las escalas de bloques distintos sean comparables (un paciente puede usar la escala de forma más severa que otro), lo que es una ventaja real en datos de jueces.
+
+**Empates.** Frecuentes con escalas cortas. La corrección los incorpora; con muchos empates, la aproximación χ² empeora y es preferible el valor exacto o de permutación.
+
+## Cómo comprobar los supuestos
+
+1. **Perfiles por bloque** (una línea por sujeto o juez a través de las condiciones). Muestran si el patrón es consistente entre bloques y si algún bloque se comporta de forma anómala.
+2. **Tabla de rangos dentro de bloques.** Permite ver de dónde viene el efecto y cuántos empates hay.
+3. **Orden de presentación**, si las condiciones se aplicaron en secuencia: comparar resultados por posición.
+4. **Patrón de datos perdidos.** Si hay bloques incompletos, decidir entre eliminarlos (y justificar que la pérdida no está relacionada con la respuesta) o usar un método para bloques incompletos.
+
+## Robustez y qué hacer si fallan
+
+**Eficiencia.** La eficiencia relativa asintótica (ERA) de Friedman frente a la F del ANOVA de medidas repetidas, con datos normales, es
+
+$$
+\text{ERA} = \frac{3}{\pi}\cdot\frac{k}{k + 1}
+$$
+
+0.637 con $k = 2$ (la del test del signo), 0.716 con $k = 3$, 0.764 con $k = 4$ y 0.868 con $k = 10$; tiende a $3/\pi \approx 0.955$ cuando $k$ crece. Con pocas condiciones, Friedman pierde bastante potencia frente al ANOVA si los datos son normales, porque solo usa el orden dentro de cada bloque y descarta cuánto separan las condiciones. Con colas pesadas o atípicos puede ser más eficiente que el ANOVA.
+
+Por eso, con $k$ pequeño y datos cuantitativos, hay alternativas mejores que Friedman:
+
+- **Rangos alineados** (Hodges y Lehmann, 1962): restar a cada observación la media o mediana de su bloque y ordenar todas las observaciones alineadas juntas. Recupera la información entre bloques y es más eficiente que Friedman con $k$ pequeño.
+- **Test de Quade**, que pondera los bloques por su amplitud.
+- **ANOVA de medidas repetidas** con corrección de Greenhouse-Geisser o un modelo mixto, si la escala es de intervalo y los datos no tienen colas extremas.
+- **ANOVA de medidas repetidas con medias recortadas** (`WRS2::rmanova`) si hay atípicos.
+
+**Bloques incompletos:** Durbin o Skillings-Mack. **Respuestas binarias:** [Q de Cochran](/tests/cochran-q/), que es el caso particular de Friedman con dos valores posibles. **Tendencia ordenada:** test L de [Page](/tests/page/).
+
+## Tamaño del efecto e intervalos
+
+El índice habitual es el **coeficiente de concordancia de Kendall**:
+
+$$
+W = \frac{\chi^2_F}{n(k - 1)} = \frac{12\sum_j \left(R_j - \bar{R}\right)^2}{n^2(k^3 - k) - n\sum_i\sum_g (t_{ig}^3 - t_{ig})}
+$$
+
+con $\bar{R} = n(k+1)/2$. Vale 0 si las condiciones no tienen ningún orden consistente entre bloques y 1 si todos los bloques las ordenan igual. Mide, por tanto, cuánto **coinciden** los bloques en la ordenación de las condiciones. Se relaciona con la correlación de Spearman media entre todos los pares de bloques: $\bar{r}_S = (nW - 1)/(n - 1)$.
+
+Los umbrales que circulan (0.1, 0.3, 0.5 para pequeño, mediano y grande) son traducciones de las referencias de Cohen para correlaciones y no tienen una base empírica propia. El IC de $W$ se obtiene por bootstrap remuestreando bloques (`rstatix::friedman_effsize` lo ofrece).
+
+Por pares, son más interpretables las diferencias de rango medio con su IC simultáneo, la proporción de bloques en que una condición supera a otra (con su IC binomial) y el desplazamiento de Hodges-Lehmann pareado (la mediana de los promedios de Walsh de las diferencias), en las unidades de la respuesta.
+
+## Potencia y tamaño muestral
+
+No hay fórmula cerrada de uso general. Dos aproximaciones:
+
+1. **Por la ERA.** Calcular el número de sujetos para el ANOVA de medidas repetidas y dividirlo por la ERA: con $k = 4$, unos $1/0.764 \approx 1.31$ veces más sujetos si los datos son normales.
+2. **Por simulación**, generando bloques con la estructura esperada (efectos de condición, variabilidad entre y dentro de bloques, empates de la escala), aplicando el test y contando rechazos. Es la vía recomendable para escalas ordinales cortas.
+
+En el contexto de la comparación de algoritmos, la [potencia](/conceptos/potencia/) depende sobre todo del número de conjuntos de datos (bloques), no del tamaño de cada uno.
+
+## Ejemplo resuelto
+
+Ocho receptores de trasplante hepático en tratamiento con tacrolimus usan durante dos semanas cada uno, en orden aleatorio, cuatro sistemas de apoyo a la adherencia (A, pastillero semanal; B, aplicación móvil con alarmas; C, mensajes de texto; D, hoja de horarios en papel) y puntúan la utilidad de cada uno de 1 a 10. Datos ilustrativos:
+
+<div className="tabla-desplazable">
+
+| Paciente | A | B | C | D | Rangos A, B, C, D |
+|---|---|---|---|---|---|
+| 1 | 6 | 8 | 7 | 5 | 2, 4, 3, 1 |
+| 2 | 5 | 7 | 7 | 4 | 2, 3.5, 3.5, 1 |
+| 3 | 7 | 9 | 6 | 6 | 3, 4, 1.5, 1.5 |
+| 4 | 4 | 7 | 5 | 3 | 2, 4, 3, 1 |
+| 5 | 6 | 6 | 8 | 5 | 2.5, 2.5, 4, 1 |
+| 6 | 5 | 8 | 6 | 4 | 2, 4, 3, 1 |
+| 7 | 7 | 8 | 9 | 6 | 2, 3, 4, 1 |
+| 8 | 6 | 9 | 7 | 5 | 2, 4, 3, 1 |
+| **Suma de rangos** $R_j$ | | | | | **17.5, 29, 25, 8.5** |
+| **Rango medio** | | | | | **2.19, 3.63, 3.13, 1.06** |
+
+</div>
+
+Comprobación: $17.5 + 29 + 25 + 8.5 = 80 = 8 \times 4 \times 5/2$.
+
+**Paso 1. Estadístico sin corregir.** $\sum_j R_j^2 = 17.5^2 + 29^2 + 25^2 + 8.5^2 = 306.25 + 841 + 625 + 72.25 = 1844.5$.
+
+$$
+\chi^2_F = \frac{12}{8 \times 4 \times 5} \times 1844.5 - 3 \times 8 \times 5 = 138.3375 - 120 = 18.3375
+$$
+
+**Paso 2. Corrección por empates.** Hay tres bloques con un empate doble (pacientes 2, 3 y 5): $\sum (t^3 - t) = 3 \times 6 = 18$.
+
+$$
+C = 1 - \frac{18}{8 \times 4 \times 15} = 1 - \frac{18}{480} = 0.9625, \qquad \chi^2_F = \frac{18.3375}{0.9625} = 19.052
+$$
+
+**Paso 3. Valor p.** Con $k - 1 = 3$ gl, el valor crítico es 7.815. El valor p asintótico es $P(\chi^2_3 \ge 19.052) = 0.00027$. El valor p exacto, convolucionando las distribuciones de los ocho bloques (con sus empates), es $7.4 \times 10^{-6}$: la aproximación χ² es muy conservadora aquí.
+
+**Paso 4. Iman-Davenport.**
+
+$$
+F_{ID} = \frac{7 \times 19.052}{8 \times 3 - 19.052} = \frac{133.36}{4.948} = 26.95
+$$
+
+con 3 y 21 gl (valor crítico 3.07), $p = 2.1 \times 10^{-7}$.
+
+**Paso 5. Quade.** Amplitudes de los bloques: 3, 3, 3, 4, 3, 4, 3, 4; sus rangos $Q_i$: 3 para los cinco bloques de amplitud 3 y 7 para los tres de amplitud 4. Con ellos, $A = 946.5$, $B = 675.56$ y $F_Q = 7 \times 675.56/(946.5 - 675.56) = 17.45$, con 3 y 21 gl, $p = 6.4 \times 10^{-6}$.
+
+**Paso 6. Tamaño del efecto.** $W = 19.052/(8 \times 3) = 0.794$: los pacientes coinciden mucho en la ordenación de los sistemas.
+
+**Paso 7. Post hoc de Nemenyi.** La diferencia crítica para los rangos medios es
+
+$$
+CD = \frac{q_{0.05;\,4,\,\infty}}{\sqrt{2}}\sqrt{\frac{k(k+1)}{6n}} = 2.569 \times \sqrt{\frac{20}{48}} = 1.658
+$$
+
+Superan la CD: B − D (2.56) y C − D (2.06). No la superan B − A (1.44), A − D (1.13), C − A (0.94) ni B − C (0.50).
+
+**Paso 8. Alternativa recomendada: Wilcoxon por pares con Holm.** Los valores p exactos de los tests de [Wilcoxon de rangos con signo](/tests/wilcoxon-signo-rango/) son 0.0078 para A − D y B − D, 0.0156 para A − B y C − D, 0.047 para A − C y 0.25 para B − C. Con la corrección de Holm: A − D y B − D, $p = .047$; A − B y C − D, $p = .063$; A − C, $p = .094$; B − C, $p = .25$. Con solo 8 bloques, el menor valor p exacto posible de un Wilcoxon es 0.0078, lo que limita lo que pueden concluir seis comparaciones corregidas.
+
+**Interpretación.** Los sistemas difieren en la utilidad que les atribuyen los pacientes, que coinciden mucho en su orden ($W = 0.79$). La aplicación (B) y los mensajes (C) son los mejor valorados y la hoja en papel (D), el peor; B y C no se distinguen entre sí. Con 8 pacientes, las comparaciones por pares tienen poca resolución: las conclusiones firmes por pares se limitan a que D queda por debajo de B y C (Nemenyi) o de A y B (Wilcoxon-Holm).
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pandas pingouin scikit-posthocs statsmodels
+import itertools
+import numpy as np
+import pandas as pd
+from scipy import stats
+import pingouin as pg
+import scikit_posthocs as sp
+from statsmodels.stats.multitest import multipletests
+
+# Filas: pacientes; columnas: sistemas A (pastillero), B (app), C (SMS), D (papel)
+# Utilidad puntuada de 1 a 10 (datos ilustrativos)
+X = np.array([[6, 8, 7, 5], [5, 7, 7, 4], [7, 9, 6, 6], [4, 7, 5, 3],
+              [6, 6, 8, 5], [5, 8, 6, 4], [7, 8, 9, 6], [6, 9, 7, 5]], float)
+n, k = X.shape
+
+# 1) Friedman (con corrección por empates)
+chi2, p = stats.friedmanchisquare(*X.T)
+print(chi2, p)                                   # 19.052 0.000267
+
+# 2) Paso a paso
+rangos = np.apply_along_axis(stats.rankdata, 1, X)
+R = rangos.sum(0)                                # [17.5 29. 25. 8.5]
+chi2_0 = 12 / (n * k * (k + 1)) * (R**2).sum() - 3 * n * (k + 1)   # 18.3375
+T = sum(((t := np.unique(f, return_counts=True)[1]) ** 3 - t).sum() for f in X)
+chi2_c = chi2_0 / (1 - T / (n * k * (k**2 - 1)))                     # 19.052
+
+# 3) Iman-Davenport y W de Kendall
+F_id = (n - 1) * chi2 / (n * (k - 1) - chi2)     # 26.95
+print(F_id, stats.f.sf(F_id, k - 1, (n - 1) * (k - 1)))  # p = 2.1e-07
+W = chi2 / (n * (k - 1))                         # 0.794
+
+# Con pingouin (formato largo); method="f" usa gl k-1-2/n, no los de Iman-Davenport
+largo = pd.DataFrame({"paciente": np.repeat(np.arange(n), k),
+                      "sistema": np.tile(list("ABCD"), n),
+                      "nota": X.ravel()})
+print(pg.friedman(data=largo, dv="nota", within="sistema", subject="paciente"))
+
+# 4) Quade
+amplitud = X.max(1) - X.min(1)
+Q = stats.rankdata(amplitud)
+S = Q[:, None] * (rangos - (k + 1) / 2)
+A, B = (S**2).sum(), (S.sum(0)**2).sum() / n
+F_q = (n - 1) * B / (A - B)                      # 17.45
+print(F_q, stats.f.sf(F_q, k - 1, (n - 1) * (k - 1)))    # p = 6.4e-06
+
+# 5) Post hoc
+print(sp.posthoc_nemenyi_friedman(X))            # B-D p = 0.0004, C-D p = 0.0076
+print(sp.posthoc_conover_friedman(X, p_adjust="holm"))
+pares = list(itertools.combinations(range(k), 2))
+p_w = [stats.wilcoxon(X[:, i], X[:, j]).pvalue for i, j in pares]
+print(multipletests(p_w, method="holm")[1])      # Wilcoxon por pares + Holm
+
+# 6) La crítica de Benavoli et al.: A frente a B depende de que D esté presente
+print(sp.posthoc_nemenyi_friedman(X)[0][1])          # 0.116 con los cuatro sistemas
+print(sp.posthoc_nemenyi_friedman(X[:, :3])[0][1])   # 0.011 sin el sistema D
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("rstatix", "PMCMRplus"))
+X <- matrix(c(6, 8, 7, 5,  5, 7, 7, 4,  7, 9, 6, 6,  4, 7, 5, 3,
+              6, 6, 8, 5,  5, 8, 6, 4,  7, 8, 9, 6,  6, 9, 7, 5),
+            ncol = 4, byrow = TRUE, dimnames = list(1:8, c("A", "B", "C", "D")))
+
+# 1) Friedman
+friedman.test(X)
+# Friedman chi-squared = 19.052, df = 3, p-value = 0.0002667
+
+# 2) Iman-Davenport a mano
+n <- nrow(X); k <- ncol(X)
+chi2 <- unname(friedman.test(X)$statistic)
+F_id <- (n - 1) * chi2 / (n * (k - 1) - chi2)
+c(F = F_id, p = pf(F_id, k - 1, (n - 1) * (k - 1), lower.tail = FALSE))
+
+# 3) Quade (R base)
+quade.test(X)                                    # F = 17.45, num df = 3, denom df = 21
+
+# 4) W de Kendall con IC bootstrap
+library(rstatix)
+largo <- data.frame(paciente = factor(rep(1:8, each = 4)),
+                    sistema  = factor(rep(c("A", "B", "C", "D"), times = 8)),
+                    nota    = as.vector(t(X)))
+friedman_test(largo, nota ~ sistema | paciente)
+friedman_effsize(largo, nota ~ sistema | paciente, ci = TRUE)   # W = 0.794
+
+# 5) Post hoc
+library(PMCMRplus)
+frdAllPairsNemenyiTest(X)
+frdAllPairsConoverTest(X, p.adjust.method = "holm")
+frdAllPairsExactTest(X, p.adjust.method = "holm")   # p exactos de Eisinga et al. (2017)
+wilcox_test(largo, nota ~ sistema, paired = TRUE, p.adjust.method = "holm")
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+Frase modelo en estilo APA 7:
+
+> La utilidad atribuida por 8 receptores de trasplante hepático a cuatro sistemas de apoyo a la adherencia difirió según el test de Friedman, χ²(3, *N* = 8) = 19.05, *p* < .001 (corrección de Iman-Davenport: *F*(3, 21) = 26.95, *p* < .001), con una concordancia alta entre pacientes, *W* de Kendall = .79. Los rangos medios fueron 3.63 (B, aplicación), 3.13 (C, mensajes), 2.19 (A, pastillero) y 1.06 (D, papel). Las comparaciones de Wilcoxon por pares con corrección de Holm indicaron que D recibió peores valoraciones que A y que B (ambas *p* = .047); las demás diferencias no fueron concluyentes con 8 pacientes.
+
+Qué no omitir:
+
+- χ² con sus gl y el número de bloques; si se usó Iman-Davenport, Quade o un valor exacto, decirlo.
+- La corrección por empates, si los había.
+- Rangos medios (o medianas) por condición y $W$ de Kendall.
+- El procedimiento post hoc y su corrección. Si se usan post hoc de rangos medios, ser consciente de su limitación.
+
+## Errores frecuentes
+
+1. **Usarlo con grupos independientes.** Friedman exige bloques: cada sujeto en todas las condiciones. Para grupos distintos, [Kruskal-Wallis](/tests/kruskal-wallis/).
+2. **Interpretarlo como test de medianas.** Compara la ordenación dentro de los bloques, no las medianas marginales de cada condición.
+3. **Elegirlo con $k$ pequeño y datos cuantitativos sin problemas graves.** Con $k = 3$, su ERA frente al ANOVA es 0.72: se tira mucha información. Rangos alineados, Quade o el ANOVA con corrección de esfericidad suelen ser mejores.
+4. **Usar post hoc de rangos medios sin advertir su dependencia de las demás condiciones.** Benavoli et al. (2016) mostraron que con Nemenyi, Conover o Dunn aplicados tras Friedman, la conclusión sobre A frente a B puede cambiar al añadir o quitar otras condiciones, porque los rangos de A y B dentro de cada bloque dependen de dónde caen las demás. En el ejemplo, el valor p de Nemenyi para A frente a B pasa de 0.116 a 0.011 si se elimina el sistema D. Su recomendación es comparar cada par con un test que solo use esos dos tratamientos (Wilcoxon de rangos con signo o test del signo, con corrección por multiplicidad) o con métodos bayesianos.
+5. **Tratar los pliegues de una validación cruzada como bloques** en la comparación de algoritmos: no son independientes.
+6. **Confiar en la χ² con pocos bloques.** Es conservadora; Iman-Davenport o el valor exacto son mejores.
+7. **Confundir los gl de la F** de Iman-Davenport con los de la aproximación de Kendall que usan algunos programas.
+
+## Variantes, extensiones y estado del arte
+
+**Bloques incompletos.** Durbin (1951) para bloques incompletos equilibrados; Skillings y Mack (1981) para datos perdidos arbitrarios.
+
+**Alineados y ponderados.** Rangos alineados de Hodges y Lehmann (1962) y test de Quade (1979), más eficientes con $k$ pequeño.
+
+**Tendencias.** El test L de [Page](/tests/page/) para alternativas ordenadas.
+
+**Respuestas binarias.** La [Q de Cochran](/tests/cochran-q/).
+
+**Valores p exactos para comparaciones por pares.** Eisinga, Heskes, Pelzer y Te Grotenhuis (2017) obtuvieron la distribución exacta de la diferencia de sumas de rangos de Friedman, que sustituye a la aproximación normal de los post hoc con pocos bloques (`PMCMRplus::frdAllPairsExactTest`).
+
+**Comparación de algoritmos.** Tras Demšar (2006) y García y Herrera (2008), que generalizaron los procedimientos de Holm, Shaffer y Bergmann-Hommel a estos post hoc, la recomendación de Benavoli et al. (2016) y de trabajos posteriores del mismo grupo es usar comparaciones por pares que no dependan de terceros algoritmos y, cada vez más, tests bayesianos (por ejemplo, el test de rangos con signo bayesiano) con regiones de equivalencia práctica.
+
+**Modelos.** Modelos mixtos ordinales (paquete `ordinal` de R, función `clmm`) para respuestas ordinales con efectos aleatorios de sujeto; [modelos lineales mixtos](/tests/modelos-mixtos/) para respuestas cuantitativas.
+
+## Uso en la literatura
+
+Friedman es el test no paramétrico de medidas repetidas más citado. Es habitual en psicología, ciencias de la salud, análisis sensorial y ecología. Desde Demšar (2006), un artículo muy citado del *Journal of Machine Learning Research*, es además el procedimiento estándar para comparar varios algoritmos en múltiples conjuntos de datos, casi siempre acompañado del test de Nemenyi y del diagrama de diferencia crítica. La crítica de Benavoli et al. (2016) a esos post hoc ha empezado a cambiar la práctica en ese campo, aunque el diagrama de diferencia crítica sigue siendo muy común.
+
+## Referencias
+
+- Benavoli, A., Corani, G. y Mangili, F. (2016). Should we really use post-hoc tests based on mean-ranks? *Journal of Machine Learning Research, 17*(5), 1–10.
+- Conover, W. J. (1999). *Practical nonparametric statistics* (3.ª ed.). Wiley.
+- Demšar, J. (2006). Statistical comparisons of classifiers over multiple data sets. *Journal of Machine Learning Research, 7*, 1–30.
+- Durbin, J. (1951). Incomplete blocks in ranking experiments. *British Journal of Psychology (Statistical Section), 4*(2), 85–90.
+- Eisinga, R., Heskes, T., Pelzer, B. y Te Grotenhuis, M. (2017). Exact p-values for pairwise comparison of Friedman rank sums, with application to comparing classifiers. *BMC Bioinformatics, 18*, 68.
+- Friedman, M. (1937). The use of ranks to avoid the assumption of normality implicit in the analysis of variance. *Journal of the American Statistical Association, 32*(200), 675–701.
+- Friedman, M. (1940). A comparison of alternative tests of significance for the problem of m rankings. *Annals of Mathematical Statistics, 11*(1), 86–92.
+- García, S. y Herrera, F. (2008). An extension on «Statistical comparisons of classifiers over multiple data sets» for all pairwise comparisons. *Journal of Machine Learning Research, 9*, 2677–2694.
+- Hodges, J. L. y Lehmann, E. L. (1962). Rank methods for combination of independent experiments in analysis of variance. *Annals of Mathematical Statistics, 33*(2), 482–497.
+- Hollander, M., Wolfe, D. A. y Chicken, E. (2014). *Nonparametric statistical methods* (3.ª ed.). Wiley.
+- Iman, R. L. y Davenport, J. M. (1980). Approximations of the critical region of the Friedman statistic. *Communications in Statistics – Theory and Methods, 9*(6), 571–595.
+- Kendall, M. G. y Babington Smith, B. (1939). The problem of m rankings. *Annals of Mathematical Statistics, 10*(3), 275–287.
+- Nemenyi, P. (1963). *Distribution-free multiple comparisons* (tesis doctoral). Princeton University.
+- Quade, D. (1979). Using weighted rankings in the analysis of complete blocks with additive block effects. *Journal of the American Statistical Association, 74*(367), 680–683.
+- Skillings, J. H. y Mack, G. A. (1981). On the use of a Friedman-type statistic in balanced and unbalanced block designs. *Technometrics, 23*(2), 171–177.

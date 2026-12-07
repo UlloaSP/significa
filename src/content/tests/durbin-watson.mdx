@@ -1,0 +1,407 @@
+---
+titulo: "Durbin-Watson y Breusch-Godfrey: autocorrelación de los residuos"
+corto: "Durbin-Watson y Breusch-Godfrey"
+alias: ["Durbin-Watson test", "estadístico d", "Breusch-Godfrey test", "LM test for serial correlation", "test de correlación serial", "Newey-West", "HAC"]
+familia: regresion
+orden: 70
+tipo: diagnóstico
+anio: 1950
+autores: "James Durbin y Geoffrey S. Watson (1950, 1951, 1971); Trevor S. Breusch (1978) y Leslie G. Godfrey (1978); errores típicos HAC: Whitney K. Newey y Kenneth D. West (1987)"
+pregunta: "¿Están correlacionados en el tiempo (u otro orden) los errores de una regresión, de modo que los errores típicos clásicos son inválidos?"
+resumen: "Durbin-Watson contrasta la autocorrelación de primer orden de los residuos de una regresión con constante y regresores exógenos, con una zona de indeterminación en sus tablas o un valor p exacto. Breusch-Godfrey, un test LM, admite órdenes superiores y regresores que incluyen la respuesta retardada. Si hay autocorrelación, los errores típicos de Newey-West o un modelo con errores autorregresivos corrigen la inferencia."
+respuesta: "Residuos de una regresión lineal con observaciones ordenadas (series temporales, secuencias espaciales)"
+escala: [continua, serie]
+predictor: "El orden de las observaciones (tiempo); para Breusch-Godfrey, los residuos retardados más los regresores originales"
+diseno: "Una serie de observaciones equiespaciadas en el tiempo o en otra dimensión ordenada"
+uso: 3
+usoNota: "Rutina en econometría de series temporales y aparece en la salida por defecto de muchos programas de regresión; Breusch-Godfrey lo ha sustituido en la práctica cuando hay retardos de la respuesta."
+requisitos:
+  - texto: "Observaciones con un orden significativo y equiespaciadas (tiempo, posición)"
+    critico: true
+    comprobar: "Por diseño. Con datos transversales sin orden natural, el estadístico depende del orden arbitrario de las filas y no significa nada."
+    siFalla: "No aplicar; si el agrupamiento es el problema, modelos mixtos o GEE."
+  - texto: "Para Durbin-Watson: regresión con constante y regresores estrictamente exógenos (sin la respuesta retardada entre los predictores)"
+    critico: true
+    comprobar: "Revisar la especificación: ¿incluye el modelo y retardada?"
+    siFalla: "Breusch-Godfrey o la h de Durbin (1970); con la respuesta retardada, DW está sesgado hacia 2 y no detecta la autocorrelación."
+  - texto: "Alternativa de interés: autocorrelación de primer orden (DW) o hasta orden p (BG)"
+    critico: false
+    comprobar: "Función de autocorrelación (ACF) y parcial (PACF) de los residuos."
+    siFalla: "Breusch-Godfrey con el orden adecuado (4 para trimestrales, 12 para mensuales); Ljung-Box sobre los residuos."
+  - texto: "Normalidad de los errores para que las tablas y el valor p exacto de DW sean válidos"
+    critico: false
+    comprobar: "QQ de residuos."
+    siFalla: "Breusch-Godfrey (válido asintóticamente sin normalidad) o p por bootstrap."
+  - texto: "Media de la regresión bien especificada"
+    critico: true
+    comprobar: "Residuos frente a tiempo: una tendencia o estacionalidad omitida produce autocorrelación aparente."
+    siFalla: "Añadir tendencia, estacionalidad o la variable omitida antes de concluir que hay autocorrelación en los errores."
+  - texto: "Serie sin huecos (sin datos faltantes en el medio)"
+    critico: false
+    comprobar: "Recuento de periodos consecutivos."
+    siFalla: "Tests que admiten huecos o modelos de espacio de estados; no basta con borrar filas."
+efecto: "Autocorrelación de primer orden de los residuos, ρ̂ ≈ 1 − d/2, con su IC aproximado; coeficientes de la regresión auxiliar de Breusch-Godfrey; razón entre ET de Newey-West y clásicos"
+alternativas: ["ljung-box", "rachas", "regresion-lineal", "breusch-pagan", "dickey-fuller", "gee", "modelos-mixtos"]
+graficas: ["Dispersion", "Forest", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const semana = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+export const residuo = [0.183, 0.76, 0.76, 0.387, 0.578, 1.178, 0.083, 0.155, -0.317, -0.231, -0.763, -0.217, 0.155, 0.01, -0.458, -0.177, -0.545, -0.904, -0.168, -0.468];
+export const resAnt = [0.183, 0.76, 0.76, 0.387, 0.578, 1.178, 0.083, 0.155, -0.317, -0.231, -0.763, -0.217, 0.155, 0.01, -0.458, -0.177, -0.545, -0.904, -0.168];
+export const resSig = [0.76, 0.76, 0.387, 0.578, 1.178, 0.083, 0.155, -0.317, -0.231, -0.763, -0.217, 0.155, 0.01, -0.458, -0.177, -0.545, -0.904, -0.168, -0.468];
+export const hto = [32.5, 29.0, 29.0, 31.0, 34.0, 34.0, 32.5, 30.5, 32.5, 37.0, 36.5, 32.5, 30.5, 34.5, 35.0, 30.0, 30.5, 28.0, 27.0, 27.0];
+export const nivel = [9.2, 8.6, 8.6, 8.9, 10.1, 10.7, 9.1, 8.5, 8.7, 10.3, 9.6, 8.8, 8.5, 9.7, 9.4, 8.0, 7.8, 6.6, 7.0, 6.7];
+
+## Qué pregunta responde
+
+En una regresión con datos ordenados en el tiempo —ventas trimestrales, temperatura diaria, cotizaciones, mediciones a lo largo de un transecto—, el error de un periodo suele parecerse al del periodo anterior: una semana en que el nivel de un fármaco queda por encima de lo esperado tiende a seguir a otra igual. Eso es **autocorrelación serial** de los errores, y viola el supuesto de independencia de la [regresión lineal](/tests/regresion-lineal/).
+
+Con autocorrelación positiva, cada observación aporta menos información nueva de la que parece, los errores típicos clásicos son demasiado pequeños (si los regresores también están autocorrelacionados, como es habitual) y los valores p demasiado optimistas. Además, si el modelo incluye la respuesta retardada, MCO es **inconsistente**.
+
+- **Durbin-Watson** pregunta si hay autocorrelación de **primer orden** (cada error depende del anterior).
+- **Breusch-Godfrey** pregunta si hay autocorrelación hasta un orden $p$ cualquiera, y sigue siendo válido cuando entre los predictores está la respuesta retardada.
+
+Ejemplos: series macroeconómicas (consumo frente a renta), demanda eléctrica frente a temperatura, modelos de precios, estudios de series temporales interrumpidas en salud pública, variables ecológicas medidas a lo largo de un gradiente, niveles de un fármaco medidos semana a semana en un mismo paciente.
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto (datos ilustrativos): un receptor de trasplante hepático con dosis estable de tacrolimus, del que se tienen 20 controles semanales consecutivos de hematocrito (%) y de nivel valle de tacrolimus en sangre total (ng/mL). Se regresa el nivel sobre el hematocrito y se examina si los residuos de semanas consecutivas se parecen entre sí.
+
+<Galeria>
+
+<Dispersion titulo="Nivel valle frente a hematocrito (20 semanas)" x={hto} y={nivel} etiquetaX="Hematocrito (%)" etiquetaY="Nivel valle de tacrolimus (ng/mL)" simulado={false} pie="La relación entre ambas variables con su recta de mínimos cuadrados. Sirve para ver si la relación es razonablemente lineal, pero no muestra el orden temporal, que es justo lo que interesa a este test." />
+
+<Dispersion titulo="Residuos frente a la semana" x={semana} y={residuo} ajuste={false} etiquetaX="Semana de control" etiquetaY="Residuo (ng/mL)" simulado={false} pie="El gráfico diagnóstico principal. Con errores independientes, los signos se alternarían sin orden; aquí hay ocho residuos positivos seguidos al principio y seis negativos al final: el patrón de rachas típico de la autocorrelación positiva (y quizá de una tendencia no modelada)." />
+
+<Dispersion titulo="Residuo de la semana t frente al de la semana t − 1" x={resAnt} y={resSig} etiquetaX="Residuo en t − 1 (ng/mL)" etiquetaY="Residuo en t (ng/mL)" simulado={false} pie="Diagrama de retardo: cada punto enfrenta el residuo de una semana con el de la anterior, y la pendiente de la recta aproxima la autocorrelación. Con errores independientes la nube no tendría pendiente; aquí la relación positiva es clara." />
+
+<DistribucionNula titulo="χ² con 1 gl y Breusch-Godfrey de orden 1" dist="chi2" gl={1} observado={7.57} pie="Distribución de referencia del test de Breusch-Godfrey si no hubiera autocorrelación. El valor observado (7.57) supera con holgura el valor crítico al 5 % (3.84): p = 0.006." />
+
+<Forest titulo="Pendiente del hematocrito con IC 95 %" filas={[{ etiqueta: "MCO, ET clásico", est: 0.336, li: 0.245, ls: 0.427 }, { etiqueta: "MCO, Newey-West (L = 2)", est: 0.336, li: 0.219, ls: 0.453 }, { etiqueta: "Cochrane-Orcutt", est: 0.302, li: 0.211, ls: 0.393 }]} etiquetaX="ng/mL de nivel valle por punto de hematocrito" pie="Consecuencia práctica de la autocorrelación. Los errores típicos de Newey-West ensanchan el intervalo sin cambiar la estimación; Cochrane-Orcutt cambia la estimación porque modela explícitamente la dependencia entre semanas consecutivas (IC con t de 17 gl)." />
+
+</Galeria>
+
+## Origen e historia
+
+James Durbin y Geoffrey Watson publicaron el test en tres artículos en *Biometrika* (1950, 1951, 1971). El problema era que la distribución del estadístico $d$ bajo $H_0$ depende de la matriz de diseño $\mathbf{X}$, de modo que no puede tabularse en general. Su solución fue demostrar que $d$ siempre queda entre dos estadísticos, $d_L$ y $d_U$, cuyas distribuciones solo dependen de $n$ y del número de regresores; tabularon sus puntos críticos y aceptaron una **zona de indeterminación** entre ellos. En la tercera parte (1971) propusieron aproximaciones para resolverla. Savin y White (1977) ampliaron las tablas a muestras muy pequeñas o grandes y a muchos regresores.
+
+Con la llegada de los ordenadores se pudo calcular el valor p exacto para cada $\mathbf{X}$ concreta mediante algoritmos para formas cuadráticas de normales (Imhof, 1961; algoritmo *pan* de Farebrother, 1980), y la zona de indeterminación dejó de ser un problema práctico.
+
+Durbin (1970) mostró que $d$ está sesgado hacia 2 cuando el modelo incluye la respuesta retardada y propuso el estadístico $h$. Breusch (1978) y Godfrey (1978) derivaron, de forma independiente, un test de multiplicadores de Lagrange general para errores AR($p$) o MA($p$), válido con regresores retardados. Newey y West (1987) propusieron errores típicos robustos a la heterocedasticidad y a la autocorrelación (HAC), que hoy son la corrección por defecto en econometría aplicada.
+
+## Intuición
+
+Si los errores son independientes, el residuo de hoy no dice nada sobre el de mañana: los residuos consecutivos se parecen tanto como dos residuos cualesquiera. Si hay autocorrelación positiva, los consecutivos se parecen más: forman rachas largas del mismo signo y sus diferencias son pequeñas.
+
+El estadístico de Durbin-Watson compara la suma de las **diferencias** al cuadrado entre residuos consecutivos con la suma de los residuos al cuadrado. Si los residuos son independientes, $\mathrm{E}[(e_t - e_{t-1})^2] \approx 2\sigma^2$ y $d \approx 2$. Con autocorrelación positiva perfecta, las diferencias son nulas y $d \to 0$; con negativa perfecta (alternancia), $d \to 4$. Desarrollando el cuadrado se obtiene la aproximación clave
+
+$$
+d \approx 2(1 - \hat\rho_1),
+$$
+
+con $\hat\rho_1$ la autocorrelación de primer orden de los residuos.
+
+Breusch-Godfrey hace la pregunta en forma de regresión: ¿predicen los residuos de los $p$ periodos anteriores el residuo actual, una vez tenidos en cuenta los regresores?
+
+## Hipótesis
+
+Modelo: $y_t = \mathbf{x}_t^\top\boldsymbol\beta + u_t$, con errores AR(1) $u_t = \rho u_{t-1} + \varepsilon_t$, $\varepsilon_t$ ruido blanco.
+
+**Durbin-Watson.** $H_0\colon \rho = 0$ frente a $H_1\colon \rho > 0$ (la unilateral habitual), $H_1\colon \rho < 0$ o bilateral $H_1\colon \rho \neq 0$.
+
+**Breusch-Godfrey.** Con $u_t = \rho_1u_{t-1} + \dots + \rho_pu_{t-p} + \varepsilon_t$ (o un MA($p$), que da el mismo test): $H_0\colon \rho_1 = \dots = \rho_p = 0$ frente a $H_1$: algún $\rho_j \neq 0$.
+
+## Estadístico de contraste
+
+### Durbin-Watson
+
+$$
+d = \frac{\sum_{t=2}^n (e_t - e_{t-1})^2}{\sum_{t=1}^n e_t^2} = \frac{\mathbf{e}^\top\mathbf{A}\,\mathbf{e}}{\mathbf{e}^\top\mathbf{e}},
+$$
+
+donde $e_t$ son los residuos de MCO y $\mathbf{A}$ es la matriz tridiagonal de diferencias (2 en la diagonal salvo 1 en los extremos, −1 en las subdiagonales). Toma valores entre 0 y 4.
+
+**Distribución bajo $H_0$.** Con errores normales, $\mathbf{e} = \mathbf{M}\boldsymbol\varepsilon$, con $\mathbf{M} = \mathbf{I} - \mathbf{X}(\mathbf{X}^\top\mathbf{X})^{-1}\mathbf{X}^\top$, y $d$ es un cociente de formas cuadráticas normales cuya distribución depende de los autovalores de $\mathbf{M}\mathbf{A}\mathbf{M}$, es decir, de $\mathbf{X}$. El valor p exacto es
+
+$$
+\Pr(d \le d_{\text{obs}} \mid H_0) = \Pr\big(\boldsymbol\varepsilon^\top\mathbf{M}(\mathbf{A} - d_{\text{obs}}\mathbf{I})\mathbf{M}\boldsymbol\varepsilon \le 0\big),
+$$
+
+que se calcula por inversión numérica de la función característica (Imhof) o con el algoritmo *pan*.
+
+**Tablas y zona de indeterminación.** Para el contraste de autocorrelación positiva al nivel $\alpha$, con $n$ observaciones y $k'$ regresores sin contar la constante:
+
+- si $d \lt d_L$: se rechaza $H_0$;
+- si $d \gt d_U$: no se rechaza;
+- si $d_L \le d \le d_U$: el test es **indeterminado**.
+
+Para autocorrelación negativa se compara $4 - d$ con los mismos límites. Ejemplo de valores tabulados (Savin y White, 1977): con $n = 20$ y $k' = 1$, al 5 %, $d_L = 1.20$ y $d_U = 1.41$.
+
+### h de Durbin
+
+Con la respuesta retardada $y_{t-1}$ como regresor, de coeficiente estimado $\hat\gamma$:
+
+$$
+h = \hat\rho\,\sqrt{\frac{n}{1 - n\,\widehat{\mathrm{Var}}(\hat\gamma)}} \overset{H_0}{\approx} \mathcal{N}(0, 1),
+$$
+
+con $\hat\rho \approx 1 - d/2$. No existe si $n\widehat{\mathrm{Var}}(\hat\gamma) \ge 1$; Breusch-Godfrey no tiene esa limitación.
+
+### Breusch-Godfrey
+
+Se regresan los residuos de MCO sobre los regresores originales y $p$ residuos retardados (rellenando con ceros los primeros $p$ valores no disponibles):
+
+$$
+e_t = \mathbf{x}_t^\top\boldsymbol\delta + \rho_1e_{t-1} + \dots + \rho_pe_{t-p} + v_t, \qquad LM = nR^2_{\text{aux}} \overset{H_0}{\approx} \chi^2_p .
+$$
+
+Existe una versión F (el test F conjunto de los $\rho_j$ en la regresión auxiliar), con mejor comportamiento en muestras pequeñas. Es un test de score (véase [Wald, RV y score](/tests/wald-rv-score/)); no necesita normalidad y es válido con regresores estocásticos y retardos de la respuesta.
+
+### Errores típicos de Newey-West (HAC)
+
+Si hay autocorrelación (y quizá heterocedasticidad) de forma desconocida:
+
+$$
+\widehat{\mathrm{Var}}_{\mathrm{NW}}(\hat{\boldsymbol\beta}) = (\mathbf{X}^\top\mathbf{X})^{-1}\Big[\hat{\boldsymbol\Gamma}_0 + \sum_{j=1}^{L} w_j\big(\hat{\boldsymbol\Gamma}_j + \hat{\boldsymbol\Gamma}_j^\top\big)\Big](\mathbf{X}^\top\mathbf{X})^{-1}, \qquad \hat{\boldsymbol\Gamma}_j = \sum_{t=j+1}^n e_te_{t-j}\,\mathbf{x}_t\mathbf{x}_{t-j}^\top,
+$$
+
+con pesos de Bartlett $w_j = 1 - j/(L+1)$, que garantizan una matriz semidefinida positiva. El número de retardos $L$ se elige con reglas como $L = \lfloor 0.75\,n^{1/3}\rfloor$ (Stock y Watson) o $\lfloor 4(n/100)^{2/9}\rfloor$ (Newey y West, 1994), o con selección automática del ancho de banda (Andrews, 1991; Newey y West, 1994).
+
+## Requisitos y supuestos en detalle
+
+**Constante y exogeneidad estricta.** Las tablas de Durbin-Watson suponen que el modelo tiene constante y que los regresores son fijos o estrictamente exógenos. Con la respuesta retardada como regresor, $d$ se sesga hacia 2 y pierde casi toda la potencia: un $d$ "tranquilizador" de 1.9 puede esconder una autocorrelación importante.
+
+**Orden de la alternativa.** DW está diseñado para AR(1). Puede no detectar autocorrelación solo en el retardo 4 (estacionalidad trimestral) o patrones más complejos; para eso, Breusch-Godfrey con el orden adecuado o Ljung-Box sobre los residuos.
+
+**Especificación de la media.** Una tendencia, un ciclo o una estacionalidad no modelados aparecen como residuos que se parecen a sus vecinos. Antes de "corregir la autocorrelación", pregunta si falta algo en el modelo: muchas veces la autocorrelación de los residuos es un síntoma de especificación errónea, no una propiedad de los errores.
+
+**Regresión espuria.** Si respuesta y predictor son no estacionarios (paseos aleatorios), la regresión entre ellos puede dar un $R^2$ alto y coeficientes "significativos" sin relación real; un $d$ muy bajo con $R^2$ alto es la señal clásica (Granger y Newbold, 1974, sugirieron desconfiar cuando $R^2 \gt d$). La solución no es corregir los ET sino tratar la no estacionariedad (véase [Dickey-Fuller](/tests/dickey-fuller/)).
+
+## Cómo comprobar los supuestos
+
+- **Residuos frente al tiempo**: rachas largas del mismo signo indican autocorrelación positiva; alternancia sistemática, negativa.
+- **Diagrama de retardo** ($e_t$ frente a $e_{t-1}$): una nube con pendiente positiva indica AR(1) positivo.
+- **ACF y PACF de los residuos** con bandas $\pm 1.96/\sqrt n$: un AR(1) da una ACF que decae geométricamente y una PACF con un solo pico.
+- **Test de rachas** sobre los signos de los residuos como alternativa no paramétrica ([rachas](/tests/rachas/)).
+- **Breusch-Godfrey con varios órdenes** y [Ljung-Box](/tests/ljung-box/) sobre los residuos para órdenes altos.
+
+<Nota tipo="cuidado">
+El Durbin-Watson que imprime por defecto el resumen de muchos programas (por ejemplo, `statsmodels` en Python) se calcula en el orden de las filas. Con datos transversales, ese número no significa nada: ordenar las filas de otra manera lo cambia.
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+**Robustez de los tests.** El valor p exacto de DW supone normalidad; con errores no normales sigue siendo aproximadamente válido con n moderado. Breusch-Godfrey es asintótico y no necesita normalidad; en muestras pequeñas, la versión F se acerca más al nivel nominal que la $nR^2$.
+
+**Qué hacer si hay autocorrelación.**
+
+1. **Revisar la especificación**: tendencia, estacionalidad, variables omitidas, retardos de los predictores, cambios estructurales.
+2. **Errores típicos de Newey-West (HAC)**: mantienen los coeficientes de MCO y corrigen la inferencia. Con muestras pequeñas tienden a subestimar la varianza y las pruebas resultan liberales; Kiefer y Vogelsang (2005) propusieron la asintótica de "b fija" y Lazarus et al. (2018) recomendaciones prácticas (más retardos de lo habitual y distribuciones de referencia t o F ajustadas).
+3. **MCG factibles con errores AR(1)**: Cochrane-Orcutt (1949) estima $\rho$, transforma $y_t - \hat\rho y_{t-1}$ y $\mathbf{x}_t - \hat\rho\mathbf{x}_{t-1}$, y reajusta (perdiendo la primera observación); Prais-Winsten (1954) conserva la primera con un reescalado. Son más eficientes que MCO si el modelo AR(1) es correcto, pero exigen exogeneidad estricta.
+4. **Modelos dinámicos**: incluir retardos de la respuesta y de los predictores (modelos ADL), o modelar explícitamente los errores (regresión con errores ARMA, `nlme::gls` con `corAR1`, `arima` con regresores).
+5. **Diferenciar** si las series no son estacionarias, o usar modelos de cointegración.
+
+## Tamaño del efecto e intervalos
+
+La magnitud de la autocorrelación se resume con $\hat\rho_1 \approx 1 - d/2$ o con la autocorrelación muestral de los residuos, con ET aproximado $1/\sqrt n$ bajo $H_0$. La consecuencia práctica es la razón entre los ET de Newey-West y los clásicos. Una forma de pensar en ella: con un regresor y errores AR(1), ambos con autocorrelación $\rho$, el número efectivo de observaciones es aproximadamente $n(1-\rho^2)/(1+\rho^2)$.
+
+## Potencia y tamaño muestral
+
+La potencia de DW frente a un AR(1) depende de $n$, de $\rho$ y de $\mathbf{X}$, y no hay fórmulas sencillas: la simulación con la $\mathbf{X}$ real es el método recomendable. Como orientación, una simulación con un regresor autocorrelado (AR(1) con coeficiente 0.8) y valor crítico exacto al 5 % da estas potencias frente a autocorrelación positiva:
+
+<div className="tabla-desplazable">
+
+| $n$ | $\rho = 0.2$ | $\rho = 0.4$ | $\rho = 0.6$ |
+|---|---|---|---|
+| 20 | 0.18 | 0.44 | 0.71 |
+| 50 | 0.37 | 0.84 | 0.99 |
+
+</div>
+
+Con 20 observaciones, una autocorrelación de 0.4 —suficiente para sesgar apreciablemente los ET— pasa desapercibida más de la mitad de las veces. DW es, bajo ciertas condiciones sobre $\mathbf{X}$, localmente el más potente entre los tests invariantes frente a la alternativa AR(1), lo que explica su persistencia pese a la zona de indeterminación.
+
+## Ejemplo resuelto
+
+Un receptor de trasplante hepático con dosis estable de tacrolimus tiene 20 controles semanales consecutivos de hematocrito (%) y de nivel valle de tacrolimus en sangre total (ng/mL) (datos ilustrativos). Como el tacrolimus se concentra en los eritrocitos, se espera que el nivel en sangre total suba con el hematocrito.
+
+<div className="tabla-desplazable">
+
+| Semana | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Hematocrito (%) | 32.5 | 29.0 | 29.0 | 31.0 | 34.0 | 34.0 | 32.5 | 30.5 | 32.5 | 37.0 |
+| Nivel (ng/mL) | 9.2 | 8.6 | 8.6 | 8.9 | 10.1 | 10.7 | 9.1 | 8.5 | 8.7 | 10.3 |
+| **Semana** | **11** | **12** | **13** | **14** | **15** | **16** | **17** | **18** | **19** | **20** |
+| Hematocrito (%) | 36.5 | 32.5 | 30.5 | 34.5 | 35.0 | 30.0 | 30.5 | 28.0 | 27.0 | 27.0 |
+| Nivel (ng/mL) | 9.6 | 8.8 | 8.5 | 9.7 | 9.4 | 8.0 | 7.8 | 6.6 | 7.0 | 6.7 |
+
+</div>
+
+**Paso 1. Regresión por MCO.** $\widehat{\text{nivel}} = -1.91 + 0.336\cdot\text{hematocrito}$; ET clásico de la pendiente 0.0433, $t(18) = 7.77$, $p = 4 \times 10^{-7}$. La constante (nivel con hematocrito 0) no tiene sentido clínico.
+
+**Paso 2. Residuos.** 0.18, 0.76, 0.76, 0.39, 0.58, 1.18, 0.08, 0.16, −0.32, −0.23, −0.76, −0.22, 0.16, 0.01, −0.46, −0.18, −0.54, −0.90, −0.17, −0.47. Los signos forman solo 4 rachas: ocho positivos, cuatro negativos, dos positivos y seis negativos.
+
+**Paso 3. Estadístico d.** $\sum(e_t - e_{t-1})^2 = 4.2396$ y $\sum e_t^2 = 5.4996$:
+
+$$
+d = \frac{4.2396}{5.4996} = 0.771 .
+$$
+
+Autocorrelación de primer orden de los residuos: $\hat\rho_1 = \sum e_te_{t-1}/\sum e_t^2 = 3.2537/5.4996 = 0.592$ (la aproximación $1 - d/2$ da 0.615).
+
+**Paso 4. Decisión con tablas.** Con $n = 20$ y $k' = 1$, $d_L = 1.20$. Como $0.771 \lt 1.20$, se rechaza $H_0$ frente a autocorrelación positiva al 5 %. El valor p exacto (Imhof), con la $\mathbf{X}$ de estos datos, es 0.0005.
+
+**Paso 5. Breusch-Godfrey.**
+
+- Orden 1: regresión de $e_t$ sobre la constante, el hematocrito y $e_{t-1}$: coeficiente del retardo 0.640; $R^2 = 0.379$; $LM = 20 \times 0.379 = 7.57$, $\chi^2_1$, $p = 0.006$ (versión F: $F(1, 17) = 10.36$, $p = 0.005$).
+- Orden 2: $LM = 8.11$, $\chi^2_2$, $p = 0.017$. El segundo retardo añade poco.
+
+**Paso 6. Corrección de la inferencia.** Con Newey-West y $L = 2$ retardos ($0.75 \times 20^{1/3} = 2.04$): ET de la pendiente 0.0557, un 29 % mayor que el clásico; $t(18) = 6.04$, $p = 1 \times 10^{-5}$, IC 95 % 0.219 a 0.453. Con MCG (Cochrane-Orcutt iterado): $\hat\rho = 0.646$, pendiente 0.302 (ET 0.0432).
+
+**Interpretación.** Los residuos muestran una autocorrelación positiva clara ($d = 0.77$, $\hat\rho \approx 0.6$, Breusch-Godfrey $p = 0.006$): las semanas en que el nivel queda por encima de lo que predice el hematocrito tienden a seguirse unas a otras. Los ET clásicos subestiman la incertidumbre. Aun corrigiéndolos, la asociación entre hematocrito y nivel se mantiene, aunque con solo 20 semanas y un descenso del nivel al final de la serie convendría comprobar si un término de tendencia o un modelo dinámico explica mejor los datos antes de atribuir toda la variación al hematocrito.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: Durbin-Watson con valor p exacto, Breusch-Godfrey y Newey-West">
+<Fragment slot="python">
+
+```python
+# pip install numpy pandas statsmodels scipy
+import numpy as np
+import pandas as pd
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+from statsmodels.stats.stattools import durbin_watson
+from statsmodels.stats.diagnostic import acorr_breusch_godfrey
+from scipy import stats, integrate
+
+d = pd.DataFrame({
+    "hto": [32.5, 29.0, 29.0, 31.0, 34.0, 34.0, 32.5, 30.5, 32.5, 37.0,
+            36.5, 32.5, 30.5, 34.5, 35.0, 30.0, 30.5, 28.0, 27.0, 27.0],
+    "nivel": [9.2, 8.6, 8.6, 8.9, 10.1, 10.7, 9.1, 8.5, 8.7, 10.3,
+              9.6, 8.8, 8.5, 9.7, 9.4, 8.0, 7.8, 6.6, 7.0, 6.7],
+})
+m = smf.ols("nivel ~ hto", data=d).fit()
+e = m.resid.to_numpy()
+dw = durbin_watson(e)
+print(dw, np.sum(np.diff(e) ** 2), np.sum(e ** 2))     # 0.771 4.240 5.500
+
+# Valor p exacto de DW (autocorrelación positiva) por el método de Imhof
+def p_dw_exacto(X, d_obs):
+    n = X.shape[0]
+    M = np.eye(n) - X @ np.linalg.inv(X.T @ X) @ X.T
+    A = 2 * np.eye(n) - np.eye(n, k=1) - np.eye(n, k=-1)
+    A[0, 0] = A[-1, -1] = 1
+    lam = np.linalg.eigvalsh(M @ (A - d_obs * np.eye(n)) @ M)
+    lam = lam[np.abs(lam) > 1e-9]
+    f = lambda u: np.sin(0.5 * np.sum(np.arctan(lam * u))) / (u * np.prod((1 + lam**2 * u**2) ** 0.25))
+    return 0.5 - integrate.quad(f, 0, np.inf, limit=500)[0] / np.pi
+print(p_dw_exacto(m.model.exog, dw))                    # 0.00046
+
+# Breusch-Godfrey (rellena con ceros los primeros residuos retardados, como R)
+for orden in (1, 2):
+    lm, p_lm, f, p_f = acorr_breusch_godfrey(m, nlags=orden)
+    print(orden, round(lm, 3), round(p_lm, 4), round(f, 3), round(p_f, 4))
+# 1: 7.572 0.0059 10.357 0.005 | 2: 8.111 0.0173 5.458 0.0156
+
+# Errores típicos de Newey-West con 2 retardos y t con n - 2 gl
+nw = smf.ols("nivel ~ hto", data=d).fit(
+    cov_type="HAC", cov_kwds={"maxlags": 2, "use_correction": False}, use_t=True)
+print(nw.bse["hto"], nw.pvalues["hto"])   # 0.0557 1.0e-05
+print(nw.conf_int().loc["hto"].to_numpy())       # [0.219 0.453]
+
+# MCG con errores AR(1) (Cochrane-Orcutt iterado)
+g = sm.GLSAR(d.nivel, m.model.exog, rho=1).iterative_fit(maxiter=50)
+print(g.model.rho, g.params, g.bse)                     # rho 0.646; pendiente 0.302 (0.043)
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("lmtest", "sandwich", "car", "nlme"))
+d <- data.frame(
+  hto = c(32.5, 29.0, 29.0, 31.0, 34.0, 34.0, 32.5, 30.5, 32.5, 37.0,
+          36.5, 32.5, 30.5, 34.5, 35.0, 30.0, 30.5, 28.0, 27.0, 27.0),
+  nivel = c(9.2, 8.6, 8.6, 8.9, 10.1, 10.7, 9.1, 8.5, 8.7, 10.3,
+            9.6, 8.8, 8.5, 9.7, 9.4, 8.0, 7.8, 6.6, 7.0, 6.7)
+)
+m <- lm(nivel ~ hto, data = d)
+
+library(lmtest)
+dwtest(m)                      # DW = 0.7709, p exacto (algoritmo pan), aprox. 0.0005
+bgtest(m, order = 1)           # LM = 7.572, df = 1, p = 0.005929
+bgtest(m, order = 2)           # LM = 8.111, df = 2, p = 0.01733
+bgtest(m, order = 1, type = "F")   # F = 10.357
+car::durbinWatsonTest(m, max.lag = 3)   # valores p por bootstrap (varían con la semilla)
+
+# Errores típicos de Newey-West (sin preblanqueo, 2 retardos)
+library(sandwich)
+coeftest(m, vcov = NeweyWest(m, lag = 2, prewhite = FALSE))   # ET 0.0557
+# NeweyWest(m) por defecto selecciona el retardo automáticamente y preblanquea: otros valores
+
+# Diagnóstico gráfico
+acf(residuals(m)); pacf(residuals(m))
+
+# Regresión con errores AR(1) por máxima verosimilitud restringida
+library(nlme)
+summary(gls(nivel ~ hto, data = d, correlation = corAR1()))   # cercano, no idéntico, a Cochrane-Orcutt
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Los residuos de la regresión del nivel valle de tacrolimus sobre el hematocrito (20 controles semanales consecutivos de un receptor) mostraron autocorrelación positiva: Durbin-Watson $d = 0.77$ (valor p exacto $= .0005$; $d_L = 1.20$ para $n = 20$), autocorrelación de primer orden de los residuos $\hat\rho = 0.59$, Breusch-Godfrey de orden 1 $\chi^2(1) = 7.57$, $p = .006$. Con errores típicos de Newey-West (2 retardos), la pendiente del hematocrito fue de 0.34 ng/mL por punto (ET = 0.056, IC 95 % [0.22, 0.45], $t(18) = 6.04$, $p < .001$).
+
+No omitas: el orden de los tests; si DW cae en la zona de indeterminación, el valor p exacto; el número de retardos de Newey-West y cómo se eligió; si se probaron tendencia o estacionalidad.
+
+## Errores frecuentes
+
+1. **Interpretar el DW de datos transversales** que imprime el software por defecto.
+2. **Usar DW con la respuesta retardada entre los predictores**: sesgado hacia 2, pierde potencia.
+3. **Concluir independencia por un DW no significativo** con n pequeño o cuando la autocorrelación está en órdenes superiores (estacionalidad).
+4. **"Corregir" la autocorrelación con Cochrane-Orcutt cuando el problema es una tendencia o una variable omitida.**
+5. **Regresar series no estacionarias en niveles** y fiarse de $R^2$ y valores p (regresión espuria).
+6. **No indicar el número de retardos** de Newey-West, o usar la selección automática con preblanqueo en muestras muy pequeñas sin decirlo.
+7. **Borrar periodos con datos faltantes** y aplicar DW como si la serie fuese consecutiva.
+
+## Variantes, extensiones y estado del arte
+
+- **h de Durbin** y **test alternativo de Durbin** para modelos con respuesta retardada (superados en la práctica por Breusch-Godfrey).
+- **Test de Wallis (1972)**: versión del DW para autocorrelación de orden 4 en datos trimestrales.
+- **Ljung-Box y Box-Pierce** sobre los residuos: conjunto de autocorrelaciones hasta un retardo; adecuados para residuos de modelos ARIMA, no para regresiones con regresores exógenos sin ajuste.
+- **Inferencia HAC moderna**: asintótica de b fija (Kiefer y Vogelsang, 2005), núcleos y anchos de banda recomendados (Lazarus et al., 2018), estimadores de varianza de series de Fourier o de proyección ortogonal (EWC).
+- **Datos de panel**: test de Wooldridge para autocorrelación en paneles y errores típicos agrupados por unidad (que permiten autocorrelación arbitraria dentro de cada unidad).
+- **Autocorrelación espacial**: el I de Moran sobre los residuos es el análogo en datos espaciales.
+
+## Uso en la literatura
+
+El Durbin-Watson sigue siendo el test de autocorrelación más citado por su presencia en la salida estándar de los programas de regresión, pero en econometría aplicada ha sido desplazado por Breusch-Godfrey y, sobre todo, por el uso directo de errores típicos HAC o agrupados. En epidemiología ambiental y series temporales interrumpidas se usan modelos con errores autorregresivos o de Poisson con términos de tendencia y estacionalidad. En ecología y geografía, el problema análogo es la autocorrelación espacial.
+
+## Referencias
+
+- Andrews, D. W. K. (1991). Heteroskedasticity and autocorrelation consistent covariance matrix estimation. *Econometrica, 59*(3), 817–858.
+- Breusch, T. S. (1978). Testing for autocorrelation in dynamic linear models. *Australian Economic Papers, 17*(31), 334–355.
+- Cochrane, D., & Orcutt, G. H. (1949). Application of least squares regression to relationships containing auto-correlated error terms. *Journal of the American Statistical Association, 44*(245), 32–61.
+- Durbin, J. (1970). Testing for serial correlation in least-squares regression when some of the regressors are lagged dependent variables. *Econometrica, 38*(3), 410–421.
+- Durbin, J., & Watson, G. S. (1950). Testing for serial correlation in least squares regression: I. *Biometrika, 37*(3/4), 409–428.
+- Durbin, J., & Watson, G. S. (1951). Testing for serial correlation in least squares regression: II. *Biometrika, 38*(1/2), 159–178.
+- Durbin, J., & Watson, G. S. (1971). Testing for serial correlation in least squares regression: III. *Biometrika, 58*(1), 1–19.
+- Farebrother, R. W. (1980). Algorithm AS 153: Pan's procedure for the tail probabilities of the Durbin-Watson statistic. *Applied Statistics, 29*(2), 224–227.
+- Godfrey, L. G. (1978). Testing against general autoregressive and moving average error models when the regressors include lagged dependent variables. *Econometrica, 46*(6), 1293–1301.
+- Granger, C. W. J., & Newbold, P. (1974). Spurious regressions in econometrics. *Journal of Econometrics, 2*(2), 111–120.
+- Imhof, J. P. (1961). Computing the distribution of quadratic forms in normal variables. *Biometrika, 48*(3/4), 419–426.
+- Kiefer, N. M., & Vogelsang, T. J. (2005). A new asymptotic theory for heteroskedasticity-autocorrelation robust tests. *Econometric Theory, 21*(6), 1130–1164.
+- Lazarus, E., Lewis, D. J., Stock, J. H., & Watson, M. W. (2018). HAR inference: Recommendations for practice. *Journal of Business & Economic Statistics, 36*(4), 541–559.
+- Newey, W. K., & West, K. D. (1987). A simple, positive semi-definite, heteroskedasticity and autocorrelation consistent covariance matrix. *Econometrica, 55*(3), 703–708.
+- Newey, W. K., & West, K. D. (1994). Automatic lag selection in covariance matrix estimation. *Review of Economic Studies, 61*(4), 631–653.
+- Prais, S. J., & Winsten, C. B. (1954). *Trend estimators and serial correlation* (Cowles Commission Discussion Paper No. 383). Cowles Commission.
+- Savin, N. E., & White, K. J. (1977). The Durbin-Watson test for serial correlation with extreme sample sizes or many regressors. *Econometrica, 45*(8), 1989–1996.
+- Wallis, K. F. (1972). Testing for fourth order autocorrelation in quarterly regression equations. *Econometrica, 40*(4), 617–636.

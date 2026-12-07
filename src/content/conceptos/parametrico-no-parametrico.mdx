@@ -1,0 +1,283 @@
+---
+titulo: "Métodos paramétricos y no paramétricos"
+corto: "Paramétrico y no paramétrico"
+seccion: fundamentos
+orden: 100
+resumen: "Qué significa realmente que un test sea paramétrico, en qué se diferencian los tests de rangos, de permutación y robustos, cuánta eficiencia se gana o se pierde con cada uno según la distribución de los datos (eficiencia relativa asintótica de Pitman), qué mitos circulan sobre los no paramétricos y cómo elegir con criterio."
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import { normal, exponencial } from "../../lib/estadistica";
+
+export const grupoNormal = normal(200, 0, 5, 3);
+export const grupoAsim = exponencial(200, 0.2, 4).map((v) => Math.round((v - 3.47) * 100) / 100);
+
+La división entre tests paramétricos y no paramétricos es una de las primeras que se enseñan y una de las peor entendidas. Se suele presentar como una elección entre "tests para datos normales" y "tests sin supuestos para cuando la normalidad falla". Las dos mitades de esa frase son inexactas. Esta página explica qué distingue de verdad a unos y otros, cuánto rinde cada uno según la forma de los datos y qué criterios sirven para elegir.
+
+## Qué significa "paramétrico"
+
+<Nota tipo="definicion">
+Un **modelo estadístico paramétrico** describe la distribución de los datos mediante una familia indexada por un número **finito** de parámetros: por ejemplo, $\{N(\mu, \sigma^2) : \mu \in \mathbb{R},\ \sigma \gt 0\}$. Un **modelo no paramétrico** admite una familia de distribuciones demasiado amplia para describirse con un número finito de parámetros: por ejemplo, "todas las distribuciones continuas" o "todas las distribuciones simétricas alrededor de $\theta$".
+</Nota>
+
+Un test **paramétrico** deduce la distribución de su estadístico bajo $H_0$ suponiendo que los datos proceden de una familia paramétrica concreta. La [t de Student](/tests/t-student/) supone normalidad; el test de [Poisson](/tests/regresion-poisson/), una distribución de Poisson. Un test **no paramétrico** obtiene esa distribución nula sin suponer una familia concreta, normalmente por argumentos de simetría o de intercambiabilidad. Por eso a menudo se les llama también **de distribución libre**, término más preciso: lo que no depende de la distribución de los datos es la **distribución nula del estadístico**, no el test en su conjunto.
+
+Entre ambos extremos están los modelos **semiparamétricos**, que combinan una parte paramétrica de interés con una parte no especificada. El ejemplo clásico es el modelo de [Cox](/tests/cox/): el efecto de las covariables es paramétrico (un *hazard ratio* por covariable) y el riesgo basal queda libre.
+
+Dos aclaraciones que evitan muchos malentendidos:
+
+- "Paramétrico" se refiere a los **supuestos sobre la distribución**, no a si el test estima parámetros. Los tests no paramétricos también contrastan hipótesis sobre parámetros (funcionales de la distribución), como la probabilidad de superioridad $P(X \gt Y)$ o la mediana.
+- "No paramétrico" no significa "sin supuestos". Significa "sin suponer una forma distribucional concreta". Siguen exigiendo independencia, y a menudo supuestos sobre la forma relativa de las distribuciones que se comparan.
+
+## Las familias de métodos no paramétricos y robustos
+
+### Tests de rangos
+
+Sustituyen cada observación por su posición en la muestra ordenada y aplican el contraste a esos rangos. Bajo $H_0$ (las observaciones son intercambiables entre grupos), todas las asignaciones de rangos a grupos son igual de probables, y la distribución nula del estadístico puede calcularse **exactamente** contando permutaciones, sin saber nada de la distribución original. Es el caso de [Mann-Whitney](/tests/mann-whitney/), [Wilcoxon de rangos con signo](/tests/wilcoxon-signo-rango/), [Kruskal-Wallis](/tests/kruskal-wallis/), [Friedman](/tests/friedman/), [Spearman](/tests/spearman/) y [Kendall](/tests/kendall/).
+
+Los rangos tienen dos propiedades útiles: son **invariantes** frente a cualquier transformación monótona creciente de los datos (el resultado no cambia si se analizan los datos en escala logarítmica o en la original) y **acotan la influencia** de cada observación (un atípico extremo pesa lo mismo que la observación más alta normal). La pérdida de información que implican es, como se verá, sorprendentemente pequeña.
+
+### Tests de permutación
+
+Generalizan la idea a cualquier estadístico. Si bajo $H_0$ las etiquetas de grupo son intercambiables, se recalcula el estadístico (por ejemplo, la diferencia de medias) para todas o para muchas reasignaciones aleatorias de etiquetas, y el valor p es la proporción de reasignaciones que dan un valor al menos tan extremo como el observado. Fisher (1935) los introdujo como justificación de la t en experimentos aleatorizados. Son exactos en muestras finitas bajo intercambiabilidad y permiten usar el estadístico más adecuado para la pregunta. Ver [test de permutación](/tests/permutacion/).
+
+<Nota tipo="cuidado">
+El test de permutación de la diferencia de medias no está libre de supuestos: si los grupos difieren en dispersión pero no en media, las etiquetas no son intercambiables y el test puede rechazar más de lo debido. Contrasta la hipótesis de **igualdad de distribuciones**, no la de igualdad de medias, salvo que se use un estadístico estudentizado.
+</Nota>
+
+### Bootstrap
+
+El [bootstrap](/tests/bootstrap/) remuestrea con reemplazo de los datos observados para aproximar la distribución muestral de un estimador. Es sobre todo una herramienta para **intervalos de confianza** y ET, no requiere suponer una familia de distribuciones y es asintóticamente válido en condiciones amplias, pero no es exacto en muestras finitas y puede fallar con muestras muy pequeñas o estadísticos no suaves (máximos, medianas con muchos empates).
+
+### Métodos robustos
+
+Los métodos **robustos** no son lo mismo que los no paramétricos. Mantienen un modelo para un parámetro de localización, pero lo estiman con procedimientos poco sensibles a atípicos y colas pesadas: medias recortadas, medias winsorizadas, estimadores M. La [t de Yuen](/tests/t-yuen/), que compara medias recortadas al 20 %, es el ejemplo más usado. Su objetivo es comportarse casi tan bien como los métodos clásicos cuando la normalidad se cumple y mucho mejor cuando no. Ver [estadística robusta](/conceptos/robustez/).
+
+## La eficiencia relativa asintótica de Pitman
+
+¿Cuánto se pierde al usar rangos en lugar de los datos originales? La respuesta clásica es la **eficiencia relativa asintótica** (ERA) de Pitman (1948).
+
+<Nota tipo="definicion">
+La **eficiencia relativa** del test A respecto al test B es el cociente $n_B/n_A$ entre los tamaños muestrales que cada uno necesita para alcanzar la misma potencia, al mismo nivel $\alpha$ y frente a la misma alternativa. La **ERA de Pitman** es el límite de ese cociente cuando $n \to \infty$ y la alternativa se acerca a $H_0$ al ritmo adecuado ($\theta_n = \theta_0 + c/\sqrt{n}$). Una ERA de 0.955 significa que el test A necesita, con muestras grandes, aproximadamente $1/0.955 = 1.047$ veces las observaciones de B.
+</Nota>
+
+Para el problema de localización con dos muestras (desplazamiento de una distribución continua $F$ con densidad $f$ y varianza $\sigma^2$), la ERA de Mann-Whitney respecto a la t tiene una expresión cerrada:
+
+$$
+\text{ERA}(\text{MW}, t) = 12\,\sigma^2\left(\int_{-\infty}^{\infty} f(x)^2\,dx\right)^2 .
+$$
+
+La misma expresión vale para el test de Wilcoxon de rangos con signo frente a la t de una muestra o pareada, si la distribución es simétrica. Para la prueba del signo frente a la t, $\text{ERA} = 4\sigma^2 f(m)^2$, donde $m$ es la mediana.
+
+<div className="tabla-desplazable">
+
+| Distribución de los datos | Mann-Whitney / Wilcoxon frente a t | Prueba del signo frente a t |
+|---|---|---|
+| Normal | $3/\pi = 0.955$ | $2/\pi = 0.637$ |
+| Uniforme | 1.000 | 0.333 |
+| Logística | $\pi^2/9 = 1.097$ | $\pi^2/12 = 0.822$ |
+| Doble exponencial (Laplace) | 1.500 | 2.000 |
+| t de Student con 5 gl | 1.241 | 0.961 |
+| t de Student con 3 gl | 1.900 | 1.621 |
+| Exponencial (solo dos muestras) | 3.000 | — |
+| Mínimo posible | $108/125 = 0.864$ | — |
+| Máximo posible | $\infty$ | $\infty$ |
+
+</div>
+
+Las lecturas clave de esta tabla:
+
+- **El coste máximo de Mann-Whitney o Wilcoxon es pequeño.** Hodges y Lehmann (1956) demostraron que su ERA frente a la t **nunca baja de 0.864**, para ninguna distribución continua. Con datos normales, la pérdida es de un 4.5 %.
+- **La ganancia potencial no tiene límite.** Con colas pesadas o atípicos, la ERA crece mucho y puede ser infinita (por ejemplo, con la distribución de Cauchy, en la que la t no es consistente).
+- **La prueba del signo es mucho menos eficiente** con datos normales (pierde un 36 %) porque solo usa el signo de cada diferencia. Solo compensa con colas muy pesadas o cuando la magnitud de las diferencias no es fiable.
+- **Los tests de puntuaciones normales** (van der Waerden, Fisher-Yates), que sustituyen los rangos por los cuantiles normales correspondientes, tienen ERA frente a la t **mayor o igual que 1** para cualquier distribución (Chernoff y Savage, 1958), con igualdad solo bajo normalidad.
+
+Otras ERA útiles bajo normalidad:
+
+<div className="tabla-desplazable">
+
+| Comparación | ERA bajo normalidad |
+|---|---|
+| Kruskal-Wallis frente al ANOVA F | $3/\pi = 0.955$ |
+| Friedman frente al ANOVA de medidas repetidas, $k$ condiciones | $\frac{3}{\pi}\cdot\frac{k}{k+1}$: 0.637 ($k = 2$), 0.716 ($k = 3$), 0.764 ($k = 4$), 0.868 ($k = 10$) |
+| [Mediana de Mood](/tests/mediana-mood/) frente al ANOVA F | $2/\pi = 0.637$ |
+| ρ de Spearman y τ de Kendall frente a r de Pearson (independencia) | $9/\pi^2 = 0.912$ |
+| Mediana frente a media como estimador de localización | $2/\pi = 0.637$ |
+
+</div>
+
+La baja eficiencia de Friedman con pocas condiciones se debe a que ordena **dentro** de cada sujeto y pierde la información de las magnitudes entre condiciones; con $k = 2$ se reduce a la prueba del signo.
+
+### Más allá de la asintótica
+
+La ERA describe muestras grandes y alternativas cercanas a $H_0$. Con muestras pequeñas, las simulaciones dan una imagen parecida. Con 20 observaciones por grupo y un desplazamiento de 0.5 DE, 20 000 réplicas dan estas potencias:
+
+<Barras titulo="Potencia de t y Mann-Whitney según la distribución de los datos" categorias={["Normal", "Laplace", "t con 3 gl", "Lognormal"]} series={[{ nombre: "t de Student", valores: [0.34, 0.36, 0.42, 0.23] }, { nombre: "Mann-Whitney", valores: [0.32, 0.44, 0.54, 0.32] }]} etiquetaY="Potencia (α = 0.05)" simulado pie="n = 20 por grupo. Normal, Laplace y t con 3 gl: desplazamiento de 0.5 DE. Lognormal: multiplicación por e^0.5 (desplazamiento de 0.5 en escala logarítmica). Con datos normales la t gana por 2 puntos; con colas pesadas o asimetría, Mann-Whitney gana por 8 a 12." />
+
+Blair y Higgins (1980) llegaron a la misma conclusión con una batería amplia de distribuciones no normales: Mann-Whitney raramente pierde mucho frente a la t y a menudo gana con claridad.
+
+## Mitos sobre los tests no paramétricos
+
+### Mito 1: "no tienen supuestos"
+
+Todos los tests de rangos suponen **independencia** de las observaciones, y sus distribuciones nulas exactas suponen **intercambiabilidad**: que bajo $H_0$ las observaciones de todos los grupos procedan de la misma distribución. Si los grupos tienen la misma mediana pero distinta dispersión, $H_0$ de intercambiabilidad es falsa y el test puede rechazar aunque no haya ninguna diferencia de localización.
+
+Una simulación lo muestra: dos poblaciones normales con la **misma media y mediana**, una con DE 3 (10 observaciones) y otra con DE 1 (40 observaciones). Con $\alpha = 0.05$:
+
+<div className="tabla-desplazable">
+
+| Test | Tasa de rechazo con $H_0$ de igual localización cierta |
+|---|---|
+| Mann-Whitney | 0.135 |
+| Mann-Whitney, con las DE intercambiadas (DE 1 en el grupo pequeño) | 0.008 |
+| [t de Welch](/tests/t-welch/) | 0.052 |
+| [Brunner-Munzel](/tests/brunner-munzel/) | 0.055 |
+
+</div>
+
+Mann-Whitney es casi tres veces más liberal de lo nominal en un caso y extremadamente conservador en el otro. Es el mismo problema de Behrens-Fisher que afecta a la t de Student, trasladado a los rangos. El test de Brunner-Munzel (2000) contrasta $P(X \gt Y) + \frac{1}{2}P(X = Y) = 0.5$ sin suponer igualdad de formas, y mantiene el nivel. Fay y Proschan (2010) revisan con detalle qué hipótesis contrasta cada test bajo qué supuestos.
+
+Otros supuestos habituales: **continuidad** (o un tratamiento correcto de los empates, ver [tests exactos y asintóticos](/conceptos/exactos-asintoticos/)) y, en Wilcoxon de rangos con signo, **simetría** de la distribución de las diferencias.
+
+### Mito 2: "comparan medianas"
+
+Mann-Whitney y Kruskal-Wallis **no** contrastan la igualdad de medianas salvo bajo el supuesto adicional de que las distribuciones tengan la misma forma y solo se desplacen (modelo de desplazamiento). En general, Mann-Whitney contrasta si $P(X \gt Y) = 0.5$.
+
+Contraejemplo: un grupo normal estándar y otro con distribución exponencial desplazada para tener la **misma mediana** (cero). La probabilidad de que una observación del segundo supere a una del primero es 0.557. Con 200 observaciones por grupo, Mann-Whitney rechaza en un 51 % de las réplicas, aunque las medianas poblacionales son idénticas.
+
+<Cajas titulo="Cambio del FGe con dos pautas y la misma mediana poblacional" grupos={[{ nombre: "Pauta A (normal, mediana 0)", valores: grupoNormal }, { nombre: "Pauta B (asimétrica, mediana 0)", valores: grupoAsim }]} modo="violin" etiquetaY="Cambio del FGe a 6 meses (mL/min/1.73 m²)" pie="Datos simulados: cambio del filtrado glomerular a los 6 meses en 200 receptores de trasplante hepático por pauta de inmunosupresión. Con la pauta A el cambio es normal (DE 5); con la B la mayoría empeora un poco y unos pocos mejoran mucho (exponencial desplazada). Las medianas poblacionales coinciden, pero las distribuciones no: la cola derecha del segundo grupo hace que P(X₂ > X₁) = 0.557. Mann-Whitney detecta esa diferencia, que no es de medianas." />
+
+Divine y colaboradores (2018) muestran que Mann-Whitney "falla como test de medianas" en ambas direcciones: puede rechazar con medianas iguales y no rechazar con medianas distintas. Si la pregunta es sobre medianas, existen tests específicos (la [mediana de Mood](/tests/mediana-mood/), la [regresión cuantílica](/tests/regresion-cuantilica/), intervalos bootstrap de la diferencia de medianas). El estimador de Hodges-Lehmann asociado a Mann-Whitney tampoco es la diferencia de medianas: es la mediana de todas las diferencias entre pares.
+
+### Mito 3: "son los tests para muestras pequeñas"
+
+Con muestras muy pequeñas, los tests de rangos tienen un problema serio: su distribución nula exacta es discreta y el menor valor p alcanzable puede ser mayor que $\alpha$. Con 3 observaciones por grupo, Mann-Whitney tiene solo $\binom{6}{3} = 20$ asignaciones posibles, y el valor p bilateral mínimo es $2/20 = 0.10$: **no puede rechazar** al 5 % pase lo que pase. Con 4 y 4, el mínimo es $2/70 = 0.029$. Con muestras pequeñas, además, ninguna comprobación de supuestos es fiable, así que la elección debe basarse en conocimiento previo sobre la variable.
+
+### Mito 4: "si un test de normalidad rechaza, hay que pasar a uno no paramétrico"
+
+Elegir el test según el resultado de un test previo de normalidad ([Shapiro-Wilk](/tests/shapiro-wilk/)) o de varianzas ([Levene](/tests/levene/)) es una práctica muy extendida y poco recomendable:
+
+- Con $n$ pequeño, los tests de normalidad tienen poca potencia y no detectan desviaciones importantes; con $n$ grande, detectan desviaciones irrelevantes, justo cuando el TCL hace robusta a la t.
+- El procedimiento en dos etapas altera las tasas de error del test final, porque la elección depende de los datos. Rochon, Gondan y Kieser (2012) y Zimmerman (2004) mostraron que la estrategia condicional no mejora y a veces empeora el control del error tipo I respecto a usar siempre el mismo test.
+
+La elección debe basarse en la pregunta, en el conocimiento de la variable (¿es una latencia, un recuento, una puntuación acotada?) y en gráficos (QQ, histogramas, diagramas de caja), no en un valor p previo. Ver [supuestos](/conceptos/supuestos/).
+
+### Mito 5: "son menos potentes"
+
+Ya visto: con datos normales pierden poco (4.5 % en eficiencia), y con colas pesadas o asimetría suelen ser más potentes que los paramétricos.
+
+## La transformación de rangos
+
+Conover e Iman (1981) observaron que muchos tests no paramétricos clásicos se obtienen aplicando el test paramétrico correspondiente a los **rangos** de los datos en lugar de a los datos:
+
+- La t de Student aplicada a los rangos de las dos muestras combinadas es una función monótona del estadístico de Mann-Whitney (y da valores p casi idénticos con $n$ moderado).
+- El ANOVA de una vía sobre los rangos es equivalente a Kruskal-Wallis.
+- La r de Pearson calculada sobre los rangos es exactamente la ρ de Spearman.
+- El ANOVA de medidas repetidas sobre los rangos dentro de cada sujeto es equivalente a Friedman.
+
+Esta "transformación de rangos" (RT) sirve de puente entre ambos mundos y permite hacer análisis no paramétricos aproximados con software paramétrico. Pero tiene un límite importante: **no funciona para interacciones**. En diseños factoriales, la transformación no lineal de los rangos puede crear interacciones que no existen en los datos originales o hacer desaparecer las que sí existen, y la tasa de error tipo I del contraste de la interacción puede ser muy superior a la nominal cuando hay efectos principales grandes (Sawilowsky, Blair y Higgins, 1989). La solución es la **transformación de rangos alineados** ([ART ANOVA](/tests/art-anova/)): antes de ordenar, se eliminan de los datos los efectos que no se están contrastando ("alinear"), de modo que los rangos reflejen solo el efecto de interés (Wobbrock y colaboradores, 2011).
+
+## Cuándo elegir cada tipo
+
+La elección no es binaria ni mecánica. Algunas pautas:
+
+1. **Empieza por la pregunta.** Si interesa la media (por ejemplo, el consumo total de un fármaco en el hospital, que es la media por el número de pacientes), usa un método para medias, aunque los datos sean asimétricos: [t de Welch](/tests/t-welch/) con $n$ grande, bootstrap o un modelo adecuado. Si interesa si un grupo tiende a tener valores mayores que otro, $P(X \gt Y)$ es el parámetro natural y Mann-Whitney o Brunner-Munzel lo contrastan directamente.
+2. **Mira la escala.** Con datos ordinales (ítems Likert, estadios), los métodos de rangos o la [regresión ordinal](/tests/regresion-ordinal/) son los adecuados (ver [población, muestra y escalas](/conceptos/poblacion-muestra/)).
+3. **Usa el conocimiento previo de la variable.** Estancias hospitalarias, concentraciones de fármacos y transaminasas son asimétricas; recuentos y proporciones tienen sus propias distribuciones. A menudo la mejor opción no es ni la t ni un test de rangos sino un **modelo con la distribución correcta** (gamma, Poisson, binomial negativa, logística) o una transformación (logaritmo) con interpretación clara.
+4. **Con atípicos o colas pesadas**, los métodos robustos (t de Yuen) o los de rangos protegen la potencia; la t pierde mucho.
+5. **Con varianzas distintas**, evita tanto la t de Student como Mann-Whitney clásico: usa Welch o Brunner-Munzel.
+6. **Para diseños complejos** (factoriales, covariables, medidas repetidas con datos faltantes), los modelos ([mixtos](/tests/modelos-mixtos/), [GEE](/tests/gee/), regresión cuantílica u ordinal) son más flexibles que cualquier test de rangos clásico.
+7. **Informa un tamaño del efecto coherente con el test**: diferencia de medias y $d$ para la t; probabilidad de superioridad o delta de Cliff para Mann-Whitney (ver [tamaños del efecto](/conceptos/tamano-efecto/)).
+
+<Nota tipo="literatura">
+En biomedicina y psicología, la t y el ANOVA siguen siendo los tests más usados, y Mann-Whitney, Wilcoxon y Kruskal-Wallis los no paramétricos más frecuentes. Brunner-Munzel y las medias recortadas siguen siendo minoritarios pese a que la literatura metodológica los recomienda desde hace dos décadas en los escenarios en que los tests clásicos fallan.
+</Nota>
+
+## Código
+
+<Codigo titulo="ERA de Pitman, potencia por simulación y los dos mitos">
+<Fragment slot="python">
+
+```python
+# Requiere: pip install numpy scipy
+import numpy as np
+from scipy import stats, integrate
+
+# ERA de Mann-Whitney frente a t: 12 sigma^2 (int f^2)^2
+def era_mw(dist):
+    integral = integrate.quad(lambda x: dist.pdf(x)**2, -np.inf, np.inf, limit=200)[0]
+    return 12 * dist.var() * integral**2
+
+for nombre, d in [("normal", stats.norm()), ("logística", stats.logistic()),
+                  ("Laplace", stats.laplace()), ("t3", stats.t(3)), ("exponencial", stats.expon())]:
+    print(nombre, round(era_mw(d), 3))     # 0.955 1.097 1.5 1.9 3.0
+
+rng = np.random.default_rng(11)
+R, n = 20_000, 20
+
+# Potencia con t de 3 gl reescalada a varianza 1 y desplazamiento 0.5
+a = rng.standard_t(3, (R, n)) / np.sqrt(3)
+b = rng.standard_t(3, (R, n)) / np.sqrt(3) + 0.5
+print((stats.ttest_ind(a, b, axis=1).pvalue < 0.05).mean(),      # aprox. 0.42
+      (stats.mannwhitneyu(a, b, axis=1).pvalue < 0.05).mean())   # aprox. 0.54
+
+# Mito 1: igual localización, distinta dispersión y tamaño
+a = rng.normal(0, 3, (R, 10)); b = rng.normal(0, 1, (R, 40))
+print((stats.mannwhitneyu(a, b, axis=1).pvalue < 0.05).mean())   # aprox. 0.13
+print(np.mean([stats.brunnermunzel(a[i], b[i]).pvalue < 0.05 for i in range(5000)]))  # aprox. 0.05
+
+# Mito 2: misma mediana, distinta forma
+a = rng.normal(0, 1, (5000, 200))
+b = rng.exponential(1, (5000, 200)) - np.log(2)      # mediana 0
+print((stats.mannwhitneyu(a, b, axis=1).pvalue < 0.05).mean())   # aprox. 0.51
+
+# Mito 3: valor p mínimo de Mann-Whitney con 3 y 3
+print(stats.mannwhitneyu([1, 2, 3], [4, 5, 6], method="exact").pvalue)  # 0.1
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+era_mw <- function(dens, varianza, lim = c(-Inf, Inf)) {
+  12 * varianza * integrate(function(x) dens(x)^2, lim[1], lim[2])$value^2
+}
+era_mw(dnorm, 1)                                   # 0.955
+era_mw(function(x) dt(x, 3), 3)                    # 1.9
+era_mw(dexp, 1, c(0, Inf))                         # 3.0
+
+set.seed(11)
+sim <- replicate(5000, {
+  a <- rnorm(10, 0, 3); b <- rnorm(40, 0, 1)
+  c(wilcox.test(a, b)$p.value < 0.05,
+    lawstat::brunner.munzel.test(a, b)$p.value < 0.05)
+})
+rowMeans(sim)    # aprox. 0.13 (Mann-Whitney) y 0.05 (Brunner-Munzel)
+# install.packages("lawstat"); también brunnermunzel::brunnermunzel.test
+
+wilcox.test(1:3, 4:6)$p.value                      # 0.1: no puede bajar de ahí
+```
+
+</Fragment>
+</Codigo>
+
+## Referencias
+
+- Blair, R. C., y Higgins, J. J. (1980). A comparison of the power of Wilcoxon's rank-sum statistic to that of Student's t statistic under various nonnormal distributions. *Journal of Educational Statistics*, 5(4), 309–335.
+- Brunner, E., y Munzel, U. (2000). The nonparametric Behrens-Fisher problem: Asymptotic theory and a small-sample approximation. *Biometrical Journal*, 42(1), 17–25.
+- Chernoff, H., y Savage, I. R. (1958). Asymptotic normality and efficiency of certain nonparametric test statistics. *The Annals of Mathematical Statistics*, 29(4), 972–994.
+- Conover, W. J., e Iman, R. L. (1981). Rank transformations as a bridge between parametric and nonparametric statistics. *The American Statistician*, 35(3), 124–129.
+- Divine, G. W., Norton, H. J., Barón, A. E., y Juarez-Colunga, E. (2018). The Wilcoxon–Mann–Whitney procedure fails as a test of medians. *The American Statistician*, 72(3), 278–286.
+- Fay, M. P., y Proschan, M. A. (2010). Wilcoxon-Mann-Whitney or t-test? On assumptions for hypothesis tests and multiple interpretations of decision rules. *Statistics Surveys*, 4, 1–39.
+- Fisher, R. A. (1935). *The Design of Experiments*. Oliver and Boyd.
+- Hodges, J. L., y Lehmann, E. L. (1956). The efficiency of some nonparametric competitors of the t-test. *The Annals of Mathematical Statistics*, 27(2), 324–335.
+- Hollander, M., Wolfe, D. A., y Chicken, E. (2014). *Nonparametric Statistical Methods* (3.ª ed.). Wiley.
+- Lehmann, E. L. (2006). *Nonparametrics: Statistical Methods Based on Ranks* (ed. rev.). Springer.
+- Pitman, E. J. G. (1948). *Lecture Notes on Nonparametric Statistical Inference*. Columbia University (notas no publicadas).
+- Rochon, J., Gondan, M., y Kieser, M. (2012). To test or not to test: Preliminary assessment of normality when comparing two independent samples. *BMC Medical Research Methodology*, 12, 81.
+- Sawilowsky, S. S., Blair, R. C., y Higgins, J. J. (1989). An investigation of the Type I error and power properties of the rank transform procedure in factorial ANOVA. *Journal of Educational Statistics*, 14(3), 255–267.
+- Wilcox, R. R. (2017). *Introduction to Robust Estimation and Hypothesis Testing* (4.ª ed.). Academic Press.
+- Wobbrock, J. O., Findlater, L., Gergle, D., y Higgins, J. J. (2011). The aligned rank transform for nonparametric factorial analyses using only ANOVA procedures. *Proceedings of the SIGCHI Conference on Human Factors in Computing Systems*, 143–146.
+- Zimmerman, D. W. (2004). A note on preliminary tests of equality of variances. *British Journal of Mathematical and Statistical Psychology*, 57(1), 173–181.

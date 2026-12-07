@@ -1,0 +1,397 @@
+---
+titulo: "Cómo reportar un análisis estadístico"
+corto: "Cómo reportar"
+seccion: decisiones
+orden: 80
+resumen: "Qué debe incluir todo informe de un contraste, cómo se formatean los resultados en estilo APA 7 para cada familia de tests, con frases modelo calculadas, qué guías de reporte (CONSORT, STROBE, SAMPL, ARRIVE, TRIPOD) se aplican a cada diseño y cómo hacer figuras que muestren los datos."
+---
+import Nota from "../../components/Nota.astro";
+import Codigo from "../../components/Codigo.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import Galeria from "../../components/Galeria.astro";
+import { normal } from "../../lib/estadistica";
+
+export const unimodal = normal(30, 10, 1.6, 21);
+export const bimodal = normal(15, 8, 0.6, 22).concat(normal(15, 12, 0.6, 23));
+
+## Para qué sirve un buen informe
+
+Un análisis mal reportado no se puede evaluar, reproducir ni incorporar a un metaanálisis. El informe estadístico tiene tres lectores: quien quiere saber qué se encontró y con qué precisión, quien quiere comprobar que el análisis era adecuado y quien, años después, quiere combinar el resultado con otros. Las tres necesidades se cubren con la misma regla: dar los números que permiten reconstruir la inferencia, no solo la conclusión.
+
+La regla general de la APA es reportar lo suficiente para que un lector con los datos pudiera reproducir el análisis y uno sin ellos pudiera entenderlo y reutilizarlo (Appelbaum et al., 2018). En la práctica eso significa que "fue significativo ($p \lt 0.05$)" es casi siempre insuficiente.
+
+## Qué incluir siempre
+
+<Nota tipo="definicion">
+Un resultado inferencial completo tiene siete elementos: **(1)** descriptivos de cada grupo o variable (n, media y DE, o mediana y rango intercuartílico); **(2)** el nombre del test y su variante; **(3)** el estadístico de contraste; **(4)** sus [grados de libertad](/conceptos/grados-libertad/) (o el tamaño muestral cuando no hay gl); **(5)** el [valor p](/conceptos/valor-p/) exacto; **(6)** un [tamaño del efecto](/conceptos/tamano-efecto/); **(7)** su [intervalo de confianza](/conceptos/intervalos-confianza/).
+</Nota>
+
+A esos siete se añaden, en la sección de métodos o en el material suplementario:
+
+- **Tamaño muestral** de cada análisis y flujo de participantes: cuántos se reclutaron, se excluyeron (y por qué), se perdieron y se analizaron. Si el n cambia entre análisis por valores perdidos, debe constar.
+- **Justificación del tamaño muestral**: el análisis de [potencia](/conceptos/potencia/) previo con el efecto mínimo de interés, o la restricción práctica que lo determinó.
+- **Comprobación de supuestos**: cómo se evaluaron (preferiblemente con gráficos, ver [supuestos](/conceptos/supuestos/)), qué se encontró y qué se hizo en consecuencia.
+- **Corrección por multiplicidad**: qué familia de hipótesis, qué procedimiento y si los valores p reportados están ajustados (ver [comparaciones múltiples](/conceptos/comparaciones-multiples/)).
+- **Tratamiento de datos perdidos y atípicos**, decidido de antemano si es posible.
+- **Software, versión y paquetes** con su versión: "R 4.4.1 (R Core Team, 2024) con los paquetes emmeans 1.10.3 y effectsize 0.8.9". Las opciones por defecto cambian entre versiones, y algunos procedimientos (tipos de suma de cuadrados, corrección de continuidad, método del IC) difieren entre programas.
+- **Preregistro**, si lo hubo, con enlace, y cualquier desviación del plan.
+- **Distinción entre análisis confirmatorios y exploratorios.**
+
+<Nota tipo="cuidado">
+El tamaño del efecto sin IC es casi tan incompleto como el valor p sin tamaño del efecto. Un $d = 0.57$ con IC 95 % [0.05, 1.08] es compatible con un efecto trivial y con uno muy grande; esa imprecisión es la información más importante del resultado.
+</Nota>
+
+## Formato de números y símbolos en APA 7
+
+<div className="tabla-desplazable">
+
+| Regla | Correcto | Incorrecto |
+|---|---|---|
+| Símbolos estadísticos en cursiva (no las letras griegas) | *t*, *F*, *p*, *M*, *DE*, *r*, *n*, *N*; χ², η² | t, F en redonda |
+| Valor p exacto con dos o tres decimales | *p* = .032 | *p* < .05, *p* = 0.0318 |
+| Valores muy pequeños | *p* < .001 | *p* = .000, *p* = 3.2e-07 |
+| Sin cero inicial si el valor no puede superar 1 | *p* = .032, *r* = .42, η² = .06, *R*² = .27 | *p* = 0.032, *r* = 0.42 |
+| Con cero inicial si puede superar 1 | *d* = 0.57, *t* = 0.19 | *d* = .57 |
+| Grados de libertad entre paréntesis | *t*(58) = 2.20 | *t* = 2.20, gl = 58 |
+| IC entre corchetes, con nivel | IC 95 % [0.52, 11.08] | (0.52–11.08) |
+| Decimales: los que tengan sentido para la precisión de la medida; estadísticos con dos | *M* = 56.2, *t* = 2.20 | *M* = 56.23456 |
+| χ² con gl y tamaño muestral | χ²(2, *N* = 150) = 18.66 | χ² = 18.66 |
+
+</div>
+
+Esta web usa punto decimal, como la salida de R y Python. En textos en español sujetos a la norma de una revista concreta, se sigue el separador decimal que exija la revista; las demás reglas no cambian.
+
+<Nota tipo="cuidado">
+"*p* = .000" no existe: un valor p nunca es exactamente cero. El programa lo ha redondeado. Se escribe "*p* < .001". Tampoco tiene sentido escribir "*p* = .05000" ni "*p* < .0001" si la precisión del cálculo (por ejemplo, una aproximación asintótica) no lo respalda.
+</Nota>
+
+## Frases modelo por familia de tests
+
+Las frases de esta sección usan resultados calculados con los datos o resúmenes que se indican en cada caso (datos ilustrativos de trasplante hepático y farmacia clínica), y se reproducen con el código del final de la página.
+
+### t de dos muestras
+
+Filtrado glomerular estimado (FGe, mL/min/1.73 m²) a los 12 meses del trasplante hepático. Pauta con minimización de tacrolimus: *n* = 30, *M* = 56.2, *DE* = 9.8. Pauta estándar: *n* = 30, *M* = 50.4, *DE* = 10.6. Se usa la [t de Welch](/tests/t-welch/).
+
+> El FGe a los 12 meses fue más alto con la pauta de minimización de tacrolimus (*M* = 56.2 mL/min/1.73 m², *DE* = 9.8, *n* = 30) que con la pauta estándar (*M* = 50.4, *DE* = 10.6, *n* = 30), *t*(57.65) = 2.20, *p* = .032. La diferencia de medias fue de 5.8 mL/min/1.73 m², IC 95 % [0.52, 11.08], con un tamaño del efecto *d* = 0.57, IC 95 % [0.05, 1.08].
+
+Qué no omitir: que se usó Welch (por eso los gl no son enteros), la dirección de la diferencia y su magnitud en unidades originales. Si se reporta *g* de Hedges (0.56 aquí), decirlo. El IC de *d* se obtuvo con la distribución t no central; conviene indicar el método.
+
+### ANOVA
+
+FGe a los 12 meses con tres pautas de inmunosupresión (estándar, tacrolimus reducido con everolimus y minimización de tacrolimus), 30 receptores por pauta, con medias 50.4, 54.1 y 56.2 mL/min/1.73 m² y DE 10.6, 9.9 y 9.8. [ANOVA de una vía](/tests/anova-una-via/):
+
+> No se encontraron diferencias estadísticamente significativas en el FGe entre las tres pautas, *F*(2, 87) = 2.53, *p* = .085, η² = .06, ω² = .03.
+
+Un resultado no significativo se reporta con la misma información que uno significativo. "No se encontraron diferencias" no equivale a "los grupos son iguales": para afirmar equivalencia hace falta un [test de equivalencia](/tests/tost/) o un intervalo estrecho alrededor de cero. En un ANOVA factorial se reporta η² parcial (η²*p*) para cada efecto e interacción, y debe constar qué tipo de suma de cuadrados se usó (II o III; difieren con diseños no equilibrados). Si se usa el [ANOVA de Welch](/tests/anova-welch/), los gl del denominador no son enteros: *F*(2, 57.9) = ….
+
+Para las comparaciones post hoc:
+
+> Las comparaciones por pares con el procedimiento de Games-Howell mostraron que el FGe con la pauta de minimización superó al de la pauta estándar (diferencia de medias = [valor], IC 95 % [límite inferior, límite superior], *p* ajustado = [valor]); las demás diferencias no fueron significativas.
+
+Indicar el procedimiento de ajuste y que los valores p están ajustados. Un [gráfico de bosque](/conceptos/comparaciones-multiples/) con las diferencias y sus IC simultáneos suele ser más claro que una tabla.
+
+### χ² de independencia
+
+Infección por citomegalovirus (CMV) en el primer año según el estado serológico donante/receptor, 50 receptores por grupo, *N* = 150 (con infección: 30, 15 y 10 en los grupos D+/R−, D+/R+ y D−/R+; sin infección: 20, 35 y 40). [χ² de independencia](/tests/chi-cuadrado-independencia/):
+
+> La proporción de receptores con infección por CMV difirió según el estado serológico (D+/R−: 60 %; D+/R+: 30 %; D−/R+: 20 %), χ²(2, *N* = 150) = 18.66, *p* < .001, *V* de Cramér = .35.
+
+Dar las proporciones de cada grupo (lo que el lector quiere ver) y no solo el estadístico. Si alguna frecuencia esperada es pequeña, decir qué se hizo (exacto de Fisher, Monte Carlo). En tablas 2 × 2, la odds ratio o la diferencia de riesgos con IC son más informativas que *V*.
+
+### Correlación
+
+*n* = 60 receptores, *r* de Pearson = .42:
+
+> El tiempo de isquemia fría y el pico de ALT en las primeras 72 horas correlacionaron positivamente, *r*(58) = .42, IC 95 % [.19, .61], *p* < .001.
+
+Los gl de *r* son *n* − 2. El IC se calcula con la transformación *z* de Fisher. Para [Spearman](/tests/spearman/) se escribe *r*ₛ o ρ; para [Kendall](/tests/kendall/), τ. Un diagrama de dispersión debe acompañar a cualquier correlación importante (Anscombe, 1973, mostró cuatro conjuntos de datos con la misma *r* y patrones completamente distintos).
+
+### Regresión
+
+Regresión lineal múltiple de la presión arterial sistólica sobre la edad y las horas de ejercicio semanal, *N* = 120 (datos simulados en el código):
+
+> El modelo explicó el 27 % de la varianza de la presión sistólica, *R*² = .27, *R*² ajustado = .26, *F*(2, 117) = 21.86, *p* < .001. Cada año de edad se asoció con 0.38 mmHg más, *b* = 0.38, IC 95 % [0.18, 0.57], *t*(117) = 3.81, *p* < .001, y cada hora semanal de ejercicio con 3.02 mmHg menos, *b* = −3.02, IC 95 % [−4.25, −1.80], *t*(117) = −4.88, *p* < .001.
+
+Reportar los coeficientes no estandarizados con su IC en unidades interpretables; los estandarizados (β) son opcionales. Indicar cómo se comprobaron linealidad, homocedasticidad e influencia, si se usaron ET robustos y cómo se trataron los valores perdidos. En [regresión logística](/tests/regresion-logistica/), las odds ratio con IC (*OR* = [valor], IC 95 % [..., ...]); en [Poisson](/tests/regresion-poisson/), las razones de tasas. Las tablas de regresión deben incluir el número de observaciones y de eventos.
+
+### Tests no paramétricos
+
+Estancia hospitalaria (días) tras el trasplante en dos grupos de 10 receptores: injertos conservados en frío (A) y con perfusión normotérmica (B); medianas 16.5 (rango intercuartílico 14.25–18.75) y 10.0 (8.25–11.75). [U de Mann-Whitney](/tests/mann-whitney/):
+
+> La estancia hospitalaria fue más larga con el injerto conservado en frío (*Mdn* = 16.5 días, RIC = 14.25–18.75) que con perfusión normotérmica (*Mdn* = 10.0 días, RIC = 8.25–11.75), *U* = 90.5, *p* = .002, correlación biserial de rangos $r_{rb}$ = .81.
+
+Describir con medianas y rango intercuartílico (no con medias y DE) y elegir un tamaño del efecto acorde: correlación biserial de rangos, probabilidad de superioridad o el estimador de Hodges-Lehmann de la diferencia con su IC. Indicar si el valor p es exacto o asintótico y si se corrigió por empates (aquí hay empates y se usó la aproximación normal con corrección de continuidad). R reporta el estadístico como *W*, que coincide con *U* del primer grupo.
+
+Para [Wilcoxon de rangos con signo](/tests/wilcoxon-signo-rango/): *V* o *T*, *p* y la correlación biserial de rangos emparejada. Para [Kruskal-Wallis](/tests/kruskal-wallis/): *H*(gl) = …, *p* = …, $\varepsilon^2$ o $\eta^2_H$. Para [Friedman](/tests/friedman/): $\chi^2_F$(gl) = …, *p* = …, *W* de Kendall.
+
+### Supervivencia
+
+Dos grupos de 80 pacientes, seguimiento hasta 36 meses (datos simulados en el código). [Log-rank](/tests/log-rank/) y [regresión de Cox](/tests/cox/):
+
+> Se produjeron 53 eventos en el grupo control y 35 en el grupo de tratamiento. La mediana de supervivencia fue de 9.6 meses (IC 95 % [7.5, 11.8]) en el grupo control y de 17.0 meses (IC 95 % [11.6, no alcanzado]) en el grupo de tratamiento, χ²(1) = 10.43, *p* = .001 (log-rank). En el modelo de Cox, el tratamiento se asoció con una reducción del riesgo instantáneo del evento, *HR* = 0.50, IC 95 % [0.33, 0.77], *p* = .002. Los residuos de Schoenfeld no indicaron violación de la proporcionalidad de riesgos.
+
+Incluir siempre: número de eventos por grupo, mediana de seguimiento, curvas de Kaplan-Meier con la tabla de **números en riesgo** bajo el eje temporal, el HR con IC y la comprobación de riesgos proporcionales. Si se violan, considerar el [RMST](/tests/rmst/).
+
+### Análisis bayesianos
+
+14 de 20 receptores que probaron las dos pautas de tacrolimus prefirieron la de una dosis diaria a la de dos; prior uniforme sobre la proporción (ver [inferencia bayesiana](/conceptos/inferencia-bayesiana/)):
+
+> Con un prior uniforme Beta(1, 1), la mediana posterior de la proporción de pacientes que prefieren la pauta de una dosis diaria fue .69, IC de credibilidad del 95 % (HDI) [.49, .86], y la probabilidad posterior de que superase .50 fue de .96. El factor de Bayes frente a la hipótesis nula *p* = .50 fue BF₁₀ = 1.29, lo que indica evidencia anecdótica. Con un prior escéptico Beta(10, 10), la mediana posterior fue .60 y BF₁₀ = 1.61.
+
+Las guías BARG (Kruschke, 2021) piden: especificar el modelo y los priors con su justificación; describir el muestreo (software, cadenas, iteraciones, calentamiento) y los diagnósticos ($\hat R$, ESS, divergencias); resumir la posterior con estimación central e intervalo indicando si es HDI o de colas iguales; si se reporta un factor de Bayes, dar el prior de la alternativa; y presentar un análisis de sensibilidad al prior.
+
+## Tabla resumen de frases modelo
+
+<div className="tabla-desplazable">
+
+| Familia | Estructura de la frase | Tamaño del efecto habitual |
+|---|---|---|
+| [t de Student](/tests/t-student/) o [Welch](/tests/t-welch/) | *M*, *DE*, *n* por grupo; *t*(gl) = …, *p* = …, diferencia con IC | *d* o *g* con IC |
+| [t pareada](/tests/t-pareada/) | *M* y *DE* de las diferencias; *t*(*n* − 1) = …, *p* = … | $d_z$ o $d_{av}$ con IC, indicando cuál |
+| [ANOVA](/tests/anova-una-via/) | *F*(gl₁, gl₂) = …, *p* = … | η², η²*p* u ω² |
+| [ANOVA de medidas repetidas](/tests/anova-medidas-repetidas/) | ε de Greenhouse-Geisser y gl corregidos (no enteros): *F*(gl₁·ε, gl₂·ε) = … | η² generalizado |
+| [χ²](/tests/chi-cuadrado-independencia/) | Proporciones por grupo; χ²(gl, *N* = …) = …, *p* = … | *V* de Cramér, OR o diferencia de riesgos con IC |
+| [Fisher exacto](/tests/fisher-exacto/) | Frecuencias; *p* exacto | OR con IC exacto |
+| [Correlación](/tests/pearson/) | *r*(gl) = …, IC 95 % […], *p* = … | El propio *r* |
+| [Regresión lineal](/tests/regresion-lineal/) | *R*², *F*(gl₁, gl₂); por predictor *b*, IC, *t*(gl), *p* | *b* con IC, *R*² |
+| [Regresión logística](/tests/regresion-logistica/) | *OR*, IC, *p*; número de eventos | OR con IC |
+| [Mann-Whitney](/tests/mann-whitney/) | *Mdn* y RIC por grupo; *U* = …, *p* = … | $r_{rb}$, probabilidad de superioridad, Hodges-Lehmann |
+| [Kruskal-Wallis](/tests/kruskal-wallis/) | *H*(gl) = …, *p* = … | ε² |
+| [Log-rank](/tests/log-rank/) y [Cox](/tests/cox/) | Eventos, medianas con IC; χ²(1) = …; *HR* con IC | HR, diferencia de RMST |
+| [Factor de Bayes](/tests/factor-bayes/) | BF₁₀ = … con prior especificado | Posterior del efecto con HDI |
+| [TOST](/tests/tost/) | Límites de equivalencia; los dos *t* y el mayor *p* | IC 90 % del efecto |
+
+</div>
+
+## Guías de reporte
+
+La red EQUATOR (*Enhancing the QUAlity and Transparency Of health Research*) mantiene un catálogo de guías de reporte por tipo de estudio. Muchas revistas exigen la lista de comprobación correspondiente al enviar un manuscrito.
+
+<div className="tabla-desplazable">
+
+| Guía | Tipo de estudio | Referencia |
+|---|---|---|
+| CONSORT | Ensayos clínicos aleatorizados | Schulz, Altman y Moher (2010); actualización CONSORT 2025 (Hopewell et al., 2025) |
+| SPIRIT | Protocolos de ensayos clínicos | Chan et al. (2013) |
+| STROBE | Estudios observacionales (cohortes, casos y controles, transversales) | von Elm et al. (2007) |
+| STARD | Estudios de precisión diagnóstica | Bossuyt et al. (2015) |
+| TRIPOD | Modelos de predicción diagnóstica o pronóstica; TRIPOD+AI para aprendizaje automático | Collins et al. (2015, 2024) |
+| PRISMA | Revisiones sistemáticas y metaanálisis | Page et al. (2021) |
+| ARRIVE 2.0 | Experimentación con animales | Percie du Sert et al. (2020) |
+| SAMPL | Métodos y resultados estadísticos en biomedicina, en general | Lang y Altman (2013) |
+| JARS-Quant | Investigación cuantitativa en psicología (APA) | Appelbaum et al. (2018) |
+
+</div>
+
+<Nota tipo="literatura">
+SAMPL (*Statistical Analyses and Methods in the Published Literature*) es la más específicamente estadística: pide, entre otras cosas, describir cada método con detalle suficiente para que un lector con los datos pudiera verificar los resultados, reportar los descriptivos de las variables con sus unidades, dar los tamaños del efecto con IC en lugar de solo valores p, indicar si los tests son uni o bilaterales y nombrar el software.
+</Nota>
+
+CONSORT, por ejemplo, exige un diagrama de flujo de participantes, el criterio de valoración principal especificado de antemano, el tamaño del efecto con IC para cada criterio y la diferencia explícita entre análisis preespecificados y exploratorios. ARRIVE 2.0 incluye entre sus diez elementos esenciales el tamaño muestral y su justificación, los criterios de inclusión y exclusión, la aleatorización y el cegamiento, y define con precisión la **unidad experimental**, que es el error más frecuente en experimentación animal (la [pseudorreplicación](/conceptos/supuestos/)).
+
+## Figuras: mostrar los datos
+
+Una figura bien hecha muestra la distribución de los datos y la incertidumbre de la estimación. Una figura mal hecha esconde ambas.
+
+### Contra los gráficos de barras de dinamita
+
+El gráfico de "dinamita" (una barra hasta la media con una barra de error encima) es el formato más usado para datos continuos en biomedicina y uno de los menos informativos. Weissgerber et al. (2015) documentaron su predominio en revistas de fisiología y mostraron que conjuntos de datos con distribuciones muy distintas (con atípicos, bimodales, con grupos de tamaños desiguales) producen gráficos de barras idénticos. Sus problemas:
+
+- La barra sugiere que los datos llenan el área desde cero hasta la media, lo que no tiene sentido para variables continuas.
+- Oculta el tamaño muestral, la forma de la distribución, los atípicos y la estructura pareada.
+- La barra de error es ambigua: puede ser DE, ET o un IC, con significados muy distintos.
+
+<Galeria>
+
+<Cajas titulo="Nivel valle de tacrolimus en dos cohortes con la misma media" grupos={[{ nombre: "Cohorte 1", valores: unimodal }, { nombre: "Cohorte 2", valores: bimodal }]} modo="nube" etiquetaY="Nivel valle (ng/mL)" pie="Datos ilustrativos de 30 receptores por cohorte. El gráfico de nube (raincloud) muestra cada observación, la caja y la densidad. La cohorte 2 está formada por dos subgrupos separados (expresores y no expresores de CYP3A5, que metabolizan el tacrolimus a distinta velocidad); casi ningún paciente tiene un nivel cercano a la media. Un gráfico de barras mostraría dos barras casi iguales." />
+
+<MediasIC titulo="Los mismos niveles valle resumidos con medias e IC 95 %" grupos={[{ nombre: "Cohorte 1", valores: unimodal }, { nombre: "Cohorte 2", valores: bimodal }]} etiquetaY="Nivel valle (ng/mL)" pie="El resumen es correcto pero incompleto: las medias y sus IC son parecidos y no hay indicio de la bimodalidad. Por eso el resumen se superpone a los datos, no los sustituye." />
+
+</Galeria>
+
+### Recomendaciones
+
+- **Con muestras pequeñas**, mostrar todos los puntos individuales (*dot plots*, gráficos de franjas con dispersión horizontal).
+- **Con muestras más grandes**, cajas, violines o gráficos de nube (Allen et al., 2019), que combinan puntos, caja y densidad.
+- **Diseños pareados**: líneas que unan las dos medidas de cada sujeto ([pareados](/tests/t-pareada/)), o la distribución de las diferencias. Dos barras con barras de error ocultan precisamente lo que se contrasta.
+- **Barras de error**: decir siempre qué representan. Para la inferencia, IC; para describir la dispersión, DE. El ET solo es útil para quien sabe convertirlo, y visualmente engaña porque hace la incertidumbre más pequeña. Cumming, Fidler y Vaux (2007) explican cómo leer y no leer las barras de error.
+- **Gráficos de bosque** para varios tamaños del efecto con IC (comparaciones múltiples, subgrupos, metaanálisis).
+- **Curvas de Kaplan-Meier** con números en riesgo; **gráficos de dispersión** con la recta o curva ajustada y su banda de confianza para regresiones.
+- **Escalas**: el eje no tiene por qué empezar en cero salvo en gráficos de barras de recuentos o proporciones; en escalas logarítmicas (odds ratio, HR), usar el eje logarítmico.
+
+## Errores frecuentes en el reporte
+
+1. **Reportar solo "*p* < .05" o "n.s."** Se pierde información y se impide el metaanálisis. Siempre el valor exacto.
+2. **"Marginalmente significativo" o "tendencia a la significación"** para *p* = .06–.10. Si el umbral era .05, el resultado no lo alcanzó; si importa la evidencia graduada, se reporta el valor p y el IC sin etiquetas.
+3. **Interpretar un resultado no significativo como ausencia de efecto.** Un IC que incluye efectos grandes muestra que el estudio no tiene información suficiente para concluir.
+4. **Confundir DE y ET**, o no decir cuál se reporta. "Media ± 2.1" es ininterpretable.
+5. **Tamaños del efecto sin IC**, o etiquetados solo como "pequeño, mediano, grande" con los umbrales de Cohen fuera de contexto.
+6. **Comparar dos resultados por su significación**: "el efecto fue significativo en mujeres (*p* = .03) y no en hombres (*p* = .20)" no demuestra que el efecto difiera entre sexos; hace falta contrastar la interacción (Gelman y Stern, 2006).
+7. **No declarar las comparaciones realizadas**, solo las significativas.
+8. **Porcentajes sin denominador** ("el 50 % mejoró", sin decir de cuántos).
+9. **Exceso de decimales** que sugieren una precisión inexistente.
+10. **No indicar el software ni las opciones no triviales** (tipo de suma de cuadrados, corrección de continuidad, método del IC).
+
+## Código
+
+<Codigo titulo="Calcular y formatear en APA los resultados de las frases modelo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy statsmodels pandas lifelines
+import numpy as np, pandas as pd
+from scipy import stats, optimize
+import statsmodels.formula.api as smf
+
+def fp(p):
+    """Valor p en estilo APA: sin cero inicial, tres decimales, '< .001'."""
+    return "p < .001" if p < 0.001 else "p = " + f"{p:.3f}".lstrip("0")
+
+def sin_cero(x, dec=2):
+    return f"{x:.{dec}f}".replace("0.", ".", 1) if abs(x) < 1 else f"{x:.{dec}f}"
+
+# --- t de Welch desde resúmenes ---
+m1, s1, n1, m2, s2, n2 = 56.2, 9.8, 30, 50.4, 10.6, 30
+r = stats.ttest_ind_from_stats(m1, s1, n1, m2, s2, n2, equal_var=False)
+v1, v2 = s1**2 / n1, s2**2 / n2
+gl = (v1 + v2)**2 / (v1**2 / (n1 - 1) + v2**2 / (n2 - 1))
+ee = np.sqrt(v1 + v2); tc = stats.t.ppf(0.975, gl)
+sp = np.sqrt(((n1 - 1) * s1**2 + (n2 - 1) * s2**2) / (n1 + n2 - 2))
+d = (m1 - m2) / sp
+# IC de d con la t no central
+k = np.sqrt(1 / n1 + 1 / n2); tobs = d / k; glp = n1 + n2 - 2
+li = optimize.brentq(lambda nc: stats.nct.sf(tobs, glp, nc) - 0.025, -5, 10) * k
+ls = optimize.brentq(lambda nc: stats.nct.sf(tobs, glp, nc) - 0.975, -5, 10) * k
+print(f"t({gl:.2f}) = {r.statistic:.2f}, {fp(r.pvalue)}, dif = {m1 - m2:.1f}, "
+      f"IC 95 % [{m1 - m2 - tc * ee:.2f}, {m1 - m2 + tc * ee:.2f}], d = {d:.2f}, IC 95 % [{li:.2f}, {ls:.2f}]")
+# t(57.65) = 2.20, p = .032, dif = 5.8, IC 95 % [0.52, 11.08], d = 0.57, IC 95 % [0.05, 1.08]
+
+# --- ANOVA desde resúmenes ---
+ms, ss, n, kg = np.array([50.4, 54.1, 56.2]), np.array([10.6, 9.9, 9.8]), 30, 3
+SCE = n * ((ms - ms.mean())**2).sum(); SCD = ((n - 1) * ss**2).sum()
+glb, glw = kg - 1, n * kg - kg
+F = (SCE / glb) / (SCD / glw)
+eta2 = SCE / (SCE + SCD); omega2 = (SCE - glb * SCD / glw) / (SCE + SCD + SCD / glw)
+print(f"F({glb}, {glw}) = {F:.2f}, {fp(stats.f.sf(F, glb, glw))}, η² = {sin_cero(eta2)}, ω² = {sin_cero(omega2)}")
+# F(2, 87) = 2.53, p = .085, η² = .06, ω² = .03
+
+# --- χ² ---
+tabla = np.array([[30, 15, 10], [20, 35, 40]])
+c = stats.chi2_contingency(tabla, correction=False)
+V = np.sqrt(c.statistic / (tabla.sum() * (min(tabla.shape) - 1)))
+print(f"χ²({c.dof}, N = {tabla.sum()}) = {c.statistic:.2f}, {fp(c.pvalue)}, V = {sin_cero(V)}")
+# χ²(2, N = 150) = 18.66, p < .001, V = .35
+
+# --- Correlación ---
+rr, nn = 0.42, 60
+t = rr * np.sqrt(nn - 2) / np.sqrt(1 - rr**2)
+z, se = np.arctanh(rr), 1 / np.sqrt(nn - 3)
+print(f"r({nn - 2}) = {sin_cero(rr)}, IC 95 % [{sin_cero(np.tanh(z - 1.96 * se))}, "
+      f"{sin_cero(np.tanh(z + 1.96 * se))}], {fp(2 * stats.t.sf(t, nn - 2))}")
+# r(58) = .42, IC 95 % [.19, .61], p < .001
+
+# --- Mann-Whitney: estancia hospitalaria (días) ---
+a = np.array([12, 15, 9, 20, 17, 14, 22, 18, 16, 19])
+b = np.array([8, 11, 7, 13, 10, 9, 12, 6, 14, 10])
+u = stats.mannwhitneyu(a, b, alternative="two-sided")
+print(f"U = {u.statistic}, {fp(u.pvalue)}, r_rb = {sin_cero(2 * u.statistic / 100 - 1)}",
+      np.median(a), np.percentile(a, [25, 75]), np.median(b), np.percentile(b, [25, 75]))
+# U = 90.5, p = .002, r_rb = .81  16.5 [14.25 18.75]  10.0 [8.25 11.75]
+
+# --- Regresión múltiple (datos simulados) ---
+rng = np.random.default_rng(42); N = 120
+edad = rng.normal(45, 12, N); ejercicio = rng.normal(3, 1.5, N)
+pas = 95 + 0.6 * edad - 2.5 * ejercicio + rng.normal(0, 10, N)
+m = smf.ols("pas ~ edad + ejercicio", pd.DataFrame(dict(pas=pas, edad=edad, ejercicio=ejercicio))).fit()
+print(f"R² = {sin_cero(m.rsquared)}, F({m.df_model:.0f}, {m.df_resid:.0f}) = {m.fvalue:.2f}, {fp(m.f_pvalue)}")
+print(m.params.round(2), m.conf_int().round(2), m.tvalues.round(2), sep="\n")
+# R² = .27, F(2, 117) = 21.86, p < .001; edad b = 0.38 [0.18, 0.57]; ejercicio b = -3.02 [-4.25, -1.80]
+
+# --- Supervivencia (datos simulados) ---
+from lifelines import CoxPHFitter, KaplanMeierFitter
+from lifelines.statistics import logrank_test
+rng = np.random.default_rng(8); n = 80
+tA = rng.exponential(12 / np.log(2), n); tB = rng.exponential(20 / np.log(2), n)
+cA = rng.uniform(0, 36, n); cB = rng.uniform(0, 36, n)
+TA, EA = np.minimum(tA, cA), (tA <= cA).astype(int)
+TB, EB = np.minimum(tB, cB), (tB <= cB).astype(int)
+lr = logrank_test(TA, TB, EA, EB)
+print(EA.sum(), EB.sum(), f"χ²(1) = {lr.test_statistic:.2f}, {fp(lr.p_value)}")   # 53 35 χ²(1) = 10.43, p = .001
+for T_, E_ in [(TA, EA), (TB, EB)]:
+    print(KaplanMeierFitter().fit(T_, E_).median_survival_time_)                   # 9.6 y 17.0
+d = pd.DataFrame(dict(T=np.r_[TA, TB], E=np.r_[EA, EB], trat=np.r_[np.zeros(n), np.ones(n)]))
+cph = CoxPHFitter().fit(d, "T", "E")
+print(cph.summary[["exp(coef)", "exp(coef) lower 95%", "exp(coef) upper 95%", "p"]].round(3))
+# HR = 0.50 [0.33, 0.77], p = .002
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# Formato APA de valores p
+fp <- function(p) ifelse(p < 0.001, "p < .001", paste("p =", sub("^0", "", sprintf("%.3f", p))))
+
+# t de Welch con datos crudos y tamaño del efecto con IC
+# install.packages(c("effectsize", "report"))
+# t.test(y ~ grupo, data = d)                    # Welch por defecto
+# effectsize::cohens_d(y ~ grupo, data = d, pooled_sd = TRUE)
+# report::report(t.test(y ~ grupo, data = d))    # genera una frase descriptiva
+
+# χ² y V de Cramér
+tabla <- matrix(c(30, 15, 10, 20, 35, 40), nrow = 2, byrow = TRUE)
+ch <- chisq.test(tabla, correct = FALSE)
+V <- sqrt(ch$statistic / (sum(tabla) * (min(dim(tabla)) - 1)))
+sprintf("χ²(%d, N = %d) = %.2f, %s, V = %s", ch$parameter, sum(tabla), ch$statistic,
+        fp(ch$p.value), sub("^0", "", sprintf("%.2f", V)))
+# "χ²(2, N = 150) = 18.66, p < .001, V = .35"
+
+# Correlación con IC de Fisher a partir de r y n
+r <- 0.42; n <- 60; z <- atanh(r); se <- 1 / sqrt(n - 3)
+round(tanh(z + c(-1, 1) * qnorm(0.975) * se), 2)   # 0.19 0.61
+
+# Mann-Whitney (R lo llama W): estancia hospitalaria (días)
+a <- c(12, 15, 9, 20, 17, 14, 22, 18, 16, 19)
+b <- c(8, 11, 7, 13, 10, 9, 12, 6, 14, 10)
+wilcox.test(a, b, exact = FALSE)    # W = 90.5, p = .0025 (aprox. normal con corrección)
+# effectsize::rank_biserial(a, b)   # .81
+
+# Supervivencia
+# library(survival)
+# survdiff(Surv(tiempo, evento) ~ grupo, data = d)       # log-rank
+# summary(coxph(Surv(tiempo, evento) ~ grupo, data = d))  # HR con IC
+# cox.zph(coxph(...))                                     # riesgos proporcionales
+# survminer::ggsurvplot(survfit(...), risk.table = TRUE) # KM con números en riesgo
+
+# Software y versiones para la sección de métodos
+R.version.string
+packageVersion("stats")
+citation()             # cita de R
+```
+
+</Fragment>
+</Codigo>
+
+## Referencias
+
+- Allen, M., Poggiali, D., Whitaker, K., Marshall, T. R. y Kievit, R. A. (2019). Raincloud plots: A multi-platform tool for robust data visualization. *Wellcome Open Research*, 4, 63.
+- American Psychological Association (2020). *Publication Manual of the American Psychological Association* (7.ª ed.). APA.
+- Anscombe, F. J. (1973). Graphs in statistical analysis. *The American Statistician*, 27(1), 17–21.
+- Appelbaum, M., Cooper, H., Kline, R. B., Mayo-Wilson, E., Nezu, A. M. y Rao, S. M. (2018). Journal article reporting standards for quantitative research in psychology: The APA Publications and Communications Board task force report. *American Psychologist*, 73(1), 3–25.
+- Bossuyt, P. M., Reitsma, J. B., Bruns, D. E., et al. (2015). STARD 2015: An updated list of essential items for reporting diagnostic accuracy studies. *BMJ*, 351, h5527.
+- Chan, A.-W., Tetzlaff, J. M., Altman, D. G., et al. (2013). SPIRIT 2013 statement: Defining standard protocol items for clinical trials. *Annals of Internal Medicine*, 158(3), 200–207.
+- Collins, G. S., Reitsma, J. B., Altman, D. G. y Moons, K. G. M. (2015). Transparent reporting of a multivariable prediction model for individual prognosis or diagnosis (TRIPOD): The TRIPOD statement. *BMJ*, 350, g7594.
+- Collins, G. S., Moons, K. G. M., Dhiman, P., et al. (2024). TRIPOD+AI statement: Updated guidance for reporting clinical prediction models that use regression or machine learning methods. *BMJ*, 385, e078378.
+- Cumming, G., Fidler, F. y Vaux, D. L. (2007). Error bars in experimental biology. *The Journal of Cell Biology*, 177(1), 7–11.
+- Gelman, A. y Stern, H. (2006). The difference between "significant" and "not significant" is not itself statistically significant. *The American Statistician*, 60(4), 328–331.
+- Hopewell, S., Chan, A.-W., Collins, G. S., et al. (2025). CONSORT 2025 statement: Updated guideline for reporting randomised trials. *BMJ*, 389, e081123.
+- Kruschke, J. K. (2021). Bayesian analysis reporting guidelines. *Nature Human Behaviour*, 5, 1282–1291.
+- Lang, T. A. y Altman, D. G. (2013). Basic statistical reporting for articles published in biomedical journals: The "Statistical Analyses and Methods in the Published Literature" or the SAMPL guidelines. En P. Smart, H. Maisonneuve y A. Polderman (Eds.), *Science Editors' Handbook*. European Association of Science Editors.
+- Page, M. J., McKenzie, J. E., Bossuyt, P. M., et al. (2021). The PRISMA 2020 statement: An updated guideline for reporting systematic reviews. *BMJ*, 372, n71.
+- Percie du Sert, N., Hurst, V., Ahluwalia, A., et al. (2020). The ARRIVE guidelines 2.0: Updated guidelines for reporting animal research. *PLoS Biology*, 18(7), e3000410.
+- Schulz, K. F., Altman, D. G. y Moher, D. (2010). CONSORT 2010 statement: Updated guidelines for reporting parallel group randomised trials. *BMJ*, 340, c332.
+- von Elm, E., Altman, D. G., Egger, M., Pocock, S. J., Gøtzsche, P. C. y Vandenbroucke, J. P. (2007). The Strengthening the Reporting of Observational Studies in Epidemiology (STROBE) statement: Guidelines for reporting observational studies. *The Lancet*, 370(9596), 1453–1457.
+- Weissgerber, T. L., Milic, N. M., Winham, S. J. y Garovic, V. D. (2015). Beyond bar and line graphs: Time for a new data presentation paradigm. *PLoS Biology*, 13(4), e1002128.
+- Wilkinson, L. y Task Force on Statistical Inference (1999). Statistical methods in psychology journals: Guidelines and explanations. *American Psychologist*, 54(8), 594–604.

@@ -1,0 +1,438 @@
+---
+titulo: "Regresión de Poisson y binomial negativa para recuentos y tasas"
+corto: "Poisson y binomial negativa"
+alias: ["Poisson regression", "negative binomial regression", "NB2", "cuasi-Poisson", "quasi-Poisson", "modelos de recuento", "ZIP", "hurdle"]
+familia: regresion
+orden: 30
+tipo: modelo
+anio: 1972
+autores: "Modelo log-lineal de Poisson dentro de los GLM: John A. Nelder y Robert W. M. Wedderburn (1972); binomial negativa como mezcla gamma-Poisson: Major Greenwood y G. Udny Yule (1920); regresión binomial negativa y tests de sobredispersión: A. Colin Cameron y Pravin K. Trivedi (1986, 1990)"
+pregunta: "¿Cómo cambia la tasa de ocurrencia de un evento con uno o varios predictores, y es ese cambio distinto de cero?"
+resumen: "Modela el logaritmo del número esperado de eventos (o de la tasa, con un offset de exposición) como combinación lineal de predictores; los coeficientes exponenciados son razones de tasas de incidencia (IRR). La Poisson exige que la varianza iguale a la media; cuando hay sobredispersión, la binomial negativa, la cuasi-Poisson o los errores típicos robustos corrigen la inferencia."
+respuesta: "Recuento entero no negativo (0, 1, 2…), opcionalmente con un tiempo, superficie o población de exposición"
+escala: [recuento]
+predictor: "Uno o varios predictores cuantitativos y/o categóricos"
+diseno: "Unidades independientes observadas durante una exposición conocida (días-paciente, años-persona, área muestreada)"
+uso: 4
+usoNota: "Estándar en epidemiología (tasas de incidencia), ecología (abundancias), seguridad vial, econometría y ciencias sociales; la sobredispersión se ignora con frecuencia en la literatura aplicada."
+requisitos:
+  - texto: "Respuesta de recuento: enteros no negativos sin límite superior fijo"
+    critico: true
+    comprobar: "Por la naturaleza de la variable. Si hay un máximo conocido (aciertos de 20 ítems), es binomial; si es continua, el modelo es otro."
+    siFalla: "Regresión logística binomial para proporciones con denominador; modelos para respuestas continuas positivas (gamma, log-normal)."
+  - texto: "Independencia de las unidades y de los eventos dentro de cada unidad"
+    critico: true
+    comprobar: "Por diseño: agrupamiento (unidades de un mismo hospital), medidas repetidas, contagio entre eventos."
+    siFalla: "Modelos mixtos de Poisson o NB (glmmTMB), GEE con enlace log, ET agrupados."
+  - texto: "Log-linealidad: el logaritmo de la media es lineal en los predictores"
+    critico: true
+    comprobar: "Residuos frente a cada predictor continuo; comparar con splines mediante razón de verosimilitudes."
+    siFalla: "Splines o transformaciones de los predictores; modelos aditivos generalizados."
+  - texto: "Equidispersión (solo para la Poisson): varianza condicional igual a la media"
+    critico: true
+    comprobar: "Razón de dispersión (χ² de Pearson / gl residuales), tests de Cameron-Trivedi o de Dean-Lawless, residuos cuantílicos simulados (DHARMa)."
+    siFalla: "Binomial negativa (NB2), cuasi-Poisson o ET robustos; efectos aleatorios por observación."
+  - texto: "Exposición conocida y tasa proporcional a ella (si se usa offset)"
+    critico: false
+    comprobar: "Que el tiempo, el área o la población estén medidos; probar el logaritmo de la exposición como covariable y ver si su coeficiente se aleja de 1."
+    siFalla: "Incluir log(exposición) como predictor con coeficiente libre."
+  - texto: "Número de ceros compatible con el modelo de recuento"
+    critico: false
+    comprobar: "Comparar ceros observados con los esperados por el modelo ajustado (no por una Poisson marginal)."
+    siFalla: "Binomial negativa primero; si persisten ceros de más con justificación sustantiva, modelos con inflación de ceros o hurdle."
+  - texto: "Medias esperadas no demasiado pequeñas y suficientes eventos para la inferencia asintótica"
+    critico: false
+    comprobar: "Número total de eventos por parámetro; medias ajustadas por celda."
+    siFalla: "Tests exactos condicionales para comparar dos tasas, IC de perfil, métodos bayesianos."
+  - texto: "Sin unidades con influencia desproporcionada"
+    critico: false
+    comprobar: "Residuos de Pearson o desvianza grandes, apalancamiento y distancia de Cook del GLM."
+    siFalla: "Revisar errores de registro; binomial negativa (que pondera menos los recuentos altos); análisis de sensibilidad."
+efecto: "Razón de tasas de incidencia (IRR = exp β) con IC 95 %; diferencias de tasas predichas; parámetro de dispersión α (o θ = 1/α) con IC"
+alternativas: ["regresion-logistica", "chi-cuadrado-bondad", "wald-rv-score", "gee", "modelos-mixtos", "regresion-lineal"]
+graficas: ["Barras", "Forest", "Dispersion", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const muPois = [1.81, 2.43, 7.25, 3.91, 1.81, 4.91, 3.48, 2.1, 6.82, 1.91, 3.1, 5.47, 1.11, 1.34, 2.31, 1.87, 0.9, 2.12, 1.5, 0.9, 0.72, 1.9, 0.92, 1.4];
+export const resPearson = [-1.35, 1.01, -0.09, -0.97, 0.88, 0.04, -1.87, -0.76, -0.32, -0.66, 4.49, -0.2, -0.11, -0.29, -0.2, 0.09, 1.15, -1.46, -1.22, -0.95, 1.5, -1.38, 2.17, 2.2];
+
+## Qué pregunta responde
+
+Cuando la respuesta es un **número de eventos** —infecciones en una unidad hospitalaria, accidentes en un tramo de carretera, nidos en una parcela, visitas al médico en un año, citas recibidas por un artículo— la media no puede ser negativa, la varianza crece con la media y los valores son enteros. La regresión de Poisson modela el logaritmo del recuento esperado; con un **offset** de exposición modela el logaritmo de la **tasa** (eventos por unidad de tiempo, área o población). Los contrastes son sobre coeficientes (¿cambia la tasa con este predictor?) y, de forma central en esta familia, sobre la **dispersión** (¿es la variabilidad la que el modelo supone?).
+
+Ejemplos: tasa de infecciones por 1000 días-catéter antes y después de un programa de prevención; tasa de mortalidad estandarizada por áreas; número de especies o individuos por parcela en función de la altitud; número de patentes por empresa en función del gasto en I+D (un ejemplo clásico de Hausman, Hall y Griliches, 1984); número de errores en un proceso de fabricación.
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto (datos ilustrativos): 24 receptores de trasplante hepático seguidos entre 300 y 1180 días, de los que se cuenta el número de episodios de infección. Doce siguieron un programa de prevención de infecciones y doce no; un tercio de cada grupo llegó al trasplante con un MELD de 25 o más. El modelo describe la tasa de infección por día de seguimiento.
+
+<Galeria>
+
+<Barras titulo="Receptores con 0, 1, 2… infecciones: observados y esperados" categorias={["0", "1", "2", "3", "4", "5", "6", "7", "8+"]} series={[{ nombre: "Observados", valores: [6, 4, 5, 2, 2, 2, 1, 1, 1] }, { nombre: "Poisson", valores: [4.07, 5.65, 4.72, 3.23, 2.09, 1.38, 0.96, 0.68, 1.22] }, { nombre: "Binomial negativa", valores: [5.58, 5.46, 4.0, 2.7, 1.8, 1.21, 0.84, 0.59, 1.8] }]} etiquetaX="Episodios de infección por receptor" etiquetaY="Número de receptores" pie="Cuántos receptores tienen 0, 1, 2… infecciones, frente a lo que predice cada modelo sumando sus probabilidades. La firma de la sobredispersión es un déficit de ceros predichos y de valores altos a la vez: la Poisson predice menos receptores sin infecciones (4.1 frente a 6) y demasiados con una; la binomial negativa ensancha la distribución y reproduce mejor ambos extremos." />
+
+<Dispersion titulo="Residuos de Pearson del modelo de Poisson" x={muPois} y={resPearson} ajuste={false} etiquetaX="Número de infecciones ajustado" etiquetaY="Residuo de Pearson" simulado={false} pie="Si la Poisson fuera adecuada, los residuos de Pearson tendrían varianza 1 y casi todos caerían entre −2 y 2. Aquí varios quedan fuera y uno llega a 4.5 (receptor 11, con 11 infecciones) con solo 24 receptores: hay más variabilidad de la que permite la Poisson." />
+
+<Forest titulo="IRR del programa de prevención según el modelo" filas={[{ etiqueta: "Poisson", est: 0.338, li: 0.193, ls: 0.595 }, { etiqueta: "Poisson + ET robustos", est: 0.338, li: 0.154, ls: 0.743 }, { etiqueta: "Cuasi-Poisson", est: 0.338, li: 0.143, ls: 0.801 }, { etiqueta: "Binomial negativa", est: 0.359, li: 0.167, ls: 0.769 }]} referencia={1} log etiquetaX="Razón de tasas de incidencia" pie="Razón entre la tasa de infección con y sin programa, ajustada por el MELD, con IC 95 % de Wald. Las tres correcciones de la sobredispersión dan intervalos parecidos y mucho más anchos que la Poisson sin corregir: la conclusión depende del modelo de varianza." />
+
+<DistribucionNula titulo="χ² con 21 gl y estadístico de Pearson de la Poisson" dist="chi2" gl={21} observado={49.06} pie="Si la Poisson fuera correcta, el χ² de Pearson rondaría sus 21 gl; el observado (49.06) está muy en la cola. Con medias tan pequeñas, úsalo como orientación, no como test exacto." />
+
+</Galeria>
+
+## Origen e historia
+
+Siméon-Denis Poisson (1837) obtuvo la distribución como límite de la binomial con probabilidad pequeña y muchos ensayos; Ladislaus von Bortkiewicz (1898) la popularizó con las muertes por coz de caballo en el ejército prusiano. Major Greenwood y G. Udny Yule (1920) derivaron la **binomial negativa** como mezcla de Poisson con tasas que varían según una gamma, para explicar los accidentes laborales: algunos trabajadores son más propensos que otros, y eso genera más variabilidad de la que permite la Poisson.
+
+La regresión de Poisson moderna nace con los **modelos lineales generalizados** de Nelder y Wedderburn (1972), que unificaron la regresión normal, logística y de Poisson bajo la máxima verosimilitud con IRLS. Wedderburn (1974) introdujo la **cuasi-verosimilitud**, que solo exige especificar la relación media-varianza (de ahí la cuasi-Poisson). En econometría, Hausman, Hall y Griliches (1984) y Cameron y Trivedi (1986) desarrollaron la regresión binomial negativa y los tests de sobredispersión; Cameron y Trivedi (1990) propusieron el test basado en una regresión auxiliar y Dean y Lawless (1989) el test de score. Lambert (1992) introdujo la Poisson con inflación de ceros (ZIP), y Mullahy (1986) los modelos *hurdle*. Vuong (1989) desarrolló el test para modelos no anidados que se aplicó durante décadas, incorrectamente según Wilson (2015), para decidir si hacía falta la inflación de ceros.
+
+## Intuición
+
+Si los eventos ocurren de forma independiente y a ritmo constante $\lambda$, el número de eventos en un tiempo $t$ es Poisson con media $\mu = \lambda t$. La regresión hace que el ritmo dependa de los predictores de forma multiplicativa:
+
+$$
+\ln\mu_i = \ln t_i + \beta_0 + \beta_1x_{i1} + \dots + \beta_kx_{ik}, \qquad \text{es decir,} \qquad \frac{\mu_i}{t_i} = e^{\beta_0}\,e^{\beta_1x_{i1}}\cdots e^{\beta_kx_{ik}} .
+$$
+
+El término $\ln t_i$ es el **offset**: una covariable cuyo coeficiente se fija en 1, de modo que el modelo describe tasas y no recuentos brutos. Cada $e^{\beta_j}$ es una **razón de tasas de incidencia** (IRR): el factor por el que se multiplica la tasa al aumentar $x_j$ una unidad.
+
+La Poisson tiene un solo parámetro: su varianza es igual a su media. En datos reales la varianza suele ser mayor (**sobredispersión**), porque las unidades difieren en factores no medidos, porque los eventos se agrupan (un brote genera varios casos) o porque el modelo está mal especificado. Los coeficientes de la Poisson siguen siendo consistentes si la media está bien especificada, pero sus ET son demasiado pequeños: los valores p salen artificialmente bajos.
+
+## Hipótesis
+
+Coeficientes: $H_0\colon \beta_j = 0$ ($\mathrm{IRR}_j = 1$) frente a $H_1\colon \beta_j \neq 0$ (o unilaterales justificadas); bloques de coeficientes con Wald o razón de verosimilitudes.
+
+Sobredispersión, con $\mathrm{Var}(Y_i) = \mu_i + \alpha\,g(\mu_i)$: $H_0\colon \alpha = 0$ (equidispersión, Poisson) frente a $H_1\colon \alpha > 0$. Es **unilateral**: la sobredispersión es la alternativa de interés y $\alpha$ no puede ser negativo en la binomial negativa.
+
+Inflación de ceros: $H_0\colon \pi = 0$ (no hay ceros estructurales) frente a $H_1\colon \pi > 0$.
+
+## Estadístico de contraste
+
+### Estimación de la Poisson
+
+Con $\mu_i = t_i\exp(\mathbf{x}_i^\top\boldsymbol\beta)$:
+
+$$
+\ell(\boldsymbol\beta) = \sum_{i=1}^n \big[y_i\ln\mu_i - \mu_i - \ln(y_i!)\big], \qquad \mathbf{U} = \mathbf{X}^\top(\mathbf{y} - \boldsymbol\mu), \qquad \mathcal{I} = \mathbf{X}^\top\operatorname{diag}(\mu_i)\mathbf{X}.
+$$
+
+Las ecuaciones $\mathbf{X}^\top(\mathbf{y} - \hat{\boldsymbol\mu}) = \mathbf{0}$ implican que, con constante en el modelo, los recuentos predichos suman lo mismo que los observados; con un predictor categórico, lo mismo ocurre dentro de cada categoría. Contrastes de Wald ($z = \hat\beta_j/\mathrm{ET}$), razón de verosimilitudes y score, como en cualquier GLM (véase [Wald, RV y score](/tests/wald-rv-score/)).
+
+### Bondad de ajuste y razón de dispersión
+
+$$
+D = 2\sum_{i=1}^n\Big[y_i\ln\frac{y_i}{\hat\mu_i} - (y_i - \hat\mu_i)\Big], \qquad X^2 = \sum_{i=1}^n\frac{(y_i - \hat\mu_i)^2}{\hat\mu_i}, \qquad \hat\phi = \frac{X^2}{n-p}.
+$$
+
+$D$ es la desvianza (con $y\ln y = 0$ si $y = 0$) y $X^2$ el χ² de Pearson. Bajo un modelo correcto con medias grandes, ambos siguen aproximadamente $\chi^2_{n-p}$; con medias pequeñas esa aproximación falla y no conviene usarlos como test formal. La **razón de dispersión** $\hat\phi$ debería estar cerca de 1; valores de 1.5 o más indican sobredispersión relevante, y menores que 1, infradispersión (rara).
+
+### Tests de sobredispersión
+
+**Cameron y Trivedi (1990).** Bajo $H_0$, $\mathrm{E}[(y_i - \mu_i)^2 - y_i] = 0$; bajo la alternativa NB2 ($\mathrm{Var} = \mu + \alpha\mu^2$), esa esperanza vale $\alpha\mu_i^2$. Se ajusta, **sin constante**, la regresión auxiliar
+
+$$
+\frac{(y_i - \hat\mu_i)^2 - y_i}{\hat\mu_i} = \alpha\,\hat\mu_i + u_i,
+$$
+
+y se contrasta $\alpha = 0$ con la t de MCO, unilateral. Para la alternativa NB1 ($\mathrm{Var} = \mu(1+\alpha)$) el regresor es una constante.
+
+**Dean y Lawless (1989).** Test de score frente a NB2, con la varianza teórica bajo $H_0$:
+
+$$
+T = \frac{\sum_i\big[(y_i - \hat\mu_i)^2 - y_i\big]}{\sqrt{2\sum_i\hat\mu_i^2}} \overset{H_0}{\approx} \mathcal{N}(0, 1).
+$$
+
+**Razón de verosimilitudes Poisson frente a NB.** $G^2 = 2(\ell_{\text{NB}} - \ell_{\text{P}})$. Como $\alpha = 0$ está en la **frontera** del espacio paramétrico, $G^2$ no sigue una $\chi^2_1$ sino una mezcla al 50 % de una masa en cero y una $\chi^2_1$ (Self y Liang, 1987): el valor p correcto es la mitad del de la $\chi^2_1$.
+
+### Binomial negativa (NB2)
+
+Si $Y_i \mid \nu_i \sim \text{Poisson}(\mu_i\nu_i)$ con $\nu_i \sim \text{Gamma}$ de media 1 y varianza $\alpha$, marginalmente
+
+$$
+\Pr(Y_i = y) = \frac{\Gamma(y + \theta)}{\Gamma(\theta)\,y!}\Big(\frac{\theta}{\theta + \mu_i}\Big)^{\theta}\Big(\frac{\mu_i}{\theta + \mu_i}\Big)^{y}, \qquad \theta = 1/\alpha, \qquad \mathrm{Var}(Y_i) = \mu_i + \alpha\mu_i^2 .
+$$
+
+R (`MASS::glm.nb`) parametriza con $\theta$ (*size*); Stata y statsmodels, con $\alpha$. Cuando $\theta \to \infty$ se recupera la Poisson.
+
+### Cuasi-Poisson y ET robustos
+
+La **cuasi-Poisson** supone $\mathrm{Var}(Y_i) = \phi\mu_i$: los coeficientes son los de la Poisson y los ET se multiplican por $\sqrt{\hat\phi}$; los contrastes usan t o F con $n-p$ gl. Los **ET robustos** (sándwich) no suponen ninguna forma para la varianza. Ambas opciones dejan intactas las estimaciones puntuales; la NB cambia también los pesos y, por tanto, los coeficientes.
+
+### Inflación de ceros y hurdle
+
+- **ZIP o ZINB** (Lambert, 1992): con probabilidad $\pi_i$ la observación es un "cero estructural"; con $1 - \pi_i$ procede de una Poisson o NB, que también puede dar ceros. $\Pr(Y=0) = \pi + (1-\pi)e^{-\mu}$.
+- **Hurdle** (Mullahy, 1986): un modelo binario decide si se supera el cero y, si se supera, un recuento truncado en cero da el valor. Todos los ceros proceden del mismo proceso.
+- **Test de Vuong (1989)** para modelos no anidados: con $m_i = \ln f_1(y_i) - \ln f_2(y_i)$, $V = \sqrt{n}\,\bar m/s_m \approx \mathcal{N}(0,1)$. Wilson (2015) mostró que Poisson y ZIP **sí están anidados** (ZIP con $\pi = 0$ es Poisson, en la frontera), por lo que el Vuong no es válido para decidir si hay inflación de ceros. Las alternativas son la RV con la corrección de frontera, criterios de información y, sobre todo, comprobar si el modelo sin inflación ya predice bien los ceros.
+
+## Requisitos y supuestos en detalle
+
+**Equidispersión.** Es el supuesto que más falla. Con sobredispersión $\phi$, los ET de la Poisson son $\sqrt\phi$ veces demasiado pequeños: con $\phi = 2.34$, un 35 % demasiado pequeños, y un $z$ de 2 sería en realidad de 1.3. La consecuencia es una tasa de falsos positivos muy superior al nominal.
+
+**Log-linealidad e independencia.** Como en cualquier GLM, una media mal especificada produce sobredispersión aparente: antes de ir a la NB, comprueba si falta un predictor, una interacción o un término no lineal. La dependencia entre eventos (contagio, brotes) es también sobredispersión, pero de naturaleza distinta: el remedio adecuado puede ser un modelo con estructura de agrupamiento.
+
+**Offset.** Usarlo supone que duplicar la exposición duplica los eventos esperados. Si las unidades con más exposición son también distintas (los hospitales grandes atienden casos más graves), el supuesto puede fallar; incluir $\ln t$ como covariable lo comprueba.
+
+**Ceros.** "Muchos ceros" no es un diagnóstico. Lo que importa es si hay más ceros de los que predice el **modelo condicional**: una NB con covariables suele reproducir bien una distribución marginal con muchos ceros.
+
+## Cómo comprobar los supuestos
+
+1. **Razón de dispersión** $X^2/(n-p)$ del modelo de Poisson.
+2. **Residuos cuantílicos aleatorizados** (Dunn y Smyth, 1996), simulados en R con `DHARMa`: bajo un modelo correcto son uniformes, de modo que su QQ y sus tests de dispersión y de ceros (`testDispersion`, `testZeroInflation`) son interpretables, cosa que no ocurre con los residuos de Pearson o de desvianza en recuentos pequeños.
+3. **Frecuencias observadas frente a esperadas** de cada valor del recuento (0, 1, 2…), sumando las probabilidades predichas de todas las unidades (*rootograma* de Kleiber y Zeileis, 2016).
+4. **Media frente a varianza**: agrupar las unidades por $\hat\mu$ y representar la varianza de cada grupo frente a su media. Una relación lineal apoya la cuasi-Poisson o la NB1; una cuadrática, la NB2 (Ver Hoef y Boveng, 2007).
+5. **Tests formales**: Dean-Lawless o Cameron-Trivedi, y la RV Poisson frente a NB con valor p corregido por la frontera.
+
+<Nota tipo="cuidado">
+La razón $D/(n-p)$ y la prueba de bondad de ajuste de la desvianza son poco fiables con medias pequeñas (por debajo de 3–5 por unidad): la desvianza esperada bajo el modelo correcto ya no es $n - p$. La razón de Pearson es algo más estable, pero con recuentos muy bajos conviene usar la simulación de DHARMa.
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+- **Sobredispersión**. Tres respuestas razonables:
+  - *Binomial negativa*: modelo completo de verosimilitud; permite predecir distribuciones (probabilidades de cada recuento), comparar por AIC y usar RV. Supone varianza cuadrática en la media.
+  - *Cuasi-Poisson*: misma media que la Poisson y ET inflados; no tiene verosimilitud (no hay AIC). Ver Hoef y Boveng (2007) muestran que pondera las observaciones de forma distinta a la NB y que la elección debe basarse en la relación media-varianza observada.
+  - *Poisson con ET robustos*: válida para la media con cualquier varianza, si n es suficiente; es la opción de muchos economistas (Poisson pseudo-máxima verosimilitud).
+- **Agrupamiento o medidas repetidas**: modelos mixtos de Poisson o NB (`glmmTMB`, `lme4::glmer.nb`), GEE con enlace log, o un efecto aleatorio por observación (modelo Poisson-lognormal; Harrison, 2014).
+- **Infradispersión**: rara, pero aparece con procesos regulares; Poisson generalizada o Conway-Maxwell-Poisson.
+- **Exceso de ceros con justificación**: ZINB o hurdle NB, comparados con la NB simple por AIC y por la predicción de ceros.
+- **Pocos eventos**: comparación exacta de dos tasas condicionando al total (binomial), IC de perfil.
+
+## Tamaño del efecto e intervalos
+
+- **IRR** $= e^{\hat\beta_j}$ con IC $e^{\hat\beta_j \pm 1.96\,\mathrm{ET}}$ (Wald) o de perfil. Un IRR de 0.6 es una reducción del 40 % en la tasa.
+- **Tasas predichas** por grupo (con el offset fijado en una exposición de referencia, por ejemplo 1000 días) y su diferencia: el efecto absoluto.
+- **Dispersión** $\hat\alpha$ con IC: además de un parámetro de ruido, informa de la heterogeneidad entre unidades.
+- **Pseudo-R²** (desvianza explicada $1 - D/D_0$, McFadden) como descripción, con las mismas reservas que en la logística.
+
+## Potencia y tamaño muestral
+
+Con $k$ unidades por grupo, recuento medio $\mu_0$ en el grupo de referencia y un IRR objetivo $R$ ($\mu_1 = R\mu_0$), el método delta da $\mathrm{Var}(\ln\widehat{\mathrm{IRR}}) \approx \frac1k\big(\frac{1}{\mu_0} + \frac{1}{\mu_1} + 2\alpha\big)$ en la NB2, de donde
+
+$$
+k = \frac{(z_{1-\alpha_0/2} + z_{1-\beta})^2\,\big(1/\mu_0 + 1/\mu_1 + 2\alpha\big)}{(\ln R)^2},
+$$
+
+con $\alpha_0$ el nivel de significación y $\alpha$ la dispersión. Ejemplo: $\mu_0 = 4$ infecciones por paciente durante el seguimiento, IRR objetivo 0.6, potencia 0.80, $\alpha_0 = 0.05$. Con Poisson ($\alpha = 0$): $k = 7.85 \times 0.667/0.261 \approx 20.1$, es decir 21 pacientes por grupo. Con $\alpha = 0.4$: $k \approx 44.1$, 45 por grupo. La sobredispersión **duplica** el tamaño necesario en este escenario. Para diseños más complejos, la simulación es la vía más segura.
+
+## Ejemplo resuelto
+
+Veinticuatro receptores de trasplante hepático (datos ilustrativos): para cada uno se cuentan los episodios de infección durante el seguimiento y los días de seguimiento. Doce siguieron un programa de prevención de infecciones (`prog = 1`) y doce no; un tercio de cada grupo llegó al trasplante con un MELD de 25 o más (`meld25 = 1`).
+
+<div className="tabla-desplazable">
+
+| Receptor | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Infecciones (prog = 0) | 0 | 4 | 7 | 2 | 3 | 5 | 0 | 1 | 6 | 1 | 11 | 5 |
+| Días | 380 | 510 | 1020 | 820 | 380 | 690 | 730 | 440 | 960 | 400 | 650 | 770 |
+| Infecciones (prog = 1) | 1 | 1 | 2 | 2 | 2 | 0 | 0 | 0 | 2 | 0 | 3 | 4 |
+| Días | 690 | 830 | 960 | 1160 | 560 | 880 | 930 | 560 | 300 | 1180 | 570 | 580 |
+
+</div>
+
+Los receptores con MELD de 25 o más son el 3, el 6, el 9 y el 12 de cada grupo.
+
+**Paso 1. Tasas crudas.** Sin programa: 45 infecciones en 7750 días, 5.81 por 1000 días de seguimiento (unas 2.1 por paciente-año). Con programa: 17 en 9200, 1.85 por 1000 (0.67 por paciente-año). IRR crudo $= 1.85/5.81 = 0.318$. Una Poisson con solo `prog` reproduce exactamente ese cociente, con $\mathrm{ET}(\ln\mathrm{IRR}) = \sqrt{1/45 + 1/17} = 0.285$ y $z = \ln(0.318)/0.285 = -4.02$.
+
+**Paso 2. Poisson ajustada por el MELD.**
+
+- `prog`: $\hat\beta = -1.083$ (ET 0.288), $z = -3.77$, $p = 0.00017$; IRR = 0.338 (IC 95 % 0.193 a 0.595).
+- `meld25`: $\hat\beta = 0.400$ (ET 0.257), $p = 0.12$; IRR = 1.49.
+- $\ell = -50.30$; AIC = 106.6. RV para `prog`: $G^2 = 15.98$, $p = 6 \times 10^{-5}$.
+
+**Paso 3. Dispersión.** Desvianza = 48.34 y $X^2 = 49.06$ con 21 gl: razón de dispersión $\hat\phi = 49.06/21 = 2.34$. La variabilidad de los recuentos es más del doble de la que admite la Poisson. El receptor 11 (11 infecciones en 650 días; ajustado 3.10) tiene un residuo de Pearson de 4.49.
+
+**Paso 4. Tests de sobredispersión.**
+
+- Dean-Lawless: $\sum[(y - \hat\mu)^2 - y] = 51.71$; $\sum\hat\mu^2 = 237.86$; $T = 51.71/\sqrt{2 \times 237.86} = 2.37$, $p$ unilateral $= 0.009$.
+- Cameron-Trivedi (NB2): $\hat\alpha = 0.217$ (ET 0.236), $t = 0.92$, $p$ unilateral $= 0.18$. Con solo 24 receptores y uno extremo que infla la varianza de la regresión auxiliar, este test tiene muy poca potencia.
+- RV Poisson frente a NB2: $G^2 = 2(-47.734 + 50.301) = 5.13$; $p = \tfrac12\Pr(\chi^2_1 > 5.13) = 0.012$.
+
+**Paso 5. Binomial negativa.** $\hat\alpha = 0.379$ ($\hat\theta = 2.64$).
+
+- `prog`: $\hat\beta = -1.026$ (ET 0.389), $z = -2.64$, $p = 0.008$; IRR = 0.359 (IC 95 % 0.167 a 0.769). RV: $G^2 = 5.78$, $p = 0.016$.
+- `meld25`: IRR = 1.62 (IC 0.76 a 3.46), $p = 0.21$.
+- AIC = 103.5, frente a 106.6 de la Poisson. Razón de dispersión de Pearson de la NB: 1.25.
+
+**Paso 6. Cuasi-Poisson y robustos.** Cuasi-Poisson: ET de `prog` $= 0.288 \times \sqrt{2.34} = 0.440$, $t(21) = -2.46$, $p = 0.022$. ET robustos (HC0): 0.401, $p = 0.007$.
+
+**Paso 7. ¿Ceros de más?** Hay 6 receptores sin ninguna infección; la Poisson ajustada predice 4.07 y la NB 5.58. Una ZIP con inflación constante estima $\hat\pi = 0.175$ y mejora la log-verosimilitud de la Poisson (−48.04) pero no la de la NB (−47.73), que tiene el mismo número de parámetros. No hay motivo para la inflación de ceros.
+
+**Interpretación.** El programa se asoció con una tasa de infección un 64 % menor (IRR 0.36; IC 95 % 0.17 a 0.77) ajustando por el MELD. La Poisson daba la misma dirección pero con un IC demasiado estrecho (0.19 a 0.60) y un valor p unas cincuenta veces menor; la sobredispersión hace imprescindible la NB o una corrección de los ET. Al ser un estudio observacional, la reducción no puede atribuirse sin más al programa.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: Poisson, sobredispersión, NB2, cuasi-Poisson y ZIP">
+<Fragment slot="python">
+
+```python
+# pip install numpy pandas statsmodels scipy
+import numpy as np
+import pandas as pd
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+from scipy import stats
+
+d = pd.DataFrame({
+    "infec": [0, 4, 7, 2, 3, 5, 0, 1, 6, 1, 11, 5, 1, 1, 2, 2, 2, 0, 0, 0, 2, 0, 3, 4],
+    "dias":  [380, 510, 1020, 820, 380, 690, 730, 440, 960, 400, 650, 770,
+              690, 830, 960, 1160, 560, 880, 930, 560, 300, 1180, 570, 580],
+    "prog":  [0] * 12 + [1] * 12,
+    "meld25": [0, 0, 1] * 8,   # MELD de 25 o más al trasplante
+})
+off = np.log(d.dias)            # offset: modela tasas por día de seguimiento
+y = d.infec.to_numpy()
+
+# Poisson
+mp = smf.glm("infec ~ prog + meld25", data=d, family=sm.families.Poisson(), offset=off).fit()
+print(mp.summary())                                   # prog -1.0833 (0.288)
+print(np.exp(mp.params), np.exp(mp.conf_int()))       # IRR prog 0.338 [0.193, 0.595]
+phi = mp.pearson_chi2 / mp.df_resid
+print(mp.deviance, mp.pearson_chi2, round(phi, 2))    # 48.34 49.06 2.34
+
+# Test de Dean-Lawless (score frente a NB2)
+mu = mp.mu
+T = np.sum((y - mu) ** 2 - y) / np.sqrt(2 * np.sum(mu ** 2))
+print(T, stats.norm.sf(T))                            # 2.37 0.0089
+
+# Test de Cameron-Trivedi (regresión auxiliar sin constante)
+aux = ((y - mu) ** 2 - y) / mu
+ct = sm.OLS(aux, mu).fit()
+print(ct.params, ct.tvalues, stats.t.sf(ct.tvalues[0], ct.df_resid))   # 0.217 0.92 0.18
+
+# Binomial negativa NB2 por máxima verosimilitud
+mnb = smf.negativebinomial("infec ~ prog + meld25", data=d, offset=off).fit(disp=0)
+print(mnb.summary())                                  # prog -1.0257 (0.389); alpha 0.379
+print(np.exp(mnb.params[:3]), np.exp(mnb.conf_int().iloc[:3]))   # IRR prog 0.359 [0.167, 0.769]
+G2 = 2 * (mnb.llf - mp.llf)
+print(G2, 0.5 * stats.chi2.sf(G2, 1))                 # 5.13 0.0117 (corrección de frontera)
+
+# Cuasi-Poisson (ET escalados por sqrt(phi)) y Poisson con ET robustos
+mq = smf.glm("infec ~ prog + meld25", data=d, family=sm.families.Poisson(),
+             offset=off).fit(scale="X2")
+print(mq.bse["prog"], 2 * stats.t.sf(abs(mq.tvalues["prog"]), mp.df_resid))   # 0.440 0.022
+mr = smf.glm("infec ~ prog + meld25", data=d, family=sm.families.Poisson(),
+             offset=off).fit(cov_type="HC0")
+print(mr.bse["prog"], mr.pvalues["prog"])             # 0.401 0.0069
+
+# Ceros observados frente a esperados
+th = 1 / mnb.params["alpha"]
+mun = np.exp(mnb.model.exog @ mnb.params.iloc[:3].to_numpy() + off)
+print((y == 0).sum(), stats.poisson.pmf(0, mu).sum(),
+      stats.nbinom.pmf(0, th, th / (th + mun)).sum())  # 6 4.07 5.58
+
+# Poisson con inflación de ceros (inflación constante)
+zip_ = sm.ZeroInflatedPoisson(y, mp.model.exog, exog_infl=np.ones((len(y), 1)),
+                              offset=off).fit(disp=0, method="bfgs", maxiter=500)
+print(zip_.params, zip_.llf)                          # inflación -1.55 (pi = 0.175); llf -48.04
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("MASS", "AER", "sandwich", "lmtest", "pscl", "DHARMa", "performance"))
+d <- data.frame(
+  infec = c(0, 4, 7, 2, 3, 5, 0, 1, 6, 1, 11, 5, 1, 1, 2, 2, 2, 0, 0, 0, 2, 0, 3, 4),
+  dias  = c(380, 510, 1020, 820, 380, 690, 730, 440, 960, 400, 650, 770,
+            690, 830, 960, 1160, 560, 880, 930, 560, 300, 1180, 570, 580),
+  prog  = rep(0:1, each = 12),
+  meld25 = rep(c(0, 0, 1), 8)   # MELD de 25 o más al trasplante
+)
+
+mp <- glm(infec ~ prog + meld25 + offset(log(dias)), family = poisson, data = d)
+summary(mp)                    # prog -1.0833 (0.2876); desvianza 48.34 con 21 gl
+exp(cbind(IRR = coef(mp), confint(mp)))          # IC de perfil
+sum(residuals(mp, type = "pearson")^2) / df.residual(mp)   # 2.34
+performance::check_overdispersion(mp)
+AER::dispersiontest(mp, trafo = 2)   # Cameron-Trivedi frente a NB2 (versión de AER)
+
+# Binomial negativa (parametrización theta = 1/alpha)
+library(MASS)
+mnb <- glm.nb(infec ~ prog + meld25 + offset(log(dias)), data = d)
+summary(mnb)                   # prog -1.0257 (0.3828); theta = 2.638
+exp(cbind(IRR = coef(mnb), confint(mnb)))
+G2 <- as.numeric(2 * (logLik(mnb) - logLik(mp)))
+pchisq(G2, df = 1, lower.tail = FALSE) / 2       # 0.0117 (corrección de frontera)
+
+# Cuasi-Poisson y ET robustos
+mq <- glm(infec ~ prog + meld25 + offset(log(dias)), family = quasipoisson, data = d)
+summary(mq)                    # dispersión 2.336; prog t = -2.465, p = 0.0224
+lmtest::coeftest(mp, vcov = sandwich::sandwich(mp))   # ET robusto de prog 0.401
+
+# Diagnóstico por simulación
+library(DHARMa)
+r <- simulateResiduals(mnb); plot(r); testDispersion(r); testZeroInflation(r)
+
+# Inflación de ceros y hurdle
+library(pscl)
+zinb <- zeroinfl(infec ~ prog + meld25 + offset(log(dias)) | 1, dist = "negbin", data = d)
+hnb  <- hurdle(infec ~ prog + meld25 + offset(log(dias)) | 1, dist = "negbin", data = d)
+AIC(mnb, zinb, hnb)
+```
+
+</Fragment>
+</Codigo>
+
+Los ET de `glm.nb` (0.383 para `prog`) difieren ligeramente de los de statsmodels (0.389) porque R trata $\theta$ como fijo al calcular la matriz de información de los coeficientes, mientras que statsmodels usa el hessiano conjunto de $\boldsymbol\beta$ y $\alpha$. `AER::dispersiontest` usa una versión del test de Cameron-Trivedi con su propio estimador de varianza y puede dar un valor distinto del de la regresión auxiliar mostrada aquí.
+
+## Cómo reportarlo
+
+> Se modeló el número de episodios de infección de cada receptor de trasplante hepático con una regresión binomial negativa (NB2) con el logaritmo de los días de seguimiento como offset, ajustando por un MELD de 25 o más. Un modelo de Poisson mostró sobredispersión (razón de Pearson = 2.34; test de Dean-Lawless $z = 2.37$, $p = .009$; RV frente a binomial negativa $\chi^2 = 5.13$, $p = .012$ con corrección de frontera). Los receptores del programa de prevención tuvieron una tasa de infección menor (1.85 frente a 5.81 por 1000 días de seguimiento; IRR ajustado = 0.36, IC 95 % [0.17, 0.77], $z = -2.64$, $p = .008$). La dispersión estimada fue $\hat\alpha = 0.38$ ($\theta = 2.64$).
+
+No omitas: la exposición y cómo entró en el modelo (offset o covariable); la evaluación de la dispersión y el modelo elegido; las tasas crudas por grupo; IRR con IC; si se usó inflación de ceros, la justificación sustantiva y la comparación con la NB simple.
+
+## Errores frecuentes
+
+1. **Ignorar la sobredispersión** y presentar valores p de la Poisson. Es probablemente el error más frecuente con recuentos en ecología y ciencias de la salud.
+2. **Modelar recuentos brutos sin offset** cuando la exposición varía entre unidades, o **modelar la tasa como respuesta** (casos/días) con regresión lineal, lo que da pesos incorrectos y predicciones negativas.
+3. **Transformar log(y + 1) y aplicar MCO.** Sesga los coeficientes, depende de la constante sumada y no tiene la interpretación de IRR (O'Hara y Kotze, 2010).
+4. **Saltar a modelos con inflación de ceros "porque hay muchos ceros"** sin comprobar si una NB los explica.
+5. **Usar el test de Vuong para elegir entre Poisson y ZIP** (Wilson, 2015).
+6. **Usar el valor p de la $\chi^2_1$ sin corregir por la frontera** en la RV de Poisson frente a NB (es conservador: duplica el valor p).
+7. **Confundir parametrizaciones**: el $\theta$ de R es el inverso del $\alpha$ de Stata o statsmodels.
+8. **Interpretar el coeficiente de una variable continua como cambio aditivo** en el recuento.
+9. **Comparar AIC de una cuasi-Poisson**: no tiene verosimilitud; existe un QAIC con otras reglas.
+
+## Variantes, extensiones y estado del arte
+
+- **NB1** ($\mathrm{Var} = \mu(1+\alpha)$), Poisson generalizada y **Conway-Maxwell-Poisson**, que admite infra y sobredispersión.
+- **Modelos mixtos** de Poisson y NB, con inflación de ceros y dispersión modelada en función de predictores: `glmmTMB` (Brooks et al., 2017).
+- **Poisson pseudo-máxima verosimilitud** con ET robustos en econometría y comercio internacional (Santos Silva y Tenreyro, 2006), también para respuestas continuas no negativas.
+- **Poisson modificada** (Poisson con ET robustos para respuestas binarias) para estimar riesgos relativos (Zou, 2004).
+- **Modelos de tasas en series temporales**: regresión de Poisson con términos de tendencia y estacionalidad, análisis de series temporales interrumpidas y diseños de casos cruzados en epidemiología ambiental.
+- **Bayesiana**: `brms` con familias `poisson`, `negbinomial`, `zero_inflated_negbinomial`, `hurdle_negbinomial`.
+
+## Uso en la literatura
+
+En epidemiología, la regresión de Poisson es el modelo estándar para tasas de incidencia en cohortes y para datos agregados; en ecología, los modelos de recuento con NB y mixtos son la norma en estudios de abundancia, y la literatura metodológica ha insistido en abandonar las transformaciones logarítmicas (O'Hara y Kotze, 2010). En econometría, la NB y la Poisson con ET robustos dominan. Los modelos con inflación de ceros se han extendido mucho en ecología y salud, a menudo sin la justificación sustantiva que exigen; el uso del test de Vuong para elegirlos sigue siendo habitual pese a las críticas.
+
+## Referencias
+
+- Brooks, M. E., Kristensen, K., van Benthem, K. J., Magnusson, A., Berg, C. W., Nielsen, A., Skaug, H. J., Mächler, M., & Bolker, B. M. (2017). glmmTMB balances speed and flexibility among packages for zero-inflated generalized linear mixed modeling. *The R Journal, 9*(2), 378–400.
+- Cameron, A. C., & Trivedi, P. K. (1986). Econometric models based on count data: Comparisons and applications of some estimators and tests. *Journal of Applied Econometrics, 1*(1), 29–53.
+- Cameron, A. C., & Trivedi, P. K. (1990). Regression-based tests for overdispersion in the Poisson model. *Journal of Econometrics, 46*(3), 347–364.
+- Cameron, A. C., & Trivedi, P. K. (2013). *Regression analysis of count data* (2.ª ed.). Cambridge University Press.
+- Dean, C., & Lawless, J. F. (1989). Tests for detecting overdispersion in Poisson regression models. *Journal of the American Statistical Association, 84*(406), 467–472.
+- Dunn, P. K., & Smyth, G. K. (1996). Randomized quantile residuals. *Journal of Computational and Graphical Statistics, 5*(3), 236–244.
+- Greenwood, M., & Yule, G. U. (1920). An inquiry into the nature of frequency distributions representative of multiple happenings with particular reference to the occurrence of multiple attacks of disease or of repeated accidents. *Journal of the Royal Statistical Society, 83*(2), 255–279.
+- Harrison, X. A. (2014). Using observation-level random effects to model overdispersion in count data in ecology and evolution. *PeerJ, 2*, e616.
+- Hausman, J., Hall, B. H., & Griliches, Z. (1984). Econometric models for count data with an application to the patents–R&D relationship. *Econometrica, 52*(4), 909–938.
+- Hilbe, J. M. (2011). *Negative binomial regression* (2.ª ed.). Cambridge University Press.
+- Kleiber, C., & Zeileis, A. (2016). Visualizing count data regressions using rootograms. *The American Statistician, 70*(3), 296–303.
+- Lambert, D. (1992). Zero-inflated Poisson regression, with an application to defects in manufacturing. *Technometrics, 34*(1), 1–14.
+- McCullagh, P., & Nelder, J. A. (1989). *Generalized linear models* (2.ª ed.). Chapman & Hall.
+- Mullahy, J. (1986). Specification and testing of some modified count data models. *Journal of Econometrics, 33*(3), 341–365.
+- Nelder, J. A., & Wedderburn, R. W. M. (1972). Generalized linear models. *Journal of the Royal Statistical Society: Series A, 135*(3), 370–384.
+- O'Hara, R. B., & Kotze, D. J. (2010). Do not log-transform count data. *Methods in Ecology and Evolution, 1*(2), 118–122.
+- Santos Silva, J. M. C., & Tenreyro, S. (2006). The log of gravity. *The Review of Economics and Statistics, 88*(4), 641–658.
+- Self, S. G., & Liang, K.-Y. (1987). Asymptotic properties of maximum likelihood estimators and likelihood ratio tests under nonstandard conditions. *Journal of the American Statistical Association, 82*(398), 605–610.
+- Ver Hoef, J. M., & Boveng, P. L. (2007). Quasi-Poisson vs. negative binomial regression: How should we model overdispersed count data? *Ecology, 88*(11), 2766–2772.
+- Vuong, Q. H. (1989). Likelihood ratio tests for model selection and non-nested hypotheses. *Econometrica, 57*(2), 307–333.
+- Wedderburn, R. W. M. (1974). Quasi-likelihood functions, generalized linear models, and the Gauss-Newton method. *Biometrika, 61*(3), 439–447.
+- Wilson, P. (2015). The misuse of the Vuong test for non-nested models to test for zero-inflation. *Economics Letters, 127*, 51–53.
+- Zou, G. (2004). A modified Poisson regression approach to prospective studies with binary data. *American Journal of Epidemiology, 159*(7), 702–706.

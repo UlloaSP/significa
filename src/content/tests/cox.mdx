@@ -1,0 +1,446 @@
+---
+titulo: "Regresión de Cox (modelo de riesgos proporcionales)"
+corto: "Regresión de Cox"
+alias: ["Cox proportional hazards model", "modelo de Cox", "Cox PH", "hazard ratio", "razón de riesgos instantáneos"]
+familia: supervivencia
+orden: 20
+tipo: modelo
+anio: 1972
+autores: "David R. Cox (1972; verosimilitud parcial, 1975)"
+pregunta: "¿Cómo cambia el riesgo instantáneo de un evento con el tratamiento y otras covariables, cuando parte de los tiempos están censurados?"
+resumen: "Modela el riesgo instantáneo como un riesgo basal sin especificar multiplicado por exp(β'x), y estima los β con la verosimilitud parcial, que solo usa el orden de los eventos. Su parámetro, el hazard ratio, resume el efecto si los riesgos son proporcionales en el tiempo. Admite covariables continuas, ajuste por confusores, estratificación y covariables dependientes del tiempo; su test de score con una covariable binaria es el log-rank."
+respuesta: "Tiempo hasta un evento, con censura por la derecha (y entrada diferida o formato de recuento)"
+escala: [tiempo]
+predictor: "Covariables de cualquier tipo: binarias, categóricas, continuas, dependientes del tiempo"
+diseno: "Cohortes y ensayos con seguimiento; un tiempo por sujeto (extensiones para eventos recurrentes y conglomerados)"
+uso: 5
+usoNota: "Es el modelo multivariable más usado en investigación clínica y epidemiológica con desenlaces de tiempo; Cox (1972) está entre los artículos estadísticos más citados de todos los tiempos."
+requisitos:
+  - texto: "Riesgos proporcionales: el HR de cada covariable es constante en el tiempo"
+    critico: true
+    comprobar: "Residuos de Schoenfeld escalados frente al tiempo y test de Grambsch-Therneau; curvas log(−log S) paralelas para covariables categóricas."
+    siFalla: "Estratificar por la covariable, añadir una interacción con una función del tiempo, dividir el seguimiento en intervalos con HR por intervalo, o usar RMST o modelos paramétricos flexibles."
+  - texto: "Censura no informativa, condicional a las covariables"
+    critico: true
+    comprobar: "No contrastable; comparar motivos de censura; modelar la censura en función de covariables."
+    siFalla: "Ponderación por probabilidad inversa de censura (IPCW) o análisis de sensibilidad."
+  - texto: "Observaciones independientes"
+    critico: true
+    comprobar: "Por diseño: un tiempo por sujeto, sin conglomerados ignorados."
+    siFalla: "Errores típicos robustos por conglomerado (Lin y Wei), modelos de fragilidad, o modelos para eventos recurrentes (Andersen-Gill, PWP, WLW)."
+  - texto: "Forma funcional correcta de las covariables continuas (log-linealidad)"
+    critico: true
+    comprobar: "Residuos martingala frente a la covariable con suavizado; comparar splines frente a término lineal."
+    siFalla: "Splines cúbicos restringidos o polinomios fraccionales; no categorizar la covariable."
+  - texto: "Sin observaciones muy influyentes"
+    critico: false
+    comprobar: "Residuos dfbeta (cambio en cada β al quitar una observación) y residuos de desvianza."
+    siFalla: "Revisar los datos de esos sujetos; análisis de sensibilidad sin ellos; estimadores robustos."
+  - texto: "Número suficiente de eventos por parámetro"
+    critico: true
+    comprobar: "Eventos por variable (EPV): como orientación clásica, al menos 10 eventos por coeficiente estimado."
+    siFalla: "Reducir el número de parámetros, regresión penalizada (ridge, lasso), o la verosimilitud penalizada de Firth si hay separación (HR infinitos)."
+  - texto: "Tratamiento adecuado de los empates de tiempos"
+    critico: false
+    comprobar: "Proporción de tiempos repetidos."
+    siFalla: "Aproximación de Efron (por defecto en R y lifelines) o verosimilitud exacta/discreta; con muchos empates por agrupamiento en intervalos, modelos de tiempo discreto."
+  - texto: "Covariables medidas en el origen del tiempo o modeladas como dependientes del tiempo"
+    critico: true
+    comprobar: "Por diseño: ¿alguna covariable se conoce solo después del inicio del seguimiento?"
+    siFalla: "Covariables dependientes del tiempo en formato (inicio, fin] o análisis por landmark; nunca usar información futura como basal (sesgo de tiempo inmortal)."
+efecto: "Hazard ratio exp(β) con IC 95 % por cada covariable; C de Harrell o de Uno para la discriminación; curvas de supervivencia ajustadas"
+alternativas: ["log-rank", "rmst", "regresion-logistica", "regresion-poisson", "wald-rv-score"]
+graficas: ["KaplanMeier", "Forest", "Dispersion", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import KaplanMeier from "../../components/graficas/KaplanMeier.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const tFuera = [4, 6, 9, 11, 14, 17, 22, 31, 38, 45, 52, 60];
+export const eFuera = [1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0];
+export const tDentro = [13, 18, 24, 28, 33, 39, 41, 47, 50, 55, 58, 59];
+export const eDentro = [1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0];
+export const tEventos = [4, 6, 9, 11, 13, 14, 17, 22, 28, 31, 41];
+export const schoenfeld = [1.043, 1.117, 1.203, 1.302, -3.662, 1.332, 1.467, 1.53, -3.468, 1.486, -3.35];
+
+## Qué pregunta responde
+
+El [log-rank](/tests/log-rank/) dice si dos curvas de supervivencia difieren. La regresión de Cox responde preguntas más ricas: cuánto reduce el tratamiento el riesgo de muerte **ajustando** por edad y estadio; cuánto aumenta el riesgo por cada 10 mmHg de presión arterial; qué variables predicen el tiempo hasta la recaída. Lo hace sin suponer ninguna forma para la evolución del riesgo en el tiempo, solo que las covariables lo multiplican por un factor constante.
+
+Ejemplos:
+
+- **Ensayos clínicos:** HR del tratamiento con IC 95 %, ajustado por los factores de estratificación.
+- **Epidemiología de cohortes:** asociación entre una exposición (tabaco, un fármaco, contaminación) y la mortalidad, ajustando por confusores.
+- **Modelos pronósticos:** índices de riesgo en oncología o cardiología construidos a partir de varias covariables.
+- **Fuera de la medicina:** tiempo hasta la quiebra de empresas, el abandono de clientes, el fallo de equipos o la reincidencia delictiva.
+
+## Gráficas habituales
+
+El caso de las gráficas (datos ilustrativos) es el de la página del [log-rank](/tests/log-rank/): 24 receptores de un trasplante hepático por hepatocarcinoma, 12 dentro y 12 fuera de los criterios de Milán, seguidos hasta 60 meses desde el trasplante hasta la recurrencia o la muerte (11 eventos). Para el modelo ajustado se añade una covariable pronóstica medida antes del trasplante, la alfafetoproteína sérica (AFP, en ng/mL, introducida como log₁₀ AFP), que es más alta en los receptores fuera de Milán (mediana 112.5 frente a 13 ng/mL).
+
+<Galeria>
+
+<KaplanMeier titulo="Supervivencia libre de recurrencia según los criterios de Milán" grupos={[{ nombre: "Fuera de Milán", tiempos: tFuera, eventos: eFuera }, { nombre: "Dentro de Milán", tiempos: tDentro, eventos: eDentro }]} etiquetaX="Meses desde el trasplante" simulado={false} pie="Cada escalón es una recurrencia o una muerte y las marcas son censuras. Las curvas no se cruzan y se separan desde el primer año, lo que es compatible con riesgos proporcionales. Según el modelo, un HR de 3.87 significa que la curva de fuera de Milán es la de dentro elevada a 3.87: S_F(t) = S_D(t)^3.87." />
+
+<Forest titulo="Hazard ratios del ejemplo" filas={[{ etiqueta: "Fuera de Milán (sin ajustar)", est: 3.870, li: 1.021, ls: 14.665 }, { etiqueta: "Fuera de Milán (ajustado por AFP)", est: 2.237, li: 0.477, ls: 10.481 }, { etiqueta: "AFP, por cada aumento de 10 veces", est: 2.262, li: 0.706, ls: 7.247 }]} referencia={1} log etiquetaX="Hazard ratio" simulado={false} pie="Cada fila es un HR con su IC 95 % en escala logarítmica, donde un IC simétrico alrededor de β̂ se ve simétrico; la línea vertical es HR = 1 (sin efecto). El HR de superar los criterios de Milán sin ajustar queda a la derecha de 1; al ajustar por AFP, que va asociada a los criterios, baja y su IC cruza 1. La anchura de todos los IC refleja que solo hay 11 eventos." />
+
+<Dispersion titulo="log(−log S) frente a log t por grupo" x={[4, 6, 9, 11, 14, 17, 22, 31, 13, 28, 41].map((v) => Math.log(v))} y={[0.916667, 0.833333, 0.75, 0.666667, 0.583333, 0.5, 0.416667, 0.333333, 0.916667, 0.814815, 0.679012].map((s) => Math.log(-Math.log(s)))} grupos={[0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1]} nombresGrupos={["Fuera de Milán", "Dentro de Milán"]} ajuste={false} etiquetaX="log(meses)" etiquetaY="log(−log S(t))" simulado={false} pie="Las curvas de Kaplan-Meier transformadas a la escala en que el modelo de Cox es aditivo. Con riesgos proporcionales, las dos nubes forman curvas paralelas separadas verticalmente por log HR (aquí unos 1.35). Lo preocupante son curvas que convergen, divergen o se cruzan. Con 3 eventos dentro de Milán, el gráfico solo descarta desviaciones groseras." />
+
+<Dispersion titulo="Residuos de Schoenfeld escalados de fuera de Milán frente al tiempo" x={tEventos} y={schoenfeld} etiquetaX="Meses (tiempo de cada evento)" etiquetaY="Residuo escalado" simulado={false} pie="Diagnóstico estándar de la proporcionalidad: un residuo por evento (escalados de lifelines; sumando β̂ = 1.35 se obtiene la estimación de β(t) que dibuja cox.zph en R). Con una covariable binaria forman dos bandas, eventos fuera y dentro de Milán; lo que importa es la tendencia. La recta desciende algo: el efecto parece mayor al principio, coherente con que casi todas las recurrencias fuera de Milán ocurren en los dos primeros años, pero con 11 eventos el test de Grambsch-Therneau no lo confirma (p = 0.20)." />
+
+</Galeria>
+
+## Origen e historia
+
+David Cox presentó "Regression models and life-tables" ante la Royal Statistical Society en 1972. La idea central era separar el modelo en dos partes: un riesgo basal $h_0(t)$ completamente libre y un efecto multiplicativo de las covariables, $\exp(\boldsymbol\beta^\top \mathbf{x})$. Para estimar $\boldsymbol\beta$ sin estimar $h_0(t)$ propuso una "verosimilitud condicional" que en 1975 rebautizó y justificó como **verosimilitud parcial** (*Biometrika*). Su validez asintótica rigurosa llegó con la teoría de procesos de recuento y martingalas (Andersen y Gill, 1982).
+
+Breslow (1974) y Efron (1977) propusieron las aproximaciones para empates que siguen usándose; Schoenfeld (1982) definió los residuos que llevan su nombre; Grambsch y Therneau (1994) convirtieron esos residuos en un test de proporcionalidad; Harrell et al. (1982) introdujeron el índice de concordancia para valorar modelos pronósticos; y Fine y Gray (1999) extendieron el enfoque a riesgos competitivos. El artículo de Cox de 1972 es uno de los más citados de toda la estadística.
+
+## Intuición
+
+El **riesgo instantáneo** (*hazard*) $h(t)$ es la tasa de eventos en el instante $t$ entre quienes siguen en riesgo: aproximadamente, la probabilidad de que el evento ocurra en el siguiente pequeño intervalo, dividida por su longitud, entre los que han llegado a $t$ sin el evento. El modelo de Cox dice:
+
+$$
+h(t \mid \mathbf{x}) = h_0(t)\, \exp(\beta_1 x_1 + \dots + \beta_p x_p) .
+$$
+
+$h_0(t)$ puede tener cualquier forma (subir, bajar, oscilar); las covariables la desplazan arriba o abajo en escala logarítmica sin cambiar su forma. Por eso, para dos personas que solo difieren en $x_1$ en una unidad,
+
+$$
+\frac{h(t \mid x_1 + 1)}{h(t \mid x_1)} = e^{\beta_1} = \text{HR},
+$$
+
+el mismo en todo momento: los riesgos son **proporcionales**.
+
+¿Cómo se estima $\beta$ sin conocer $h_0$? En cada momento en que alguien tiene el evento, la pregunta es: de todos los que estaban en riesgo, ¿por qué le tocó a esta persona? Si $\beta$ es grande y positivo, debería tocarle con más frecuencia a quienes tienen $x$ alto. La probabilidad condicional de que sea precisamente ella es su riesgo dividido por la suma de los riesgos de todos los que estaban en riesgo, y en ese cociente $h_0(t)$ se cancela. Multiplicando esos cocientes en todos los eventos se obtiene la verosimilitud parcial. Solo importa el **orden** de los eventos, no los tiempos exactos, lo que la hace un método de rangos con covariables.
+
+## Hipótesis
+
+Para un coeficiente:
+
+$$
+H_0:\ \beta_k = 0 \ \ (\text{HR}_k = 1) \qquad \text{frente a} \qquad H_1:\ \beta_k \neq 0 ,
+$$
+
+y para un conjunto de coeficientes (una variable categórica con varios niveles, una interacción), $H_0: \beta_{k_1} = \dots = \beta_{k_q} = 0$ con $q$ gl. En ensayos, la hipótesis del tratamiento suele formularse unilateralmente, $H_1: \beta \lt 0$ (el tratamiento reduce el riesgo). Para el supuesto de proporcionalidad: $H_0: \beta_k(t) = \beta_k$ constante frente a $H_1: \beta_k(t)$ varía con $t$.
+
+## Estadístico de contraste
+
+### Verosimilitud parcial
+
+Sean $t_{(1)} \lt \dots \lt t_{(D)}$ los tiempos de evento (sin empates), $\mathbf{x}_{(j)}$ las covariables de quien tiene el evento en $t_{(j)}$ y $R_j$ el conjunto de riesgo (sujetos con tiempo observado $\ge t_{(j)}$):
+
+$$
+L(\boldsymbol\beta) = \prod_{j=1}^{D} \frac{\exp(\boldsymbol\beta^\top \mathbf{x}_{(j)})}{\sum_{l \in R_j} \exp(\boldsymbol\beta^\top \mathbf{x}_l)}, \qquad
+\ell(\boldsymbol\beta) = \sum_{j=1}^{D} \left[ \boldsymbol\beta^\top \mathbf{x}_{(j)} - \log \sum_{l \in R_j} e^{\boldsymbol\beta^\top \mathbf{x}_l} \right].
+$$
+
+El **score** y la **información** son
+
+$$
+U(\boldsymbol\beta) = \sum_j \bigl( \mathbf{x}_{(j)} - \bar{\mathbf{x}}_j(\boldsymbol\beta) \bigr), \qquad
+\bar{\mathbf{x}}_j(\boldsymbol\beta) = \frac{\sum_{l \in R_j} \mathbf{x}_l\, e^{\boldsymbol\beta^\top \mathbf{x}_l}}{\sum_{l \in R_j} e^{\boldsymbol\beta^\top \mathbf{x}_l}},
+$$
+
+$$
+I(\boldsymbol\beta) = \sum_j \left[ \frac{\sum_{l \in R_j} \mathbf{x}_l \mathbf{x}_l^\top e^{\boldsymbol\beta^\top \mathbf{x}_l}}{\sum_{l \in R_j} e^{\boldsymbol\beta^\top \mathbf{x}_l}} - \bar{\mathbf{x}}_j \bar{\mathbf{x}}_j^\top \right] .
+$$
+
+$\bar{\mathbf{x}}_j$ es la media de las covariables en el conjunto de riesgo ponderada por el riesgo de cada sujeto. El estimador $\hat{\boldsymbol\beta}$ resuelve $U(\boldsymbol\beta) = 0$ por Newton-Raphson.
+
+**Empates.** Si varios sujetos tienen el evento en el mismo tiempo, el denominador exacto exige considerar todos los órdenes posibles. **Breslow** usa el mismo denominador para todos los empatados (sencillo, sesgado hacia 0 con muchos empates); **Efron** va retirando del denominador una fracción de los empatados y es mucho más precisa (por defecto en R y en lifelines); la verosimilitud **exacta** (discreta) trata el tiempo como discreto y equivale a una regresión logística condicional.
+
+### Los tres tests: Wald, razón de verosimilitudes y score
+
+Para $H_0: \boldsymbol\beta = \boldsymbol\beta_0$ con $q$ parámetros (véase [Wald, RV y score](/tests/wald-rv-score/)):
+
+$$
+W = (\hat{\boldsymbol\beta} - \boldsymbol\beta_0)^\top I(\hat{\boldsymbol\beta}) (\hat{\boldsymbol\beta} - \boldsymbol\beta_0), \qquad
+G^2 = 2\bigl[\ell(\hat{\boldsymbol\beta}) - \ell(\boldsymbol\beta_0)\bigr], \qquad
+S = U(\boldsymbol\beta_0)^\top I(\boldsymbol\beta_0)^{-1} U(\boldsymbol\beta_0),
+$$
+
+todos con distribución asintótica $\chi^2_q$ bajo $H_0$. Para un coeficiente, la versión de Wald suele darse como $z = \hat\beta/\text{ET}(\hat\beta)$, con $\text{ET} = I(\hat\beta)^{-1/2}$. Con muestras grandes coinciden; con pocos eventos o efectos grandes, la RV es la más fiable y Wald la menos (su IC es simétrico en $\beta$ y puede quedar mal centrado).
+
+### El test de score es el log-rank
+
+Con una covariable binaria $x$ (1 = tratamiento) y sin empates, en $\beta_0 = 0$ todos los sujetos tienen el mismo peso, $\bar x_j = n_{1j}/n_j$ es la proporción de tratados en riesgo y
+
+$$
+U(0) = \sum_j \left( x_{(j)} - \frac{n_{1j}}{n_j} \right) = O_1 - E_1, \qquad
+I(0) = \sum_j \frac{n_{1j}}{n_j}\left(1 - \frac{n_{1j}}{n_j}\right) = V,
+$$
+
+así que $S = (O_1 - E_1)^2/V$, el estadístico log-rank. Con empates, la igualdad es exacta para la versión exacta (discreta) de la verosimilitud parcial; con Breslow o Efron difiere ligeramente.
+
+### Comprobación de la proporcionalidad
+
+Para cada evento y cada covariable, el **residuo de Schoenfeld** es $r_{jk} = x_{(j)k} - \bar x_{jk}(\hat{\boldsymbol\beta})$: covariable observada menos la esperada en el conjunto de riesgo. Grambsch y Therneau (1994) mostraron que los residuos escalados, $r^*_j = D\, \widehat{\operatorname{Var}}(\hat{\boldsymbol\beta})\, r_j$, cumplen
+
+$$
+E(r^*_{jk}) + \hat\beta_k \approx \beta_k(t_{(j)}),
+$$
+
+de modo que un gráfico de $r^*_{jk} + \hat\beta_k$ frente a $g(t)$ (el tiempo, su logaritmo, su rango o la transformación de Kaplan-Meier) estima cómo varía el coeficiente en el tiempo. El test regresa los residuos escalados sobre $g(t)$ y contrasta pendiente 0 con un estadístico $\chi^2_1$ por covariable, más un test global con $p$ gl. Es equivalente a un test de score para añadir el término $\beta_k\, x_k\, g(t)$ al modelo.
+
+El gráfico de $\log(-\log \hat S(t))$ frente a $\log t$ por grupos da una comprobación visual: bajo riesgos proporcionales, $\log(-\log S_1(t)) - \log(-\log S_0(t)) = \beta$, así que las curvas son paralelas.
+
+<Nota tipo="cuidado">
+Un test de proporcionalidad no significativo no demuestra proporcionalidad: con pocos eventos tiene muy poca potencia. Con muchos eventos, detecta desviaciones irrelevantes. Stensrud y Hernán (2020) argumentan que la pregunta útil no es si los riesgos son exactamente proporcionales (casi nunca lo son), sino si el HR resume bien el efecto de interés; si no, conviene reportar curvas de supervivencia ajustadas o RMST.
+</Nota>
+
+### Covariables dependientes del tiempo
+
+Si una covariable cambia durante el seguimiento (dosis acumulada, aparición de una complicación, recibir un trasplante), el modelo pasa a ser $h(t \mid \mathbf{x}(t)) = h_0(t) \exp(\boldsymbol\beta^\top \mathbf{x}(t))$ y la verosimilitud parcial usa en cada conjunto de riesgo el valor vigente de la covariable. Los datos se organizan en formato de recuento: una fila por sujeto e intervalo $(\text{inicio}, \text{fin}]$ en que la covariable es constante. Clasificar a los sujetos según un valor que solo se conoce más tarde (por ejemplo, "recibió trasplante" como covariable basal) produce sesgo de tiempo inmortal.
+
+Las interacciones con el tiempo, $x \cdot g(t)$, permiten modelar un HR que cambia, y son la forma natural de manejar la falta de proporcionalidad cuando interesa el efecto de esa covariable.
+
+### Estratificación
+
+$h(t \mid \mathbf{x}, \text{estrato} = s) = h_{0s}(t) \exp(\boldsymbol\beta^\top \mathbf{x})$: cada estrato tiene su propio riesgo basal, sin suponer proporcionalidad entre estratos, y los $\boldsymbol\beta$ se suponen comunes. La verosimilitud parcial es el producto de las de cada estrato. Es la solución cuando una variable de ajuste (centro, sexo) no cumple el supuesto y su efecto no interesa: no se obtiene HR para ella.
+
+## Requisitos y supuestos en detalle
+
+**Riesgos proporcionales.** Si el HR cambia con el tiempo, $\hat\beta$ estima una especie de promedio ponderado del $\log$ HR a lo largo del seguimiento, con pesos que dependen de la distribución de los eventos y de la censura. Ese promedio puede no corresponder a ningún efecto clínicamente interpretable y cambia si cambia la duración del seguimiento.
+
+**Interpretación causal del HR.** Aun con aleatorización y proporcionalidad, el HR compara riesgos entre quienes **siguen vivos** en cada momento, y esas poblaciones dejan de ser comparables con el tiempo porque el tratamiento selecciona a los supervivientes. Hernán (2010) explica por qué un HR que cambia con el tiempo no implica necesariamente que el efecto del tratamiento cambie, y recomienda complementar con curvas ajustadas.
+
+**Censura no informativa** condicional a las covariables incluidas: si la censura depende de una variable pronóstica, incluirla en el modelo protege parcialmente.
+
+**Forma funcional.** El modelo asume que $\log h$ es lineal en cada covariable continua. Si la relación real es en U (como con el índice de masa corporal), un término lineal la ocultará.
+
+**No colapsabilidad.** El HR, como el odds ratio, cambia al añadir al modelo covariables pronósticas aunque no sean confusoras. En un ensayo aleatorizado, el HR ajustado y el no ajustado estiman parámetros distintos; ninguno es "el correcto", pero hay que decir cuál se reporta.
+
+**Eventos por parámetro.** Con pocos eventos por coeficiente, los $\hat\beta$ están sesgados hacia valores extremos y los IC tienen mala cobertura. Peduzzi et al. (1995) propusieron 10 eventos por variable; Vittinghoff y McCulloch (2007) mostraron que la regla puede relajarse para modelos de ajuste de confusión.
+
+## Cómo comprobar los supuestos
+
+- **Proporcionalidad:** residuos de Schoenfeld escalados frente al tiempo con suavizado (lo que importa es la forma, no solo el valor p), test de Grambsch-Therneau, curvas $\log(-\log S)$, y comparar Kaplan-Meier con las curvas predichas por el modelo.
+- **Forma funcional:** residuos martingala del modelo nulo frente a cada covariable continua (Therneau, Grambsch y Fleming, 1990), o comparar un término lineal con splines.
+- **Influencia:** dfbetas por observación y covariable.
+- **Ajuste global:** residuos de Cox-Snell (deberían comportarse como una muestra exponencial de media 1) y calibración de las probabilidades predichas a tiempos fijos en modelos pronósticos.
+
+## Robustez y qué hacer si fallan
+
+- **Falta de proporcionalidad en una covariable de ajuste:** estratificar por ella.
+- **Falta de proporcionalidad en la covariable de interés:** interacción con el tiempo ($x \cdot \log t$ o funciones por tramos) y reporte del HR por intervalos; o abandonar el HR como medida resumen y reportar [RMST](/tests/rmst/) o diferencias de supervivencia a tiempos fijos; o modelos paramétricos flexibles (Royston y Parmar, 2002) que modelan el efecto dependiente del tiempo con splines.
+- **Conglomerados o eventos recurrentes:** varianza robusta (Lin y Wei, 1989), modelos de fragilidad (efecto aleatorio de conglomerado), modelos Andersen-Gill o de Prentice-Williams-Peterson.
+- **Pocos eventos o separación:** verosimilitud penalizada de Firth (Heinze y Schemper, 2001), ridge o lasso.
+- **Riesgos competitivos:** el Cox de causa específica estima efectos sobre la tasa del evento de interés entre los que siguen libres de todos los eventos; el modelo de **Fine y Gray** (1999) modela el riesgo de la subdistribución y permite interpretar los coeficientes en términos de la incidencia acumulada. Para preguntas etiológicas suele preferirse el de causa específica; para predicción de riesgo absoluto, el de Fine y Gray (Austin, Lee y Fine, 2016).
+
+## Tamaño del efecto e intervalos
+
+$\widehat{\text{HR}} = e^{\hat\beta}$, con IC 95 % $\exp(\hat\beta \pm 1.96\,\text{ET})$, asimétrico en la escala del HR. Interpretación: un HR de 0.70 significa que, en cada momento, el riesgo instantáneo de los tratados es el 70 % del de los controles. **No** significa que el 30 % menos de pacientes tenga el evento ni que vivan un 30 % más. Para covariables continuas, conviene escalar la unidad a algo interpretable (por 10 años, por DE).
+
+Para modelos pronósticos, la discriminación se mide con el **índice C de Harrell**: la proporción de pares comparables (aquel con el tiempo más corto tuvo el evento) en los que el modelo asigna mayor riesgo a quien tuvo el evento antes. Vale 0.5 al azar y 1 con discriminación perfecta. Depende del patrón de censura; el C de Uno et al. (2011) corrige esa dependencia con ponderación por probabilidad inversa de censura hasta un horizonte $\tau$.
+
+## Potencia y tamaño muestral
+
+Para una covariable binaria con proporción $p$ en un grupo, Schoenfeld (1983) da el número de eventos necesario:
+
+$$
+D = \frac{(z_{1-\alpha/2} + z_{1-\beta})^2}{p(1-p)\,(\log \text{HR})^2},
+$$
+
+que con $p = 0.5$ coincide con la fórmula del log-rank: 247 eventos para HR = 0.7 con potencia del 80 % y $\alpha = 0.05$. Para una covariable continua con DE $\sigma$, Hsieh y Lavori (2000) dan $D = (z_{1-\alpha/2} + z_{1-\beta})^2/(\sigma^2 (\log \text{HR})^2)$, dividido por $1 - R^2$ si la covariable está correlacionada con las demás ($R^2$ de su regresión sobre ellas). Para detectar un HR de 1.5 por DE: $7.85/0.164 = 47.7$, unos 48 eventos. Para modelos pronósticos, Riley et al. (2020) proponen criterios de tamaño muestral basados en limitar el sobreajuste. Software: `powerSurvEpi` en R, PASS, nQuery, o simulación.
+
+## Ejemplo resuelto
+
+Usamos los datos del ejemplo del [log-rank](/tests/log-rank/) (datos ilustrativos): 24 receptores de un trasplante hepático por hepatocarcinoma, tiempo desde el trasplante hasta la recurrencia o la muerte en meses, con 11 eventos y 13 censuras. Covariable: $x = 1$ si el receptor superaba los criterios de Milán, 0 si los cumplía.
+
+- **Fuera de Milán:** 4, 6, 9, 11, 14, 17, 22, 31, 38+, 45+, 52+, 60+.
+- **Dentro de Milán:** 13, 18+, 24+, 28, 33+, 39+, 41, 47+, 50+, 55+, 58+, 59+.
+
+**Paso 1: verosimilitud parcial en $\beta = 0$.** Todos los sujetos pesan igual y cada factor es $1/n_j$. Los tamaños de los conjuntos de riesgo en los 11 eventos son 24, 23, 22, 21, 20, 19, 18, 16, 14, 13 y 9:
+
+$$
+\ell(0) = -\sum_j \log n_j = -31.453 .
+$$
+
+**Paso 2: score e información en $\beta = 0$.** $U(0) = \sum_j (x_{(j)} - n_{1j}/n_j)$, con $n_{1j}/n_j$ la proporción de receptores fuera de Milán en riesgo. Por ejemplo, en $t = 4$ tiene el evento un receptor fuera de Milán con 12 de 24 en riesgo fuera de Milán: contribución $1 - 0.5 = 0.5$; en $t = 13$ lo tiene uno dentro de Milán con 8 de 20: $0 - 0.4 = -0.4$. Sumando los 11 eventos (es la tabla del log-rank vista desde el grupo fuera de Milán):
+
+$$
+U(0) = O_{\text{F}} - E_{\text{F}} = 8 - 4.521 = 3.479, \qquad I(0) = V = 2.637 .
+$$
+
+**Paso 3: test de score.** $S = 3.479^2/2.637 = 4.589$, $p = 0.032$: exactamente el log-rank.
+
+**Paso 4: estimación.** Un paso de Newton desde 0 da $\beta_1 = U(0)/I(0) = 1.319$. Iterando hasta la convergencia:
+
+$$
+\hat\beta = 1.353, \qquad \text{ET}(\hat\beta) = 0.680, \qquad \ell(\hat\beta) = -29.176 .
+$$
+
+**Paso 5: Wald y RV.**
+
+$$
+z = \frac{1.353}{0.680} = 1.991, \quad W = z^2 = 3.96, \quad p = 0.046; \qquad
+G^2 = 2\,(-29.176 + 31.453) = 4.56, \quad p = 0.033 .
+$$
+
+Los tres tests coinciden en la conclusión con valores algo distintos (score 4.59, RV 4.56, Wald 3.96), como es habitual con pocos eventos y un efecto grande.
+
+**Paso 6: HR.** $\widehat{\text{HR}} = e^{1.353} = 3.87$, IC 95 % $\exp(1.353 \pm 1.96 \times 0.680) = [1.02,\ 14.66]$. En cada momento, el riesgo instantáneo de recurrencia o muerte de los receptores fuera de Milán es casi cuatro veces el de los receptores dentro de Milán, con una incertidumbre enorme (desde prácticamente el mismo riesgo hasta casi 15 veces más).
+
+**Paso 7: proporcionalidad y discriminación.** El test de Grambsch-Therneau (transformación de Kaplan-Meier) da $\chi^2_1 = 1.62$, $p = 0.20$. Los residuos escalados descienden algo con el tiempo, coherentes con un efecto concentrado en los dos primeros años, pero con 11 eventos el test tiene muy poca potencia y no permite afirmar ni descartar la falta de proporcionalidad. El C de Harrell es 0.691.
+
+**Paso 8: modelo ajustado por AFP.** Añadiendo $\log_{10}$ de la AFP previa al trasplante, el HR de superar los criterios de Milán baja a 2.24 (IC 95 % 0.48 a 10.48; $p = 0.31$) y el de la AFP es 2.26 por cada aumento de 10 veces (IC 95 % 0.71 a 7.25; $p = 0.17$). La RV global del modelo con dos covariables es $G^2 = 6.46$ con 2 gl ($p = 0.040$) y el C sube a 0.745. Los tests de proporcionalidad no detectan problemas (Milán $p = 0.43$; AFP $p = 0.66$). El descenso del HR de Milán se explica porque las dos covariables van juntas (la correlación entre el grupo y $\log_{10}$ AFP es 0.62): el modelo reparte el efecto entre ellas. Con 11 eventos para 2 coeficientes (5.5 eventos por variable), ninguna de las dos estimaciones es estable.
+
+<DistribucionNula titulo="Test de razón de verosimilitudes: χ² con 1 gl" dist="chi2" gl={1} observado={4.56} pie="G² = 2 × (−29.176 + 31.453) = 4.56 supera el valor crítico 3.84; p = 0.033. El test de score (4.59) y el de Wald (3.96) caerían también en la región de rechazo." />
+
+## Código
+
+<Codigo titulo="Cox: estimación, tres tests, proporcionalidad y concordancia">
+<Fragment slot="python">
+
+```python
+# pip install lifelines pandas numpy
+import numpy as np
+import pandas as pd
+from lifelines import CoxPHFitter
+from lifelines.statistics import proportional_hazard_test, logrank_test
+
+df = pd.DataFrame({
+    "meses":  [4, 6, 9, 11, 14, 17, 22, 31, 38, 45, 52, 60,
+               13, 18, 24, 28, 33, 39, 41, 47, 50, 55, 58, 59],
+    "evento": [1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0,
+               1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0],
+    "fuera_milan": [1] * 12 + [0] * 12,                 # 1 = fuera de los criterios de Milán
+    "afp": [410, 35, 1250, 160, 48, 620, 95, 22, 280, 15, 130, 60,   # ng/mL antes del trasplante
+            12, 45, 6, 85, 4, 160, 9, 22, 7, 38, 5, 14],
+})
+df["log10_afp"] = np.log10(df["afp"])
+
+cox = CoxPHFitter()   # empates por Efron (aquí no hay empates)
+cox.fit(df[["meses", "evento", "fuera_milan"]], duration_col="meses", event_col="evento")
+cox.print_summary(decimals=3)
+# fuera_milan: coef 1.353, exp(coef) 3.870, se 0.680, IC 1.021-14.665, z 1.991, p 0.046
+print(round(cox.log_likelihood_, 3))                       # -29.176
+print(round(cox.log_likelihood_ratio_test().test_statistic, 3))  # 4.555 (RV)
+print(round(cox.concordance_index_, 3))                    # 0.691 (C de Harrell)
+
+# El test de score coincide con el log-rank
+f = df["fuera_milan"] == 1
+lr = logrank_test(df.meses[f], df.meses[~f], df.evento[f], df.evento[~f])
+print(round(lr.test_statistic, 3))                         # 4.589
+
+# Proporcionalidad: residuos de Schoenfeld escalados (Grambsch-Therneau)
+ph = proportional_hazard_test(cox, df[["meses", "evento", "fuera_milan"]], time_transform="km")
+print(ph.summary.round(3))                                  # fuera_milan: 1.621, p 0.203
+# cox.check_assumptions(df[["meses", "evento", "fuera_milan"]], show_plots=True)
+
+# Modelo ajustado por log10(AFP)
+cox2 = CoxPHFitter().fit(df[["meses", "evento", "fuera_milan", "log10_afp"]], "meses", "evento")
+print(cox2.summary[["exp(coef)", "exp(coef) lower 95%", "exp(coef) upper 95%", "p"]].round(3))
+# fuera_milan 2.237 (0.477-10.481) p 0.307 | log10_afp 2.262 (0.706-7.247) p 0.170
+print(round(cox2.concordance_index_, 3))                   # 0.745
+
+# Covariables dependientes del tiempo: lifelines.CoxTimeVaryingFitter con datos (inicio, fin]
+# Estratificación: CoxPHFitter().fit(..., strata=["centro"])
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages("survival")
+library(survival)
+
+datos <- data.frame(
+  meses  = c(4, 6, 9, 11, 14, 17, 22, 31, 38, 45, 52, 60,
+             13, 18, 24, 28, 33, 39, 41, 47, 50, 55, 58, 59),
+  evento = c(1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0,
+             1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0),
+  fuera_milan = rep(1:0, each = 12),
+  afp    = c(410, 35, 1250, 160, 48, 620, 95, 22, 280, 15, 130, 60,
+             12, 45, 6, 85, 4, 160, 9, 22, 7, 38, 5, 14))
+
+m1 <- coxph(Surv(meses, evento) ~ fuera_milan, data = datos)   # ties = "efron" por defecto
+summary(m1)
+# exp(coef) 3.87 (1.02-14.66); Wald = 3.96, Likelihood ratio = 4.56, Score (logrank) = 4.59
+# Concordance = 0.691
+
+# Proporcionalidad (Grambsch-Therneau) y gráfico de beta(t)
+zph <- cox.zph(m1, transform = "km")
+zph            # p aprox. 0.2: sin evidencia clara de falta de proporcionalidad
+plot(zph)      # residuos escalados + beta con suavizado
+
+m2 <- coxph(Surv(meses, evento) ~ fuera_milan + log10(afp), data = datos)
+summary(m2)    # fuera_milan HR 2.24; log10(afp) HR 2.26 por cada aumento de 10 veces
+
+# Estratificación y covariables dependientes del tiempo
+# coxph(Surv(meses, evento) ~ fuera_milan + strata(centro), data = ...)
+# coxph(Surv(inicio, fin, evento) ~ fuera_milan + tacrolimus_actual, data = datos_largos)
+# coxph(Surv(meses, evento) ~ fuera_milan + tt(fuera_milan), tt = function(x, t, ...) x * log(t), data = datos)
+
+# Riesgos competitivos (Fine-Gray): cmprsk::crr() o survival::finegray() + coxph()
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Se ajustó un modelo de riesgos proporcionales de Cox (empates por Efron) con el cumplimiento de los criterios de Milán como covariable. Superar los criterios de Milán se asoció a un mayor riesgo de recurrencia o muerte, HR = 3.87, IC 95 % [1.02, 14.66], test de razón de verosimilitudes χ²(1) = 4.56, p = .033 (11 eventos en 24 receptores). Ajustando por log₁₀ de la AFP previa al trasplante, el HR fue 2.24, IC 95 % [0.48, 10.48]. El supuesto de riesgos proporcionales se valoró con residuos de Schoenfeld escalados (test de Grambsch-Therneau, p = .20) y gráficos log(−log), sin desviaciones claras, aunque la potencia de estas comprobaciones es baja con tan pocos eventos.
+
+No omitas: número de eventos (además del de sujetos), método para empates, cómo se comprobó la proporcionalidad y qué se hizo si falló, forma funcional de las covariables continuas, variables de ajuste y su justificación, y si el HR es ajustado o no. En modelos pronósticos, sigue TRIPOD: discriminación (C) y calibración. CONSORT pide el tamaño del efecto con IC para el desenlace principal.
+
+## Errores frecuentes
+
+1. **No comprobar la proporcionalidad**, o comprobarla solo con un valor p.
+2. **Interpretar el HR como un riesgo relativo acumulado** ("el 30 % menos de muertes") o como una ganancia de tiempo.
+3. **Sesgo de tiempo inmortal** al tratar como basales covariables que ocurren después del origen (respuesta al tratamiento, recibir un trasplante).
+4. **Categorizar covariables continuas** (edad en dos grupos), con pérdida de información y riesgo de confusión residual.
+5. **Demasiadas covariables para el número de eventos**, con sobreajuste y HR exagerados.
+6. **Seleccionar variables por su valor p univariante.**
+7. **Usar Kaplan-Meier y Cox de causa específica para estimar riesgos absolutos** con riesgos competitivos.
+8. **Reportar solo el número de sujetos**: la información está en los eventos.
+9. **Comparar HR ajustados y no ajustados como si uno sesgara al otro**, olvidando la no colapsabilidad.
+
+## Variantes, extensiones y estado del arte
+
+- **Covariables dependientes del tiempo y análisis por landmark** para exposiciones que cambian.
+- **Modelos de fragilidad** (efectos aleatorios) para conglomerados y eventos recurrentes; **Andersen-Gill** y **PWP** para recurrencias.
+- **Riesgos competitivos y modelos multiestado**: Cox de causa específica, Fine y Gray, modelos multiestado (Putter, Fiocco y Geskus, 2007).
+- **Modelos paramétricos flexibles** de Royston y Parmar (2002), con el riesgo basal modelado por splines, que permiten efectos dependientes del tiempo y predicciones suaves.
+- **Regresión penalizada** (lasso para Cox, Tibshirani, 1997; ridge; elastic net con `glmnet`) para muchas covariables, y **Firth** para pocos eventos.
+- **Aprendizaje automático para supervivencia**: bosques aleatorios de supervivencia (Ishwaran et al., 2008), boosting y redes neuronales como DeepSurv (Katzman et al., 2018), evaluados con el C de Uno, la puntuación de Brier integrada y la calibración.
+- **Inferencia causal**: curvas de supervivencia estandarizadas (fórmula g), ponderación por probabilidad inversa de tratamiento y modelos estructurales marginales, que sustituyen al HR condicional por contrastes de riesgo absoluto.
+
+## Uso en la literatura
+
+El modelo de Cox es la herramienta multivariable dominante en investigación clínica y epidemiológica con desenlaces de tiempo, y casi todos los ensayos de oncología y cardiología reportan su HR como medida de efecto principal. Revisiones metodológicas han señalado de forma reiterada que una parte importante de los artículos no informa de cómo se comprobó la proporcionalidad, y desde la década de 2010 crece el número de ensayos con indicios de riesgos no proporcionales (especialmente en inmunoterapia), lo que ha impulsado el uso del RMST como medida complementaria. Las guías CONSORT (ensayos), STROBE (observacionales) y TRIPOD (modelos pronósticos) piden medidas de efecto con IC y detalles del modelo, y la guía ICH E9(R1) obliga a definir el estimando, lo que ha reabierto la discusión sobre si el HR es el resumen adecuado.
+
+## Referencias
+
+- Andersen, P. K., y Gill, R. D. (1982). Cox's regression model for counting processes: A large sample study. *The Annals of Statistics, 10*(4), 1100–1120.
+- Austin, P. C., Lee, D. S., y Fine, J. P. (2016). Introduction to the analysis of survival data in the presence of competing risks. *Circulation, 133*(6), 601–609.
+- Breslow, N. (1974). Covariance analysis of censored survival data. *Biometrics, 30*(1), 89–99.
+- Cox, D. R. (1972). Regression models and life-tables. *Journal of the Royal Statistical Society: Series B, 34*(2), 187–220.
+- Cox, D. R. (1975). Partial likelihood. *Biometrika, 62*(2), 269–276.
+- Efron, B. (1977). The efficiency of Cox's likelihood function for censored data. *Journal of the American Statistical Association, 72*(359), 557–565.
+- Fine, J. P., y Gray, R. J. (1999). A proportional hazards model for the subdistribution of a competing risk. *Journal of the American Statistical Association, 94*(446), 496–509.
+- Grambsch, P. M., y Therneau, T. M. (1994). Proportional hazards tests and diagnostics based on weighted residuals. *Biometrika, 81*(3), 515–526.
+- Harrell, F. E., Califf, R. M., Pryor, D. B., Lee, K. L., y Rosati, R. A. (1982). Evaluating the yield of medical tests. *JAMA, 247*(18), 2543–2546.
+- Heinze, G., y Schemper, M. (2001). A solution to the problem of monotone likelihood in Cox regression. *Biometrics, 57*(1), 114–119.
+- Hernán, M. A. (2010). The hazards of hazard ratios. *Epidemiology, 21*(1), 13–15.
+- Hsieh, F. Y., y Lavori, P. W. (2000). Sample-size calculations for the Cox proportional hazards regression model with nonbinary covariates. *Controlled Clinical Trials, 21*(6), 552–560.
+- Ishwaran, H., Kogalur, U. B., Blackstone, E. H., y Lauer, M. S. (2008). Random survival forests. *The Annals of Applied Statistics, 2*(3), 841–860.
+- Katzman, J. L., Shaham, U., Cloninger, A., Bates, J., Jiang, T., y Kluger, Y. (2018). DeepSurv: Personalized treatment recommender system using a Cox proportional hazards deep neural network. *BMC Medical Research Methodology, 18*, 24.
+- Lin, D. Y., y Wei, L. J. (1989). The robust inference for the Cox proportional hazards model. *Journal of the American Statistical Association, 84*(408), 1074–1078.
+- Peduzzi, P., Concato, J., Feinstein, A. R., y Holford, T. R. (1995). Importance of events per independent variable in proportional hazards regression analysis. II. Accuracy and precision of regression estimates. *Journal of Clinical Epidemiology, 48*(12), 1503–1510.
+- Putter, H., Fiocco, M., y Geskus, R. B. (2007). Tutorial in biostatistics: Competing risks and multi-state models. *Statistics in Medicine, 26*(11), 2389–2430.
+- Riley, R. D., Ensor, J., Snell, K. I. E., et al. (2020). Calculating the sample size required for developing a clinical prediction model. *BMJ, 368*, m441.
+- Royston, P., y Parmar, M. K. B. (2002). Flexible parametric proportional-hazards and proportional-odds models for censored survival data, with application to prognostic modelling and estimation of treatment effects. *Statistics in Medicine, 21*(15), 2175–2197.
+- Schoenfeld, D. (1982). Partial residuals for the proportional hazards regression model. *Biometrika, 69*(1), 239–241.
+- Schoenfeld, D. A. (1983). Sample-size formula for the proportional-hazards regression model. *Biometrics, 39*(2), 499–503.
+- Stensrud, M. J., y Hernán, M. A. (2020). Why test for proportional hazards? *JAMA, 323*(14), 1401–1402.
+- Therneau, T. M., y Grambsch, P. M. (2000). *Modeling survival data: Extending the Cox model*. Springer.
+- Therneau, T. M., Grambsch, P. M., y Fleming, T. R. (1990). Martingale-based residuals for survival models. *Biometrika, 77*(1), 147–160.
+- Tibshirani, R. (1997). The lasso method for variable selection in the Cox model. *Statistics in Medicine, 16*(4), 385–395.
+- Uno, H., Cai, T., Pencina, M. J., D'Agostino, R. B., y Wei, L. J. (2011). On the C-statistics for evaluating overall adequacy of risk prediction procedures with censored survival data. *Statistics in Medicine, 30*(10), 1105–1117.
+- Vittinghoff, E., y McCulloch, C. E. (2007). Relaxing the rule of ten events per variable in logistic and Cox regression. *American Journal of Epidemiology, 165*(6), 710–718.

@@ -1,0 +1,313 @@
+---
+titulo: "La crisis de replicación"
+corto: "Crisis de replicación"
+seccion: decisiones
+orden: 70
+resumen: "Por qué una parte importante de los hallazgos publicados no se replica: la aritmética de Ioannidis, la flexibilidad analítica, el p-hacking, el HARKing, el sesgo de publicación, la baja potencia y la maldición del ganador; el debate sobre el valor p (ASA 2016, 2019, la propuesta de 0.005) y los remedios que funcionan."
+---
+import Nota from "../../components/Nota.astro";
+import Codigo from "../../components/Codigo.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Potencia from "../../components/graficas/Potencia.astro";
+
+## Qué se entiende por crisis de replicación
+
+Un resultado se **replica** cuando un estudio nuevo, con datos nuevos y el mismo diseño, obtiene un resultado compatible. Desde comienzos de la década de 2010, varios proyectos sistemáticos de replicación mostraron que en algunas disciplinas una fracción grande de los hallazgos publicados no supera esa prueba, y que los efectos que sí se replican suelen ser bastante menores que los originales.
+
+<Nota tipo="definicion">
+Conviene distinguir tres conceptos. **Reproducibilidad**: obtener los mismos números con los mismos datos y el mismo código. **Replicabilidad**: obtener un resultado compatible con datos nuevos y el mismo diseño. **Robustez** (en este contexto): obtener la misma conclusión con análisis distintos pero razonables de los mismos datos. Los tres pueden fallar por separado.
+</Nota>
+
+Los resultados más citados:
+
+- **Psicología.** El Open Science Collaboration (2015) replicó 100 estudios publicados en 2008 en tres revistas de psicología. El 97 % de los originales había obtenido resultados significativos; en las replicaciones, el 36 %. El tamaño del efecto medio, expresado como correlación, bajó de 0.403 a 0.197: la mitad.
+- **Economía experimental.** Camerer et al. (2016) replicaron 18 experimentos de laboratorio publicados en dos revistas de economía; 11 (61 %) obtuvieron un efecto significativo en la misma dirección.
+- **Ciencias sociales en *Nature* y *Science*.** Camerer et al. (2018) replicaron 21 experimentos publicados entre 2010 y 2015; 13 (62 %) se replicaron, con efectos de en torno a la mitad de los originales.
+- **Biomedicina preclínica.** Begley y Ellis (2012) informaron de que un equipo de la empresa Amgen solo pudo confirmar 6 de 53 estudios "emblemáticos" de oncología preclínica.
+
+Estas cifras no significan que el resto de los estudios fuesen falsos, ni que la ciencia no funcione. Una replicación fallida puede deberse a diferencias de población, de procedimiento o simplemente al azar. Pero el patrón conjunto (efectos que menguan, tasas de replicación muy por debajo de la potencia que se declaraba) es demasiado sistemático para atribuirlo solo al azar.
+
+## La aritmética de Ioannidis
+
+Ioannidis (2005) planteó el problema como una cuestión de [valores predictivos](/conceptos/sensibilidad-especificidad/). Supóngase que, de las hipótesis que un campo pone a prueba, la razón entre verdaderas y falsas es $R$. Con nivel de significación α y [potencia](/conceptos/potencia/) $1 - \beta$, la probabilidad de que un resultado significativo corresponda a una hipótesis verdadera (valor predictivo positivo, VPP) es
+
+$$
+\text{VPP} = \frac{(1 - \beta)\,R}{(1 - \beta)\,R + \alpha} = \frac{(1 - \beta)\,R}{R - \beta R + \alpha}.
+$$
+
+Es el mismo cálculo que el VPP de una prueba diagnóstica: α hace el papel de $1 - $ especificidad, la potencia el de la sensibilidad y $R/(1 + R)$ el de la prevalencia.
+
+<div className="tabla-desplazable">
+
+| Razón previa $R$ (verdaderas : falsas) | Potencia 0.80 | Potencia 0.50 | Potencia 0.20 |
+|---|---|---|---|
+| 1 : 1 | 0.94 | 0.91 | 0.80 |
+| 1 : 4 | 0.80 | 0.71 | 0.50 |
+| 1 : 10 | 0.62 | 0.50 | 0.29 |
+| 1 : 100 | 0.14 | 0.09 | 0.04 |
+
+</div>
+
+<Barras titulo="Probabilidad de que un resultado significativo sea verdadero (α = 0.05)" categorias={["R = 1:1", "R = 1:4", "R = 1:10", "R = 1:100"]} series={[{ nombre: "Potencia 0.80", valores: [0.941, 0.8, 0.615, 0.138] }, { nombre: "Potencia 0.20", valores: [0.8, 0.5, 0.286, 0.038] }]} etiquetaX="Razón previa entre hipótesis verdaderas y falsas" etiquetaY="VPP" pie="En un campo exploratorio, donde se prueba una hipótesis verdadera por cada diez falsas, y con potencia del 20 %, más de dos tercios de los resultados significativos son falsos positivos, sin que nadie haya hecho nada incorrecto." />
+
+Ioannidis añadió un parámetro de sesgo $u$: la proporción de análisis que, sin serlo, acaban presentándose como hallazgos por flexibilidad analítica o reporte selectivo. Con $R = 1/4$, potencia 0.80 y $u = 0.2$, el VPP baja de 0.80 a 0.47. De ahí sus corolarios: un hallazgo es menos probablemente cierto cuanto más pequeños son los estudios, más pequeños los efectos, más relaciones se prueban sin selección previa, más flexibles son los diseños y análisis, mayores los intereses en juego y más "caliente" el campo.
+
+<Nota tipo="cuidado">
+La fórmula no permite calcular el VPP de un campo concreto sin conocer $R$, que no es observable. Su valor es mostrar que el nivel de significación por sí solo no dice cuántos resultados significativos son verdaderos: eso depende también de la potencia y de la plausibilidad previa de las hipótesis.
+</Nota>
+
+## Grados de libertad del investigador
+
+Simmons, Nelson y Simonsohn (2011) mostraron cómo decisiones analíticas aparentemente inocuas, tomadas después de ver los datos, convierten un α nominal del 5 % en una tasa real de falsos positivos muy superior. Los llamaron **grados de libertad del investigador**. Simularon cuatro, con datos sin ningún efecto real:
+
+<div className="tabla-desplazable">
+
+| Situación | Tasa de falsos positivos con $p \lt 0.05$ |
+|---|---|
+| A. Dos variables dependientes correlacionadas ($r = 0.5$); se reporta una o su promedio | 9.5 % |
+| B. Analizar con 20 observaciones por grupo y, si no sale, añadir 10 más | 7.7 % |
+| C. Controlar por sexo o incluir la interacción con el sexo | 11.7 % |
+| D. Tres condiciones; se reportan las tres o se elimina una | 12.6 % |
+| A y B combinadas | 14.4 % |
+| A, B y C combinadas | 30.9 % |
+| A, B, C y D combinadas | 60.7 % |
+
+</div>
+
+<Barras titulo="Tasa de falsos positivos según los grados de libertad del investigador (Simmons et al., 2011)" categorias={["Ninguno", "A", "B", "C", "D", "A+B", "A+B+C", "A+B+C+D"]} series={[{ nombre: "Tasa de falsos positivos", valores: [0.05, 0.095, 0.077, 0.117, 0.126, 0.144, 0.309, 0.607] }]} etiquetaY="Proporción de resultados significativos con H₀ cierta" pie="Cada decisión por separado infla poco la tasa. Combinadas, más de la mitad de los estudios sin efecto real producen un resultado significativo. Ninguna de las decisiones es fraudulenta; todas son defendibles en un artículo." />
+
+Para demostrar el punto, los autores "probaron" con datos reales que escuchar la canción *When I'm Sixty-Four* hacía a los participantes un año y medio más jóvenes, explotando estos grados de libertad y reportándolos como era habitual.
+
+<Nota tipo="idea">
+El problema no exige mala fe. Gelman y Loken (2013) subrayaron que basta con que el análisis **habría sido distinto** con otros datos: elegir la variable o el subgrupo "evidente" a la vista de los resultados ya invalida el valor p, aunque solo se haga un análisis. Es el [jardín de los senderos que se bifurcan](/conceptos/comparaciones-multiples/).
+</Nota>
+
+## Prácticas que inflan los falsos positivos
+
+### p-hacking
+
+Se llama **p-hacking** a probar análisis hasta que alguno da $p \lt 0.05$ y reportar ese: cambiar covariables, excluir atípicos, transformar variables, combinar o separar grupos, elegir entre tests. John, Loewenstein y Prelec (2012) encuestaron a unos 2000 psicólogos académicos y encontraron que una proporción sustancial admitía haber usado alguna de estas prácticas cuestionables, por ejemplo no reportar todas las variables dependientes o decidir si recoger más datos después de mirar los resultados.
+
+Una forma particularmente común es la **parada opcional**: mirar los datos a medida que llegan y parar cuando el resultado es significativo. Con H₀ cierta, mirar tras cada bloque de 10 sujetos por grupo hasta un máximo de 100 produce una tasa de falsos positivos del 19 % en simulación, cuatro veces la nominal. Con infinitas miradas, la probabilidad de cruzar alguna vez el umbral tiende a 1 (Armitage, McPherson y Rowe, 1969). Los diseños secuenciales legítimos (con funciones de gasto de α, como O'Brien-Fleming o Pocock) permiten mirar los datos varias veces, pero ajustan los umbrales y se planifican de antemano.
+
+### HARKing
+
+Kerr (1998) llamó **HARKing** (*hypothesizing after the results are known*) a presentar una hipótesis formulada después de ver los datos como si se hubiera planteado antes. Convierte un hallazgo exploratorio, que solo sugiere, en uno aparentemente confirmatorio. El valor p de una hipótesis sugerida por los mismos datos con que se contrasta no tiene su significado nominal.
+
+### Sesgo de publicación
+
+Los resultados significativos se publican con más probabilidad que los nulos, y los investigadores lo anticipan: muchos estudios nulos ni siquiera se redactan. Sterling (1959) ya observó que la gran mayoría de los artículos de psicología que usaban tests de significación reportaban resultados significativos. Rosenthal (1979) llamó a este fenómeno el **problema del cajón** (*file drawer*). Franco, Malhotra y Simonovits (2014), con un registro completo de experimentos financiados en ciencias sociales, mostraron que los estudios con resultados nulos tenían mucha menos probabilidad de escribirse y publicarse.
+
+El sesgo de publicación actúa como un filtro: aunque cada estudio fuese impecable, la literatura publicada sobrerrepresenta los falsos positivos y los efectos sobrestimados. En metaanálisis se detecta con gráficos de embudo y con el [test de Egger](/tests/egger/), aunque ninguna de esas herramientas es concluyente.
+
+### Potencia baja
+
+Button et al. (2013) estimaron, a partir de metaanálisis de neurociencia, una potencia mediana de alrededor del 21 %. La potencia baja tiene tres consecuencias: se detectan pocos efectos reales, el VPP de los resultados significativos baja (ver la tabla de Ioannidis) y los efectos que sí resultan significativos están sistemáticamente exagerados.
+
+<Potencia titulo="Potencia de la t de dos muestras según el tamaño por grupo" tipo="t2" efectos={[0.2, 0.3, 0.5, 0.8]} alfa={0.05} nMax={200} pie="Con un efecto d = 0.3 (por ejemplo, 3 mL/min/1.73 m² de diferencia en el filtrado glomerular entre dos pautas de inmunosupresión, con DE de 10), hacen falta unos 175 pacientes por grupo para alcanzar el 80 % de potencia. Con 20 por grupo, la potencia es del 15 %." />
+
+### La maldición del ganador
+
+Cuando la potencia es baja, solo las estimaciones que por azar salieron grandes superan el umbral de significación. Si se publica solo lo significativo, el efecto publicado está **inflado**. Es la maldición del ganador (Ioannidis, 2008).
+
+Una simulación lo cuantifica. Con un efecto verdadero $d = 0.3$ y 20 participantes por grupo, la potencia es de 0.15. Entre las réplicas que dan un resultado significativo en la dirección correcta, la $d$ estimada media es 0.82: **2.7 veces** el efecto real. Gelman y Carlin (2014) llamaron a esta razón **error de tipo M** (de magnitud). Además, el 1.3 % de los resultados significativos tiene el signo equivocado (**error de tipo S**); con potencias aún menores, esta proporción crece rápidamente.
+
+<Nota tipo="cuidado">
+La maldición del ganador implica que los cálculos de potencia para una replicación no deben basarse en el efecto del estudio original publicado, que probablemente está sobrestimado. Una replicación "con la misma $n$" que el original tiene casi siempre menos potencia de la que parece.
+</Nota>
+
+## El debate sobre el valor p
+
+### La declaración de la ASA (2016)
+
+En 2016, la American Statistical Association publicó por primera vez una declaración sobre una cuestión de práctica estadística (Wasserstein y Lazar, 2016). Sus seis principios:
+
+1. Los valores p pueden indicar cuán incompatibles son los datos con un modelo estadístico especificado.
+2. Los valores p no miden la probabilidad de que la hipótesis estudiada sea cierta, ni la probabilidad de que los datos se hayan producido solo por azar.
+3. Las conclusiones científicas y las decisiones de negocio o de política no deberían basarse solo en si un valor p supera un umbral concreto.
+4. La inferencia correcta requiere informar de todo y con transparencia.
+5. Un valor p, o la significación estadística, no mide el tamaño de un efecto ni la importancia de un resultado.
+6. Por sí solo, un valor p no proporciona una buena medida de la evidencia respecto a un modelo o hipótesis.
+
+Ver [el valor p](/conceptos/valor-p/) para el desarrollo de cada punto.
+
+### "Moving to a world beyond p < 0.05" (2019)
+
+En 2019, *The American Statistician* publicó un número especial con 43 artículos sobre inferencia más allá del umbral de significación. El editorial (Wasserstein, Schirm y Lazar, 2019) fue más lejos que la declaración de 2016: recomendó dejar de usar la expresión "estadísticamente significativo" y no dicotomizar los valores p, y resumió sus consejos en el acrónimo ATOM: *Accept uncertainty, be Thoughtful, Open, and Modest* (aceptar la incertidumbre y ser reflexivo, abierto y modesto). El mismo año, Amrhein, Greenland y McShane (2019) publicaron en *Nature* un comentario, firmado por más de 800 investigadores, que pedía retirar el concepto de significación estadística.
+
+El editorial de 2019 no era una declaración oficial de la ASA, y un grupo de trabajo convocado después por la presidencia de la asociación publicó en 2021 una declaración que defendía el uso adecuado de los valores p y la significación (Benjamini et al., 2021). El debate sigue abierto.
+
+### La propuesta de 0.005 y "Justify your alpha"
+
+Benjamin et al. (2018), un grupo de 72 autores, propusieron bajar el umbral por defecto para declarar **nuevos descubrimientos** de 0.05 a 0.005, y llamar "sugerentes" a los resultados entre 0.005 y 0.05. Sus argumentos eran dos: un valor p de 0.05 corresponde a factores de Bayes de solo 2.5 a 3.4 frente a la nula con priors razonables, y, con potencias y probabilidades previas realistas, la tasa de falsos positivos entre los resultados significativos con 0.05 es inaceptablemente alta.
+
+Lakens et al. (2018) respondieron con "Justify your alpha": en lugar de sustituir un umbral arbitrario por otro, cada investigador debería elegir y justificar α antes de recoger los datos, considerando el coste relativo de los errores de tipo I y II, la potencia alcanzable y la probabilidad previa de la hipótesis. Un umbral de 0.005 aplicado de forma universal multiplicaría los tamaños muestrales necesarios (aproximadamente un 70 % más de sujetos para la misma potencia en un test bilateral) sin corregir el p-hacking, que se adaptaría al nuevo umbral.
+
+<Nota tipo="literatura">
+En la práctica, las tres posiciones conviven. La genómica usa desde hace años umbrales mucho más estrictos ($5 \times 10^{-8}$ en estudios de asociación de genoma completo) y la física de partículas exige 5 sigmas para anunciar un descubrimiento. Muchas revistas biomédicas siguen usando 0.05, pero piden tamaños del efecto con IC y valores p exactos. Las guías de reporte (ver [cómo reportar](/conceptos/como-reportar/)) han convergido en no presentar resultados solo como "significativos" o "no significativos".
+</Nota>
+
+## Remedios
+
+Ningún remedio por sí solo resuelve el problema, porque sus causas son varias. Los que tienen más evidencia o más adopción:
+
+### Preregistro
+
+Registrar públicamente, antes de recoger o analizar los datos, las hipótesis, el diseño, el tamaño muestral, las variables y el plan de análisis (Nosek et al., 2018). No prohíbe los análisis exploratorios; los **separa** de los confirmatorios y hace visibles las desviaciones del plan. En ensayos clínicos, el registro prospectivo es obligatorio desde mediados de la década de 2000. Kaplan e Irvin (2015) observaron que, en grandes ensayos financiados por el NHLBI estadounidense, el 57 % (17 de 30) de los publicados antes de 2000 mostraban un beneficio significativo en el criterio principal, frente al 8 % (2 de 25) después de que el registro previo de criterios de valoración en ClinicalTrials.gov se hiciera obligatorio.
+
+### Registered Reports
+
+En un **Registered Report** (Chambers, 2013), la revista revisa la introducción, los métodos y el plan de análisis **antes** de que se recojan los datos. Si el protocolo se acepta, el artículo se publica sea cual sea el resultado. Elimina a la vez el sesgo de publicación y el incentivo para el p-hacking. Scheel, Schijen y Lakens (2021) compararon artículos de psicología estándar con Registered Reports: el 96 % de los primeros apoyaba su primera hipótesis, frente al 44 % de los segundos.
+
+### Análisis de potencia y estudios más grandes
+
+Planificar el tamaño muestral para un efecto mínimo de interés, no para el efecto publicado (ver [potencia](/conceptos/potencia/)). Cuando no se puede alcanzar la potencia necesaria, los consorcios multicéntricos y los proyectos *Many Labs* agrupan muestras de muchos laboratorios.
+
+### Estimación con intervalos de confianza
+
+Reportar el [tamaño del efecto](/conceptos/tamano-efecto/) con su [intervalo de confianza](/conceptos/intervalos-confianza/) desplaza la atención de "¿hay efecto?" a "¿cuánto, y con qué precisión?" (Cumming, 2014). Un IC ancho muestra a simple vista que un estudio es poco informativo, sea cual sea su valor p. Los [tests de equivalencia](/tests/tost/) permiten además concluir que un efecto es despreciable, algo que un resultado no significativo no permite.
+
+### Ciencia abierta
+
+Compartir datos, código y materiales permite verificar la reproducibilidad y hace posibles los reanálisis. Las directrices TOP (Nosek et al., 2015) clasifican las políticas de las revistas en niveles de transparencia.
+
+### Análisis multiverso y curva de especificaciones
+
+Si las decisiones analíticas razonables son muchas, se pueden hacer **todas** y mostrar la distribución de resultados. El **análisis multiverso** (Steegen et al., 2016) cruza todas las opciones defendibles de preprocesamiento y análisis; la **curva de especificaciones** (Simonsohn, Simmons y Nelson, 2020) ordena las estimaciones de todas las especificaciones y contrasta si el conjunto es compatible con un efecto nulo. El proyecto *Many analysts, one data set* (Silberzahn et al., 2018) mostró la magnitud del problema: 29 equipos analizaron los mismos datos sobre si los árbitros de fútbol mostraban más tarjetas rojas a jugadores de piel más oscura; las odds ratio estimadas fueron de 0.89 a 2.93, y 20 equipos obtuvieron un efecto significativo y 9 no.
+
+### La curva p
+
+Simonsohn, Nelson y Simmons (2014) propusieron examinar la **distribución de los valores p significativos** de un conjunto de estudios. Si no hay efecto, los valores p se distribuyen de forma uniforme, y los significativos son igual de frecuentes en cada tramo entre 0 y 0.05. Si hay un efecto real, se acumulan cerca de 0: la curva es decreciente (asimétrica a la derecha). Si hay p-hacking sin efecto real, se acumulan justo por debajo de 0.05. La curva p permite así distinguir conjuntos de estudios con valor probatorio de conjuntos que reflejan sobre todo selección.
+
+<Barras titulo="Distribución esperada de los valores p significativos (curva p)" categorias={["0–0.01", "0.01–0.02", "0.02–0.03", "0.03–0.04", "0.04–0.05"]} series={[{ nombre: "Sin efecto real", valores: [0.2, 0.2, 0.2, 0.2, 0.2] }, { nombre: "Efecto real, potencia 33 %", valores: [0.441, 0.195, 0.145, 0.118, 0.101] }, { nombre: "Efecto real, potencia 80 %", valores: [0.737, 0.117, 0.067, 0.046, 0.034] }]} etiquetaX="Intervalo del valor p" etiquetaY="Proporción de los valores p significativos" pie="Cálculo teórico para un test z bilateral. Sin efecto, la curva es plana. Con efecto real, decrece, y más cuanto mayor es la potencia. Un exceso de valores entre 0.04 y 0.05 respecto a lo que predice cualquiera de estos escenarios sugiere p-hacking." />
+
+<Nota tipo="avanzado">
+La curva p tiene supuestos y limitaciones: requiere seleccionar con cuidado un solo valor p por estudio (el de la hipótesis principal), es sensible a valores p mal calculados y no estima bien la magnitud del efecto cuando los estudios son heterogéneos. Para corregir el sesgo de publicación en metaanálisis existen otros métodos (PET-PEESE, modelos de selección, la curva z), ninguno libre de supuestos.
+</Nota>
+
+## Código
+
+<Codigo titulo="Ioannidis, maldición del ganador, parada opcional y curva p">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy statsmodels
+import numpy as np
+from scipy import stats, optimize
+from statsmodels.stats.power import TTestIndPower
+
+# VPP de Ioannidis
+alfa = 0.05
+for R in [1, 0.25, 0.1, 0.01]:
+    print(R, [round(p * R / (R - (1 - p) * R + alfa), 3) for p in (0.8, 0.5, 0.2)])
+# 1 [0.941 0.909 0.8] / 0.25 [0.8 0.714 0.5] / 0.1 [0.615 0.5 0.286] / 0.01 [0.138 0.091 0.038]
+
+# Con sesgo u
+def vpp_u(R, pot, u, a=0.05):
+    b = 1 - pot
+    return ((1 - b) * R + u * b * R) / (R + a - b * R + u - u * a + u * b * R)
+print(round(vpp_u(0.25, 0.8, 0.2), 2))       # 0.47
+
+# Maldición del ganador: d = 0.3, n = 20 por grupo
+pot = TTestIndPower().power(0.3, 20, 0.05)
+print(round(pot, 2))                          # 0.15
+rng = np.random.default_rng(5)
+R_, n = 50_000, 20
+A = rng.normal(0.3, 1, (R_, n)); B = rng.normal(0, 1, (R_, n))
+t, p = stats.ttest_ind(A, B, axis=1)
+d = (A.mean(1) - B.mean(1)) / np.sqrt((A.var(1, ddof=1) + B.var(1, ddof=1)) / 2)
+sig_pos = (p < 0.05) & (t > 0)
+print(round(d[sig_pos].mean(), 2), round(d[sig_pos].mean() / 0.3, 1))   # 0.82 2.7
+print(round(((p < 0.05) & (t < 0)).sum() / (p < 0.05).sum(), 3))       # error tipo S: 0.013
+print(round(TTestIndPower().solve_power(0.3, power=0.8, alpha=0.05)))   # 175 por grupo
+
+# Parada opcional: mirar cada 10 por grupo hasta 100 (H0 cierta)
+rng = np.random.default_rng(6)
+R_ = 20_000
+A = rng.normal(size=(R_, 100)); B = rng.normal(size=(R_, 100))
+alguna = np.zeros(R_, bool)
+for m in range(10, 101, 10):
+    alguna |= stats.ttest_ind(A[:, :m], B[:, :m], axis=1).pvalue < 0.05
+print(alguna.mean())                          # ~0.19
+
+# Curva p teórica para un test z bilateral con potencia dada
+cortes = np.array([0, 0.01, 0.02, 0.03, 0.04, 0.05])
+for objetivo in (0.33, 0.80):
+    ncp = optimize.brentq(lambda m: stats.norm.sf(1.959964 - m) + stats.norm.cdf(-1.959964 - m) - objetivo, 0, 6)
+    prob = lambda c: 0.0 if c == 0 else (stats.norm.sf(stats.norm.isf(c / 2) - ncp)
+                                          + stats.norm.cdf(-stats.norm.isf(c / 2) - ncp))
+    acum = np.array([prob(c) for c in cortes])
+    print(objetivo, np.round(np.diff(acum) / acum[-1], 3))
+# 0.33 [0.441 0.195 0.145 0.118 0.101] / 0.8 [0.737 0.117 0.067 0.046 0.034]
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# VPP de Ioannidis
+vpp <- function(R, pot, alfa = 0.05) pot * R / (R - (1 - pot) * R + alfa)
+outer(c(1, 0.25, 0.1, 0.01), c(0.8, 0.5, 0.2), vpp)
+
+# Potencia y tamaño muestral (base R)
+power.t.test(n = 20, delta = 0.3, sd = 1)$power        # 0.15
+power.t.test(power = 0.8, delta = 0.3, sd = 1)$n       # ~175 por grupo
+
+# Maldición del ganador
+set.seed(5)
+sim <- replicate(20000, {
+  a <- rnorm(20, 0.3); b <- rnorm(20)
+  c(p = t.test(a, b, var.equal = TRUE)$p.value,
+    d = (mean(a) - mean(b)) / sqrt((var(a) + var(b)) / 2))
+})
+sig <- sim["p", ] < 0.05 & sim["d", ] > 0
+mean(sim["d", sig])                                    # ~0.8
+
+# Parada opcional
+set.seed(6)
+mean(replicate(5000, {
+  a <- rnorm(100); b <- rnorm(100)
+  any(sapply(seq(10, 100, 10), function(m) t.test(a[1:m], b[1:m])$p.value < 0.05))
+}))                                                    # ~0.19
+
+# Curva p: paquete o aplicación web de Simonsohn et al. (p-curve.com)
+# Análisis multiverso: paquetes 'multiverse' o 'specr'
+```
+
+</Fragment>
+</Codigo>
+
+## Referencias
+
+- Amrhein, V., Greenland, S. y McShane, B. (2019). Scientists rise up against statistical significance. *Nature*, 567, 305–307.
+- Armitage, P., McPherson, C. K. y Rowe, B. C. (1969). Repeated significance tests on accumulating data. *Journal of the Royal Statistical Society, Series A*, 132(2), 235–244.
+- Begley, C. G. y Ellis, L. M. (2012). Raise standards for preclinical cancer research. *Nature*, 483, 531–533.
+- Benjamin, D. J., Berger, J. O., Johannesson, M., et al. (2018). Redefine statistical significance. *Nature Human Behaviour*, 2, 6–10.
+- Benjamini, Y., De Veaux, R. D., Efron, B., et al. (2021). ASA President's Task Force Statement on Statistical Significance and Replicability. *The Annals of Applied Statistics*, 15(3), 1084–1085.
+- Button, K. S., Ioannidis, J. P. A., Mokrysz, C., et al. (2013). Power failure: Why small sample size undermines the reliability of neuroscience. *Nature Reviews Neuroscience*, 14, 365–376.
+- Camerer, C. F., Dreber, A., Forsell, E., et al. (2016). Evaluating replicability of laboratory experiments in economics. *Science*, 351(6280), 1433–1436.
+- Camerer, C. F., Dreber, A., Holzmeister, F., et al. (2018). Evaluating the replicability of social science experiments in *Nature* and *Science* between 2010 and 2015. *Nature Human Behaviour*, 2, 637–644.
+- Chambers, C. D. (2013). Registered Reports: A new publishing initiative at *Cortex*. *Cortex*, 49(3), 609–610.
+- Cumming, G. (2014). The new statistics: Why and how. *Psychological Science*, 25(1), 7–29.
+- Franco, A., Malhotra, N. y Simonovits, G. (2014). Publication bias in the social sciences: Unlocking the file drawer. *Science*, 345(6203), 1502–1505.
+- Gelman, A. y Carlin, J. (2014). Beyond power calculations: Assessing Type S (sign) and Type M (magnitude) errors. *Perspectives on Psychological Science*, 9(6), 641–651.
+- Gelman, A. y Loken, E. (2013). The garden of forking paths: Why multiple comparisons can be a problem, even when there is no "fishing expedition" or "p-hacking" and the research hypothesis was posited ahead of time. Manuscrito, Departamento de Estadística, Columbia University.
+- Ioannidis, J. P. A. (2005). Why most published research findings are false. *PLoS Medicine*, 2(8), e124.
+- Ioannidis, J. P. A. (2008). Why most discovered true associations are inflated. *Epidemiology*, 19(5), 640–648.
+- John, L. K., Loewenstein, G. y Prelec, D. (2012). Measuring the prevalence of questionable research practices with incentives for truth telling. *Psychological Science*, 23(5), 524–532.
+- Kaplan, R. M. e Irvin, V. L. (2015). Likelihood of null effects of large NHLBI clinical trials has increased over time. *PLoS ONE*, 10(8), e0132382.
+- Kerr, N. L. (1998). HARKing: Hypothesizing after the results are known. *Personality and Social Psychology Review*, 2(3), 196–217.
+- Lakens, D., Adolfi, F. G., Albers, C. J., et al. (2018). Justify your alpha. *Nature Human Behaviour*, 2, 168–171.
+- Nosek, B. A., Alter, G., Banks, G. C., et al. (2015). Promoting an open research culture. *Science*, 348(6242), 1422–1425.
+- Nosek, B. A., Ebersole, C. R., DeHaven, A. C. y Mellor, D. T. (2018). The preregistration revolution. *Proceedings of the National Academy of Sciences*, 115(11), 2600–2606.
+- Open Science Collaboration (2015). Estimating the reproducibility of psychological science. *Science*, 349(6251), aac4716.
+- Rosenthal, R. (1979). The file drawer problem and tolerance for null results. *Psychological Bulletin*, 86(3), 638–641.
+- Scheel, A. M., Schijen, M. R. M. J. y Lakens, D. (2021). An excess of positive results: Comparing the standard psychology literature with Registered Reports. *Advances in Methods and Practices in Psychological Science*, 4(2).
+- Silberzahn, R., Uhlmann, E. L., Martin, D. P., et al. (2018). Many analysts, one data set: Making transparent how variations in analytic choices affect results. *Advances in Methods and Practices in Psychological Science*, 1(3), 337–356.
+- Simmons, J. P., Nelson, L. D. y Simonsohn, U. (2011). False-positive psychology: Undisclosed flexibility in data collection and analysis allows presenting anything as significant. *Psychological Science*, 22(11), 1359–1366.
+- Simonsohn, U., Nelson, L. D. y Simmons, J. P. (2014). P-curve: A key to the file-drawer. *Journal of Experimental Psychology: General*, 143(2), 534–547.
+- Simonsohn, U., Simmons, J. P. y Nelson, L. D. (2020). Specification curve analysis. *Nature Human Behaviour*, 4, 1208–1214.
+- Steegen, S., Tuerlinckx, F., Gelman, A. y Vanpaemel, W. (2016). Increasing transparency through a multiverse analysis. *Perspectives on Psychological Science*, 11(5), 702–712.
+- Sterling, T. D. (1959). Publication decisions and their possible effects on inferences drawn from tests of significance—or vice versa. *Journal of the American Statistical Association*, 54(285), 30–34.
+- Wasserstein, R. L. y Lazar, N. A. (2016). The ASA statement on p-values: Context, process, and purpose. *The American Statistician*, 70(2), 129–133.
+- Wasserstein, R. L., Schirm, A. L. y Lazar, N. A. (2019). Moving to a world beyond "p < 0.05". *The American Statistician*, 73(sup1), 1–19.

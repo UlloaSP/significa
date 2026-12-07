@@ -1,0 +1,415 @@
+---
+titulo: "Test de Cochran-Mantel-Haenszel para tablas 2 × 2 estratificadas"
+corto: "Cochran-Mantel-Haenszel"
+alias: ["CMH test", "Mantel-Haenszel test", "odds ratio de Mantel-Haenszel", "test de Breslow-Day", "test de Tarone"]
+familia: categoricos
+orden: 100
+tipo: no paramétrico
+anio: 1959
+autores: "William G. Cochran (1954); Nathan Mantel y William Haenszel (1959); homogeneidad de N. E. Breslow y N. E. Day (1980) y R. E. Tarone (1985); varianza de Robins, Breslow y Greenland (1986)"
+pregunta: "¿Hay asociación entre una exposición binaria y un desenlace binario después de controlar por una variable de estratificación, y cuál es la odds ratio común?"
+resumen: "Combina K tablas 2 × 2 (una por estrato) para contrastar la asociación condicional y estimar una odds ratio común ajustada por la variable de estratificación. Controla la confusión sin modelar, funciona con muchos estratos pequeños y se acompaña de un test de homogeneidad de las OR (Breslow-Day o Tarone)."
+respuesta: "Binaria (desenlace)"
+escala: [binaria]
+predictor: "Binario (exposición o tratamiento), con una variable categórica de estratificación (K estratos)"
+diseno: "Tablas 2 × 2 independientes por estrato: ensayos multicéntricos, estudios de casos y controles estratificados, cohortes con estratos de edad o sexo, metaanálisis de tablas 2 × 2"
+uso: 4
+usoNota: "Clásico en epidemiología y ensayos multicéntricos; la OR de Mantel-Haenszel es uno de los métodos estándar de metaanálisis de efectos fijos (RevMan, Cochrane) y la base de los análisis estratificados en estudios de casos y controles."
+requisitos:
+  - texto: "Observaciones independientes y estratos independientes entre sí"
+    critico: true
+    comprobar: "Por diseño: cada unidad pertenece a un único estrato y aparece una sola vez."
+    siFalla: "Regresión logística condicional (pares emparejados) o modelos mixtos/GEE con conglomerados."
+  - texto: "Exposición y desenlace binarios; estratificación categórica definida de antemano"
+    critico: true
+    comprobar: "Estratos fijados antes del análisis, con un criterio sustantivo (centro, edad, sexo, gravedad)."
+    siFalla: "Generalización de CMH para r × c × K; regresión logística con la covariable continua si la estratificación se obtuvo categorizándola."
+  - texto: "Asociación homogénea entre estratos (OR común) para interpretar la OR de Mantel-Haenszel"
+    critico: false
+    comprobar: "Test de Breslow-Day o de Tarone, forest plot de las OR por estrato, I²; recordar que tienen poca potencia con pocos estratos."
+    siFalla: "Informar de las OR por estrato (modificación del efecto); modelo logístico con interacción; metaanálisis de efectos aleatorios."
+  - texto: "Tamaño suficiente para la aproximación χ² del test CMH (criterio de Mantel-Fleiss)"
+    critico: true
+    comprobar: "La suma de las esperadas de la celda a debe distar al menos 5 de sus límites mínimo y máximo posibles sumados sobre los estratos."
+    siFalla: "Test exacto condicional para la OR común (mantelhaen.test con exact = TRUE)."
+  - texto: "Variable de estratificación que es confusora y no mediadora ni colisionadora"
+    critico: true
+    comprobar: "Razonamiento causal previo (diagrama causal): la variable debe influir en la exposición y el desenlace, y no ser consecuencia de la exposición."
+    siFalla: "No estratificar por mediadores ni colisionadores; si se quiere el efecto total, usar la asociación sin ajustar por ellos."
+efecto: "OR común de Mantel-Haenszel con IC de Robins-Breslow-Greenland; RR y diferencia de riesgos de Mantel-Haenszel; OR por estrato"
+alternativas: ["chi-cuadrado-independencia", "regresion-logistica", "fisher-exacto", "heterogeneidad-q", "gee"]
+graficas: ["Forest", "Barras", "Mosaico", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Mosaico from "../../components/graficas/Mosaico.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+## Qué pregunta responde
+
+El test de Cochran-Mantel-Haenszel (CMH) responde a una pregunta que la [χ² de una tabla 2 × 2](/tests/chi-cuadrado-independencia/) no puede responder: ¿hay asociación entre una exposición y un desenlace **dentro** de los niveles de una tercera variable? Junto al test, el método da un estimador de la **odds ratio común** a todos los estratos, ajustada por esa variable.
+
+Es la herramienta clásica para controlar la **confusión** sin recurrir a un modelo de regresión. Un confusor es una variable que influye a la vez en la exposición y en el desenlace, y que por eso puede crear, ocultar o invertir una asociación. Los usos típicos son:
+
+- **Ensayos multicéntricos:** comparar tratamientos estratificando por centro, para no mezclar centros con tasas basales distintas.
+- **Estudios de casos y controles:** estimar la OR de una exposición estratificando por edad, sexo u otros factores de emparejamiento por frecuencia.
+- **Cohortes:** comparar riesgos entre expuestos y no expuestos dentro de estratos de edad.
+- **Metaanálisis:** combinar tablas 2 × 2 de varios estudios; la OR de Mantel-Haenszel es uno de los estimadores de efectos fijos estándar.
+- **Auditoría de sesgos:** el caso de las admisiones de posgrado en Berkeley (Bickel, Hammel y O'Connell, 1975) es el ejemplo clásico de cómo la asociación global entre sexo y admisión cambia al estratificar por departamento. En medicina, un ejemplo clásico es la comparación de cirugía abierta y nefrolitotomía percutánea en cálculos renales, estratificada por el tamaño del cálculo (Charig et al., 1986; Julious y Mullee, 1994).
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto (datos ilustrativos): 480 injertos hepáticos preservados con perfusión normotérmica ex situ (200) o con almacenamiento en frío (280), según presentaron o no disfunción precoz del injerto (EAD). La variable de estratificación es el tipo de donante: muerte encefálica o asistolia. La perfusión se usó sobre todo con injertos de asistolia, que tienen más riesgo de EAD, y eso confunde la comparación sin estratificar.
+
+<Galeria>
+
+<Forest titulo="Odds ratio de EAD (perfusión frente a frío)" filas={[{ etiqueta: "Muerte encefálica", est: 0.67, li: 0.31, ls: 1.45, peso: 8.50 }, { etiqueta: "Asistolia", est: 0.64, li: 0.31, ls: 1.33, peso: 8.71 }, { etiqueta: "Mantel-Haenszel (ajustada)", est: 0.66, li: 0.39, ls: 1.12, resumen: true }, { etiqueta: "Cruda (sin estratificar)", est: 1.11, li: 0.73, ls: 1.69 }]} referencia={1} log etiquetaX="Odds ratio con IC 95 %" pie="Cada fila es una OR con su IC 95 % en escala logarítmica, donde las OR por debajo y por encima de 1 son simétricas; por debajo de 1, la perfusión se asocia con menos EAD. El tamaño de cada cuadrado es proporcional al peso del estrato. Las dos OR por estrato son casi iguales (asociación homogénea), y la OR cruda queda al otro lado de 1: es la paradoja de Simpson." />
+
+<Barras titulo="Proporción de EAD por preservación, dentro de cada tipo de donante y en total" categorias={["Muerte encefálica", "Asistolia", "Total"]} series={[{ nombre: "Perfusión normotérmica", valores: [0.150, 0.300, 0.255] }, { nombre: "Almacenamiento en frío", valores: [0.208, 0.400, 0.236] }]} etiquetaY="Proporción con EAD" pie="Dentro de cada tipo de donante, la perfusión tiene menos EAD; en el total, algo más. Esa inversión es la señal de que una tercera variable confunde la comparación cruda." />
+
+<Barras titulo="Tipo de donante según la preservación" modo="apiladas100" categorias={["Perfusión normotérmica", "Almacenamiento en frío"]} series={[{ nombre: "Muerte encefálica", valores: [60, 240] }, { nombre: "Asistolia", valores: [140, 40] }]} pie="Barras apiladas al 100 %: el 70 % de los injertos perfundidos procede de asistolia, frente al 14 % de los conservados en frío. Los grupos no son comparables, y eso explica la paradoja." />
+
+<Mosaico titulo="Preservación según el tipo de donante" filas={["Perfusión normotérmica", "Almacenamiento en frío"]} columnas={["Muerte encefálica", "Asistolia"]} tabla={[[60, 140], [240, 40]]} residuos pie="El color indica el signo y la magnitud de los residuos de Pearson. Muestra la asociación entre la exposición (preservación) y el posible confusor (tipo de donante), que es una de las condiciones para que haya confusión." />
+
+<DistribucionNula titulo="Distribución χ² con 1 gl bajo H₀ (CMH)" dist="chi2" gl={1} observado={2.42} etiquetaX="χ² de CMH" pie="Distribución del estadístico si no hubiera asociación entre preservación y EAD dentro de ningún tipo de donante. El valor observado (2.42) no alcanza el crítico (3.84); p = 0.120." />
+
+</Galeria>
+
+## Origen e historia
+
+Cochran (1954), en su artículo sobre cómo reforzar los tests χ² habituales, propuso combinar varias tablas 2 × 2 sumando las diferencias entre observados y esperados de cada una en lugar de sumar sus χ². Mantel y Haenszel (1959), en un artículo del *Journal of the National Cancer Institute* sobre el análisis de estudios retrospectivos de enfermedad, dieron la forma condicional del test (con varianza hipergeométrica) y un estimador de la OR común sencillo y robusto. Aquel artículo es uno de los más citados de la historia de la epidemiología.
+
+El estimador de Mantel-Haenszel no tenía un error típico satisfactorio hasta que Robins, Breslow y Greenland (1986) dieron una varianza válida tanto con pocos estratos grandes como con muchos estratos pequeños. Breslow y Day (1980), en su manual de la IARC para estudios de casos y controles, propusieron el test de homogeneidad de las OR que lleva su nombre, y Tarone (1985) le añadió una corrección que lo hace asintóticamente correcto. Mantel (1963) extendió el método a tendencias en exposiciones ordenadas, y Landis, Heyman y Koch (1978) a tablas $r \times c \times K$.
+
+## Intuición
+
+Si la asociación entre exposición y desenlace se analiza con todos los datos juntos, cualquier diferencia entre estratos en la distribución de la exposición y en el riesgo basal se mezcla con el efecto de la exposición. La solución de CMH es comparar solo dentro de cada estrato, donde el confusor es constante, y después **sumar la evidencia** de todos los estratos.
+
+En cada tabla, la celda $a_k$ (expuestos con desenlace) tiene, condicionando en los márgenes, una distribución hipergeométrica con media $E_k$ y varianza $V_k$ conocidas bajo $H_0$. Si la exposición aumenta el riesgo en todos los estratos, cada $a_k$ tenderá a superar su $E_k$, y la suma $\sum (a_k - E_k)$ acumulará la evidencia. Si el efecto va en direcciones opuestas en distintos estratos, las desviaciones se cancelan: el test está diseñado para detectar una asociación **consistente** en dirección.
+
+## Hipótesis
+
+Sea $\theta_k$ la OR en el estrato $k$.
+
+**Test CMH (asociación condicional):**
+
+$$
+H_0:\ \theta_1 = \dots = \theta_K = 1 \qquad\text{frente a}\qquad H_1:\ \theta_k \neq 1 \text{ de forma consistente (típicamente, } \theta_1 = \dots = \theta_K = \theta \neq 1).
+$$
+
+El test tiene máxima potencia cuando la OR es común y distinta de 1, y poca si las OR van en direcciones opuestas.
+
+**Test de homogeneidad (Breslow-Day, Tarone):**
+
+$$
+H_0:\ \theta_1 = \theta_2 = \dots = \theta_K \qquad\text{frente a}\qquad H_1:\ \text{alguna } \theta_k \text{ difiere}.
+$$
+
+## Estadístico de contraste
+
+### Notación por estrato
+
+<div className="tabla-desplazable">
+
+| Estrato $k$ | Desenlace sí | Desenlace no | Total |
+|---|---|---|---|
+| Expuesto | $a_k$ | $b_k$ | $n_{1k}$ |
+| No expuesto | $c_k$ | $d_k$ | $n_{2k}$ |
+| Total | $m_{1k}$ | $m_{2k}$ | $n_k$ |
+
+</div>
+
+### Estadístico CMH
+
+Bajo $H_0$ y condicionando en los márgenes de cada tabla:
+
+$$
+E_k = \frac{n_{1k}\,m_{1k}}{n_k}, \qquad V_k = \frac{n_{1k}\,n_{2k}\,m_{1k}\,m_{2k}}{n_k^2\,(n_k - 1)}.
+$$
+
+$$
+\chi^2_{\text{CMH}} = \frac{\left(\sum_k a_k - \sum_k E_k\right)^2}{\sum_k V_k} \ \dot\sim\ \chi^2_1.
+$$
+
+Con corrección por continuidad (la que aplica `mantelhaen.test` en R por defecto), el numerador es $\left(\lvert\sum a_k - \sum E_k\rvert - 0.5\right)^2$. Observa que se suman las desviaciones **antes** de elevarlas al cuadrado: así se acumula la evidencia en una dirección común, y el test tiene siempre 1 gl, sea cual sea $K$.
+
+### Odds ratio común de Mantel-Haenszel
+
+$$
+\hat\theta_{MH} = \frac{\sum_k a_k d_k / n_k}{\sum_k b_k c_k / n_k}.
+$$
+
+Es una media ponderada de las OR de cada estrato, con pesos $b_k c_k/n_k$. No requiere iterar y sigue siendo consistente con muchos estratos de pocos individuos (incluso pares emparejados), situación en la que el estimador de máxima verosimilitud incondicional está sesgado.
+
+### IC de Robins-Breslow-Greenland
+
+Con $P_k = (a_k + d_k)/n_k$, $Q_k = (b_k + c_k)/n_k$, $R_k = a_k d_k/n_k$, $S_k = b_k c_k/n_k$, $R = \sum R_k$ y $S = \sum S_k$:
+
+$$
+\widehat{\operatorname{Var}}(\ln\hat\theta_{MH}) = \frac{\sum P_k R_k}{2R^2} + \frac{\sum (P_k S_k + Q_k R_k)}{2RS} + \frac{\sum Q_k S_k}{2S^2}.
+$$
+
+El IC al 95 % es $\exp\!\big(\ln\hat\theta_{MH} \pm 1.96\sqrt{\widehat{\operatorname{Var}}}\big)$.
+
+### Otras medidas comunes
+
+El riesgo relativo y la diferencia de riesgos de Mantel-Haenszel (Greenland y Robins, 1985) siguen la misma lógica, con pesos $c_k n_{1k}/n_k$ (RR) y $n_{1k} n_{2k}/n_k$ (diferencia de riesgos).
+
+### Homogeneidad: Breslow-Day y Tarone
+
+Para cada estrato se calcula la frecuencia esperada $\tilde a_k$ de la celda $a$ que, con los márgenes observados, daría exactamente la OR común $\hat\theta_{MH}$ (resolviendo una ecuación cuadrática), y su varianza $\tilde V_k$. El estadístico de Breslow-Day es
+
+$$
+X^2_{BD} = \sum_k \frac{(a_k - \tilde a_k)^2}{\tilde V_k} \ \dot\sim\ \chi^2_{K-1}.
+$$
+
+Tarone (1985) mostró que, al usar el estimador de Mantel-Haenszel en lugar del de máxima verosimilitud, el estadístico no es exactamente χ² y propuso restar un término de corrección:
+
+$$
+X^2_{T} = X^2_{BD} - \frac{\left(\sum_k a_k - \sum_k \tilde a_k\right)^2}{\sum_k \tilde V_k}.
+$$
+
+En la práctica, la corrección suele ser pequeña.
+
+### Exacto
+
+Condicionando en todos los márgenes, $\sum a_k$ sigue una convolución de hipergeométricas (no centrales bajo la alternativa). El test exacto condicional y el IC exacto de la OR común (Gart, 1970) se obtienen con `mantelhaen.test(..., exact = TRUE)`.
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** Las observaciones deben ser independientes dentro y entre estratos. Los pares emparejados se tratan como estratos de tamaño 2 y entonces el CMH coincide con [McNemar](/tests/mcnemar/), pero las mediciones repetidas del mismo individuo en estratos distintos no son admisibles.
+
+**Elección del estrato: confusor, no mediador ni colisionador.** CMH ajusta por lo que se le diga. Ajustar por un mediador (una variable en la cadena causal entre exposición y desenlace) elimina parte del efecto que se quiere medir; ajustar por un colisionador (una consecuencia común de exposición y desenlace) puede crear asociaciones espurias. La decisión es causal y previa a los datos, no estadística.
+
+**Homogeneidad de la OR.** La OR de Mantel-Haenszel es interpretable como "el" efecto cuando la OR es aproximadamente la misma en todos los estratos. Si varía mucho (modificación del efecto o interacción), un único número oculta la heterogeneidad. Aun así, el estimador sigue siendo una media ponderada razonable, y el test CMH sigue siendo válido para $H_0$ de ausencia de asociación en todos los estratos.
+
+**Tamaño: criterio de Mantel-Fleiss.** Mantel y Fleiss (1980) propusieron comprobar que $\sum E_k$ diste al menos 5 de los valores mínimo y máximo que puede alcanzar $\sum a_k$:
+
+$$
+\min\left\{\sum_k E_k - \sum_k \max(0,\ m_{1k} - n_{2k}),\ \sum_k \min(n_{1k}, m_{1k}) - \sum_k E_k\right\} \ge 5.
+$$
+
+Lo notable es que la condición es global: estratos individuales con muy pocas observaciones no son un problema si en conjunto hay información suficiente.
+
+**Muchos estratos pequeños.** El estimador de Mantel-Haenszel y la varianza RGB funcionan bien. El test de Breslow-Day, en cambio, necesita estratos grandes: con estratos pequeños no es fiable.
+
+## Cómo comprobar los supuestos
+
+- **Forest plot de las OR por estrato**: es la herramienta principal para valorar la homogeneidad. Más que el valor p de Breslow-Day, importa si las OR son clínicamente parecidas.
+- **Test de Breslow-Day o Tarone**: útil, pero con poca potencia cuando hay pocos estratos o estratos pequeños; un resultado no significativo no demuestra homogeneidad.
+- **Criterio de Mantel-Fleiss** para el test CMH.
+- **Tablas por estrato**: revisar celdas con ceros, que hacen infinitas o nulas las OR del estrato (aunque el estimador MH las maneja sin problemas siempre que $R$ y $S$ no sean cero).
+- **Diagrama causal** para justificar la variable de estratificación.
+
+## Robustez y qué hacer si fallan
+
+**Heterogeneidad.** Informar de las OR por estrato; en metaanálisis, usar un modelo de efectos aleatorios y cuantificar la heterogeneidad con I² (véase [Heterogeneidad: Q e I²](/tests/heterogeneidad-q/)); en estudios primarios, modelar la interacción en una [regresión logística](/tests/regresion-logistica/).
+
+**Pocas observaciones.** Test exacto condicional y su IC exacto.
+
+**Varios confusores o confusores continuos.** La estratificación cruzada multiplica los estratos y pierde información al categorizar variables continuas. La regresión logística (o condicional, en diseños emparejados) ajusta por varios confusores a la vez; las puntuaciones de propensión con estratificación por quintiles son otra opción, que se analiza de nuevo con CMH.
+
+**Exposición o desenlace con más categorías.** El CMH generalizado (Landis, Heyman y Koch, 1978) tiene tres versiones: asociación general (con $(r-1)(c-1)$ gl), diferencia de puntuaciones medias por fila (con $r - 1$ gl) y correlación (con 1 gl, para ambas ordinales).
+
+## Tamaño del efecto e intervalos
+
+La medida principal es $\hat\theta_{MH}$ con su IC RGB. Conviene acompañarla de:
+
+- las **OR por estrato**, con sus IC, para mostrar la homogeneidad o la falta de ella;
+- la **OR cruda**, para mostrar el efecto del ajuste: la diferencia entre la cruda y la ajustada es una medida informal de la magnitud de la confusión (un cambio de más del 10 % se usa a veces como criterio práctico);
+- medidas en escala de riesgo (RR o diferencia de riesgos de Mantel-Haenszel) cuando el diseño lo permite (no en casos y controles).
+
+## Potencia y tamaño muestral
+
+La potencia depende de la OR común, de la distribución de la exposición y del riesgo basal en cada estrato, y del reparto de sujetos entre estratos. Existen fórmulas aproximadas específicas para el CMH, pero en la práctica es habitual calcular el tamaño para una sola tabla 2 × 2 e inflarlo, o simular. Si los estratos son homogéneos en riesgo y exposición, la estratificación apenas cuesta potencia; si son muy desiguales, el diseño estratificado (por ejemplo, la aleatorización por bloques dentro de centro) protege la eficiencia.
+
+## Ejemplo resuelto
+
+Un programa de trasplante hepático compara la disfunción precoz del injerto (EAD) en injertos preservados con perfusión normotérmica ex situ o con almacenamiento en frío (datos ilustrativos). La elección del método no fue aleatoria: la perfusión se reservó sobre todo para los injertos de donante en asistolia. Se estratifica por tipo de donante:
+
+<div className="tabla-desplazable">
+
+| Estrato | Preservación | EAD | Sin EAD | Total | % EAD |
+|---|---|---|---|---|---|
+| Muerte encefálica | Perfusión | 9 | 51 | 60 | 15.0 |
+| Muerte encefálica | Frío | 50 | 190 | 240 | 20.8 |
+| Asistolia | Perfusión | 42 | 98 | 140 | 30.0 |
+| Asistolia | Frío | 16 | 24 | 40 | 40.0 |
+| Total | Perfusión | 51 | 149 | 200 | 25.5 |
+| Total | Frío | 66 | 214 | 280 | 23.6 |
+
+</div>
+
+### La paradoja de Simpson (Simpson, 1951)
+
+En cada estrato, la perfusión tiene menos EAD (15 % frente a 21 % con donante en muerte encefálica; 30 % frente a 40 % en asistolia). En el total, parece peor (25.5 % frente a 23.6 %). La explicación es la confusión por el tipo de donante: la perfusión se aplicó sobre todo a injertos de asistolia (140 de 200), con más riesgo de EAD, y el frío sobre todo a injertos de muerte encefálica (240 de 280). El tipo de donante influye en la preservación elegida y en el resultado.
+
+**OR por estrato** (perfusión frente a frío, odds de EAD):
+
+- Muerte encefálica: $(9 \times 190)/(51 \times 50) = 1710/2550 = 0.67$, IC 95 % [0.31, 1.45].
+- Asistolia: $(42 \times 24)/(98 \times 16) = 1008/1568 = 0.64$, IC 95 % [0.31, 1.33].
+- Cruda (sin estratificar): $(51 \times 214)/(149 \times 66) = 1.11$, IC 95 % [0.73, 1.69].
+
+### Cálculo de Mantel-Haenszel paso a paso
+
+**Paso 1. Términos del estimador.**
+
+- Muerte encefálica ($n = 300$): $a d/n = 9 \times 190/300 = 5.700$; $b c/n = 51 \times 50/300 = 8.500$.
+- Asistolia ($n = 180$): $a d/n = 42 \times 24/180 = 5.600$; $b c/n = 98 \times 16/180 = 8.711$.
+
+$$
+\hat\theta_{MH} = \frac{5.700 + 5.600}{8.500 + 8.711} = \frac{11.300}{17.211} = 0.657.
+$$
+
+Con la varianza RGB, el IC 95 % es [0.39, 1.12].
+
+**Paso 2. Esperadas y varianzas bajo H₀.**
+
+- Muerte encefálica: $E_1 = 60 \times 59/300 = 11.800$; $V_1 = 60 \times 240 \times 59 \times 241 / (300^2 \times 299) = 7.609$.
+- Asistolia: $E_2 = 140 \times 58/180 = 45.111$; $V_2 = 140 \times 40 \times 58 \times 122/(180^2 \times 179) = 6.832$.
+
+**Paso 3. Estadístico CMH.** $\sum a_k = 9 + 42 = 51$, $\sum E_k = 56.911$, $\sum V_k = 14.441$.
+
+$$
+\chi^2_{\text{CMH}} = \frac{(51 - 56.911)^2}{14.441} = \frac{34.94}{14.441} = 2.42, \qquad p = 0.120.
+$$
+
+Con corrección por continuidad: $(5.911 - 0.5)^2/14.441 = 2.03$, $p = 0.154$.
+
+**Paso 4. Criterio de Mantel-Fleiss.** Límites de $\sum a_k$: mínimo $\max(0, 59 - 240) + \max(0, 58 - 40) = 0 + 18 = 18$; máximo $\min(60, 59) + \min(140, 58) = 59 + 58 = 117$. Distancias: $56.9 - 18 = 38.9$ y $117 - 56.9 = 60.1$, ambas muy por encima de 5.
+
+**Paso 5. Homogeneidad.** Breslow-Day: $X^2 = 0.006$, 1 gl, $p = 0.938$; Tarone: $0.006$, $p = 0.938$. Las OR de los dos estratos (0.67 y 0.64) son casi idénticas, aunque con solo dos estratos el test tendría poca potencia para detectar diferencias.
+
+**Interpretación.** Una vez ajustado por el tipo de donante, la perfusión normotérmica se asocia con menores odds de EAD (OR de Mantel-Haenszel 0.66, IC 95 % [0.39, 1.12]), en dirección contraria a la comparación cruda (OR 1.11). Ni la asociación cruda ni la ajustada son estadísticamente significativas ($\chi^2_{\text{CMH}} = 2.42$, $p = 0.12$), pero el ejemplo muestra cómo la estratificación cambia incluso el sentido de la conclusión. El diseño observacional deja abierta la posibilidad de otros confusores no medidos, como la edad del donante o el tiempo de isquemia.
+
+<Nota tipo="cuidado">
+La paradoja de Simpson no dice cuál de las dos asociaciones es la correcta. Eso depende de la estructura causal (Pearl, 2014). Aquí el tipo de donante existe antes de elegir la preservación e influye en esa elección: es un confusor, y la comparación estratificada es la relevante. Si la variable de estratificación fuera una consecuencia de la preservación, la comparación cruda sería la adecuada.
+</Nota>
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# Requisitos: pip install numpy statsmodels pandas
+import numpy as np
+from statsmodels.stats.contingency_tables import StratifiedTable, Table2x2
+
+# Cada tabla: filas = perfusión, frío; columnas = EAD, sin EAD
+muerte_encefalica = np.array([[9, 51], [50, 190]])
+asistolia = np.array([[42, 98], [16, 24]])
+
+st = StratifiedTable([muerte_encefalica, asistolia])
+print(st.oddsratio_pooled)                   # 0.657
+print(st.oddsratio_pooled_confint())         # (0.386, 1.118)  RGB
+print(st.riskratio_pooled)                   # 0.737
+
+print(st.test_null_odds(correction=False))   # CMH = 2.420, p = 0.120
+print(st.test_null_odds(correction=True))    # 2.028, p = 0.154
+print(st.test_equal_odds(adjust=False))      # Breslow-Day 0.006, p = 0.938
+print(st.test_equal_odds(adjust=True))       # Tarone 0.006, p = 0.938
+print(st.summary())
+
+# OR por estrato y cruda
+for nombre, t in [("muerte encefálica", muerte_encefalica), ("asistolia", asistolia),
+                  ("cruda", muerte_encefalica + asistolia)]:
+    t2 = Table2x2(t)
+    print(nombre, t2.oddsratio, t2.oddsratio_confint())
+# muerte encefálica 0.67 (0.31, 1.45); asistolia 0.64 (0.31, 1.33); cruda 1.11 (0.73, 1.69)
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# Array 2 x 2 x K: [preservación, resultado, estrato]; se rellena por columnas
+ead <- array(c(9, 50, 51, 190,      # muerte encefálica
+               42, 16, 98, 24),     # asistolia
+             dim = c(2, 2, 2),
+             dimnames = list(Pres = c("Perfusion", "Frio"),
+                             Res = c("EAD", "SinEAD"),
+                             Donante = c("ME", "Asistolia")))
+
+mantelhaen.test(ead)                   # con corrección: 2.0275, p = 0.1545
+mantelhaen.test(ead, correct = FALSE)  # 2.4195, p = 0.1198
+# common odds ratio 0.657; IC 95 % 0.386 a 1.118
+mantelhaen.test(ead, exact = TRUE)     # test e IC exactos condicionales
+
+# Homogeneidad
+# install.packages("DescTools")
+library(DescTools)
+BreslowDayTest(ead)                    # 0.006, p = 0.938
+BreslowDayTest(ead, correct = TRUE)    # Tarone: 0.006, p = 0.938
+
+# OR por estrato y cruda
+apply(ead, 3, function(t) (t[1, 1] * t[2, 2]) / (t[1, 2] * t[2, 1]))  # 0.67 0.64
+cruda <- apply(ead, c(1, 2), sum)
+(cruda[1, 1] * cruda[2, 2]) / (cruda[1, 2] * cruda[2, 1])            # 1.11
+
+# Equivalente con regresión logística (OR ajustada por máxima verosimilitud)
+d <- as.data.frame(as.table(ead))
+m <- glm(Res == "EAD" ~ Pres + Donante, family = binomial,
+         weights = Freq, data = d)
+exp(-coef(m)["PresFrio"])              # OR perfusión frente a frío, ajustada
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Tras estratificar por el tipo de donante, la perfusión normotérmica se asoció con menores odds de disfunción precoz del injerto que el almacenamiento en frío, sin alcanzar la significación (OR de Mantel-Haenszel = 0.66, IC 95 % [0.39, 1.12]; $\chi^2_{\text{CMH}}(1) = 2.42$, $p = .12$), en sentido contrario a la comparación sin ajustar (OR cruda = 1.11, IC 95 % [0.73, 1.69]). No hubo evidencia de heterogeneidad entre estratos (Breslow-Day con corrección de Tarone, $\chi^2(1) = 0.01$, $p = .94$; OR de 0.67 con donante en muerte encefálica y 0.64 en asistolia).
+
+No omitas: la variable de estratificación y por qué, las OR por estrato, la OR ajustada con IC y su método (RGB), la OR cruda, el test de homogeneidad y si el CMH lleva corrección por continuidad.
+
+## Errores frecuentes
+
+1. **Sumar las tablas** y analizar la tabla agregada como si la estratificación no existiera.
+2. **Estratificar por mediadores o colisionadores**, o elegir los estratos después de mirar los resultados.
+3. **Concluir homogeneidad porque Breslow-Day no es significativo** con pocos estratos.
+4. **Informar solo de la OR ajustada** cuando las OR por estrato son claramente distintas.
+5. **Interpretar la OR como RR** con desenlaces frecuentes (como aquí, donde la EAD ronda el 25 % y la OR ajustada, 0.66, se aleja más de 1 que el RR de Mantel-Haenszel, 0.74).
+6. **Usar CMH con muchos confusores cruzados**, generando estratos vacíos; la regresión logística es más eficiente.
+7. **Sumar los χ² de cada estrato** en lugar de las desviaciones: eso contrasta otra cosa (asociación en cualquier dirección, con $K$ gl).
+
+## Variantes, extensiones y estado del arte
+
+**CMH generalizado** para $r \times c \times K$ (Landis et al., 1978), con versiones de asociación general, de puntuaciones medias y de correlación ordinal.
+
+**Test de tendencia de Mantel (1963)**: extensión para exposiciones ordenadas en tablas $2 \times k$ estratificadas, el análogo estratificado de [Cochran-Armitage](/tests/cochran-armitage/).
+
+**Metaanálisis.** El método de Mantel-Haenszel es estándar para efectos fijos con OR, RR o diferencia de riesgos (incluido en RevMan y en `meta`/`metafor` de R), y maneja bien estudios con eventos raros. El método de Peto es una alternativa para eventos muy raros con grupos equilibrados.
+
+**Regresión logística.** Ajusta por varios confusores, incluidos los continuos, y modela interacciones; la regresión logística condicional es la generalización para estratos pequeños o emparejados.
+
+**Exactos.** Test exacto condicional para la OR común y test exacto de homogeneidad de Zelen (1971).
+
+**Inferencia causal.** La estandarización (g-fórmula) y la ponderación por probabilidad inversa estiman efectos marginales ajustados en la escala del riesgo, que con OR no colapsables difieren de la OR condicional.
+
+## Uso en la literatura
+
+Es una herramienta estándar en epidemiología (Rothman, Greenland y Lash, 2008), en ensayos multicéntricos (análisis estratificado por centro, a menudo como análisis principal especificado en el protocolo) y en metaanálisis de tablas 2 × 2. Las guías de ensayos clínicos (ICH E9) recomiendan que el análisis principal refleje la estratificación usada en la aleatorización, y el CMH es una forma habitual de hacerlo con desenlaces binarios. En estudios observacionales con varios confusores, la regresión logística lo ha sustituido en gran medida, aunque las tablas estratificadas siguen siendo la forma más transparente de mostrar la confusión.
+
+## Referencias
+
+- Bickel, P. J., Hammel, E. A., y O'Connell, J. W. (1975). Sex bias in graduate admissions: Data from Berkeley. *Science*, 187(4175), 398–404.
+- Breslow, N. E., y Day, N. E. (1980). *Statistical methods in cancer research. Volume I: The analysis of case-control studies* (IARC Scientific Publications n.º 32). International Agency for Research on Cancer.
+- Charig, C. R., Webb, D. R., Payne, S. R., y Wickham, J. E. (1986). Comparison of treatment of renal calculi by open surgery, percutaneous nephrolithotomy, and extracorporeal shockwave lithotripsy. *BMJ*, 292(6524), 879–882.
+- Cochran, W. G. (1954). Some methods for strengthening the common χ² tests. *Biometrics*, 10(4), 417–451.
+- Gart, J. J. (1970). Point and interval estimation of the common odds ratio in the combination of 2 × 2 tables with fixed marginals. *Biometrika*, 57(3), 471–475.
+- Greenland, S., y Robins, J. M. (1985). Estimation of a common effect parameter from sparse follow-up data. *Biometrics*, 41(1), 55–68.
+- Julious, S. A., y Mullee, M. A. (1994). Confounding and Simpson's paradox. *BMJ*, 309(6967), 1480–1481.
+- Landis, J. R., Heyman, E. R., y Koch, G. G. (1978). Average partial association in three-way contingency tables: A review and discussion of alternative tests. *International Statistical Review*, 46(3), 237–254.
+- Mantel, N. (1963). Chi-square tests with one degree of freedom; extensions of the Mantel-Haenszel procedure. *Journal of the American Statistical Association*, 58(303), 690–700.
+- Mantel, N., y Fleiss, J. L. (1980). Minimum expected cell size requirements for the Mantel-Haenszel one-degree-of-freedom chi-square test and a related rapid procedure. *American Journal of Epidemiology*, 112(1), 129–134.
+- Mantel, N., y Haenszel, W. (1959). Statistical aspects of the analysis of data from retrospective studies of disease. *Journal of the National Cancer Institute*, 22(4), 719–748.
+- Pearl, J. (2014). Comment: Understanding Simpson's paradox. *The American Statistician*, 68(1), 8–13.
+- Robins, J., Breslow, N., y Greenland, S. (1986). Estimators of the Mantel-Haenszel variance consistent in both sparse data and large-strata limiting models. *Biometrics*, 42(2), 311–323.
+- Rothman, K. J., Greenland, S., y Lash, T. L. (2008). *Modern epidemiology* (3.ª ed.). Lippincott Williams & Wilkins.
+- Simpson, E. H. (1951). The interpretation of interaction in contingency tables. *Journal of the Royal Statistical Society: Series B*, 13(2), 238–241.
+- Tarone, R. E. (1985). On heterogeneity tests based on efficient scores. *Biometrika*, 72(1), 91–95.
+- Zelen, M. (1971). The analysis of several 2 × 2 contingency tables. *Biometrika*, 58(1), 129–137.

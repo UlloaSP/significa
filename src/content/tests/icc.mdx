@@ -1,0 +1,539 @@
+---
+titulo: "Coeficiente de correlación intraclase (CCI)"
+corto: "Correlación intraclase"
+alias: ["Intraclass correlation coefficient", "ICC", "CCI", "ICC de Shrout y Fleiss", "ICC de McGraw y Wong"]
+familia: concordancia
+orden: 10
+tipo: modelo
+anio: 1979
+autores: "Patrick E. Shrout y Joseph L. Fleiss (1979); sistematización de Kenneth O. McGraw y S. P. Wong (1996); idea original de Ronald A. Fisher (1925)"
+pregunta: "¿Qué proporción de la variabilidad de una medida se debe a diferencias reales entre sujetos y no a evaluadores, ocasiones o error?"
+resumen: "Cociente de componentes de varianza que cuantifica la fiabilidad o la concordancia de mediciones cuantitativas hechas por varios evaluadores u ocasiones. Hay diez formas según el modelo (una o dos vías, aleatorio o mixto), la definición (consistencia o acuerdo absoluto) y la unidad (medida única o promedio), y elegir la correcta es parte del análisis."
+respuesta: "Cuantitativa continua (intervalo o razón), medida por k evaluadores u ocasiones"
+escala: [continua]
+predictor: "Sujeto (fuente de interés) y evaluador u ocasión (fuente de error o de sesgo)"
+diseno: "n sujetos × k evaluadores u ocasiones; idealmente cruzado y equilibrado"
+uso: 4
+usoNota: "Es el índice estándar de fiabilidad test-retest e interevaluador en medicina, fisioterapia, ciencias del deporte y psicología; Shrout y Fleiss (1979) y Koo y Li (2016) están entre las referencias metodológicas más citadas de esos campos."
+requisitos:
+  - texto: "Variable cuantitativa medida en escala de intervalo o razón"
+    critico: true
+    comprobar: "Por la naturaleza de la medida. Con pocas categorías ordinales el modelo de varianzas es una aproximación pobre."
+    siFalla: "Kappa ponderado cuadrático o α de Krippendorff ordinal para escalas ordinales; kappa de Cohen o Fleiss para nominales."
+  - texto: "Elegir el modelo que corresponde al diseño (una vía, dos vías aleatorio, dos vías mixto)"
+    critico: true
+    comprobar: "Por diseño: ¿evalúan todos los sujetos los mismos evaluadores? ¿Interesa generalizar a otros evaluadores?"
+    siFalla: "Un modelo mal elegido cambia el estimando. Recalcula con la forma correcta y repórtala explícitamente."
+  - texto: "Elegir la definición: consistencia o acuerdo absoluto"
+    critico: true
+    comprobar: "Por el uso previsto: si las puntuaciones de distintos evaluadores se intercambian, hace falta acuerdo absoluto."
+    siFalla: "Reporta ICC(A,1); la consistencia ignora el sesgo sistemático entre evaluadores."
+  - texto: "Sujetos independientes entre sí y representativos de la población de uso"
+    critico: true
+    comprobar: "Por diseño: muestreo, ausencia de agrupamiento. Compara la DE entre sujetos con la de la población clínica real."
+    siFalla: "Modelos mixtos con niveles adicionales si hay agrupamiento; si la muestra es más homogénea o más heterogénea que la población de uso, el ICC no es trasladable."
+  - texto: "Evaluaciones independientes (cegadas) entre evaluadores u ocasiones"
+    critico: true
+    comprobar: "Por protocolo: cada evaluador desconoce las puntuaciones de los demás; intervalo test-retest suficiente para olvidar y corto para que el rasgo no cambie."
+    siFalla: "El ICC queda inflado y no se puede corregir a posteriori; rediseña el estudio."
+  - texto: "Efectos aleatorios y errores aproximadamente normales"
+    critico: false
+    comprobar: "QQ de residuos del ANOVA de dos vías y de las medias por sujeto."
+    siFalla: "La estimación puntual se mantiene, pero los IC basados en F pueden fallar: usa IC bootstrap por sujetos, transformación logarítmica o ICC de modelos lineales generalizados mixtos."
+  - texto: "Varianza del error constante en todo el rango (homocedasticidad)"
+    critico: false
+    comprobar: "Gráfico de Bland-Altman entre pares de evaluadores o desviación típica intrasujeto frente a la media del sujeto."
+    siFalla: "Transformación logarítmica si el error es proporcional a la magnitud; reporta la fiabilidad por tramos o usa límites de concordancia en escala de razón."
+  - texto: "Aditividad sujeto × evaluador en el modelo de dos vías (sin interacción)"
+    critico: false
+    comprobar: "Gráfico de perfiles (líneas por evaluador) y test de no aditividad de Tukey."
+    siFalla: "Con una sola medición por celda la interacción no se separa del error; si se sospecha, repite mediciones por evaluador y estima la interacción con un modelo mixto."
+  - texto: "Diseño equilibrado: todos los sujetos medidos por los mismos k evaluadores, sin datos faltantes"
+    critico: false
+    comprobar: "Tabla de recuento sujeto × evaluador."
+    siFalla: "Estima los componentes de varianza por REML con un modelo mixto (lme4, glmmTMB) en vez de con cuadrados medios."
+efecto: "El propio ICC con IC 95 %; error típico de medida (SEM = DE × √(1 − ICC)) y mínimo cambio detectable (MDC₉₅ = 1.96 × √2 × SEM)"
+alternativas: ["bland-altman", "ccc-lin", "kappa", "alfa-cronbach", "pearson", "modelos-mixtos"]
+graficas: ["Interaccion", "Dispersion", "Barras", "BlandAltman", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Interaccion from "../../components/graficas/Interaccion.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import BlandAltman from "../../components/graficas/BlandAltman.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const rad1 = [1370, 1665, 1255, 1715, 1495, 1490];
+export const rad2 = [1605, 1765, 1510, 1840, 1610, 1790];
+export const rad3 = [1445, 1570, 1285, 1665, 1415, 1485];
+export const rad4 = [1445, 1630, 1355, 1745, 1485, 1610];
+export const donantes = ["D1", "D2", "D3", "D4", "D5", "D6"];
+
+## Qué pregunta responde
+
+Una medida sirve para distinguir personas solo si las diferencias que registra entre ellas son mayores que el ruido con que se registra. El coeficiente de correlación intraclase (ICC, por sus siglas en inglés; CCI en parte de la literatura en español) responde a esa pregunta con un número: la proporción de la varianza total de las puntuaciones que corresponde a diferencias verdaderas entre sujetos. El resto se reparte entre las diferencias sistemáticas de los evaluadores (u ocasiones) y el error aleatorio.
+
+Se usa en tres situaciones que comparten la misma estructura de datos, una tabla de $n$ sujetos por $k$ mediciones:
+
+- **Fiabilidad interevaluador.** Tres radiólogos miden el diámetro de un aneurisma en las mismas 40 tomografías; cuatro fisioterapeutas miden con goniómetro la flexión de rodilla de 30 pacientes.
+- **Fiabilidad test-retest.** Un cuestionario de dolor se aplica dos veces con una semana de intervalo; un salto con contramovimiento se registra en dos sesiones en una plataforma de fuerzas.
+- **Fiabilidad intraevaluador.** El mismo ecografista repite la medición del grosor de la íntima-media sin ver la anterior.
+
+En ecología y genética cuantitativa el mismo cociente se llama **repetibilidad** (proporción de la varianza fenotípica atribuible a diferencias entre individuos) y en estudios multicéntricos aparece como la proporción de varianza explicada por el conglomerado, que determina el efecto de diseño.
+
+La pregunta que **no** responde por sí solo es si dos métodos pueden intercambiarse en la práctica clínica: eso exige conocer el tamaño de los desacuerdos en las unidades de la medida, que es lo que da el [análisis de Bland-Altman](/tests/bland-altman/).
+
+## Gráficas habituales
+
+El caso de esta página (datos ilustrativos): cuatro radiólogos miden por separado, con TC con contraste, el volumen hepático total (mL) de seis candidatos a donante vivo, sin conocer las mediciones de los demás. Son 24 mediciones, una por radiólogo y donante; el ejemplo resuelto calcula con ellas las seis formas del ICC.
+
+<Galeria>
+
+<Interaccion titulo="Volumen hepático de cada donante según los cuatro radiólogos" nivelesA={donantes} lineas={[{ nombre: "Radiólogo 1", medias: rad1 }, { nombre: "Radiólogo 2", medias: rad2 }, { nombre: "Radiólogo 3", medias: rad3 }, { nombre: "Radiólogo 4", medias: rad4 }]} etiquetaX="Donante" etiquetaY="Volumen hepático (mL)" pie="Cada línea es un radiólogo; si fueran intercambiables, las cuatro se superpondrían. Aquí suben y bajan casi a la vez (todos ordenan igual a los donantes: consistencia alta), pero la del radiólogo 2 va siempre por encima: mide de media entre 142 y 209 mL más que cada uno de los otros tres. Ese desplazamiento separa el acuerdo absoluto de la consistencia. Líneas que se cruzan indicarían interacción o error aleatorio grande." />
+
+<Dispersion titulo="Radiólogo 2 frente a radiólogo 4" x={rad4} y={rad2} etiquetaX="Radiólogo 4 (mL)" etiquetaY="Radiólogo 2 (mL)" simulado={false} pie="La recta dibujada es la de mínimos cuadrados, no la de identidad. Los dos radiólogos correlacionan r = 0.98, pero la identidad y = x pasaría por (1400, 1400) y (1800, 1800) y los seis puntos quedan por encima de ella: el radiólogo 2 mide de media 142 mL más. Correlación alta con los puntos lejos de la identidad es el patrón típico de buena consistencia y mal acuerdo." />
+
+<Barras titulo="Volumen medido por cada radiólogo en cada donante" categorias={donantes} series={[{ nombre: "Radiólogo 1", valores: rad1 }, { nombre: "Radiólogo 2", valores: rad2 }, { nombre: "Radiólogo 3", valores: rad3 }, { nombre: "Radiólogo 4", valores: rad4 }]} etiquetaY="Volumen hepático (mL)" simulado={false} pie="El radiólogo 2 da el volumen más alto en los seis donantes: es un sesgo sistemático, no ruido. Entre los otros tres el orden cambia de un donante a otro, que es lo esperable con error aleatorio." />
+
+<BlandAltman titulo="Bland-Altman: radiólogo 2 menos radiólogo 4" a={rad2} b={rad4} etiquetaX="Media de los dos radiólogos (mL)" etiquetaY="Radiólogo 2 − radiólogo 4 (mL)" simulado={false} pie="Cada punto es un donante: diferencia entre las dos mediciones frente a su media. La línea central es el sesgo (142 mL) y los límites de concordancia marcan el rango en que caería el 95 % de las diferencias individuales. Un sesgo lejos de cero con límites estrechos es justo lo que el ICC de acuerdo absoluto penaliza y el de consistencia no." />
+
+</Galeria>
+
+## Origen e historia
+
+Ronald A. Fisher introdujo la correlación intraclase en *Statistical Methods for Research Workers* (1925) para medir el parecido entre miembros de una misma familia, donde no hay un orden natural que diga quién es "x" y quién es "y" (dos hermanos son intercambiables). Su solución fue estimar la correlación a partir de las sumas de cuadrados del [análisis de varianza](/tests/anova-una-via/): la proporción de varianza entre familias sobre la varianza total.
+
+En psicometría y medicina el coeficiente se generalizó con los modelos de componentes de varianza. Bartko (1966) lo propuso como medida de fiabilidad, pero la proliferación de fórmulas distintas con el mismo nombre generó confusión. Shrout y Fleiss (1979) la ordenaron en seis formas, ICC(1,1), ICC(2,1), ICC(3,1) y sus versiones promediadas ICC(1,k), ICC(2,k), ICC(3,k), y mostraron con un pequeño conjunto de datos (seis sujetos y cuatro jueces) que las seis pueden ir de 0.17 a 0.91 con las mismas puntuaciones.
+
+McGraw y Wong (1996) separaron dos decisiones que Shrout y Fleiss mezclaban: el **modelo** (qué factores son aleatorios) y la **definición** de concordancia (consistencia o acuerdo absoluto). Resultan diez formas con la notación ICC(1), ICC(C,1), ICC(A,1), ICC(C,k), ICC(A,k), etc., que es la que usan SPSS, el paquete `irr` de R y `pingouin`. Koo y Li (2016) publicaron una guía de selección y una escala de interpretación que hoy se cita casi siempre junto al coeficiente, y Liljequist, Elfving y Skavberg Roaldsen (2019) propusieron reportar varias formas a la vez porque su comparación es diagnóstica en sí misma.
+
+<Nota tipo="historia">
+La "intraclase" se opone a la correlación "interclase" de Pearson. En la de Pearson cada variable tiene su propia media y su propia varianza; en la intraclase todas las mediciones pertenecen a la misma clase de medida y comparten media y varianza. De ahí su capacidad para detectar un sesgo constante entre evaluadores, que la de Pearson ignora.
+</Nota>
+
+## Intuición
+
+Imagina que cada puntuación se descompone en tres partes: el valor verdadero del sujeto, el sesgo propio del evaluador (uno puntúa sistemáticamente alto, otro bajo) y un error aleatorio. Si las personas difieren mucho entre sí y los evaluadores apenas añaden ruido, las puntuaciones de un mismo sujeto se parecen entre ellas mucho más que a las de otros sujetos: el ICC se acerca a 1. Si el ruido es tan grande como las diferencias reales, el ICC ronda 0.5. Si las diferencias entre sujetos desaparecen entre el ruido, el ICC tiende a 0.
+
+El ICC se define como una razón entre varianzas, no como un ajuste a una recta:
+
+$$
+\text{ICC} = \frac{\text{varianza entre sujetos}}{\text{varianza entre sujetos} + \text{varianza que no se quiere}}.
+$$
+
+Todas las formas del ICC comparten el numerador; difieren en qué entra en el denominador. En la versión de **consistencia**, el sesgo constante de cada evaluador no se considera error (se acepta que un juez puntúe dos puntos más alto si ordena igual a los sujetos). En la de **acuerdo absoluto**, ese sesgo sí cuenta como error, porque se exige que las puntuaciones coincidan.
+
+### Por qué la correlación de Pearson no mide acuerdo
+
+La [correlación de Pearson](/tests/pearson/) mide si los puntos caen sobre **alguna** recta, no sobre la recta de identidad $y = x$. Si un evaluador puntúa siempre 10 unidades por encima de otro, $r = 1$; si puntúa el doble, también $r = 1$. En ambos casos el acuerdo es malo. Además, $r$ crece con la amplitud de valores de la muestra: dos instrumentos mediocres darán una correlación alta si se prueban en personas muy diferentes. Bland y Altman (1986) dedicaron buena parte de su artículo a esta confusión, que sigue apareciendo en estudios de validación.
+
+El ICC de acuerdo absoluto penaliza el sesgo y el ICC de consistencia lo ignora; ninguno de los dos es invariante a la amplitud de la muestra, y esa dependencia es su principal limitación (se trata en Robustez).
+
+## Hipótesis
+
+El parámetro de interés es el ICC poblacional $\rho$ de la forma elegida. El contraste clásico es
+
+$$
+H_0:\ \rho = 0 \qquad \text{frente a} \qquad H_1:\ \rho > 0,
+$$
+
+unilateral porque el ICC poblacional definido como razón de varianzas no puede ser negativo. Este contraste casi nunca interesa: cualquier instrumento razonable tiene $\rho > 0$. Lo útil es contrastar contra un mínimo aceptable $\rho_0$ (por ejemplo, 0.75):
+
+$$
+H_0:\ \rho \le \rho_0 \qquad \text{frente a} \qquad H_1:\ \rho > \rho_0 ,
+$$
+
+o, mejor aún, reportar el [intervalo de confianza](/conceptos/intervalos-confianza/) y ver si su límite inferior supera el mínimo exigido.
+
+## Estadístico de contraste
+
+### Los tres modelos
+
+Sea $x_{ij}$ la puntuación del sujeto $i = 1, \dots, n$ dada por el evaluador $j = 1, \dots, k$.
+
+**Una vía, efectos aleatorios.** Cada sujeto es medido por un conjunto distinto de evaluadores (o no se sabe quién midió qué), así que el evaluador no puede separarse del error:
+
+$$
+x_{ij} = \mu + s_i + w_{ij}, \qquad s_i \sim N(0, \sigma_s^2), \quad w_{ij} \sim N(0, \sigma_w^2).
+$$
+
+**Dos vías, efectos aleatorios.** Los mismos $k$ evaluadores miden a todos los sujetos y se consideran una muestra aleatoria de una población de evaluadores posibles (se quiere generalizar a cualquier evaluador entrenado):
+
+$$
+x_{ij} = \mu + s_i + r_j + e_{ij}, \qquad r_j \sim N(0, \sigma_r^2), \quad e_{ij} \sim N(0, \sigma_e^2).
+$$
+
+**Dos vías, mixto.** Los mismos $k$ evaluadores, pero son los únicos de interés (efectos fijos $r_j$ con $\sum_j r_j = 0$). Las conclusiones no se extienden a otros evaluadores.
+
+### Las definiciones poblacionales
+
+Para una medida única (la de un solo evaluador):
+
+$$
+\rho_{(1)} = \frac{\sigma_s^2}{\sigma_s^2 + \sigma_w^2}, \qquad
+\rho_{(A,1)} = \frac{\sigma_s^2}{\sigma_s^2 + \sigma_r^2 + \sigma_e^2}, \qquad
+\rho_{(C,1)} = \frac{\sigma_s^2}{\sigma_s^2 + \sigma_e^2}.
+$$
+
+La versión de **acuerdo absoluto** (A) incluye la varianza de los evaluadores $\sigma_r^2$ en el denominador; la de **consistencia** (C) la excluye. Para el promedio de $k$ evaluadores, el error se divide por $k$; por ejemplo, $\rho_{(C,k)} = \sigma_s^2 / (\sigma_s^2 + \sigma_e^2/k)$. Las formas promediadas solo son pertinentes si en la práctica se va a usar el promedio de $k$ evaluadores; si en la consulta mide una sola persona, la fiabilidad que importa es la de medida única.
+
+### Cuadrados medios
+
+Con el diseño cruzado completo, la tabla de ANOVA de dos vías sin repetición proporciona:
+
+$$
+\text{BMS} = \frac{k \sum_i (\bar{x}_{i\cdot} - \bar{x}_{\cdot\cdot})^2}{n-1}, \qquad
+\text{JMS} = \frac{n \sum_j (\bar{x}_{\cdot j} - \bar{x}_{\cdot\cdot})^2}{k-1},
+$$
+
+$$
+\text{EMS} = \frac{\sum_i \sum_j (x_{ij} - \bar{x}_{i\cdot} - \bar{x}_{\cdot j} + \bar{x}_{\cdot\cdot})^2}{(n-1)(k-1)}, \qquad
+\text{WMS} = \frac{\sum_i \sum_j (x_{ij} - \bar{x}_{i\cdot})^2}{n(k-1)} .
+$$
+
+BMS es el cuadrado medio entre sujetos (*between*), JMS entre jueces, EMS el residual y WMS el intrasujeto que usa el modelo de una vía (agrupa jueces y error). Los nombres son los de Shrout y Fleiss; McGraw y Wong escriben $MS_R$, $MS_C$, $MS_E$ y $MS_W$.
+
+### Las seis fórmulas
+
+Igualando cada cuadrado medio a su esperanza y despejando los componentes se obtienen los estimadores:
+
+$$
+\text{ICC}(1,1) = \frac{\text{BMS} - \text{WMS}}{\text{BMS} + (k-1)\,\text{WMS}}, \qquad
+\text{ICC}(1,k) = \frac{\text{BMS} - \text{WMS}}{\text{BMS}},
+$$
+
+$$
+\text{ICC}(A,1) = \frac{\text{BMS} - \text{EMS}}{\text{BMS} + (k-1)\,\text{EMS} + \frac{k}{n}(\text{JMS} - \text{EMS})}, \qquad
+\text{ICC}(A,k) = \frac{\text{BMS} - \text{EMS}}{\text{BMS} + \frac{\text{JMS} - \text{EMS}}{n}},
+$$
+
+$$
+\text{ICC}(C,1) = \frac{\text{BMS} - \text{EMS}}{\text{BMS} + (k-1)\,\text{EMS}}, \qquad
+\text{ICC}(C,k) = \frac{\text{BMS} - \text{EMS}}{\text{BMS}} .
+$$
+
+En la notación de Shrout y Fleiss, ICC(2,·) corresponde a ICC(A,·) con evaluadores aleatorios e ICC(3,·) a ICC(C,·) con evaluadores fijos. McGraw y Wong mostraron que, para dos vías, el **cálculo** de A y de C no depende de que los evaluadores sean aleatorios o fijos; lo que cambia es la **interpretación** (a qué población de evaluadores se generaliza). ICC(C,k) coincide algebraicamente con el [α de Cronbach](/tests/alfa-cronbach/) calculado tratando a los evaluadores como ítems.
+
+Las estimaciones muestrales pueden ser negativas cuando BMS es menor que el término de error. Un ICC negativo indica que la varianza entre sujetos es indistinguible de cero (o que el modelo es inadecuado); se reporta tal cual o se trunca a 0 diciendo que se hizo.
+
+### Contraste F
+
+Bajo $H_0: \rho = 0$ en los modelos de dos vías,
+
+$$
+F = \frac{\text{BMS}}{\text{EMS}} \sim F_{n-1,\,(n-1)(k-1)},
+$$
+
+y en el de una vía $F = \text{BMS}/\text{WMS} \sim F_{n-1,\,n(k-1)}$. Los [grados de libertad](/conceptos/grados-libertad/) son los de los cuadrados medios: $n - 1$ para sujetos y $(n-1)(k-1)$ para el residuo. La distribución es exacta bajo normalidad porque BMS y EMS son formas cuadráticas independientes con distribuciones $\chi^2$ escaladas.
+
+Para $H_0: \rho_{(C,1)} = \rho_0$, McGraw y Wong usan $F_0 = F \cdot (1-\rho_0)/(1+(k-1)\rho_0)$ con los mismos gl. Para las formas A el contraste requiere una aproximación de Satterthwaite.
+
+### Intervalos de confianza
+
+Para ICC(C,1), con $F_L = F / F_{1-\alpha/2;\,n-1,\,(n-1)(k-1)}$ y $F_U = F \cdot F_{1-\alpha/2;\,(n-1)(k-1),\,n-1}$:
+
+$$
+\text{IC} = \left[ \frac{F_L - 1}{F_L + k - 1},\ \frac{F_U - 1}{F_U + k - 1} \right], \qquad
+\text{IC para ICC}(C,k) = \left[ 1 - \frac{1}{F_L},\ 1 - \frac{1}{F_U} \right].
+$$
+
+Los de ICC(1,·) son análogos con WMS y $n(k-1)$ gl. Los de ICC(A,·) no tienen forma exacta, porque el denominador mezcla dos cuadrados medios; McGraw y Wong (1996) dan una aproximación con grados de libertad de Satterthwaite, $\nu$, que es la que implementan `irr`, `psych` y `pingouin`.
+
+## Requisitos y supuestos en detalle
+
+**Elección de la forma.** Es el supuesto que más se incumple, porque se confunde con una opción de software. El modelo debe reflejar el diseño (¿los mismos evaluadores para todos?), la definición debe reflejar el uso (¿se intercambiarán las puntuaciones de evaluadores distintos?) y la unidad debe reflejar la práctica (¿se usará una medición o un promedio?). Elegir consistencia cuando hace falta acuerdo absoluto oculta el sesgo; elegir el promedio cuando en la práctica mide una sola persona exagera la fiabilidad.
+
+**Escala cuantitativa.** El modelo descompone varianzas aditivas. Con una escala ordinal de tres o cuatro categorías, la "varianza" depende de la codificación numérica arbitraria. Para escalas ordinales cortas es preferible el [kappa ponderado](/tests/kappa/), que con pesos cuadráticos es casi equivalente al ICC (Fleiss y Cohen, 1973) pero hace explícito el tratamiento categórico.
+
+**Muestra representativa de sujetos.** El ICC es una razón cuyo numerador es la varianza entre sujetos de **esta** muestra. Si se estudia la fiabilidad de un esfigmomanómetro en personas de 20 a 90 años, el ICC será mucho mayor que en personas de 40 a 45 años, sin que el aparato cambie. Por eso un ICC no es una propiedad del instrumento, sino del instrumento en una población.
+
+**Independencia y cegamiento.** Si un evaluador conoce la puntuación de otro, o si en el retest la persona recuerda sus respuestas, el error medido es menor que el real y el ICC se infla. No hay corrección estadística posible.
+
+**Normalidad.** Afecta sobre todo a la validez de los IC y del contraste F, no tanto al estimador puntual, que es un estimador de momentos. Los efectos de sujeto muy asimétricos o con atípicos dan IC demasiado estrechos.
+
+**Homocedasticidad.** El modelo asume un único $\sigma_e^2$. En muchas medidas biológicas el error crece con la magnitud (error proporcional), y un único ICC promedia una fiabilidad alta en valores bajos con otra menor en valores altos.
+
+**Aditividad.** Con una sola puntuación por celda, la interacción sujeto × evaluador se confunde con el error. Si un evaluador es más severo solo con los casos graves, esa interacción entra en EMS y reduce tanto el ICC(C) como el ICC(A).
+
+## Cómo comprobar los supuestos
+
+- **Gráfico de perfiles.** Una línea por evaluador a lo largo de los sujetos. Líneas paralelas y separadas indican sesgo constante (consistencia alta, acuerdo bajo); líneas que se cruzan indican interacción o error grande.
+- **Dispersión entre pares de evaluadores con la recta de identidad.** Los puntos deben caer alrededor de $y = x$, no solo de alguna recta.
+- **Gráfico de Bland-Altman** para cada par de evaluadores o para cada ocasión frente a la anterior: detecta sesgo, error proporcional (embudo) y atípicos.
+- **DE intrasujeto frente a la media del sujeto**: una tendencia creciente indica error proporcional y sugiere trabajar en escala logarítmica.
+- **QQ de los residuos** del ANOVA de dos vías y de las medias de sujeto.
+- **Test de no aditividad de Tukey** (un grado de libertad) sobre la tabla sujeto × evaluador, con la misma cautela que cualquier test de supuestos: con pocos sujetos no detecta nada y con muchos detecta desviaciones irrelevantes.
+
+<Nota tipo="cuidado">
+No uses un test de normalidad como filtro para decidir si "se puede" calcular el ICC. Con muestras de 15 o 20 sujetos, el test carece de [potencia](/conceptos/potencia/) para detectar desviaciones importantes; con 500, detecta desviaciones que no afectan al resultado. Mira los gráficos y, si dudas, compara el IC paramétrico con uno bootstrap.
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+**Dependencia de la heterogeneidad.** Es la limitación más seria y no se corrige con ninguna técnica: el ICC de un mismo instrumento varía con la DE entre sujetos de la muestra. Si se quiere una medida de error que no dependa de la muestra, hay que reportar además el **error típico de medida** (SEM) en unidades originales y los límites de concordancia de Bland-Altman. Weir (2005) explica esta complementariedad para estudios test-retest.
+
+**No normalidad.** El estimador puntual es consistente sin normalidad, pero los IC basados en F asumen normalidad de los efectos aleatorios y su cobertura se degrada con efectos de sujeto muy asimétricos o con colas pesadas. Opciones:
+
+1. Transformar (logaritmo para medidas positivas asimétricas) y reportar el ICC en esa escala.
+2. IC bootstrap remuestreando sujetos completos (no celdas), percentil o BCa.
+3. Para datos de conteo o binarios, ICC en la escala latente de un modelo lineal generalizado mixto (Nakagawa y Schielzeth, 2010; paquete `rptR`).
+
+**Datos faltantes o diseño no equilibrado.** Las fórmulas de cuadrados medios requieren la tabla completa. Con faltantes, ajusta un modelo mixto por REML (`lme4::lmer(nota ~ 1 + (1|sujeto) + (1|evaluador))`) y calcula las razones de varianzas a partir de los componentes; los IC se obtienen por bootstrap paramétrico o perfil de verosimilitud.
+
+**Error proporcional.** Logaritmo y, si interesa, convertir el SEM a coeficiente de variación.
+
+**Interacción sujeto × evaluador.** Requiere réplicas dentro de cada evaluador para separarla. Con réplicas, la teoría de la generalizabilidad (Cronbach, Gleser, Nanda y Rajaratnam, 1972) descompone todas las fuentes y calcula coeficientes para el diseño de uso que se planee.
+
+## Tamaño del efecto e intervalos
+
+El ICC ya es un tamaño del efecto: la proporción de varianza fiable. Las escalas de interpretación más citadas son:
+
+<div className="tabla-desplazable">
+
+| Fuente | Pobre | Moderada / aceptable | Buena | Excelente |
+|---|---|---|---|---|
+| Koo y Li (2016) | menor que 0.50 | 0.50–0.75 | 0.75–0.90 | mayor que 0.90 |
+| Cicchetti (1994) | menor que 0.40 | 0.40–0.59 | 0.60–0.74 | 0.75–1.00 |
+
+</div>
+
+Koo y Li recomiendan aplicar la escala **al IC 95 %**, no a la estimación puntual: un ICC de 0.82 con IC [0.61, 0.93] es "entre moderado y excelente", no "bueno". Esta recomendación se ignora a menudo.
+
+Los límites de estas escalas son convenciones sin fundamento empírico. Lo aceptable depende del uso: para comparar medias de grupos en investigación puede bastar 0.70; para decisiones sobre pacientes individuales se suele pedir 0.90 o más, porque el error de medida se traslada directamente a la decisión. Las dos escalas, además, no coinciden: un ICC de 0.70 es "bueno" para Cicchetti y "moderado" para Koo y Li.
+
+Dos derivados en unidades de la medida son más útiles para la práctica:
+
+$$
+\text{SEM} = \text{DE}_{\text{total}} \sqrt{1 - \text{ICC}}, \qquad
+\text{MDC}_{95} = 1.96 \sqrt{2}\ \text{SEM}.
+$$
+
+El SEM es la DE del error de una medición; el mínimo cambio detectable (MDC) es el cambio entre dos mediciones que supera el error con un 95 % de confianza. Una alternativa al cálculo vía ICC es $\text{SEM} = \sqrt{\text{EMS}}$ (o $\sqrt{\text{EMS} + \hat\sigma_r^2}$ si se quiere incluir el sesgo de evaluador), que no depende de la heterogeneidad de la muestra.
+
+## Potencia y tamaño muestral
+
+Para estudios de fiabilidad es más natural planificar por **precisión** que por [potencia](/conceptos/potencia/): elegir $n$ para que el IC del ICC tenga una anchura $w$ prefijada. Bonett (2002) da una aproximación para el ICC de una medida:
+
+$$
+n \approx \frac{8\, z_{1-\alpha/2}^2\, (1-\rho)^2\, \bigl(1 + (k-1)\rho\bigr)^2}{k(k-1)\, w^2} + 1 .
+$$
+
+Ejemplo: con $\rho = 0.75$ esperado, $k = 3$ evaluadores y anchura total $w = 0.20$, $n \approx 8 \times 3.84 \times 0.0625 \times 6.25 / (6 \times 0.04) + 1 = 51.0$, es decir, 52 sujetos. Con solo $k = 2$ harían falta 75. Aumentar $k$ ayuda, pero con rendimientos decrecientes: casi toda la información sobre $\sigma_s^2$ viene del número de sujetos.
+
+Si se quiere contrastar $H_0: \rho \le \rho_0$ frente a un valor esperado $\rho_1$, Walter, Eliasziw y Donner (1998) dan tablas y fórmulas para la potencia del contraste F; Zou (2012) añade la condición de "seguridad" (probabilidad de que el IC sea efectivamente tan estrecho como se planificó). En R, el paquete `ICC.Sample.Size` implementa el enfoque de Zou.
+
+## Ejemplo resuelto
+
+Cuatro radiólogos miden por separado, en la misma TC de cada uno, el volumen hepático total (mL) de seis candidatos a donante vivo. Datos ilustrativos. Interesa saber si la medición de un único radiólogo es fiable, porque en la práctica la hace una sola persona.
+
+<div className="tabla-desplazable">
+
+| Donante | Radiólogo 1 | Radiólogo 2 | Radiólogo 3 | Radiólogo 4 | Media del donante |
+|---|---|---|---|---|---|
+| D1 | 1370 | 1605 | 1445 | 1445 | 1466.25 |
+| D2 | 1665 | 1765 | 1570 | 1630 | 1657.50 |
+| D3 | 1255 | 1510 | 1285 | 1355 | 1351.25 |
+| D4 | 1715 | 1840 | 1665 | 1745 | 1741.25 |
+| D5 | 1495 | 1610 | 1415 | 1485 | 1501.25 |
+| D6 | 1490 | 1790 | 1485 | 1610 | 1593.75 |
+| Media del radiólogo | 1498.33 | 1686.67 | 1477.50 | 1545.00 | 1551.88 |
+
+</div>
+
+**Paso 1: sumas de cuadrados.** La media global es $37245/24 = 1551.875$ mL. Los radiólogos hacen aquí el papel de los "jueces" de las fórmulas.
+
+- Total: $\text{SST} = \sum (x_{ij} - 1551.875)^2 = 581190.63$.
+- Donantes: $\text{SSR} = 4 \sum_i (\bar{x}_{i\cdot} - 1551.875)^2 = 395671.88$.
+- Radiólogos: $\text{SSC} = 6 \sum_j (\bar{x}_{\cdot j} - 1551.875)^2 = 159686.46$.
+- Residual: $\text{SSE} = 581190.63 - 395671.88 - 159686.46 = 25832.29$.
+- Intrasujeto (una vía): $\text{SSW} = \text{SST} - \text{SSR} = 185518.75$.
+
+**Paso 2: cuadrados medios** (en mL²).
+
+$$
+\text{BMS} = \frac{395671.88}{5} = 79134.4, \quad
+\text{JMS} = \frac{159686.46}{3} = 53228.8, \quad
+\text{EMS} = \frac{25832.29}{15} = 1722.2, \quad
+\text{WMS} = \frac{185518.75}{18} = 10306.6 .
+$$
+
+JMS es grande comparado con EMS: los radiólogos difieren en su nivel medio (el radiólogo 2 mide de media 1686.7 mL; el 3, 1477.5 mL).
+
+**Paso 3: las seis formas.**
+
+$$
+\text{ICC}(1,1) = \frac{79134.4 - 10306.6}{79134.4 + 3(10306.6)} = \frac{68827.8}{110054.2} = 0.625
+$$
+
+$$
+\text{ICC}(A,1) = \frac{79134.4 - 1722.2}{79134.4 + 3(1722.2) + \frac{4}{6}(53228.8 - 1722.2)} = \frac{77412.2}{79134.4 + 5166.5 + 34337.8} = \frac{77412.2}{118638.6} = 0.653
+$$
+
+$$
+\text{ICC}(C,1) = \frac{77412.2}{79134.4 + 5166.5} = \frac{77412.2}{84300.8} = 0.918
+$$
+
+$$
+\text{ICC}(1,k) = \frac{68827.8}{79134.4} = 0.870, \qquad
+\text{ICC}(A,k) = \frac{77412.2}{79134.4 + 51506.7/6} = \frac{77412.2}{87718.8} = 0.883, \qquad
+\text{ICC}(C,k) = \frac{77412.2}{79134.4} = 0.978 .
+$$
+
+**Paso 4: contraste F.** Para las formas de dos vías, $F = 79134.4/1722.2 = 45.95$ con 5 y 15 gl; $p = 1.4 \times 10^{-8}$. Para el modelo de una vía, $F = 79134.4/10306.6 = 7.68$ con 5 y 18 gl; $p = 0.00051$.
+
+**Paso 5: IC 95 % de ICC(C,1).** Con $F_{0.975;5,15} = 3.576$ y $F_{0.975;15,5} = 6.428$:
+
+$$
+F_L = \frac{45.95}{3.576} = 12.85, \qquad F_U = 45.95 \times 6.428 = 295.4,
+$$
+
+$$
+\text{IC}_{95} = \left[ \frac{12.85 - 1}{12.85 + 3},\ \frac{295.4 - 1}{295.4 + 3} \right] = [0.748,\ 0.987] .
+$$
+
+Con la aproximación de Satterthwaite ($\nu = 4.20$), el IC 95 % de ICC(A,1) es $[0.150,\ 0.933]$.
+
+<DistribucionNula titulo="Distribución F con 5 y 15 gl bajo H₀: ρ = 0" dist="f" gl={5} gl2={15} observado={45.95} etiquetaX="F = BMS / EMS" pie="El cociente observado (45.95) queda muy lejos en la cola derecha; p = 1.4 × 10⁻⁸. El contraste solo dice que el volumen hepático varía entre donantes más que el error de medida, no que la fiabilidad sea suficiente." />
+
+**Interpretación.** Los radiólogos ordenan a los donantes casi igual (ICC(C,1) = 0.92), pero no coinciden en el valor absoluto: el acuerdo de un radiólogo individual es solo moderado (ICC(A,1) = 0.65, IC 95 % 0.15 a 0.93). Si el volumen que mide una sola persona se compara con un umbral fijo, esa medición es mucho menos fiable de lo que sugiere la consistencia; el promedio de los cuatro radiólogos sería muy fiable para ordenar donantes (ICC(C,k) = 0.98). La distancia entre ICC(C,1) e ICC(A,1) es el diagnóstico: casi toda la falta de acuerdo procede del radiólogo 2, que mide sistemáticamente más (por ejemplo, por cómo traza el contorno o qué vasos incluye), un sesgo que una segmentación protocolizada podría reducir.
+
+Con seis donantes, los IC son anchísimos: el de ICC(A,1) es compatible con una fiabilidad pobre o excelente. Un estudio real necesitaría varias decenas de donantes.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo del volumen hepático">
+<Fragment slot="python">
+
+```python
+# pip install pingouin pandas numpy scipy
+import numpy as np
+import pandas as pd
+import pingouin as pg
+
+# Volumen hepático por TC (mL): 6 donantes (filas) x 4 radiólogos (columnas); datos ilustrativos
+X = np.array([[1370, 1605, 1445, 1445], [1665, 1765, 1570, 1630],
+              [1255, 1510, 1285, 1355], [1715, 1840, 1665, 1745],
+              [1495, 1610, 1415, 1485], [1490, 1790, 1485, 1610]], dtype=float)
+n, k = X.shape
+
+# Cuadrados medios a mano
+media = X.mean()
+ssr = k * ((X.mean(axis=1) - media) ** 2).sum()
+ssc = n * ((X.mean(axis=0) - media) ** 2).sum()
+sst = ((X - media) ** 2).sum()
+sse = sst - ssr - ssc
+bms, jms = ssr / (n - 1), ssc / (k - 1)
+ems, wms = sse / ((n - 1) * (k - 1)), (sst - ssr) / (n * (k - 1))
+print(round(bms, 1), round(jms, 1), round(ems, 1), round(wms, 1))
+# 79134.4 53228.8 1722.2 10306.6
+
+icc_a1 = (bms - ems) / (bms + (k - 1) * ems + k * (jms - ems) / n)
+icc_c1 = (bms - ems) / (bms + (k - 1) * ems)
+print(round(icc_a1, 3), round(icc_c1, 3))  # 0.653 0.918
+
+# pingouin necesita formato largo
+largo = pd.DataFrame({
+    "donante": np.repeat(np.arange(1, n + 1), k),
+    "radiologo": np.tile(np.arange(1, k + 1), n),
+    "volumen": X.ravel(),
+})
+res = pg.intraclass_corr(data=largo, targets="donante", raters="radiologo", ratings="volumen")
+print(res.round(4))
+# Filas en este orden: ICC1, ICC2 (= A,1), ICC3 (= C,1), ICC1k, ICC2k (= A,k), ICC3k (= C,k)
+# ICC:  0.6254  0.6525  0.9183  0.8698  0.8825  0.9782
+# F = 45.9508 (gl 5 y 15) para las formas de dos vías; F = 7.6780 (gl 5 y 18) para una vía
+# IC 95 %: ICC2 [0.15, 0.93]; ICC3 [0.75, 0.99]
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("irr", "psych"))
+library(irr)
+library(psych)
+
+# Volumen hepático (mL): 6 donantes x 4 radiólogos
+X <- matrix(c(1370, 1605, 1445, 1445,
+              1665, 1765, 1570, 1630,
+              1255, 1510, 1285, 1355,
+              1715, 1840, 1665, 1745,
+              1495, 1610, 1415, 1485,
+              1490, 1790, 1485, 1610), ncol = 4, byrow = TRUE)
+
+# irr::icc: se elige explícitamente modelo, definición y unidad
+icc(X, model = "oneway", unit = "single")                          # ICC(1)   = 0.625
+icc(X, model = "twoway", type = "agreement", unit = "single")      # ICC(A,1) = 0.653
+icc(X, model = "twoway", type = "consistency", unit = "single")    # ICC(C,1) = 0.918
+icc(X, model = "twoway", type = "agreement", unit = "average")     # ICC(A,k) = 0.883
+
+# Contraste contra un mínimo aceptable: H0: rho <= 0.75
+icc(X, model = "twoway", type = "agreement", unit = "single", r0 = 0.75)
+
+# psych::ICC devuelve las seis formas de Shrout y Fleiss con F e IC
+ICC(X)
+
+# Con datos faltantes o diseño no equilibrado: componentes por REML
+# library(lme4)
+# m <- lmer(volumen ~ 1 + (1 | donante) + (1 | radiologo), data = largo)
+# vc <- as.data.frame(VarCorr(m))  # varianzas de donante, radiólogo y residuo
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> La fiabilidad interobservador del volumen hepático total medido por TC (cuatro radiólogos, seis candidatos a donante vivo) se estimó con el coeficiente de correlación intraclase de dos vías, efectos aleatorios, acuerdo absoluto y medida única, ICC(A,1) según McGraw y Wong (1996), calculado con pingouin (Python). El acuerdo de un radiólogo individual fue moderado y muy impreciso, ICC(A,1) = .65, IC 95 % [.15, .93], mientras que la consistencia fue excelente, ICC(C,1) = .92, IC 95 % [.75, .99], F(5, 15) = 45.95, p < .001. La diferencia entre ambas formas refleja un sesgo sistemático entre radiólogos (medias de 1477.5 a 1686.7 mL; DE de las medias por donante, 140.7 mL).
+
+No omitas: la forma exacta (modelo, definición y unidad, o la notación de Shrout y Fleiss y de McGraw y Wong), el software y su versión, el IC 95 %, el número de sujetos y de evaluadores, cómo se seleccionaron y cegaron los evaluadores, el intervalo test-retest si aplica, y la DE entre sujetos de la muestra para que el lector pueda juzgar la heterogeneidad. Las guías GRRAS (Kottner et al., 2011) recogen esta lista.
+
+## Errores frecuentes
+
+1. **Reportar "ICC = 0.85" sin decir cuál.** Las formas pueden diferir enormemente, como muestra el ejemplo. Sin la forma, el número no se puede interpretar.
+2. **Usar Pearson (o Spearman) como medida de fiabilidad o acuerdo.** Ignora el sesgo sistemático y el cambio de escala. Un $r$ de 0.95 es compatible con un desacuerdo clínicamente inaceptable.
+3. **Elegir la forma que da el valor más alto.** ICC(C,k) casi siempre es el mayor. Si un único clínico va a medir y su medida se compara con umbrales, la forma pertinente es ICC(A,1).
+4. **Confundir "modelo mixto" con "consistencia".** En SPSS se elige el modelo y, por separado, el tipo (consistencia o acuerdo absoluto). Con dos vías mixtas también se puede, y a menudo se debe, pedir acuerdo absoluto.
+5. **Interpretar la estimación puntual con la escala de Koo y Li** e ignorar el IC. Con 15 sujetos un ICC de 0.80 tiene un IC de anchura cercana a 0.4.
+6. **Generalizar el ICC a otra población.** Un ICC obtenido en una muestra heterogénea (sanos y enfermos) no vale para una población clínica homogénea.
+7. **Aplicar el ICC a escalas ordinales cortas o a datos binarios** con las fórmulas del ANOVA. Usa kappa ponderado o α de Krippendorff.
+8. **Usar el contraste $H_0: \rho = 0$ como prueba de fiabilidad.** Que el ICC sea "significativo" solo indica que no es cero.
+9. **Retest demasiado cercano** (recuerdo) **o demasiado lejano** (cambio real del rasgo). Ambos sesgan, en direcciones opuestas.
+
+## Variantes, extensiones y estado del arte
+
+- **Componentes de varianza por REML.** Con datos faltantes, diseños no equilibrados o factores adicionales (ocasión, centro), el ICC se calcula a partir de un [modelo lineal mixto](/tests/modelos-mixtos/). Es hoy el enfoque general; las fórmulas de cuadrados medios son su caso particular equilibrado.
+- **Teoría de la generalizabilidad.** Cronbach y colaboradores (1972) generalizaron el ICC a diseños con varias facetas (evaluador, ocasión, ítem) y distinguieron un estudio G (estimar componentes) de un estudio D (proyectar la fiabilidad de un diseño de uso con otros números de evaluadores u ocasiones).
+- **ICC para datos no normales.** Repetibilidad en escala latente para conteos y binarios con modelos lineales generalizados mixtos (Nakagawa y Schielzeth, 2010; paquete `rptR`).
+- **ICC bayesiano.** Ajustar el modelo mixto con `brms` o Stan da la distribución posterior completa del ICC, útil con pocos sujetos y evita estimaciones negativas.
+- **IC bootstrap** por remuestreo de sujetos, preferibles cuando la normalidad es dudosa.
+- **Coeficiente de concordancia de Lin.** Para dos métodos, el [CCC](/tests/ccc-lin/) es numéricamente muy próximo a ICC(A,1) y tiene una descomposición en precisión y exactitud.
+- **Reporte conjunto.** Liljequist et al. (2019) recomiendan calcular ICC(1), ICC(A,1) e ICC(C,1) y comparar: si los tres coinciden, no hay sesgo de evaluador; si ICC(C,1) supera claramente a ICC(A,1), hay sesgo sistemático.
+
+## Uso en la literatura
+
+El ICC domina los estudios de fiabilidad en rehabilitación, fisioterapia, ciencias del deporte, radiología cuantitativa y psicometría clínica. Shrout y Fleiss (1979) y McGraw y Wong (1996) acumulan decenas de miles de citas, y Koo y Li (2016) se convirtió en pocos años en una de las referencias de interpretación más citadas en esos campos, a menudo aplicada a la estimación puntual pese a que sus autores recomiendan usar el IC.
+
+Las revisiones metodológicas encuentran de forma reiterada que una parte importante de los artículos no especifica la forma del ICC, y que muchos validan instrumentos con la correlación de Pearson. Las guías **GRRAS** (Kottner et al., 2011) para estudios de fiabilidad y acuerdo y la lista **COSMIN** (Mokkink et al., 2010) para propiedades de medida exigen especificar el modelo, la definición y la unidad, el IC y el diseño de evaluadores. En ecología y biología evolutiva, el mismo cociente se reporta como repetibilidad, con la guía de Nakagawa y Schielzeth (2010) como referencia habitual.
+
+## Referencias
+
+- Bartko, J. J. (1966). The intraclass correlation coefficient as a measure of reliability. *Psychological Reports, 19*(1), 3–11.
+- Bland, J. M., y Altman, D. G. (1986). Statistical methods for assessing agreement between two methods of clinical measurement. *The Lancet, 327*(8476), 307–310.
+- Bonett, D. G. (2002). Sample size requirements for estimating intraclass correlations with desired precision. *Statistics in Medicine, 21*(9), 1331–1335.
+- Cicchetti, D. V. (1994). Guidelines, criteria, and rules of thumb for evaluating normed and standardized assessment instruments in psychology. *Psychological Assessment, 6*(4), 284–290.
+- Cronbach, L. J., Gleser, G. C., Nanda, H., y Rajaratnam, N. (1972). *The dependability of behavioral measurements: Theory of generalizability for scores and profiles*. Wiley.
+- Fisher, R. A. (1925). *Statistical methods for research workers*. Oliver and Boyd.
+- Fleiss, J. L., y Cohen, J. (1973). The equivalence of weighted kappa and the intraclass correlation coefficient as measures of reliability. *Educational and Psychological Measurement, 33*(3), 613–619.
+- Koo, T. K., y Li, M. Y. (2016). A guideline of selecting and reporting intraclass correlation coefficients for reliability research. *Journal of Chiropractic Medicine, 15*(2), 155–163.
+- Kottner, J., Audigé, L., Brorson, S., et al. (2011). Guidelines for Reporting Reliability and Agreement Studies (GRRAS) were proposed. *Journal of Clinical Epidemiology, 64*(1), 96–106.
+- Liljequist, D., Elfving, B., y Skavberg Roaldsen, K. (2019). Intraclass correlation – A discussion and demonstration of basic features. *PLoS ONE, 14*(7), e0219854.
+- McGraw, K. O., y Wong, S. P. (1996). Forming inferences about some intraclass correlation coefficients. *Psychological Methods, 1*(1), 30–46.
+- Mokkink, L. B., et al. (2010). The COSMIN checklist for assessing the methodological quality of studies on measurement properties of health status measurement instruments. *Quality of Life Research, 19*(4), 539–549.
+- Nakagawa, S., y Schielzeth, H. (2010). Repeatability for Gaussian and non-Gaussian data: A practical guide for biologists. *Biological Reviews, 85*(4), 935–956.
+- Shrout, P. E., y Fleiss, J. L. (1979). Intraclass correlations: Uses in assessing rater reliability. *Psychological Bulletin, 86*(2), 420–428.
+- Walter, S. D., Eliasziw, M., y Donner, A. (1998). Sample size and optimal designs for reliability studies. *Statistics in Medicine, 17*(1), 101–110.
+- Weir, J. P. (2005). Quantifying test-retest reliability using the intraclass correlation coefficient and the SEM. *Journal of Strength and Conditioning Research, 19*(1), 231–240.
+- Zou, G. Y. (2012). Sample size formulas for estimating intraclass correlation coefficients with precision and assurance. *Statistics in Medicine, 31*(29), 3972–3981.

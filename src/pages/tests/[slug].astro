@@ -1,0 +1,68 @@
+---
+import { render } from "astro:content";
+import Doc from "../../layouts/Doc.astro";
+import Ficha from "../../components/Ficha.astro";
+import { tests, url } from "../../lib/catalogo";
+import { rico } from "../../lib/texto";
+
+export async function getStaticPaths() {
+  const t = await tests();
+  return t.map((test, i) => ({ params: { slug: test.id }, props: { test, anterior: t[i - 1], siguiente: t[i + 1] } }));
+}
+const { test, anterior, siguiente } = Astro.props;
+const { Content } = await render(test);
+const d = test.data;
+---
+<Doc titulo={d.titulo} descripcion={d.resumen} seccion="tests" actual={test.id}>
+  <h1>{d.titulo}</h1>
+  {d.alias.length > 0 && <p class="alias" set:html={"También: " + rico(d.alias.join("; "))} />}
+  <p class="entrada" set:html={rico(d.resumen)} />
+  <p class="origen" set:html={rico(d.autores) + (d.autores.includes(String(d.anio)) ? "" : `, ${d.anio}`)} />
+  <Ficha test={test} />
+  <Content />
+  <nav class="vecinos" aria-label="Tests contiguos">
+    {anterior && <a href={url(`/tests/${anterior.id}/`)} rel="prev"><span>Anterior</span>{anterior.data.corto}</a>}
+    {siguiente && <a href={url(`/tests/${siguiente.id}/`)} rel="next" class="sig"><span>Siguiente</span>{siguiente.data.corto}</a>}
+  </nav>
+</Doc>
+
+<style>
+  .alias {
+    font-family: var(--f-titulo);
+    font-size: var(--t-s);
+    color: var(--tinta-suave);
+    margin-top: -0.4rem;
+  }
+  .entrada {
+    font-size: var(--t-l);
+    line-height: 1.45;
+  }
+  .origen {
+    font-style: italic;
+    color: var(--tinta-suave);
+  }
+  .vecinos {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-top: 4rem;
+    padding-top: 1rem;
+    border-top: 2px solid var(--tinta);
+    font-family: var(--f-titulo);
+  }
+  .vecinos a {
+    text-decoration: none;
+    display: flex;
+    flex-direction: column;
+    font-weight: 620;
+  }
+  .vecinos span {
+    font-size: var(--t-s);
+    font-weight: 400;
+    color: var(--tinta-suave);
+  }
+  .vecinos .sig {
+    text-align: right;
+    margin-left: auto;
+  }
+</style>

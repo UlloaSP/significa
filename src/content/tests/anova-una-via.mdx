@@ -1,0 +1,639 @@
+---
+titulo: "ANOVA de una vía (F de Fisher)"
+corto: "ANOVA de una vía"
+alias: ["one-way ANOVA", "análisis de la varianza de un factor", "ANOVA de un factor", "ANOVA unifactorial entre sujetos", "F de Fisher", "F test for equal means"]
+familia: k-independientes
+orden: 10
+tipo: paramétrico
+anio: 1925
+autores: "Ronald A. Fisher (término «varianza» en 1918; primera tabla ANOVA con W. A. Mackenzie en 1923; método completo en Statistical Methods for Research Workers, 1925); distribución F tabulada y bautizada por George W. Snedecor (1934)"
+pregunta: "¿Difieren las medias de tres o más poblaciones independientes?"
+resumen: "Compara k medias a la vez dividiendo la variabilidad total en una parte entre grupos y otra dentro de los grupos; si la primera es grande respecto a la segunda, alguna media difiere. Es exacto con normalidad, independencia y varianzas iguales; con varianzas distintas y tamaños desiguales pierde el control del error tipo I, y entonces conviene el ANOVA de Welch."
+respuesta: "Cuantitativa continua (escala de intervalo o de razón)"
+escala: [continua]
+predictor: "Un factor categórico con k ≥ 3 niveles fijos (con k = 2 equivale a la t de Student)"
+diseno: "k grupos independientes, entre sujetos; cada unidad aporta una sola observación"
+uso: 5
+usoNota: "Es el procedimiento central de la estadística experimental desde Fisher y uno de los más citados en psicología, biomedicina, agronomía y ecología; las revisiones metodológicas muestran que sus supuestos rara vez se comprueban y que se informa sin tamaño del efecto con frecuencia."
+requisitos:
+  - texto: "Observaciones independientes dentro de cada grupo y entre grupos"
+    critico: true
+    comprobar: "Por diseño: cada unidad aparece en un solo grupo y una sola vez; no hay aulas, camadas, pacientes de un mismo centro ni mediciones repetidas que compartan varianza."
+    siFalla: "ANOVA de medidas repetidas o modelos mixtos si hay medidas repetidas; modelos mixtos o GEE si hay agrupamiento (aulas, centros, camadas)."
+  - texto: "Respuesta cuantitativa en escala de intervalo o de razón"
+    critico: true
+    comprobar: "Por el instrumento: las diferencias de un punto deben significar lo mismo en toda la escala. Un único ítem Likert no lo cumple bien."
+    siFalla: "Kruskal-Wallis para respuestas ordinales; regresión ordinal si se quiere modelar el efecto."
+  - texto: "Varianzas iguales en las k poblaciones (homocedasticidad)"
+    critico: true
+    comprobar: "Comparar las DE de los grupos y el gráfico de residuos frente a ajustados. Preocupa sobre todo si el cociente entre la DE mayor y la menor supera 1.5–2 y los n son distintos. No uses Levene como filtro previo."
+    siFalla: "ANOVA de Welch (por defecto razonable en cualquier caso); Brown-Forsythe para medias; Games-Howell para las comparaciones por pares."
+  - texto: "Normalidad de los errores dentro de cada grupo"
+    critico: false
+    comprobar: "QQ de los residuos (valor menos media de su grupo), no de la variable bruta mezclando grupos. Con n moderados y tamaños iguales la F tolera bien la asimetría."
+    siFalla: "Con colas pesadas o atípicos: medias recortadas (Wilcox) o Kruskal-Wallis; con asimetría y n pequeños: ANOVA por permutación; transformar si la escala lo justifica."
+  - texto: "Ausencia de atípicos que dominen medias y varianzas"
+    critico: false
+    comprobar: "Cajas por grupo y residuos estandarizados; revisar si los extremos son errores de registro antes de decidir nada."
+    siFalla: "Medias recortadas, métodos de rangos o modelos con errores de colas pesadas. No eliminar atípicos a posteriori para conseguir significación."
+  - texto: "Niveles del factor fijos y definidos antes de ver los datos"
+    critico: false
+    comprobar: "Por diseño: los grupos son los de interés (tratamientos, dosis), no una muestra aleatoria de niveles. Los grupos no deben construirse cortando una variable continua."
+    siFalla: "Modelo de efectos aleatorios (componentes de la varianza, correlación intraclase) si los niveles son una muestra; regresión con el predictor continuo en lugar de dicotomizarlo."
+  - texto: "Asignación aleatoria a los grupos (para interpretar causalmente)"
+    critico: false
+    comprobar: "Por diseño. Sin aleatorización el test sigue siendo válido como comparación descriptiva, pero las diferencias pueden deberse a variables de confusión."
+    siFalla: "ANCOVA o regresión con covariables; puntuaciones de propensión en estudios observacionales."
+efecto: "η² (proporción de varianza explicada), ω² y ε² (menos sesgados), f de Cohen; IC por inversión de la F no central; diferencias de medias por pares o contrastes con IC"
+alternativas: ["anova-welch", "kruskal-wallis", "permutacion", "bootstrap", "mediana-mood", "regresion-lineal"]
+graficas: ["Cajas", "MediasIC", "DistribucionNula", "Dispersion", "QQ", "Forest", "Potencia"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import QQ from "../../components/graficas/QQ.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Potencia from "../../components/graficas/Potencia.astro";
+import { normal } from "../../lib/estadistica";
+import Galeria from "../../components/Galeria.astro";
+
+export const estandar = [49, 58, 54, 52, 60, 57];
+export const mmf = [58, 64, 53, 67, 61, 63];
+export const everolimus = [61, 70, 65, 68, 58, 62];
+export const observados = [...estandar, ...mmf, ...everolimus];
+export const ajustados = [...estandar.map(() => 55), ...mmf.map(() => 61), ...everolimus.map(() => 64)];
+export const residuos = observados.map((v, i) => v - ajustados[i]);
+export const hetA = normal(10, 60, 16, 11);
+export const hetB = normal(20, 60, 8, 12);
+export const hetC = normal(30, 60, 4, 13);
+
+## Qué pregunta responde
+
+El ANOVA de una vía (análisis de la varianza de un factor) contrasta si las medias de $k$ poblaciones independientes son todas iguales, cuando de cada una se tiene una muestra distinta. Un único test sustituye a las $k(k-1)/2$ comparaciones por pares y mantiene el [error tipo I](/conceptos/errores/) global en el nivel de significación α elegido. Preguntas típicas:
+
+- **Trasplante hepático:** ¿difiere el filtrado glomerular al año entre receptores asignados a tres pautas de inmunosupresión?
+- **Agronomía**, donde nació: ¿producen lo mismo cuatro variedades de trigo sembradas en parcelas asignadas al azar?
+- **Farmacología preclínica:** ¿cambia la concentración de un marcador entre placebo y tres dosis de un compuesto?
+- **Ecología:** ¿es igual la biomasa media de invertebrados en tres tipos de hábitat?
+- **Ingeniería:** ¿tienen la misma resistencia media las piezas de cinco lotes de fabricación?
+
+El ANOVA responde a una pregunta **global**: si hay alguna diferencia entre medias. No dice cuáles difieren ni cuánto. Para eso están las comparaciones por pares ([Tukey HSD](/tests/tukey-hsd/), [Games-Howell](/tests/games-howell/), [Dunnett](/tests/dunnett/)) y los [contrastes planificados](/tests/contrastes-planificados/), que se tratan más abajo.
+
+Con $k = 2$ el ANOVA y la [t de Student](/tests/t-student/) son el mismo test. Con más de un factor se pasa al [ANOVA factorial](/tests/anova-factorial/); con una covariable continua, al [ANCOVA](/tests/ancova/); con medidas repetidas sobre las mismas unidades, al [ANOVA de medidas repetidas](/tests/anova-medidas-repetidas/).
+
+## Gráficas habituales
+
+El caso que recorre la página (datos ilustrativos): 18 receptores de un trasplante hepático se asignan al azar a tres pautas de inmunosupresión de mantenimiento, seis por pauta: tacrolimus a dosis estándar, tacrolimus reducido con micofenolato (MMF) y tacrolimus reducido con everolimus. La respuesta es el filtrado glomerular estimado (FGe) a los 12 meses, en mL/min/1.73 m², y la pregunta es si el FGe medio difiere entre pautas.
+
+<Cajas titulo="FGe a los 12 meses por pauta de inmunosupresión" grupos={[{ nombre: "Estándar", valores: estandar }, { nombre: "Reducido + MMF", valores: mmf }, { nombre: "Reducido + everolimus", valores: everolimus }]} modo="caja" etiquetaY="FGe (mL/min/1.73 m²)" simulado={false} pie="Cada punto es un paciente. Qué mirar: si las cajas tienen alturas parecidas (dispersión similar en las tres pautas), si hay asimetrías o atípicos y cuánto se solapan las pautas. Con seis pacientes por grupo, los puntos individuales importan más que la caja." />
+
+Las cajas con los puntos superpuestos son el punto de partida. Un diagrama de barras con barras de error oculta la distribución y puede esconder atípicos, bimodalidad o un grupo con dispersión muy distinta (Weissgerber, Milic, Winham y Garovic, 2015).
+
+<Galeria>
+
+<MediasIC titulo="FGe medio con IC 95 % por pauta" grupos={[{ nombre: "Estándar", valores: estandar }, { nombre: "Reducido + MMF", valores: mmf }, { nombre: "Reducido + everolimus", valores: everolimus }]} etiquetaY="FGe medio (mL/min/1.73 m²)" simulado={false} pie="Cada barra es el IC 95 % del FGe medio de una pauta, calculado con la DE de esa pauta. No son IC de las diferencias: dos intervalos que se solapan un poco pueden corresponder a una diferencia significativa. Para las diferencias, mira el gráfico de Tukey." />
+
+<DistribucionNula titulo="Distribución F con 2 y 15 gl bajo H₀" dist="f" gl={2} gl2={15} observado={6.136} etiquetaX="F" pie="Valores que tomaría el cociente F si las tres pautas tuvieran el mismo FGe medio. La zona sombreada es la región de rechazo al 5 % (F mayor que 3.68). El valor p es el área a la derecha del F observado, 6.14: 0.011. Solo cuenta la cola derecha." />
+
+<Dispersion titulo="Residuos frente a valores ajustados" x={ajustados} y={observados} modo="residuos" simulado={false} pie="Los ajustados son las medias de cada pauta (55, 61 y 64 mL/min/1.73 m²), así que los puntos forman tres columnas. Qué mirar: que las columnas tengan una dispersión parecida. Un embudo (más dispersión donde la media es mayor) sugeriría heterocedasticidad ligada a la media." />
+
+<QQ titulo="QQ normal de los residuos del ANOVA" valores={residuos} etiquetaY="Residuo (FGe − media de la pauta)" simulado={false} pie="Cada residuo es el FGe de un paciente menos la media de su pauta. Los 18 residuos siguen la recta dentro de la banda. Una curva en S indicaría colas pesadas; una curva en U, asimetría." />
+
+<Forest titulo="Comparaciones por pares (Tukey HSD)" filas={[{ etiqueta: "Everolimus − Estándar", est: 9, li: 2.2, ls: 15.8 }, { etiqueta: "MMF − Estándar", est: 6, li: -0.8, ls: 12.8 }, { etiqueta: "Everolimus − MMF", est: 3, li: -3.8, ls: 9.8 }]} referencia={0} etiquetaX="Diferencia de FGe medio (mL/min/1.73 m²) con IC 95 % simultáneo" pie="Cada fila es la diferencia de FGe medio entre dos pautas. Los intervalos son simultáneos: los tres cubren a la vez sus diferencias verdaderas con probabilidad 0.95. Un intervalo que no cruza el 0 indica una diferencia significativa tras ajustar por las tres comparaciones; aquí solo el primero lo excluye." />
+
+</Galeria>
+
+La curva de potencia, en «Potencia y tamaño muestral», completa el conjunto habitual en la fase de planificación.
+
+## Origen e historia
+
+Ronald A. Fisher introdujo el término «varianza» en 1918, en un artículo de genética cuantitativa que descomponía la variación de un rasgo en componentes atribuibles a distintas causas. La idea de **partir una suma de cuadrados** en piezas con interpretación propia nace ahí.
+
+En 1919 Fisher entró en la estación experimental agrícola de Rothamsted, donde había décadas de datos de cosechas. Con W. A. Mackenzie publicó en 1923 un análisis de la respuesta de varias variedades de patata a distintos abonos que contiene la primera tabla de análisis de la varianza. El método completo apareció en *Statistical Methods for Research Workers* (1925), que lo convirtió en herramienta de uso general. Fisher no trabajaba con la razón F, sino con $z = \tfrac{1}{2}\ln(F)$, cuya distribución había obtenido y tabulado.
+
+George W. Snedecor, en Iowa State, tabuló directamente el cociente de cuadrados medios en 1934 y lo llamó $F$ en honor a Fisher; la notación se impuso. En *The Design of Experiments* (1935) Fisher añadió un segundo fundamento: si los tratamientos se asignan al azar, la propia aleatorización genera una distribución de referencia para el estadístico sin suponer normalidad. Welch (1937) y Pitman (1938) mostraron que esa distribución de aleatorización se parece mucho a la F teórica, lo que explica parte de la robustez del método.
+
+Las décadas siguientes trajeron tres líneas de trabajo: la robustez frente a la violación de supuestos (Box, 1954; la revisión de Glass, Peckham y Sanders, 1972), las comparaciones múltiples posteriores (Tukey, 1949, 1953; Scheffé, 1953; Dunnett, 1955) y las alternativas para varianzas desiguales (Welch, 1951; James, 1951; Brown y Forsythe, 1974). Hoy se enseña además como caso particular del modelo lineal general, lo que unifica ANOVA, regresión y ANCOVA.
+
+## Intuición
+
+Imagina tres grupos de seis pacientes, uno por pauta. Si las tres pautas protegieran igual la función renal, las medias de los grupos diferirían solo por azar, y ese azar tendría el tamaño que corresponde a la dispersión de los individuos dentro de cada grupo dividida por el tamaño del grupo. Si las medias están mucho más separadas de lo que esa dispersión individual permite esperar, algo más que el azar las separa.
+
+El ANOVA convierte esta comparación en dos estimaciones de la misma varianza de error $\sigma^2$:
+
+1. **Dentro de los grupos.** La dispersión de cada individuo alrededor de la media de su grupo no depende de si las medias poblacionales difieren. Estima $\sigma^2$ siempre.
+2. **Entre grupos.** La dispersión de las medias de grupo alrededor de la media general, multiplicada por $n$, también estima $\sigma^2$, pero **solo si H₀ es cierta**. Si las medias poblacionales difieren, a esa estimación se le suma un término positivo.
+
+El cociente de las dos estimaciones ronda 1 cuando H₀ es cierta y crece cuando no lo es. Por eso se llama análisis **de la varianza** aunque lo que se contrasta son medias: el método compara dos estimaciones de varianza para decidir sobre medias.
+
+## Hipótesis
+
+Sean $\mu_1, \dots, \mu_k$ las medias poblacionales de los $k$ grupos. El modelo de efectos fijos escribe cada observación como
+
+$$
+Y_{ij} = \mu + \alpha_i + \varepsilon_{ij}, \qquad i = 1, \dots, k, \quad j = 1, \dots, n_i
+$$
+
+donde $\mu$ es la media general, $\alpha_i = \mu_i - \mu$ es el efecto del grupo $i$ (con la restricción $\sum_i n_i \alpha_i = 0$) y $\varepsilon_{ij} \sim N(0, \sigma^2)$ son errores independientes con la misma varianza en todos los grupos.
+
+- $H_0: \mu_1 = \mu_2 = \cdots = \mu_k$, equivalente a $\alpha_1 = \cdots = \alpha_k = 0$.
+- $H_1$: al menos una $\mu_i$ difiere de las demás, es decir, existe algún par $(i, i')$ con $\mu_i \neq \mu_{i'}$.
+
+La [hipótesis](/conceptos/hipotesis/) alternativa no tiene dirección: el ANOVA no admite una versión unilateral, porque las desviaciones de H₀ en cualquier sentido aumentan el estadístico. Si hay una predicción direccional u ordenada (por ejemplo, que la respuesta crece con la dosis), un [contraste planificado](/tests/contrastes-planificados/) de tendencia o el test de [Jonckheere-Terpstra](/tests/jonckheere-terpstra/) la aprovechan y tienen más [potencia](/conceptos/potencia/) que el ANOVA global.
+
+## Estadístico de contraste
+
+### Descomposición de la suma de cuadrados
+
+Con $N = \sum_i n_i$ observaciones, media del grupo $\bar{y}_{i\cdot} = \frac{1}{n_i}\sum_j y_{ij}$ y media general $\bar{y}_{\cdot\cdot} = \frac{1}{N}\sum_i\sum_j y_{ij}$, cada desviación respecto a la media general se parte en dos:
+
+$$
+y_{ij} - \bar{y}_{\cdot\cdot} = (\bar{y}_{i\cdot} - \bar{y}_{\cdot\cdot}) + (y_{ij} - \bar{y}_{i\cdot})
+$$
+
+Al elevar al cuadrado y sumar, el término cruzado se anula porque las desviaciones respecto a la media de cada grupo suman cero: $2\sum_i (\bar{y}_{i\cdot} - \bar{y}_{\cdot\cdot}) \sum_j (y_{ij} - \bar{y}_{i\cdot}) = 0$. Queda la identidad fundamental:
+
+$$
+\underbrace{\sum_{i=1}^{k}\sum_{j=1}^{n_i} (y_{ij} - \bar{y}_{\cdot\cdot})^2}_{SC_T} = \underbrace{\sum_{i=1}^{k} n_i(\bar{y}_{i\cdot} - \bar{y}_{\cdot\cdot})^2}_{SC_E} + \underbrace{\sum_{i=1}^{k}\sum_{j=1}^{n_i} (y_{ij} - \bar{y}_{i\cdot})^2}_{SC_D}
+$$
+
+- $SC_T$, suma de cuadrados **total**: variabilidad de todas las observaciones alrededor de la media general.
+- $SC_E$, suma de cuadrados **entre** grupos: cuánto se separan las medias de grupo de la media general, ponderado por el tamaño de cada grupo.
+- $SC_D$, suma de cuadrados **dentro** de los grupos (o residual, o del error): $SC_D = \sum_i (n_i - 1)s_i^2$, donde $s_i^2$ es la varianza muestral del grupo $i$.
+
+### Grados de libertad y cuadrados medios
+
+Los [grados de libertad](/conceptos/grados-libertad/) (gl) cuentan las piezas de información independientes de cada suma. $SC_T$ tiene $N - 1$ (se gasta uno en la media general); $SC_E$ tiene $k - 1$ ($k$ medias de grupo ligadas por la media general); $SC_D$ tiene $N - k$ (se gasta uno por cada media de grupo). Los gl también se suman: $N - 1 = (k - 1) + (N - k)$.
+
+Los **cuadrados medios** son las sumas de cuadrados divididas por sus gl:
+
+$$
+MC_E = \frac{SC_E}{k - 1}, \qquad MC_D = \frac{SC_D}{N - k}, \qquad F = \frac{MC_E}{MC_D}
+$$
+
+$MC_D$ es la varianza combinada de los $k$ grupos, la generalización directa de $s_p^2$ de la t de Student.
+
+### Valores esperados y distribución bajo H₀
+
+Bajo el modelo,
+
+$$
+E[MC_D] = \sigma^2, \qquad E[MC_E] = \sigma^2 + \frac{\sum_i n_i \alpha_i^2}{k - 1}
+$$
+
+Si H₀ es cierta, los dos cuadrados medios estiman lo mismo. Además, con errores normales, el teorema de Cochran garantiza que $SC_E/\sigma^2 \sim \chi^2_{k-1}$, que $SC_D/\sigma^2 \sim \chi^2_{N-k}$ y que ambas son independientes. El cociente de dos ji cuadrado independientes divididas por sus gl es, por definición, una F de Snedecor:
+
+$$
+F = \frac{\left(SC_E/\sigma^2\right)/(k-1)}{\left(SC_D/\sigma^2\right)/(N-k)} \sim F_{k-1,\,N-k} \quad \text{bajo } H_0
+$$
+
+El [valor p](/conceptos/valor-p/) es la probabilidad, si H₀ fuera cierta, de obtener un F igual o mayor que el observado: $p = P(F_{k-1,N-k} \ge F_{\text{obs}})$. Solo se mira la cola derecha, porque valores de F pequeños no indican diferencias entre medias (un F muy cercano a cero puede indicar, como mucho, datos sospechosamente homogéneos o una violación de la independencia).
+
+Si H₀ es falsa, $F$ sigue una **F no central** con parámetro de no centralidad
+
+$$
+\lambda = \frac{\sum_i n_i \alpha_i^2}{\sigma^2} = \frac{\sum_i n_i(\mu_i - \mu)^2}{\sigma^2}
+$$
+
+que es la base del cálculo de potencia.
+
+### Tabla ANOVA
+
+El resultado se presenta en la forma que Fisher fijó hace un siglo:
+
+<div className="tabla-desplazable">
+
+| Fuente | SC | gl | MC | F | p |
+|---|---|---|---|---|---|
+| Entre grupos | $SC_E$ | $k-1$ | $SC_E/(k-1)$ | $MC_E/MC_D$ | $P(F_{k-1,N-k} \ge F)$ |
+| Dentro (error) | $SC_D$ | $N-k$ | $SC_D/(N-k)$ | | |
+| Total | $SC_T$ | $N-1$ | | | |
+
+</div>
+
+### Relación con la t de Student
+
+Con $k = 2$, $SC_E = \frac{n_1 n_2}{N}(\bar{y}_1 - \bar{y}_2)^2$ y $MC_D = s_p^2$, de modo que
+
+$$
+F = \frac{(\bar{y}_1 - \bar{y}_2)^2}{s_p^2\left(\frac{1}{n_1} + \frac{1}{n_2}\right)} = t^2, \qquad F_{1,\nu} \overset{d}{=} t_\nu^2
+$$
+
+Ambos dan exactamente el mismo valor p bilateral. Con los dos primeros grupos del ejemplo resuelto, $t^2 = F = 5.24$.
+
+### Relación con el modelo lineal
+
+El ANOVA de una vía es una [regresión lineal](/tests/regresion-lineal/) con $k - 1$ variables indicadoras (*dummy*) para los grupos. El F del ANOVA es el F global de esa regresión, y $\eta^2$ es su $R^2$. Visto como **comparación de modelos**, se contrastan el modelo nulo $Y_{ij} = \mu + \varepsilon_{ij}$ (una sola media) y el modelo completo $Y_{ij} = \mu_i + \varepsilon_{ij}$ ($k$ medias):
+
+$$
+F = \frac{(SCR_0 - SCR_1)/(k - 1)}{SCR_1/(N - k)}
+$$
+
+con $SCR_0 = SC_T$ y $SCR_1 = SC_D$. Esta forma (Maxwell, Delaney y Kelley, 2018) es la que se generaliza a diseños factoriales, covariables, contrastes y modelos mixtos, y es la que calculan `lm()` en R u `ols()` en statsmodels.
+
+<Nota tipo="avanzado">
+Si los niveles del factor son una muestra aleatoria de una población de niveles (laboratorios, lotes, evaluadores), el modelo es de **efectos aleatorios**: $\alpha_i \sim N(0, \sigma_\alpha^2)$ y $H_0: \sigma_\alpha^2 = 0$. El estadístico F de una vía es el mismo, pero la pregunta y la interpretación cambian: interesa cuánta varianza aportan los niveles, que se resume con la [correlación intraclase](/tests/icc/) $\sigma_\alpha^2/(\sigma_\alpha^2 + \sigma^2)$.
+</Nota>
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** Es el supuesto más grave de violar y el que ningún test posterior detecta. Si las observaciones de un grupo comparten algo (el mismo aula, la misma camada, el mismo día de análisis), están positivamente correlacionadas y $MC_D$ subestima la variabilidad relevante. El resultado es un F inflado y un error tipo I que puede multiplicarse varias veces. El remedio es estructural: modelar el agrupamiento con [modelos mixtos](/tests/modelos-mixtos/) o [GEE](/tests/gee/), o analizar al nivel de la unidad que se aleatorizó.
+
+**Homocedasticidad.** $MC_D$ promedia las varianzas de los grupos ponderándolas por sus gl. Si las varianzas son distintas, ese promedio no es la varianza adecuada para ninguna comparación: los grupos grandes pesan más en él. Cuando los grupos grandes tienen varianza pequeña y los pequeños varianza grande, $MC_D$ subestima la variabilidad de las medias de los grupos pequeños y el test se vuelve **liberal** (rechaza H₀ verdadera más del 5 % de las veces). En la situación contraria se vuelve **conservador** y pierde potencia. Con $n$ iguales el efecto es mucho menor (Box, 1954).
+
+**Normalidad.** Afecta a la forma exacta de la distribución de F, pero el teorema central del límite hace que las medias de grupo sean aproximadamente normales con $n$ moderados. La asimetría moderada con tamaños iguales apenas altera el error tipo I. Lo que hacen las **colas pesadas** es otra cosa: no inflan tanto el error tipo I como restan potencia, porque los valores extremos inflan $MC_D$ y la media deja de ser un buen resumen del centro.
+
+**Escala de intervalo.** El ANOVA trata las diferencias entre valores como cantidades. Si la escala es ordinal, una diferencia de medias puede aparecer o desaparecer con una transformación monótona de las puntuaciones, y la conclusión deja de ser invariante.
+
+**Niveles fijos y grupos no construidos a posteriori.** Agrupar una variable continua (edad en terciles, por ejemplo) para aplicar un ANOVA pierde información y potencia, y puede producir efectos espurios cuando hay varios predictores (MacCallum, Zhang, Preacher y Rucker, 2002).
+
+## Cómo comprobar los supuestos
+
+Todos los supuestos sobre la distribución se refieren a los **errores**, que se estiman con los **residuos** $e_{ij} = y_{ij} - \bar{y}_{i\cdot}$. Mirar la variable bruta mezclando grupos es un error frecuente: si las medias difieren, la mezcla parece bimodal o asimétrica aunque cada grupo sea perfectamente normal.
+
+1. **Cajas o violines por grupo.** Muestran a la vez centro, dispersión, asimetría y atípicos. Una caja mucho más alta que otra en un grupo pequeño es la señal de alarma más importante.
+2. **Residuos frente a valores ajustados.** En una vía, los ajustados son las medias de grupo, así que el gráfico muestra columnas de puntos; interesa que tengan una altura parecida. Un patrón de embudo (más dispersión donde la media es mayor) sugiere que una transformación logarítmica o un modelo con otra distribución sería más adecuado.
+3. **QQ normal de los residuos.** Puntos sobre la recta, sin curvatura en S (colas pesadas) ni en U (asimetría).
+4. **Cociente de DE.** Una regla práctica: si la DE mayor dividida por la menor no pasa de 1.5–2 y los $n$ son parecidos, la F clásica es fiable. Si los $n$ son muy distintos, incluso cocientes menores importan.
+
+Existen tests formales: [Levene](/tests/levene/), [Brown-Forsythe](/tests/brown-forsythe/) (la versión de Levene con medianas, robusta) o [Fligner-Killeen](/tests/fligner-killeen/) para las varianzas, y [Shapiro-Wilk](/tests/shapiro-wilk/) sobre los residuos para la normalidad.
+
+<Nota tipo="cuidado">
+No uses estos tests como **filtro** para decidir entre ANOVA clásico y otra opción. Con muestras pequeñas no detectan violaciones que importan; con muestras grandes detectan violaciones que no importan. Además, el procedimiento en dos pasos distorsiona el error tipo I del análisis final (Zimmerman, 2004). Es más sencillo y más seguro usar por defecto un método que no necesite el supuesto, como el [ANOVA de Welch](/tests/anova-welch/).
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+La revisión clásica de Glass, Peckham y Sanders (1972) y la de Lix, Keselman y Keselman (1996) llegan a la misma conclusión: la F es robusta frente a la no normalidad moderada, sobre todo con $n$ iguales, y **frágil frente a la heterocedasticidad cuando los $n$ son desiguales**. Una simulación propia con 20 000 réplicas por condición y α = 0.05 lo muestra (proporción de rechazos con H₀ cierta: todas las medias poblacionales iguales):
+
+<div className="tabla-desplazable">
+
+| Condición ($n$ por grupo; DE por grupo) | F clásica | Welch | Kruskal-Wallis |
+|---|---|---|---|
+| 10, 10, 10; DE 1, 1, 1 (normal) | 0.051 | 0.050 | 0.046 |
+| 10, 10, 10; DE 1, 2, 4 | 0.073 | 0.051 | 0.061 |
+| 10, 20, 30; DE 4, 2, 1 (grupo pequeño, varianza grande) | **0.207** | 0.051 | 0.118 |
+| 10, 20, 30; DE 1, 2, 4 (grupo grande, varianza grande) | 0.019 | 0.051 | 0.029 |
+| 10, 10, 10; exponencial (asimetría fuerte), DE iguales | 0.043 | 0.045 | 0.046 |
+
+</div>
+
+La tercera fila es la que importa: con un grupo pequeño y muy variable, la F clásica rechaza una H₀ verdadera una de cada cinco veces. La cuarta muestra la otra cara: el test se vuelve conservador, con menos potencia. Kruskal-Wallis no resuelve el problema, porque también supone que las distribuciones tienen la misma forma bajo H₀. Welch mantiene el 5 % en todas las condiciones.
+
+<Cajas titulo="Varianzas desiguales con tamaños desiguales (simulación con medias iguales)" grupos={[{ nombre: "n = 10, DE 16", valores: hetA }, { nombre: "n = 20, DE 8", valores: hetB }, { nombre: "n = 30, DE 4", valores: hetC }]} modo="violin" etiquetaY="FGe (mL/min/1.73 m²)" pie="Qué mirar: la dispersión del grupo pequeño es cuatro veces la del grande. Es el patrón en el que la F clásica se vuelve liberal: su varianza combinada está dominada por el grupo grande y poco disperso, así que subestima la incertidumbre de la media del grupo pequeño." />
+
+Qué hacer en cada caso:
+
+- **Varianzas desiguales:** [ANOVA de Welch](/tests/anova-welch/) seguido de [Games-Howell](/tests/games-howell/). Con varianzas iguales pierde muy poca potencia (en la simulación de potencia con $n = 10$ por grupo y medias separadas 0, 0.5 y 1 DE, 0.455 para la F clásica y 0.426 para Welch), así que es una opción por defecto razonable (Delacre, Leys, Mora y Lakens, 2019).
+- **Colas pesadas o atípicos:** ANOVA de medias recortadas al 20 % (Wilcox, 2022; función `t1way` del paquete WRS2), o [Kruskal-Wallis](/tests/kruskal-wallis/) si interesa la dominancia estocástica y no la media.
+- **Asimetría con $n$ pequeños:** ANOVA por [permutación](/tests/permutacion/), que conserva el estadístico F pero obtiene su distribución reordenando las etiquetas de grupo; o [bootstrap](/tests/bootstrap/) de las diferencias de medias.
+- **Respuestas que son recuentos, proporciones o tiempos positivos:** un modelo lineal generalizado ([Poisson y binomial negativa](/tests/regresion-poisson/), logística, gamma) suele ser más honesto que transformar y aplicar un ANOVA.
+
+En cuanto a eficiencia, la **eficiencia relativa asintótica** (ERA: cociente de tamaños muestrales que necesitan dos tests para alcanzar la misma potencia frente a efectos pequeños con $n$ grande) de Kruskal-Wallis frente a la F es $3/\pi \approx 0.955$ si los datos son normales, nunca baja de 0.864 para distribuciones continuas con la misma forma, y puede ser muy superior a 1 con colas pesadas. Elegir rangos por miedo a la no normalidad cuesta poco; elegirlos por varianzas desiguales no resuelve nada.
+
+## Tamaño del efecto e intervalos
+
+El [tamaño del efecto](/conceptos/tamano-efecto/) cuantifica cuánto difieren los grupos, independientemente de $N$. En el ANOVA de una vía hay cuatro índices habituales.
+
+**Eta cuadrado** (Pearson, Fisher): proporción de la variabilidad total que se debe a los grupos.
+
+$$
+\eta^2 = \frac{SC_E}{SC_T}
+$$
+
+Es la $R^2$ de la regresión con indicadoras. Es sesgado hacia arriba: incluso con H₀ cierta su valor esperado es aproximadamente $(k - 1)/(N - 1)$, porque las medias de grupo muestrales nunca coinciden del todo.
+
+**Épsilon cuadrado** (Kelley, 1935) y **omega cuadrado** (Hays, 1963) corrigen ese sesgo restando lo que el azar aporta a $SC_E$:
+
+$$
+\varepsilon^2 = \frac{SC_E - (k - 1)\,MC_D}{SC_T}, \qquad \omega^2 = \frac{SC_E - (k - 1)\,MC_D}{SC_T + MC_D}
+$$
+
+Ambos pueden salir negativos con efectos pequeños; se informan como 0 o, mejor, tal cual con una nota. Las simulaciones de Okada (2013) cuestionan la idea extendida de que ω² es el menos sesgado: ε² rindió tan bien o mejor en muchas condiciones, y ambos mucho mejor que η². En diseños de un solo factor, η² y η² parcial ($SC_E / (SC_E + SC_D)$) coinciden.
+
+**f de Cohen**: cociente entre la DE de las medias poblacionales y la DE de error.
+
+$$
+f = \frac{\sigma_m}{\sigma}, \qquad \sigma_m^2 = \frac{\sum_i n_i(\mu_i - \mu)^2}{N}, \qquad f = \sqrt{\frac{\eta^2}{1 - \eta^2}}
+$$
+
+Es el índice que usan los programas de potencia. Cohen (1988) propuso como referencias $f = 0.10$, $0.25$ y $0.40$ para efectos pequeño, mediano y grande (equivalentes a $\eta^2 \approx 0.01$, $0.06$ y $0.14$). Son convenciones para cuando no hay nada mejor, no umbrales universales: en cada campo un efecto «pequeño» puede ser decisivo o irrelevante.
+
+### Intervalo de confianza
+
+El [intervalo de confianza](/conceptos/intervalos-confianza/) (IC) de η² se obtiene invirtiendo la F no central (Steiger, 2004). Se buscan los valores $\lambda_L$ y $\lambda_U$ del parámetro de no centralidad para los que el F observado queda en los percentiles 97.5 y 2.5:
+
+$$
+P\left(F'_{k-1,N-k}(\lambda_L) \le F_{\text{obs}}\right) = 0.975, \qquad P\left(F'_{k-1,N-k}(\lambda_U) \le F_{\text{obs}}\right) = 0.025
+$$
+
+y se transforman con $\eta^2 = \lambda/(\lambda + N)$ y $f = \sqrt{\lambda/N}$. Si incluso con $\lambda = 0$ la probabilidad es menor que 0.975, el límite inferior es 0. Steiger recomienda un IC del 90 % cuando se acompaña a un test F (unilateral) al 5 %, para que la decisión del test y la del intervalo coincidan; el IC 95 % bilateral también es habitual. Conviene decir cuál se informa.
+
+Más útil que cualquier índice global suele ser el IC de las **diferencias de medias** que interesan, en las unidades originales de la respuesta: «con everolimus el FGe medio es 9 mL/min/1.73 m² mayor que con la pauta estándar, IC 95 % [2.2, 15.8]» comunica más que «η² = 0.45».
+
+## Potencia y tamaño muestral
+
+La [potencia](/conceptos/potencia/) es la probabilidad de rechazar H₀ cuando es falsa con un tamaño de efecto dado. En el ANOVA de una vía,
+
+$$
+1 - \beta = P\left(F'_{k-1,\,N-k}(\lambda) > F_{1-\alpha;\,k-1,\,N-k}\right), \qquad \lambda = f^2 N
+$$
+
+donde $F'$ es la F no central y $F_{1-\alpha}$ el valor crítico bajo H₀. No hay fórmula cerrada para $N$; se resuelve por iteración.
+
+**Ejemplo numérico.** Con $k = 3$ grupos, α = 0.05 y un efecto mediano $f = 0.25$, la potencia alcanza el 80 % con 53 pacientes por grupo ($N = 159$, potencia 0.805; con 52 por grupo es 0.797). Para un efecto grande, $f = 0.40$, bastan 22 por grupo ($N = 66$, potencia 0.818). Los mismos números dan G\*Power (Faul, Erdfelder, Lang y Buchner, 2007), `pwr::pwr.anova.test()` en R y `FTestAnovaPower` en statsmodels.
+
+<Potencia titulo="Potencia del ANOVA de una vía con tres grupos" tipo="anova" grupos={3} efectos={[0.1, 0.25, 0.4]} nMax={200} pie="α = 0.05, k = 3. Eje x: pacientes por grupo. Curvas con la aproximación de Patnaik a la F no central; el cálculo exacto da 53 por grupo para f = 0.25 y 22 para f = 0.40." />
+
+Tres cautelas:
+
+- **El ANOVA global no suele ser la pregunta.** Si lo que interesa es una comparación concreta (tratamiento frente a control), calcula la potencia para esa comparación o contraste, no para el F global. Un F global con 80 % de potencia puede dejar con mucha menos potencia cada comparación por pares tras la corrección por multiplicidad.
+- **Efectos piloto sesgados.** Estimar $f$ a partir de un estudio piloto pequeño, sobre todo con η², sobrestima el efecto y produce estudios con poca potencia (Albers y Lakens, 2018). Mejor partir del menor efecto que sería relevante.
+- **Potencia post hoc.** Calcular la potencia con el efecto observado tras el estudio no añade información: es una función directa del valor p.
+
+## Ejemplo resuelto
+
+Un grupo de trasplante hepático asigna al azar a 18 receptores a tres pautas de inmunosupresión de mantenimiento: **tacrolimus a dosis estándar**, **tacrolimus reducido con micofenolato (MMF)** y **tacrolimus reducido con everolimus**. A los 12 meses mide el filtrado glomerular estimado (FGe, mL/min/1.73 m²), porque los inhibidores de la calcineurina son nefrotóxicos. Datos ilustrativos:
+
+- **Estándar** ($n_1 = 6$): 49, 58, 54, 52, 60, 57
+- **Reducido + MMF** ($n_2 = 6$): 58, 64, 53, 67, 61, 63
+- **Reducido + everolimus** ($n_3 = 6$): 61, 70, 65, 68, 58, 62
+
+**Paso 1. Medias.** $\bar{y}_1 = 330/6 = 55$, $\bar{y}_2 = 366/6 = 61$, $\bar{y}_3 = 384/6 = 64$. Media general: $\bar{y}_{\cdot\cdot} = 1080/18 = 60$.
+
+**Paso 2. Suma de cuadrados dentro.** Desviaciones respecto a la media de cada grupo:
+
+- Estándar: −6, 3, −1, −3, 5, 2 → suma de cuadrados 84 ($s_1^2 = 16.8$, $s_1 = 4.10$)
+- Reducido + MMF: −3, 3, −8, 6, 0, 2 → 122 ($s_2^2 = 24.4$, $s_2 = 4.94$)
+- Reducido + everolimus: −3, 6, 1, 4, −6, −2 → 102 ($s_3^2 = 20.4$, $s_3 = 4.52$)
+
+$SC_D = 84 + 122 + 102 = 308$. El cociente de DE es $4.94/4.10 = 1.21$, con $n$ iguales: nada que temer por la homocedasticidad.
+
+**Paso 3. Suma de cuadrados entre.**
+
+$$
+SC_E = 6(55 - 60)^2 + 6(61 - 60)^2 + 6(64 - 60)^2 = 150 + 6 + 96 = 252
+$$
+
+**Paso 4. Total y comprobación.** $SC_T = \sum (y_{ij} - 60)^2 = 560 = 252 + 308$. La identidad se cumple.
+
+**Paso 5. Tabla ANOVA.**
+
+<div className="tabla-desplazable">
+
+| Fuente | SC | gl | MC | F | p |
+|---|---|---|---|---|---|
+| Pauta (entre) | 252 | 2 | 126.0 | 6.136 | 0.011 |
+| Error (dentro) | 308 | 15 | 20.53 | | |
+| Total | 560 | 17 | | | |
+
+</div>
+
+**Paso 6. Decisión.** El valor crítico es $F_{0.95;\,2,\,15} = 3.682$. Como $6.136 > 3.682$, se rechaza H₀ al 5 %. El valor p es $P(F_{2,15} \ge 6.136) = 0.0113$.
+
+**Paso 7. Tamaño del efecto.**
+
+- $\eta^2 = 252/560 = 0.450$. IC 95 % por F no central: $\lambda \in [0.63,\ 32.25]$, de donde $\eta^2 \in [0.034,\ 0.642]$ (IC 90 %: $[0.078,\ 0.609]$).
+- $\varepsilon^2 = (252 - 2 \times 20.53)/560 = 210.93/560 = 0.377$.
+- $\omega^2 = (252 - 41.07)/(560 + 20.53) = 210.93/580.53 = 0.363$.
+- $f = \sqrt{0.450/0.550} = 0.905$, IC 95 % $[0.19,\ 1.34]$.
+
+**Paso 8. Comparaciones por pares (Tukey HSD).** El error típico de cada diferencia de medias, con $n$ iguales, usa $MC_D$: $\sqrt{MC_D/n} = \sqrt{20.53/6} = 1.850$. El valor crítico del rango estudentizado es $q_{0.95;\,3,\,15} = 3.673$, así que la diferencia mínima significativa es $3.673 \times 1.850 = 6.80$ mL/min/1.73 m².
+
+<div className="tabla-desplazable">
+
+| Comparación | Diferencia | IC 95 % simultáneo | p (Tukey) |
+|---|---|---|---|
+| Everolimus − Estándar | 9.0 | [2.20, 15.80] | 0.010 |
+| MMF − Estándar | 6.0 | [−0.80, 12.80] | 0.088 |
+| Everolimus − MMF | 3.0 | [−3.80, 9.80] | 0.501 |
+
+</div>
+
+**Paso 9. Un contraste planificado.** Si antes de recoger datos la hipótesis era que reducir el tacrolimus preserva el filtrado, el contraste $c = (-1, \tfrac{1}{2}, \tfrac{1}{2})$ compara la pauta estándar con la media de las dos pautas reducidas: $\hat\psi = (61 + 64)/2 - 55 = 7.5$, $\mathrm{ET} = \sqrt{20.53 \times 1.5/6} = 2.266$, $t(15) = 3.31$, $p = 0.0048$, IC 95 % $[2.67,\ 12.33]$. Su suma de cuadrados ($\hat\psi^2 / \sum_i c_i^2/n_i = 56.25/0.25 = 225$) más la del contraste ortogonal Everolimus frente a MMF (27) reconstruye exactamente $SC_E = 252$.
+
+**Interpretación.** El FGe medio al año difiere entre pautas. Con everolimus supera al de la pauta estándar en 9 mL/min/1.73 m², con un IC compatible con diferencias de entre 2 y 16; la pauta con MMF queda en una posición intermedia que los datos no permiten distinguir de ninguna de las otras dos. η² = 0.45 parece enorme, pero su IC va de 0.03 a 0.64: con 18 pacientes el estudio establece que hay diferencias, no su magnitud. El FGe es además un solo desenlace; el ejemplo ilustra el test, no la elección de pauta. Como comprobación, el ANOVA de Welch da $F(2, 9.94) = 6.44$, $p = .016$, y Kruskal-Wallis $H = 8.17$, $p = .017$; los residuos no muestran desviaciones de la normalidad (Shapiro-Wilk $W = 0.954$, $p = .49$) y las varianzas son parecidas (Brown-Forsythe $F = 0.04$, $p = .96$).
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pandas statsmodels pingouin
+import numpy as np
+import pandas as pd
+from scipy import stats, optimize
+import statsmodels.formula.api as smf
+import statsmodels.api as sm
+from statsmodels.stats.power import FTestAnovaPower
+import pingouin as pg
+
+# FGe a los 12 meses (mL/min/1.73 m²), datos ilustrativos
+estandar   = [49, 58, 54, 52, 60, 57]
+mmf        = [58, 64, 53, 67, 61, 63]
+everolimus = [61, 70, 65, 68, 58, 62]
+datos = pd.DataFrame({
+    "fge": estandar + mmf + everolimus,
+    "pauta": ["Estandar"] * 6 + ["MMF"] * 6 + ["Everolimus"] * 6,
+})
+
+# 1) F de Fisher con scipy
+print(stats.f_oneway(estandar, mmf, everolimus))
+# F_onewayResult(statistic=6.1364, pvalue=0.011291)
+
+# 2) Tabla ANOVA completa con statsmodels (modelo lineal)
+modelo = smf.ols("fge ~ C(pauta)", data=datos).fit()
+print(sm.stats.anova_lm(modelo, typ=2))
+#           sum_sq    df         F    PR(>F)
+# C(pauta)   252.0   2.0  6.136364  0.011291
+# Residual   308.0  15.0
+
+# 3) Tabla con pingouin (incluye eta cuadrado parcial = eta cuadrado aquí)
+print(pg.anova(data=datos, dv="fge", between="pauta", detailed=True))
+
+# 4) Tamaños del efecto
+sce, scd, k, N = 252.0, 308.0, 3, 18
+sct, mcd = sce + scd, scd / (N - k)
+eta2 = sce / sct                                   # 0.450
+eps2 = (sce - (k - 1) * mcd) / sct                 # 0.377
+omega2 = (sce - (k - 1) * mcd) / (sct + mcd)       # 0.363
+f_cohen = np.sqrt(eta2 / (1 - eta2))               # 0.905
+
+# IC 95 % de eta cuadrado invirtiendo la F no central
+F_obs = 6.136364
+def limite(q):
+    g = lambda lam: stats.ncf.cdf(F_obs, k - 1, N - k, lam) - q
+    return 0.0 if g(0) < 0 else optimize.brentq(g, 0, 1000)
+lam_inf, lam_sup = limite(0.975), limite(0.025)    # 0.63, 32.25
+print(lam_inf / (lam_inf + N), lam_sup / (lam_sup + N))   # 0.034 0.642
+
+# 5) Tukey HSD
+res = stats.tukey_hsd(estandar, mmf, everolimus)
+print(res)                       # Everolimus - Estandar: 9.0, p = 0.010
+print(res.confidence_interval()) # [2.20, 15.80] para esa diferencia
+print(pg.pairwise_tukey(data=datos, dv="fge", between="pauta"))
+
+# 6) Contraste planificado: estándar frente a la media de las dos pautas reducidas
+c = np.array([-1, 0.5, 0.5]); medias = np.array([55, 61, 64]); n = 6
+psi = c @ medias                                   # 7.5
+et = np.sqrt(mcd * np.sum(c**2) / n)               # 2.266
+t = psi / et
+print(t, 2 * stats.t.sf(abs(t), N - k))            # 3.310 0.0048
+
+# 7) Diagnóstico: residuos, normalidad y varianzas
+print(stats.shapiro(modelo.resid))                 # W = 0.954, p = 0.49
+print(stats.levene(estandar, mmf, everolimus, center="median"))  # p = 0.96
+
+# 8) Potencia: n por grupo para f = 0.25 con k = 3
+n_total = FTestAnovaPower().solve_power(effect_size=0.25, alpha=0.05,
+                                        power=0.80, k_groups=3)
+print(n_total, np.ceil(n_total / 3))               # 157.2 -> 53 por grupo
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("effectsize", "emmeans", "pwr", "car"))
+# FGe a los 12 meses (mL/min/1.73 m²), datos ilustrativos
+datos <- data.frame(
+  fge   = c(49, 58, 54, 52, 60, 57,  58, 64, 53, 67, 61, 63,  61, 70, 65, 68, 58, 62),
+  pauta = factor(rep(c("Estandar", "MMF", "Everolimus"), each = 6),
+                 levels = c("Estandar", "MMF", "Everolimus"))
+)
+
+# 1) ANOVA clásico
+modelo <- aov(fge ~ pauta, data = datos)
+summary(modelo)
+#             Df Sum Sq Mean Sq F value Pr(>F)
+# pauta        2    252  126.00   6.136 0.0113 *
+# Residuals   15    308   20.53
+
+# Equivalente como modelo lineal
+anova(lm(fge ~ pauta, data = datos))
+
+# 2) Tamaños del efecto con IC (IC bilateral explícito)
+library(effectsize)
+eta_squared(modelo, ci = 0.95, alternative = "two.sided")    # 0.45 [0.03, 0.64]
+omega_squared(modelo, ci = 0.95, alternative = "two.sided")  # 0.36
+epsilon_squared(modelo, ci = 0.95, alternative = "two.sided")# 0.38
+cohens_f(modelo, ci = 0.95, alternative = "two.sided")       # 0.90
+
+# 3) Tukey HSD
+TukeyHSD(modelo)
+
+# 4) Contraste planificado con emmeans
+library(emmeans)
+mm <- emmeans(modelo, ~ pauta)
+contrast(mm, list(reducidas_vs_estandar = c(-1, 0.5, 0.5)))  # t(15) = 3.31, p = 0.0048
+confint(contrast(mm, list(reducidas_vs_estandar = c(-1, 0.5, 0.5))))
+
+# 5) Diagnóstico
+shapiro.test(residuals(modelo))
+car::leveneTest(fge ~ pauta, data = datos)   # center = median por defecto
+plot(modelo, which = 1:2)                    # residuos-ajustados y QQ
+
+# 6) Comprobación con Welch y Kruskal-Wallis
+oneway.test(fge ~ pauta, data = datos)       # F(2, 9.94) = 6.44
+kruskal.test(fge ~ pauta, data = datos)      # H = 8.17
+
+# 7) Potencia
+library(pwr)
+pwr.anova.test(k = 3, f = 0.25, sig.level = 0.05, power = 0.80)  # n = 52.4 -> 53
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+Frase modelo en estilo APA 7:
+
+> El FGe a los 12 meses difirió según la pauta de inmunosupresión, *F*(2, 15) = 6.14, *p* = .011, η² = .45, IC 95 % [.03, .64], ω² = .36. Las comparaciones de Tukey mostraron que la pauta con tacrolimus reducido y everolimus (*M* = 64.0, *DE* = 4.52) superó a la pauta estándar (*M* = 55.0, *DE* = 4.10) en 9.0 mL/min/1.73 m², IC 95 % [2.20, 15.80], *p* = .010; la pauta con tacrolimus reducido y MMF (*M* = 61.0, *DE* = 4.94) no difirió de forma significativa de la estándar (diferencia 6.0, IC 95 % [−0.80, 12.80], *p* = .088) ni de la de everolimus (diferencia 3.0, IC 95 % [−3.80, 9.80], *p* = .501). Cada grupo tenía *n* = 6.
+
+Qué no omitir:
+
+- Medias, DE y $n$ de cada grupo (o una tabla con ellos).
+- $F$ con sus **dos** gl, el valor p exacto y la versión del test (clásico o Welch).
+- Un tamaño del efecto global **con su IC**, diciendo cuál (η², ω², ε²) y si el IC es del 90 % o del 95 %.
+- El procedimiento de comparaciones múltiples y su corrección, con las diferencias de medias y sus IC, no solo los valores p.
+- Cómo se comprobaron los supuestos y qué se hizo si fallaban.
+- Si alguna comparación estaba planificada, decirlo y distinguirla de las exploratorias.
+
+## Errores frecuentes
+
+1. **Hacer todas las t por pares en lugar del ANOVA, o después de él sin corrección.** Con $k = 5$ grupos hay 10 comparaciones; si H₀ es cierta y hay 20 casos por grupo, la probabilidad de al menos un falso positivo es de aproximadamente el 29 % (simulación propia) en vez del 5 %. La cota $1 - 0.95^{10} = 0.40$ supondría comparaciones independientes, y no lo son. Véase [comparaciones múltiples](/conceptos/comparaciones-multiples/).
+2. **Creer que hay que obtener un F significativo antes de aplicar Tukey.** Tukey, Games-Howell, Dunnett y Scheffé controlan el error por familia por sí mismos. Exigir antes un F significativo los hace más conservadores y cambia sus propiedades (Bernhardson, 1975). La excepción es la LSD de Fisher, que solo controla el error global con $k = 3$ cuando va protegida por el F.
+3. **Interpretar un F no significativo como prueba de igualdad.** Ausencia de evidencia no es evidencia de ausencia; para afirmar que los grupos son prácticamente equivalentes hace falta un test de equivalencia ([TOST](/tests/tost/)) o un [factor de Bayes](/tests/factor-bayes/).
+4. **Comprobar la normalidad de la variable bruta mezclando grupos.** Hay que mirar los residuos, o cada grupo por separado.
+5. **Elegir entre ANOVA y Welch según un test de Levene.** Usa Welch por defecto.
+6. **Aplicar un ANOVA entre sujetos a datos con medidas repetidas o agrupados.** Si el mismo participante aparece en varios grupos, o los participantes están anidados en aulas, la independencia se rompe y el error tipo I se dispara.
+7. **Informar η² parcial de SPSS como si fuera η² en un diseño factorial.** En una vía coinciden; en diseños con más factores, η² parcial no es comparable entre estudios con diseños distintos (Olejnik y Algina, 2003).
+8. **Dicotomizar o categorizar un predictor continuo** para poder hacer un ANOVA. Se pierde potencia y se inventan umbrales; la regresión con el predictor continuo es mejor.
+9. **Leer solo la significación.** Con $N$ grande, diferencias triviales dan valores p diminutos; con $N$ pequeño, efectos importantes pueden no alcanzar el 5 %. El tamaño del efecto con su IC responde a la pregunta científica.
+
+## Variantes, extensiones y estado del arte
+
+**Para varianzas desiguales.** El [ANOVA de Welch](/tests/anova-welch/) (1951), el de Brown-Forsythe para medias (1974), la aproximación de James (1951) y el test de Alexander y Govern (1994) comparten la idea de ponderar cada grupo por la precisión de su media. Welch es el más estudiado y el que implementan casi todos los programas (`oneway.test()` en R, `scipy.stats.f_oneway(..., equal_var=False)` en versiones recientes de SciPy, `pingouin.welch_anova`). SciPy también ofrece `scipy.stats.alexandergovern`. Otra vía es mantener el modelo lineal y usar errores típicos robustos a la heterocedasticidad (HC3; Long y Ervin, 2000) para el contraste de Wald.
+
+**Robustos.** El ANOVA de medias recortadas de Wilcox (heterocedástico, con gl de tipo Welch) protege frente a colas pesadas y atípicos; está en el paquete WRS2 de R (Mair y Wilcox, 2020) junto con versiones con bootstrap y basadas en M-estimadores.
+
+**Remuestreo.** El ANOVA por [permutación](/tests/permutacion/) es exacto bajo la hipótesis de intercambiabilidad, que incluye varianzas iguales: no corrige la heterocedasticidad. El [bootstrap](/tests/bootstrap/) de tipo *wild* o el bootstrap del estadístico de Welch sí lo hacen.
+
+**No paramétricos.** [Kruskal-Wallis](/tests/kruskal-wallis/) para dominancia estocástica, la [mediana de Mood](/tests/mediana-mood/) para medianas, y los procedimientos de rangos y pseudo-rangos de Brunner, Bathke y Konietschke (2018), que admiten heterocedasticidad.
+
+**Alternativas ordenadas.** Si los grupos tienen un orden natural (dosis, niveles de exposición), los contrastes polinómicos, el test de [Jonckheere-Terpstra](/tests/jonckheere-terpstra/) o los métodos de regresión isotónica concentran la potencia en la dirección predicha.
+
+**Bayesianos.** El ANOVA bayesiano con priors de Cauchy sobre los efectos estandarizados (Rouder, Morey, Speckman y Province, 2012), implementado en el paquete BayesFactor y en JASP, produce un [factor de Bayes](/tests/factor-bayes/) que puede cuantificar evidencia **a favor** de H₀, cosa que el F no puede hacer.
+
+**Modelo lineal y más allá.** La tendencia actual es abandonar el ANOVA como procedimiento aislado y pensar en el modelo: [regresión lineal](/tests/regresion-lineal/) con contrastes y medias marginales estimadas (`emmeans`), [modelos mixtos](/tests/modelos-mixtos/) cuando hay agrupamiento y modelos lineales generalizados cuando la respuesta no es continua.
+
+## Uso en la literatura
+
+El ANOVA es uno de los procedimientos más usados en psicología, ciencias de la educación, biomedicina experimental, agronomía y ecología. La revisión de Keselman et al. (1998) sobre artículos de investigación educativa encontró que la familia del ANOVA dominaba los análisis y que los autores rara vez comprobaban o mencionaban sus supuestos; Hoekstra, Kiers y Johnson (2012) documentaron el mismo problema con investigadores de psicología. En biología experimental es frecuente aplicar ANOVA a datos con réplicas técnicas tratadas como independientes, un caso de pseudorreplicación.
+
+Las guías de publicación convergen en las mismas exigencias: los estándares JARS de la APA (Appelbaum et al., 2018) piden tamaños del efecto con IC y el detalle de cómo se trataron los supuestos y las comparaciones múltiples; las directrices SAMPL para biomedicina (Lang y Altman, 2015) piden identificar el test exacto y el procedimiento de ajuste por multiplicidad. En psicología se ha extendido la recomendación de usar Welch por defecto (Delacre et al., 2019) y de sustituir los gráficos de barras por gráficos que muestren los datos (Weissgerber et al., 2015).
+
+## Referencias
+
+- Albers, C. y Lakens, D. (2018). When power analyses based on pilot data are biased: Inaccurate effect size estimators and follow-up bias. *Journal of Experimental Social Psychology, 74*, 187–195.
+- Alexander, R. A. y Govern, D. M. (1994). A new and simpler approximation for ANOVA under variance heterogeneity. *Journal of Educational Statistics, 19*(2), 91–101.
+- Appelbaum, M., Cooper, H., Kline, R. B., Mayo-Wilson, E., Nezu, A. M. y Rao, S. M. (2018). Journal article reporting standards for quantitative research in psychology. *American Psychologist, 73*(1), 3–25.
+- Bernhardson, C. S. (1975). Type I error rates when multiple comparison procedures follow a significant F test of ANOVA. *Biometrics, 31*(1), 229–232.
+- Box, G. E. P. (1954). Some theorems on quadratic forms applied in the study of analysis of variance problems, I. Effect of inequality of variance in the one-way classification. *Annals of Mathematical Statistics, 25*(2), 290–302.
+- Brown, M. B. y Forsythe, A. B. (1974). The small sample behavior of some statistics which test the equality of several means. *Technometrics, 16*(1), 129–132.
+- Brunner, E., Bathke, A. C. y Konietschke, F. (2018). *Rank and pseudo-rank procedures for independent observations in factorial designs*. Springer.
+- Cohen, J. (1988). *Statistical power analysis for the behavioral sciences* (2.ª ed.). Lawrence Erlbaum.
+- Delacre, M., Leys, C., Mora, Y. L. y Lakens, D. (2019). Taking parametric assumptions seriously: Arguments for the use of Welch's F-test instead of the classical F-test in one-way ANOVA. *International Review of Social Psychology, 32*(1), 13.
+- Faul, F., Erdfelder, E., Lang, A.-G. y Buchner, A. (2007). G\*Power 3: A flexible statistical power analysis program for the social, behavioral, and biomedical sciences. *Behavior Research Methods, 39*(2), 175–191.
+- Fisher, R. A. (1918). The correlation between relatives on the supposition of Mendelian inheritance. *Transactions of the Royal Society of Edinburgh, 52*, 399–433.
+- Fisher, R. A. (1925). *Statistical methods for research workers*. Oliver and Boyd.
+- Fisher, R. A. (1935). *The design of experiments*. Oliver and Boyd.
+- Fisher, R. A. y Mackenzie, W. A. (1923). Studies in crop variation. II. The manurial response of different potato varieties. *Journal of Agricultural Science, 13*(3), 311–320.
+- Glass, G. V., Peckham, P. D. y Sanders, J. R. (1972). Consequences of failure to meet assumptions underlying the fixed effects analyses of variance and covariance. *Review of Educational Research, 42*(3), 237–288.
+- Hays, W. L. (1963). *Statistics for psychologists*. Holt, Rinehart and Winston.
+- Hoekstra, R., Kiers, H. A. L. y Johnson, A. (2012). Are assumptions of well-known statistical techniques checked, and why (not)? *Frontiers in Psychology, 3*, 137.
+- Kelley, T. L. (1935). An unbiased correlation ratio measure. *Proceedings of the National Academy of Sciences, 21*(9), 554–559.
+- Keselman, H. J., Huberty, C. J., Lix, L. M. et al. (1998). Statistical practices of educational researchers: An analysis of their ANOVA, MANOVA, and ANCOVA analyses. *Review of Educational Research, 68*(3), 350–386.
+- Lang, T. A. y Altman, D. G. (2015). Basic statistical reporting for articles published in biomedical journals: The "Statistical Analyses and Methods in the Published Literature" or the SAMPL Guidelines. *International Journal of Nursing Studies, 52*(1), 5–9.
+- Lix, L. M., Keselman, J. C. y Keselman, H. J. (1996). Consequences of assumption violations revisited: A quantitative review of alternatives to the one-way analysis of variance F test. *Review of Educational Research, 66*(4), 579–619.
+- Long, J. S. y Ervin, L. H. (2000). Using heteroscedasticity consistent standard errors in the linear regression model. *The American Statistician, 54*(3), 217–224.
+- MacCallum, R. C., Zhang, S., Preacher, K. J. y Rucker, D. D. (2002). On the practice of dichotomization of quantitative variables. *Psychological Methods, 7*(1), 19–40.
+- Mair, P. y Wilcox, R. (2020). Robust statistical methods in R using the WRS2 package. *Behavior Research Methods, 52*(2), 464–488.
+- Maxwell, S. E., Delaney, H. D. y Kelley, K. (2018). *Designing experiments and analyzing data: A model comparison perspective* (3.ª ed.). Routledge.
+- Okada, K. (2013). Is omega squared less biased? A comparison of three major effect size indices in one-way ANOVA. *Behaviormetrika, 40*(2), 129–147.
+- Olejnik, S. y Algina, J. (2003). Generalized eta and omega squared statistics: Measures of effect size for some common research designs. *Psychological Methods, 8*(4), 434–447.
+- Pitman, E. J. G. (1938). Significance tests which may be applied to samples from any populations. III. The analysis of variance test. *Biometrika, 29*(3/4), 322–335.
+- Rouder, J. N., Morey, R. D., Speckman, P. L. y Province, J. M. (2012). Default Bayes factors for ANOVA designs. *Journal of Mathematical Psychology, 56*(5), 356–374.
+- Snedecor, G. W. (1934). *Calculation and interpretation of analysis of variance and covariance*. Collegiate Press.
+- Steiger, J. H. (2004). Beyond the F test: Effect size confidence intervals and tests of close fit in the analysis of variance and contrast analysis. *Psychological Methods, 9*(2), 164–182.
+- Tukey, J. W. (1949). Comparing individual means in the analysis of variance. *Biometrics, 5*(2), 99–114.
+- Weissgerber, T. L., Milic, N. M., Winham, S. J. y Garovic, V. D. (2015). Beyond bar and line graphs: Time for a new data presentation paradigm. *PLoS Biology, 13*(4), e1002128.
+- Welch, B. L. (1937). On the z-test in randomized blocks and Latin squares. *Biometrika, 29*(1/2), 21–52.
+- Welch, B. L. (1951). On the comparison of several mean values: An alternative approach. *Biometrika, 38*(3/4), 330–336.
+- Wilcox, R. R. (2022). *Introduction to robust estimation and hypothesis testing* (5.ª ed.). Academic Press.
+- Zimmerman, D. W. (2004). A note on preliminary tests of equality of variances. *British Journal of Mathematical and Statistical Psychology, 57*(1), 173–181.

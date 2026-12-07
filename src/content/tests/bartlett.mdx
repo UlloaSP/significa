@@ -1,0 +1,296 @@
+---
+titulo: "Test de Bartlett (homogeneidad de varianzas)"
+corto: "Bartlett"
+alias: ["Bartlett's test", "K² de Bartlett", "test de homogeneidad de varianzas de Bartlett"]
+familia: supuestos
+orden: 90
+tipo: paramétrico
+anio: 1937
+autores: "Maurice S. Bartlett (1937)"
+pregunta: "¿Tienen la misma varianza k poblaciones normales?"
+resumen: "Compara la media aritmética y la media geométrica de las varianzas de los grupos mediante un cociente de verosimilitudes corregido. Es el test más potente si los datos son normales, pero tan sensible a la no normalidad (sobre todo a la curtosis) que fuera de ese caso detecta colas pesadas en lugar de varianzas distintas."
+respuesta: "Cuantitativa continua con distribución normal en cada grupo"
+escala: [continua]
+predictor: "Factor con dos o más niveles independientes"
+diseno: "k grupos independientes, entre sujetos"
+uso: 3
+usoNota: "Frecuente en ciencias agrarias, química analítica y textos clásicos de diseño de experimentos; en ciencias sociales y de la salud ha sido desplazado por Levene y Brown-Forsythe."
+requisitos:
+  - texto: "Normalidad dentro de cada grupo"
+    critico: true
+    comprobar: "Gráficos QQ de los residuos del ANOVA; conocimiento previo de la variable. Atención especial a las colas (curtosis)."
+    siFalla: "El error tipo I se dispara con colas pesadas o asimetría. Usa Brown-Forsythe o Fligner-Killeen."
+  - texto: "Observaciones independientes dentro de cada grupo y entre grupos"
+    critico: true
+    comprobar: "Por diseño."
+    siFalla: "Modelos con estructura de dependencia (mixtos); para medidas repetidas, esfericidad (Mauchly)."
+  - texto: "Variable continua"
+    critico: true
+    comprobar: "Sin redondeo grueso ni muchos empates."
+    siFalla: "Las varianzas muestrales de datos muy discretos no tienen la distribución supuesta."
+  - texto: "Al menos 2 observaciones por grupo; la aproximación χ² es buena con 5 o más por grupo"
+    critico: false
+    comprobar: "Cuenta las observaciones por grupo."
+    siFalla: "Con grupos muy pequeños, usa tablas exactas (grupos iguales) o simulación."
+efecto: "Cociente de varianzas máxima/mínima; DE por grupo; lnVR."
+alternativas: ["levene", "brown-forsythe", "fligner-killeen", "f-varianzas"]
+graficas: ["Cajas", "QQ", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import QQ from "../../components/graficas/QQ.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const gA = [5, 5.5, 6, 6, 6.5, 7];
+export const gB = [4, 5, 5.5, 6, 7, 11.5];
+export const gC = [2.5, 4.5, 5.5, 7, 10, 15.5];
+export const residuos = [...gA.map((v) => v - 6), ...gB.map((v) => v - 6.5), ...gC.map((v) => v - 7.5)];
+
+## Qué pregunta responde
+
+El test de Bartlett contrasta si varias poblaciones **normales** tienen la misma varianza. Es el test clásico de homocedasticidad para el ANOVA y el que se deriva de la teoría de la verosimilitud: bajo normalidad, ningún otro test de esta familia es más potente con muestras grandes.
+
+Se usa en:
+
+- **Diseño de experimentos agrarios e industriales**, donde la normalidad de los errores es una suposición razonable y el test aparece en los textos clásicos.
+- **Química analítica y metrología**, para comparar la precisión (varianza de repetibilidad) de varios laboratorios o métodos, con mediciones que suelen ser aproximadamente normales.
+- **Análisis multivariante**: la idea de Bartlett se generaliza en el test M de Box para igualdad de matrices de covarianzas (supuesto del [MANOVA](/tests/manova/) y del análisis discriminante).
+
+No debe confundirse con el **test de esfericidad de Bartlett** (1950), que se usa antes de un análisis factorial para contrastar si una matriz de correlaciones es la identidad: es otro test, del mismo autor.
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto (datos ilustrativos): el nivel valle de tacrolimus en sangre total (ng/mL) a las 4 semanas del trasplante hepático en 18 receptores, 6 por formulación: liberación inmediata en dos tomas diarias (LI), liberación prolongada en una toma (LP) y un genérico de liberación inmediata. Se quiere saber si alguna formulación da niveles más dispersos de un paciente a otro.
+
+<Galeria>
+
+<Cajas titulo="Nivel valle de tacrolimus por formulación" grupos={[{ nombre: "LI", valores: gA }, { nombre: "LP", valores: gB }, { nombre: "Genérico", valores: gC }]} modo="caja" puntos etiquetaY="Nivel valle (ng/mL)" simulado={false} pie="Cada punto es un paciente. La diferencia de dispersión salta a la vista. La pregunta que el gráfico ayuda a responder es otra: ¿se debe a toda la distribución o a un único paciente con un nivel alto en LP (11.5 ng/mL) y en el genérico (15.5 ng/mL)?" />
+
+<QQ titulo="Gráfico QQ de los residuos del ANOVA" valores={residuos} banda etiquetaY="Residuo (ng/mL)" simulado={false} pie="Cada residuo es el nivel de un paciente menos la media de su formulación. Qué mirar para Bartlett: las colas. Los dos residuos mayores (5 y 8 ng/mL) se separan de la recta. Con colas así, la validez de Bartlett es dudosa." />
+
+<DistribucionNula titulo="Distribución χ² con 2 gl bajo H₀ (supuesta normalidad)" dist="chi2" gl={2} observado={11.46} pie="El estadístico observado (11.46, véase el ejemplo resuelto) está muy en la cola. Pero esta referencia solo vale con datos normales; con curtosis en exceso γ₂, la distribución real se estira aproximadamente por un factor 1 + γ₂/2." />
+
+</Galeria>
+
+## Origen e historia
+
+Maurice Bartlett publicó el test en 1937 en los *Proceedings of the Royal Society*, en un artículo sobre suficiencia y tests estadísticos. Partió del cociente de verosimilitudes para la igualdad de varianzas de normales, ya estudiado por Neyman y Pearson, y le aplicó un **factor de corrección** que mejora mucho la aproximación χ² con muestras pequeñas: es uno de los primeros ejemplos de lo que hoy se llama corrección de Bartlett de un cociente de verosimilitudes.
+
+En 1953, George Box mostró su punto débil. Con datos no normales, la distribución del estadístico es aproximadamente $(1 + \gamma_2/2)\,\chi^2_{k-1}$, donde $\gamma_2$ es la curtosis en exceso de la población. Con una curtosis en exceso de 2, el estadístico se duplica en promedio y el error tipo I real a $\alpha = 0.05$ se multiplica varias veces. Box concluyó que el test de Bartlett es, en buena medida, un test de normalidad (de curtosis) y no de varianzas, y que usarlo como paso previo al ANOVA, que sí es robusto, no tiene sentido. Esa crítica motivó el test de [Levene](/tests/levene/) (1960).
+
+## Intuición
+
+Para números positivos, la media aritmética es siempre mayor o igual que la media geométrica, y son iguales solo si todos los números coinciden. Bartlett compara la media aritmética ponderada de las varianzas de los grupos (que es la varianza combinada $s_p^2$ del ANOVA) con su media geométrica ponderada. Si las varianzas son parecidas, ambas medias casi coinciden y el logaritmo de su cociente es cercano a 0; si difieren, el cociente crece.
+
+Ese contraste es exactamente lo que sale del cociente de verosimilitudes bajo normalidad, y de ahí su potencia. Pero también de ahí su fragilidad: la varianza muestral de datos no normales fluctúa más (o menos) de lo que supone la teoría normal, según la curtosis, y el test interpreta esa fluctuación como diferencia de varianzas.
+
+## Hipótesis
+
+Con $Y_{ij} \sim \mathcal N(\mu_i, \sigma_i^2)$:
+
+$$
+H_0:\ \sigma_1^2 = \sigma_2^2 = \dots = \sigma_k^2 \qquad H_1:\ \sigma_i^2 \ne \sigma_j^2 \text{ para algún par } i, j .
+$$
+
+Con $k = 2$ es equivalente (asintóticamente) al test bilateral de la [F de razón de varianzas](/tests/f-varianzas/).
+
+## Estadístico de contraste
+
+Con $s_i^2$ la varianza muestral del grupo $i$ (divisor $n_i - 1$), $N = \sum n_i$ y la varianza combinada
+
+$$
+s_p^2 = \frac{\sum_{i=1}^{k}(n_i - 1)\, s_i^2}{N - k},
+$$
+
+el estadístico es
+
+$$
+T = \frac{(N - k)\ln s_p^2 - \sum_{i=1}^{k}(n_i - 1)\ln s_i^2}{C}, \qquad
+C = 1 + \frac{1}{3(k - 1)}\left(\sum_{i=1}^{k}\frac{1}{n_i - 1} - \frac{1}{N - k}\right).
+$$
+
+- El numerador es $(N - k)$ veces el logaritmo del cociente entre la media aritmética ponderada de las $s_i^2$ y su media geométrica ponderada (con pesos $n_i - 1$). Siempre es mayor o igual que 0.
+- $C$ es el factor de corrección de Bartlett: un poco mayor que 1, ajusta la media del estadístico para que se acerque a la de la χ².
+
+Bajo $H_0$ y normalidad, $T \sim \chi^2_{k-1}$ aproximadamente. Se rechaza para valores grandes. La aproximación es buena cuando todos los grupos tienen al menos unas 5 observaciones; para grupos iguales y pequeños existen tablas exactas (Dyer y Keating, 1980).
+
+**Por qué $k - 1$ gl.** Bajo $H_1$ hay $k$ varianzas libres; bajo $H_0$, una. La diferencia de parámetros es $k - 1$ (ver [grados de libertad](/conceptos/grados-libertad/)).
+
+## Requisitos y supuestos en detalle
+
+**Normalidad: el supuesto crítico.** Por el resultado de Box, la calibración depende de la curtosis poblacional, no del tamaño muestral: con datos de colas pesadas, aumentar $n$ **no arregla** el problema; el error tipo I real converge a un valor mayor que α. En la simulación propia de Significa (10 000 réplicas, 3 grupos de 10, varianzas iguales, $\alpha = 0.05$):
+
+<div className="tabla-desplazable">
+
+| Distribución de los datos | Curtosis en exceso | Error tipo I de Bartlett | Brown-Forsythe |
+|---|---|---|---|
+| Normal | 0 | 0.054 | 0.034 |
+| t con 4 gl | no finita | 0.218 | 0.034 |
+| Exponencial | 6 | 0.336 | 0.048 |
+| Lognormal (σ = 1) | ≈ 111 | 0.591 | 0.042 |
+
+</div>
+
+Con datos lognormales y varianzas idénticas, Bartlett "detecta" heterocedasticidad en el 59 % de las muestras.
+
+**Colas ligeras.** Con distribuciones de colas más ligeras que la normal (curtosis en exceso negativa, como la uniforme), el efecto es el contrario: el test se vuelve conservador y pierde potencia.
+
+**Independencia y continuidad.** Como en cualquier test basado en varianzas muestrales.
+
+## Cómo comprobar los supuestos
+
+La normalidad se valora con gráficos QQ de los residuos del ANOVA (cada dato menos la media de su grupo) y, sobre todo, con conocimiento de la variable: medidas físicas con error instrumental suelen ser normales; tiempos, concentraciones o ingresos, no. Hay que prestar atención especial a las colas, que son lo que más afecta a Bartlett.
+
+Si el objetivo es comprobar la homocedasticidad para un ANOVA, Bartlett es la peor opción: es el más sensible a la no normalidad, y el ANOVA es más robusto que él. Usarlo como filtro combina todos los problemas de los tests previos ([Levene](/tests/levene/#el-test-previo-de-homocedasticidad-como-filtro), [Shapiro-Wilk](/tests/shapiro-wilk/#cómo-comprobar-los-supuestos)) con su falta de robustez. Si necesitas un test de varianzas y no tienes buenas razones para suponer normalidad, usa [Brown-Forsythe](/tests/brown-forsythe/) o [Fligner-Killeen](/tests/fligner-killeen/).
+
+<Nota tipo="literatura">
+Box (1953) comparó hacer un test previo de varianzas como el de Bartlett antes de un ANOVA con salir al mar en un bote de remos para averiguar si las condiciones permiten zarpar a un transatlántico.
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+- **No normalidad**: Brown-Forsythe (robusto a asimetría), Levene con media recortada (colas pesadas simétricas), Fligner-Killeen (rangos).
+- **Corrección por curtosis**: Layard (1973) propuso ajustar el estadístico estimando la curtosis; es la idea de dividir $T$ por $(1 + \hat\gamma_2/2)$, pero la estimación de la curtosis es muy inestable con grupos pequeños.
+- **Comparar medias con varianzas distintas**: [ANOVA de Welch](/tests/anova-welch/) y [Games-Howell](/tests/games-howell/), sin test previo.
+
+## Tamaño del efecto e intervalos
+
+Como en el resto de la familia: el cociente entre la mayor y la menor varianza ($F_{\max}$ de Hartley), las DE por grupo y, en metaanálisis, $\ln VR$ y $\ln CVR$. Bajo normalidad, los IC para cocientes de varianzas se basan en la F ([F de razón de varianzas](/tests/f-varianzas/#tamaño-del-efecto-e-intervalos)); con varios grupos, intervalos simultáneos con corrección de Bonferroni.
+
+## Potencia y tamaño muestral
+
+Con datos normales, Bartlett es el más potente de los tests de homogeneidad de varianzas. En la simulación propia de Significa (3 grupos normales de 10, DE 1, 1 y 2), detectó la diferencia en el 56 % de las muestras, frente al 48 % de Levene con medias, el 36 % de Brown-Forsythe y el 30 % de Fligner-Killeen. Esa ventaja solo vale si la normalidad es fiable; con datos de colas pesadas, su "potencia" incluye rechazos falsos.
+
+La potencia aproximada puede calcularse con la χ² no central o, mejor, por simulación. Como referencia con dos grupos, ver la potencia de la F ([F de razón de varianzas](/tests/f-varianzas/#potencia-y-tamaño-muestral)), que para $k = 2$ es esencialmente el mismo test.
+
+## Ejemplo resuelto
+
+Los datos del ejemplo de [Levene](/tests/levene/#ejemplo-resuelto): nivel valle de tacrolimus (ng/mL) a las 4 semanas del trasplante hepático con tres formulaciones, 6 receptores por formulación (datos ilustrativos).
+
+- LI (liberación inmediata): 5, 5.5, 6, 6, 6.5, 7 → $s^2_{LI} = 0.5$
+- LP (liberación prolongada): 4, 5, 5.5, 6, 7, 11.5 → $s^2_{LP} = 7.0$
+- Genérico: 2.5, 4.5, 5.5, 7, 10, 15.5 → $s^2_{G} = 21.7$
+
+**Paso 1. Varianza combinada.** $N - k = 15$, $n_i - 1 = 5$:
+
+$$
+s_p^2 = \frac{5(0.5 + 7.0 + 21.7)}{15} = \frac{146}{15} = 9.7333, \qquad \ln s_p^2 = 2.2756 .
+$$
+
+**Paso 2. Logaritmos de las varianzas.** $\ln 0.5 = -0.6931$, $\ln 7.0 = 1.9459$, $\ln 21.7 = 3.0773$; suma: 4.3301.
+
+**Paso 3. Numerador.**
+
+$$
+15 \times 2.2756 - 5 \times 4.3301 = 34.133 - 21.650 = 12.483 .
+$$
+
+**Paso 4. Factor de corrección.**
+
+$$
+C = 1 + \frac{1}{3 \cdot 2}\left(\frac{3}{5} - \frac{1}{15}\right) = 1 + \frac{0.5333}{6} = 1.0889 .
+$$
+
+**Paso 5. Estadístico y valor p.**
+
+$$
+T = \frac{12.483}{1.0889} = 11.46, \qquad p = P\left(\chi^2_2 \ge 11.46\right) = e^{-11.46/2} = 0.0032 .
+$$
+
+**Decisión e interpretación.** Bartlett rechaza con claridad la igualdad de varianzas. Pero con los mismos datos, Brown-Forsythe da $p = 0.12$ y Fligner-Killeen $p = 0.066$. ¿A quién creer? Los residuos dan la pista: los niveles de 11.5 y 15.5 ng/mL forman una cola derecha, y Shapiro-Wilk sobre los residuos da $W = 0.897$, $p = 0.051$. Con 18 residuos no se puede asegurar la normalidad, y Bartlett es justamente el test cuya validez depende de ella. Además, las concentraciones de fármacos suelen tener asimetría positiva, así que no hay una buena razón previa para suponerla. La conclusión defendible es que hay indicios de más dispersión con LP y con el genérico, pero no se puede separar "varianza mayor" de "colas más largas" con estos datos. Para comparar los niveles medios, Welch.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy
+import numpy as np
+from scipy import stats
+
+# Nivel valle de tacrolimus (ng/mL) a las 4 semanas, por formulación
+li = np.array([5, 5.5, 6, 6, 6.5, 7])
+lp = np.array([4, 5, 5.5, 6, 7, 11.5])
+gen = np.array([2.5, 4.5, 5.5, 7, 10, 15.5])
+
+print(stats.bartlett(li, lp, gen))     # T = 11.464, p = 0.00324
+
+# A mano
+gs = (li, lp, gen); k = len(gs)
+n = np.array([len(g) for g in gs]); N = n.sum()
+s2 = np.array([g.var(ddof=1) for g in gs])
+sp2 = np.sum((n - 1)*s2)/(N - k)
+num = (N - k)*np.log(sp2) - np.sum((n - 1)*np.log(s2))
+C = 1 + (np.sum(1/(n - 1)) - 1/(N - k))/(3*(k - 1))
+T = num/C
+print(round(sp2, 3), round(num, 3), round(C, 4), round(T, 3), stats.chi2.sf(T, k - 1))
+# 9.733 12.483 1.0889 11.464 0.00324
+
+# Comprobar la normalidad de los residuos (de la que depende Bartlett)
+res = np.concatenate([g - g.mean() for g in gs])
+print(stats.shapiro(res))          # W = 0.897, p = 0.051
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+d <- data.frame(
+  nivel = c(5, 5.5, 6, 6, 6.5, 7,  4, 5, 5.5, 6, 7, 11.5,  2.5, 4.5, 5.5, 7, 10, 15.5),
+  form = factor(rep(c("LI", "LP", "Gen"), each = 6))
+)
+
+bartlett.test(nivel ~ form, data = d)
+# Bartlett's K-squared = 11.464, df = 2, p-value = 0.003241
+
+# Residuos del ANOVA y su normalidad
+r <- residuals(aov(nivel ~ form, data = d))
+qqnorm(r); qqline(r)
+shapiro.test(r)                          # W = 0.897, p = 0.051
+
+# Alternativas robustas
+car::leveneTest(nivel ~ form, data = d)  # Brown-Forsythe
+fligner.test(nivel ~ form, data = d)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> El test de Bartlett indicó varianzas distintas del nivel valle de tacrolimus entre formulaciones, χ²(2) = 11.46, p = .003 (DE: liberación inmediata = 0.71, liberación prolongada = 2.65, genérico = 4.66 ng/mL). Dado que este test es muy sensible a la no normalidad y los residuos mostraban una cola derecha, se comprobó con el test de Brown-Forsythe, F(2, 15) = 2.47, p = .12.
+
+Qué no omitir: las DE por grupo; los gl; y, si se usa Bartlett, por qué es razonable suponer normalidad.
+
+## Errores frecuentes
+
+- **Usar Bartlett como test previo al ANOVA** con datos de normalidad dudosa: es más frágil que el ANOVA.
+- **Interpretar un rechazo como diferencia de varianzas** sin descartar colas pesadas.
+- **Creer que un $n$ grande lo vuelve robusto**: con curtosis distinta de 0, el error tipo I no converge a α.
+- **Confundirlo con el test de esfericidad de Bartlett** (análisis factorial) o con la corrección de Bartlett en general.
+
+## Variantes, extensiones y estado del arte
+
+- **$F_{\max}$ de Hartley (1950)**: cociente entre la mayor y la menor varianza, con tablas para grupos iguales. Sencillo, pero igual de sensible a la no normalidad.
+- **C de Cochran (1941)**: proporción que representa la mayor varianza sobre la suma de todas; útil para detectar un único grupo (o laboratorio) con varianza excesiva, y habitual en estudios interlaboratorio.
+- **Corrección por curtosis de Layard (1973)** y versiones bootstrap: intentan conservar la potencia de Bartlett sin su fragilidad.
+- **Test M de Box (1949)**: generalización multivariante para igualdad de matrices de covarianzas, con la misma sensibilidad a la no normalidad.
+- **Alternativas robustas**: [Levene](/tests/levene/), [Brown-Forsythe](/tests/brown-forsythe/), [Fligner-Killeen](/tests/fligner-killeen/).
+
+## Uso en la literatura
+
+Bartlett sigue apareciendo en ciencias agrarias, en química analítica y en textos clásicos de diseño experimental, contextos donde la normalidad de los errores es más defendible. En psicología, educación y ciencias de la salud fue sustituido por Levene, en buena parte por el peso de la crítica de Box y porque SPSS ofrece Levene por defecto. Las comparaciones de Conover, Johnson y Johnson (1981) lo descartan como test de uso general por su falta de robustez.
+
+## Referencias
+
+- Bartlett, M. S. (1937). Properties of sufficiency and statistical tests. *Proceedings of the Royal Society of London, Series A, 160*(901), 268–282.
+- Box, G. E. P. (1949). A general distribution theory for a class of likelihood criteria. *Biometrika, 36*(3/4), 317–346.
+- Box, G. E. P. (1953). Non-normality and tests on variances. *Biometrika, 40*(3/4), 318–335.
+- Cochran, W. G. (1941). The distribution of the largest of a set of estimated variances as a fraction of their total. *Annals of Eugenics, 11*(1), 47–52.
+- Conover, W. J., Johnson, M. E., y Johnson, M. M. (1981). A comparative study of tests for homogeneity of variances, with applications to the outer continental shelf bidding data. *Technometrics, 23*(4), 351–361.
+- Dyer, D. D., y Keating, J. P. (1980). On the determination of critical values for Bartlett's test. *Journal of the American Statistical Association, 75*(370), 313–319.
+- Hartley, H. O. (1950). The maximum F-ratio as a short-cut test for heterogeneity of variance. *Biometrika, 37*(3/4), 308–312.
+- Layard, M. W. J. (1973). Robust large-sample tests for homogeneity of variances. *Journal of the American Statistical Association, 68*(341), 195–198.

@@ -1,0 +1,432 @@
+---
+titulo: "Tukey HSD: todas las comparaciones por pares"
+corto: "Tukey HSD"
+alias: ["Tukey's honestly significant difference", "diferencia honestamente significativa", "Tukey-Kramer", "prueba de Tukey", "Tukey's range test"]
+familia: post-hoc
+orden: 10
+tipo: paramétrico
+anio: 1953
+autores: "John W. Tukey (manuscrito de 1953, publicado en 1994); extensión a n desiguales de Clyde Y. Kramer (1956)"
+pregunta: "Tras comparar k medias, ¿qué pares de grupos difieren, controlando la probabilidad de cometer al menos un falso positivo entre todas las comparaciones?"
+resumen: "Compara todas las parejas de medias con intervalos simultáneos basados en la distribución del rango studentizado. Con normalidad, homocedasticidad y grupos equilibrados, la cobertura conjunta es exactamente 1 − α; con n desiguales (Tukey-Kramer) es conservador. Es el método de referencia cuando interesan todos los pares y las varianzas son parecidas."
+respuesta: "Cuantitativa continua (intervalo o razón)"
+escala: [continua]
+predictor: "Factor con k ≥ 3 niveles (con k = 2 equivale a la t de Student)"
+diseno: "k grupos independientes, entre sujetos; también medias marginales de modelos lineales"
+uso: 4
+usoNota: "Es el post hoc paramétrico más usado en biología, agronomía, ciencias de los alimentos y psicología experimental, y la opción por defecto en muchos programas para comparar todos los pares."
+requisitos:
+  - texto: "Respuesta cuantitativa medida en escala de intervalo o razón"
+    critico: true
+    comprobar: "Por la naturaleza de la variable; con escalas ordinales cortas (Likert de 5 puntos) las medias y el MSE pierden sentido."
+    siFalla: "Dunn o Conover-Iman tras Kruskal-Wallis; modelos ordinales con comparaciones de emmeans."
+  - texto: "Observaciones independientes dentro y entre grupos"
+    critico: true
+    comprobar: "Por diseño: aleatorización, sin medidas repetidas ni agrupamiento (aulas, camadas, parcelas)."
+    siFalla: "Modelos mixtos con comparaciones de medias marginales ajustadas por multiplicidad; con medidas repetidas, contrastes pareados con Holm."
+  - texto: "Errores con distribución normal en cada grupo"
+    critico: false
+    comprobar: "Gráfico QQ de los residuos del ANOVA; con n pequeño, cajas por grupo para ver asimetría y atípicos."
+    siFalla: "Robusto con distribuciones simétricas y n moderado; con colas pesadas o asimetría fuerte, versiones con medias recortadas (Wilcox), bootstrap o Dunn."
+  - texto: "Varianzas iguales en todos los grupos (homocedasticidad)"
+    critico: true
+    comprobar: "Cajas y DE por grupo; cociente entre la mayor y la menor varianza; Levene o Brown-Forsythe como apoyo, no como filtro."
+    siFalla: "Games-Howell. El daño es mayor cuando los grupos pequeños tienen las varianzas grandes."
+  - texto: "Grupos de igual tamaño para la versión exacta; con n desiguales se usa Tukey-Kramer"
+    critico: false
+    comprobar: "Contando n por grupo."
+    siFalla: "Tukey-Kramer (lo aplican por defecto todos los programas modernos), que es conservador; multcomp calcula la probabilidad exacta con la t multivariante."
+  - texto: "La familia de interés son todas las comparaciones por pares, k(k − 1)/2"
+    critico: false
+    comprobar: "Plan de análisis: si solo interesan comparaciones contra un control o unos pocos contrastes, Tukey malgasta potencia."
+    siFalla: "Dunnett para comparar con un control; contrastes planificados con Holm o Bonferroni para pocas comparaciones."
+efecto: "Diferencia de medias con IC simultáneo al 95 %; d estandarizada con la raíz del MSE; η² u ω² para el efecto global"
+alternativas: ["games-howell", "dunnett", "scheffe", "bonferroni-holm", "lsd-fisher", "dunn"]
+graficas: ["Forest", "MediasIC", "Cajas", "Barras"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const placebo = [3, 5, 3, 6, 4, 3];
+export const d100 = [6, 9, 5, 8, 10, 4];
+export const d200 = [12, 9, 14, 10, 11, 10];
+export const d300 = [13, 10, 15, 12, 9, 13];
+
+## Qué pregunta responde
+
+Un [ANOVA de una vía](/tests/anova-una-via/) significativo dice que las k medias no son todas iguales, pero no dice cuáles difieren. El procedimiento de Tukey responde a esa segunda pregunta comparando **todas las parejas de grupos** a la vez y garantizando que la probabilidad de declarar alguna diferencia inexistente no supere α. Esa probabilidad es la tasa de error por familia (FWER, *familywise error rate*), el criterio central de las [comparaciones múltiples](/conceptos/comparaciones-multiples/).
+
+Usos típicos:
+
+- **Agronomía y ciencias de los alimentos**: rendimiento de cinco variedades de trigo, textura de cuatro formulaciones. Las tablas con letras ("las medias con la misma letra no difieren") suelen salir de Tukey.
+- **Biología y ecología**: biomasa en varios tratamientos de nutrientes, crecimiento de una especie en cuatro hábitats.
+- **Psicología experimental**: tiempos de reacción en tres o cuatro condiciones de un factor entre sujetos.
+- **Farmacología**: respuesta a varias dosis cuando interesan también las diferencias entre dosis, no solo frente al placebo (para lo segundo es mejor [Dunnett](/tests/dunnett/)).
+
+Si las comparaciones que interesan se conocen de antemano y son pocas, Tukey no es la herramienta adecuada: los [contrastes planificados](/tests/contrastes-planificados/) tienen más [potencia](/conceptos/potencia/).
+
+## Gráficas habituales
+
+Las gráficas usan los datos ilustrativos del ejemplo resuelto. Veinticuatro receptores de trasplante hepático estables, con una dosis fija de tacrolimus y niveles valle de 3 a 6 ng/mL, se asignan al azar a placebo o a una de tres dosis de un antifúngico azólico (100, 200 o 300 mg/día), seis por grupo. La respuesta es el nivel valle de tacrolimus en sangre total al séptimo día (ng/mL). Los azoles inhiben el CYP3A4, la principal vía de eliminación del tacrolimus, y la pregunta es qué dosis producen niveles distintos entre sí.
+
+<Galeria>
+
+<Cajas titulo="Nivel valle de tacrolimus por dosis de azol" grupos={[{ nombre: "Placebo", valores: placebo }, { nombre: "100 mg", valores: d100 }, { nombre: "200 mg", valores: d200 }, { nombre: "300 mg", valores: d300 }]} modo="nube" etiquetaY="Tacrolimus valle (ng/mL)" pie="Cada punto es un paciente. Qué mirar: dispersiones parecidas entre grupos (la DE va de 1.26 ng/mL con placebo a 2.37 con 100 mg) y ausencia de atípicos que inflen la varianza común. Si un grupo pequeño fuera mucho más disperso que los demás, Games-Howell sería preferible." />
+
+<MediasIC titulo="Medias por dosis con IC 95 % individuales" grupos={[{ nombre: "Placebo", valores: placebo }, { nombre: "100 mg", valores: d100 }, { nombre: "200 mg", valores: d200 }, { nombre: "300 mg", valores: d300 }]} etiquetaY="Tacrolimus valle (ng/mL)" pie="Muestra el patrón dosis-respuesta: el nivel sube con la dosis y se aplana entre 200 y 300 mg. Cada barra es el IC de una media aislada, calculado con la DE de su grupo; que dos IC se solapen no equivale a un test por pares ajustado." />
+
+<Forest titulo="Tukey HSD: diferencias de medias con IC 95 % simultáneos" filas={[{ etiqueta: "100 mg − placebo", est: 3, li: -0.15, ls: 6.15 }, { etiqueta: "200 mg − placebo", est: 7, li: 3.85, ls: 10.15 }, { etiqueta: "300 mg − placebo", est: 8, li: 4.85, ls: 11.15 }, { etiqueta: "200 mg − 100 mg", est: 4, li: 0.85, ls: 7.15 }, { etiqueta: "300 mg − 100 mg", est: 5, li: 1.85, ls: 8.15 }, { etiqueta: "300 mg − 200 mg", est: 1, li: -2.15, ls: 4.15 }]} referencia={0} etiquetaX="Diferencia de medias (ng/mL), IC 95 % simultáneo" pie="La gráfica propia de Tukey (en R, plot(TukeyHSD(...))). Cada fila es una pareja; las que no cruzan el cero difieren con una probabilidad conjunta de algún falso positivo del 5 %. Todos los intervalos miden ±3.15 ng/mL porque los grupos son del mismo tamaño. Un intervalo mucho más largo que el resto señalaría un grupo pequeño; si además ese grupo fuera muy disperso, convendría Games-Howell." />
+
+<Barras titulo="Valor crítico en escala t para una pareja (k = 4, 20 gl, α = 0.05)" categorias={["LSD (sin ajuste)", "Dunnett (3 vs control)", "Tukey (6 pares)", "Bonferroni (6 pares)", "Scheffé (todos los contrastes)"]} series={[{ nombre: "Valor crítico", valores: [2.086, 2.540, 2.799, 2.927, 3.049] }]} etiquetaY="Umbral para |t|" pie="Cuánto exige cada método a la t de una pareja. Tukey (q/√2 = 2.80) queda por debajo de Bonferroni para las mismas seis parejas (2.93) porque aprovecha la correlación entre ellas, y por debajo de Scheffé, que protege también contrastes que aquí no interesan. Dunnett exige menos porque protege solo las tres comparaciones con el control." />
+
+</Galeria>
+
+## Origen e historia
+
+La distribución en la que se apoya, la del **rango studentizado**, aparece en el trabajo de «Student» (1927) sobre el control de análisis de laboratorio; Newman (1939) la tabuló para comparar medias ordenadas y Keuls (1952) la convirtió en un procedimiento escalonado (Newman-Keuls). Pearson y Hartley (1943) publicaron tablas de sus puntos porcentuales.
+
+John W. Tukey empezó a trabajar en comparaciones múltiples a finales de los años cuarenta (Tukey, 1949, propuso un método por "huecos" entre medias ordenadas). En 1953 distribuyó un extenso manuscrito mimeografiado, *The problem of multiple comparisons*, donde propuso la **diferencia honestamente significativa** (HSD): un único umbral que, aplicado a todas las parejas, controla el error de la familia entera. El adjetivo "honesta" se contraponía a la diferencia mínima significativa de Fisher ([LSD](/tests/lsd-fisher/)), que solo controla el error de cada comparación. El manuscrito circuló durante cuarenta años como fotocopia y se publicó en 1994 en el volumen VIII de sus obras completas.
+
+Kramer (1956) extendió el método a grupos de distinto tamaño sustituyendo $n$ por la media armónica de cada pareja. Que esa versión es **conservadora** (su cobertura conjunta nunca baja de 1 − α) fue una conjetura de Tukey que Hayter (1984) demostró. Las simulaciones de Dunnett (1980a) la señalaron como la mejor opción para comparaciones por pares con varianzas iguales y n desiguales, y desde entonces "Tukey" en los programas significa casi siempre Tukey-Kramer.
+
+## Intuición
+
+Con k grupos hay $k(k-1)/2$ parejas. Si las k medias poblacionales fueran iguales, la diferencia más grande entre medias muestrales sería la que más fácilmente parecería "significativa". Tukey razona así: si fijo un umbral que la **mayor** diferencia observada solo supere con probabilidad α cuando no hay efecto, ese mismo umbral protege a todas las demás diferencias, que son por definición menores o iguales.
+
+La mayor diferencia entre k medias es su **rango**. Dividido por su [error típico (ET)](/conceptos/distribuciones-muestrales/) estimado, se obtiene el rango studentizado, cuya distribución bajo H₀ depende solo de k y de los [grados de libertad (gl)](/conceptos/grados-libertad/) del error. El umbral crece con k: con más grupos, el rango esperado por azar es mayor y hay que exigir más a cada pareja.
+
+<Nota tipo="idea">
+Tukey es la respuesta exacta a una pregunta concreta: "¿qué umbral común para todas las diferencias por pares mantiene en α la probabilidad de algún falso positivo?". Bonferroni responde a la misma pregunta con una desigualdad que ignora la correlación entre las comparaciones (todas comparten medias y MSE), y por eso es más conservador.
+</Nota>
+
+## Hipótesis
+
+Para cada pareja de grupos $(i, j)$, con $1 \le i < j \le k$:
+
+$$
+H_0^{(ij)}: \mu_i = \mu_j \qquad \text{frente a} \qquad H_1^{(ij)}: \mu_i \neq \mu_j
+$$
+
+La familia tiene $m = k(k-1)/2$ hipótesis. El objetivo es controlar en sentido **fuerte** la FWER: para cualquier configuración de medias verdaderas,
+
+$$
+\text{FWER} = P\left(\text{rechazar al menos una } H_0^{(ij)} \text{ verdadera}\right) \le \alpha
+$$
+
+Tukey se formula de manera natural en forma bilateral. Existen versiones unilaterales de comparaciones simultáneas, pero no son la norma; si las hipótesis son direccionales y frente a un control, Dunnett unilateral es la opción natural.
+
+## Estadístico de contraste
+
+### El rango studentizado
+
+Sean $Z_1, \dots, Z_k$ variables independientes $N(0, \sigma^2)$ y $S^2$ un estimador de $\sigma^2$ independiente de ellas, con $\nu S^2/\sigma^2 \sim \chi^2_\nu$. El rango studentizado es
+
+$$
+Q_{k,\nu} = \frac{\max_i Z_i - \min_i Z_i}{S}
+$$
+
+Su función de distribución es
+
+$$
+P(Q_{k,\nu} \le q) = \int_0^{\infty} \left[ k \int_{-\infty}^{\infty} \phi(z)\,\big[\Phi(z) - \Phi(z - q s)\big]^{k-1} \, dz \right] f_\nu(s)\, ds
+$$
+
+donde $\phi$ y $\Phi$ son la densidad y la función de distribución normal estándar y $f_\nu$ es la densidad de $S/\sigma = \sqrt{\chi^2_\nu/\nu}$. La integral interior es la probabilidad de que el rango de k normales sea menor que $qs$ (se condiciona en el máximo, que aporta el factor k). Se calcula numéricamente: `qtukey`/`ptukey` en R y `scipy.stats.studentized_range` en Python.
+
+### Grupos equilibrados
+
+Con $n$ observaciones por grupo, $N = kn$ y el cuadrado medio del error del ANOVA
+
+$$
+\text{MSE} = \frac{1}{N-k}\sum_{i=1}^{k}\sum_{l=1}^{n}(y_{il} - \bar y_i)^2, \qquad \nu = N - k,
+$$
+
+el estadístico para la pareja $(i, j)$ es
+
+$$
+q_{ij} = \frac{\lvert \bar y_i - \bar y_j \rvert}{\sqrt{\text{MSE}/n}}
+$$
+
+y se rechaza $H_0^{(ij)}$ si $q_{ij} > q_{\alpha;\,k,\,\nu}$, el cuantil $1-\alpha$ del rango studentizado. Equivalentemente, la **HSD** es
+
+$$
+\text{HSD} = q_{\alpha;\,k,\,\nu}\sqrt{\frac{\text{MSE}}{n}}
+$$
+
+y difieren las parejas cuya diferencia absoluta supera la HSD. El valor p ajustado de cada pareja es $P(Q_{k,\nu} \ge q_{ij})$, y los intervalos simultáneos son
+
+$$
+(\bar y_i - \bar y_j) \pm q_{\alpha;\,k,\,\nu}\sqrt{\frac{\text{MSE}}{n}}
+$$
+
+Nótese que en el denominador va $\sqrt{\text{MSE}/n}$, el ET de **una** media, no el de la diferencia. Por eso $q_{ij} = \sqrt{2}\,t_{ij}$, donde $t_{ij}$ es la t de Student de la pareja calculada con el MSE común; muchos programas muestran $t_{ij}$ y comparan con $q_{\alpha}/\sqrt 2$.
+
+### Por qué el control es exacto
+
+Bajo normalidad, homocedasticidad y equilibrio, las cantidades $(\bar y_i - \mu_i)/(\sigma/\sqrt n)$ son normales estándar independientes y el MSE es independiente de ellas. Entonces
+
+$$
+P\left(\text{todos los IC cubren } \mu_i - \mu_j\right) = P\left(\max_{i,j}\frac{\lvert(\bar y_i - \mu_i) - (\bar y_j - \mu_j)\rvert}{\sqrt{\text{MSE}/n}} \le q_\alpha\right) = P(Q_{k,\nu} \le q_\alpha) = 1 - \alpha
+$$
+
+La igualdad no depende de las medias verdaderas: la cobertura simultánea es **exactamente** 1 − α en cualquier configuración. Por dualidad entre intervalos y tests, la FWER es exactamente α bajo la nula completa ($\mu_1 = \dots = \mu_k$) y no mayor que α bajo cualquier nula parcial. Es control fuerte, no solo débil (la distinción se desarrolla en [Bonferroni, Holm y afines](/tests/bonferroni-holm/)).
+
+### Tukey-Kramer para n desiguales
+
+Con tamaños $n_i \neq n_j$ se sustituye el ET por el de la pareja:
+
+$$
+q_{ij} = \frac{\lvert \bar y_i - \bar y_j \rvert}{\sqrt{\dfrac{\text{MSE}}{2}\left(\dfrac{1}{n_i} + \dfrac{1}{n_j}\right)}}
+$$
+
+y los intervalos son $(\bar y_i - \bar y_j) \pm \dfrac{q_{\alpha;\,k,\,\nu}}{\sqrt 2}\sqrt{\text{MSE}\left(\frac{1}{n_i} + \frac{1}{n_j}\right)}$. Las diferencias ya no tienen la estructura exacta del rango de normales independientes y la cobertura pasa a ser **al menos** 1 − α (Hayter, 1984). El exceso de conservadurismo es pequeño salvo con desequilibrios muy fuertes. El paquete `multcomp` de R evita la aproximación: calcula la probabilidad conjunta con la t multivariante y la correlación exacta entre las diferencias.
+
+### No hace falta un ANOVA significativo antes
+
+Tukey controla la FWER por sí mismo. Exigir primero un F significativo (como hace la LSD protegida) solo reduce su potencia y vuelve su error real menor que α de forma difícil de cuantificar. Hsu (1996), entre otros, desaconseja esa práctica. Las dos vías rara vez discrepan: puede haber F significativo sin ninguna pareja significativa con Tukey (la diferencia está en un contraste que no es un par, como "los dos tratamientos frente al control") y, con menos frecuencia, alguna pareja significativa con F no significativo.
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** Es el supuesto que no admite arreglo a posteriori. Si las observaciones de un grupo están agrupadas (varios animales de la misma camada, alumnos del mismo aula), el MSE subestima la variabilidad relevante, los ET son demasiado pequeños y la FWER real puede multiplicarse. Con medidas repetidas sobre los mismos sujetos el MSE de un ANOVA entre sujetos es directamente incorrecto.
+
+**Normalidad.** La distribución exacta del rango studentizado supone medias normales. Por el teorema central del límite, las medias de grupo se acercan a la normalidad aunque los datos no lo sean, y las simulaciones muestran que Tukey mantiene bien la FWER con distribuciones simétricas no normales y n moderado. Lo que más se resiente es la potencia con colas pesadas: los atípicos inflan el MSE y ensanchan todos los intervalos a la vez.
+
+**Homocedasticidad.** Es el supuesto más delicado. El MSE combina las varianzas de todos los grupos en una sola; si un grupo tiene varianza mucho mayor, el ET de sus comparaciones queda subestimado y el de las demás sobrestimado. Con n iguales el efecto sobre la FWER es moderado; con n desiguales es serio, y la dirección depende de qué grupos son grandes: si los grupos pequeños tienen las varianzas grandes, Tukey se vuelve liberal (más falsos positivos); si los grupos grandes tienen las varianzas grandes, conservador. La solución estándar es [Games-Howell](/tests/games-howell/).
+
+**Equilibrio.** No es un supuesto de validez sino de exactitud: con n desiguales, Tukey-Kramer sigue controlando la FWER, solo que por debajo de α.
+
+**Qué test global le precede.** Ninguno es obligatorio. Lo habitual es reportar el ANOVA de una vía como contexto y los intervalos de Tukey como resultado principal. Si las varianzas son desiguales, el global coherente es el [ANOVA de Welch](/tests/anova-welch/) y el post hoc, Games-Howell, no Tukey.
+
+## Cómo comprobar los supuestos
+
+La herramienta principal son los gráficos de los residuos del ANOVA ($y_{il} - \bar y_i$):
+
+- **Cajas o nubes de puntos por grupo**: muestran a la vez asimetría, atípicos y diferencias de dispersión. Con n = 5 o 6 por grupo es lo único realmente informativo.
+- **Gráfico QQ de los residuos combinados**: con pocos datos por grupo, mejor juntar los residuos que mirar k gráficos de seis puntos.
+- **Residuos frente a medias ajustadas**: un embudo (más dispersión en los grupos de media alta) sugiere varianza proporcional a la media y quizá una transformación logarítmica.
+- **Cociente de varianzas**: si la mayor DE no llega al doble de la menor con n iguales, Tukey suele comportarse bien.
+
+[Levene](/tests/levene/) (o su versión con medianas, [Brown-Forsythe](/tests/brown-forsythe/)) y [Shapiro-Wilk](/tests/shapiro-wilk/) pueden acompañar a los gráficos, pero no deben decidir solos qué post hoc aplicar: con muestras pequeñas no detectan violaciones importantes y con muestras grandes detectan diferencias irrelevantes. Si hay motivos para esperar varianzas distintas (grupos de naturaleza diferente, n muy desiguales), Games-Howell desde el principio es una elección razonable que cuesta poca potencia cuando las varianzas resultan iguales.
+
+## Robustez y qué hacer si fallan
+
+- **No normalidad simétrica**: Tukey mantiene la FWER cerca del nominal; la pérdida está en la potencia con colas pesadas. Las alternativas con medias recortadas (Wilcox, 2017) recuperan potencia.
+- **Heterocedasticidad con n iguales**: liberalidad moderada, que aumenta con la razón de varianzas y con k. Games-Howell es casi tan potente como Tukey cuando las varianzas son iguales y mantiene la FWER cuando no lo son.
+- **Heterocedasticidad con n desiguales**: Tukey-Kramer puede alejarse mucho de α en cualquier dirección. Games-Howell, o las versiones T2 y T3 de Tamhane y Dunnett si se prefiere un control más estricto.
+- **Asimetría fuerte o datos ordinales**: [Dunn](/tests/dunn/) o [Conover-Iman](/tests/conover-iman/) tras [Kruskal-Wallis](/tests/kruskal-wallis/), o modelos para la distribución adecuada (gamma, ordinal) con comparaciones de medias marginales.
+- **Dependencia**: [modelos mixtos](/tests/modelos-mixtos/) y comparaciones por pares de sus medias marginales con ajuste de Tukey o de la t multivariante (emmeans, multcomp).
+
+## Tamaño del efecto e intervalos
+
+El resultado más informativo de Tukey no es la lista de valores p sino los **intervalos simultáneos**: un rango de diferencias plausibles para cada pareja, con la garantía conjunta de que todos los intervalos aciertan a la vez con probabilidad 1 − α. Un [intervalo de confianza (IC)](/conceptos/intervalos-confianza/) simultáneo es más ancho que uno individual al mismo nivel: es el precio de mirar todas las parejas.
+
+Como [tamaño del efecto](/conceptos/tamano-efecto/) estandarizado por pareja puede usarse
+
+$$
+d_{ij} = \frac{\bar y_i - \bar y_j}{\sqrt{\text{MSE}}}
+$$
+
+que estandariza con la desviación típica (DE) residual común. Algunos programas (pingouin) dan la g de Hedges calculada solo con las DE de los dos grupos de la pareja; ambas son legítimas, pero hay que decir cuál se usa. Los IC simultáneos de $d$ se obtienen dividiendo los extremos del IC de Tukey por $\sqrt{\text{MSE}}$ (ignorando la incertidumbre del propio MSE, lo cual es aceptable con muchos gl).
+
+Para el efecto global se reportan η² o, mejor por menos sesgo, ω².
+
+## Potencia y tamaño muestral
+
+La potencia de Tukey para una pareja concreta depende de la diferencia estandarizada, de n, de k (a través del umbral) y del resto de medias (a través de la correlación con las demás comparaciones, que afecta poco). No hay fórmula cerrada sencilla; lo habitual es simular. Como orientación, el umbral en unidades de t crece con k: con 20 gl, $q_{0.05}/\sqrt 2$ vale 2.80 para k = 4, frente a 2.09 de una t sin ajustar.
+
+Ejemplo numérico (simulación con 40 000 réplicas, medias 4, 7, 11 y 12 ng/mL, σ = 2 ng/mL, como en el ejemplo resuelto): para la pareja con diferencia 3 (d = 1.5), la potencia de Tukey es 0.44 con n = 6, 0.61 con n = 8, 0.74 con n = 10 y 0.84 con n = 12 por grupo. Una t aislada sin ajuste llegaría al 80 % con unos 8 por grupo. Para planificar:
+
+- Si el objetivo es una pareja concreta, planifica con la t y el umbral ajustado ($q_\alpha/\sqrt2$) en lugar de $t_{1-\alpha/2}$, o simula.
+- El paquete de R `pwr` no incluye Tukey; la simulación con `TukeyHSD` en un bucle es directa. G\*Power solo ofrece la potencia del F global, que no es la de las parejas.
+
+## Ejemplo resuelto
+
+Un estudio de interacción (datos ilustrativos) asigna al azar a 24 receptores de trasplante hepático estables, con dosis fija de tacrolimus, a placebo o a una de tres dosis de un antifúngico azólico (100, 200 y 300 mg/día), seis por grupo. La respuesta es el nivel valle de tacrolimus al séptimo día (ng/mL). Interesan todas las parejas: no solo si cada dosis eleva el nivel frente al placebo, sino si las dosis difieren entre sí.
+
+<div className="tabla-desplazable">
+
+| Grupo | Datos | $n$ | Media | SC dentro |
+|---|---|---|---|---|
+| Placebo | 3, 5, 3, 6, 4, 3 | 6 | 4 | 8 |
+| 100 mg | 6, 9, 5, 8, 10, 4 | 6 | 7 | 28 |
+| 200 mg | 12, 9, 14, 10, 11, 10 | 6 | 11 | 16 |
+| 300 mg | 13, 10, 15, 12, 9, 13 | 6 | 12 | 24 |
+
+</div>
+
+**Paso 1. ANOVA y MSE.** La media global es 8.5. SC entre $= 6\,[(4-8.5)^2 + (7-8.5)^2 + (11-8.5)^2 + (12-8.5)^2] = 6 \times 41 = 246$. SC dentro $= 8 + 28 + 16 + 24 = 76$, con $\nu = 24 - 4 = 20$ gl, así que $\text{MSE} = 76/20 = 3.8$. El ANOVA da $F(3, 20) = 82/3.8 = 21.58$, $p = 1.8 \times 10^{-6}$, η² = 246/322 = 0.76. Levene (con medianas) no sugiere varianzas distintas: $W = 0.96$, $p = 0.43$.
+
+**Paso 2. ET y umbral.** $\sqrt{\text{MSE}/n} = \sqrt{3.8/6} = 0.7958$. El cuantil del rango studentizado con k = 4 y 20 gl es $q_{0.05;\,4,\,20} = 3.958$. La HSD es $3.958 \times 0.7958 = 3.150$ ng/mL.
+
+**Paso 3. Parejas.** Para cada diferencia, $q = \lvert d \rvert / 0.7958$, valor p ajustado $= P(Q_{4,20} \ge q)$ e intervalo $d \pm 3.150$:
+
+<div className="tabla-desplazable">
+
+| Pareja | Diferencia | $q$ | $p$ ajustado | IC 95 % simultáneo | ¿Supera HSD? |
+|---|---|---|---|---|---|
+| 100 mg − placebo | 3.0 | 3.770 | 0.0654 | [−0.15, 6.15] | No |
+| 200 mg − placebo | 7.0 | 8.796 | 0.00002 | [3.85, 10.15] | Sí |
+| 300 mg − placebo | 8.0 | 10.053 | 0.000004 | [4.85, 11.15] | Sí |
+| 200 mg − 100 mg | 4.0 | 5.026 | 0.0099 | [0.85, 7.15] | Sí |
+| 300 mg − 100 mg | 5.0 | 6.283 | 0.0013 | [1.85, 8.15] | Sí |
+| 300 mg − 200 mg | 1.0 | 1.257 | 0.8108 | [−2.15, 4.15] | No |
+
+</div>
+
+**Decisión e interpretación.** Con FWER del 5 %, las dosis de 200 y 300 mg elevan el nivel valle más que el placebo y más que la dosis de 100 mg; 200 y 300 mg no se distinguen entre sí (el intervalo va de −2.15 a 4.15 ng/mL, compatible con diferencias pequeñas en cualquier sentido). La diferencia de 3 ng/mL entre 100 mg y placebo no alcanza la HSD: su intervalo simultáneo roza el cero por debajo. Con la t aislada sin ajustar (LSD), esa pareja daría $p = 0.015$; con Dunnett, que solo compara con el placebo, $p = 0.039$. El mismo dato cambia de conclusión según la familia que se declare, y por eso la familia debe fijarse antes de ver los resultados.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: Tukey HSD">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pandas statsmodels pingouin
+import numpy as np
+import pandas as pd
+from scipy import stats
+from statsmodels.formula.api import ols
+from statsmodels.stats.anova import anova_lm
+from statsmodels.stats.multicomp import pairwise_tukeyhsd
+import pingouin as pg
+
+# Nivel valle de tacrolimus (ng/mL) al 7.º día según la dosis de azol, n = 6 por grupo
+placebo = [3, 5, 3, 6, 4, 3]
+d100 = [6, 9, 5, 8, 10, 4]
+d200 = [12, 9, 14, 10, 11, 10]
+d300 = [13, 10, 15, 12, 9, 13]
+df = pd.DataFrame({
+    "dosis": ["Placebo"] * 6 + ["100 mg"] * 6 + ["200 mg"] * 6 + ["300 mg"] * 6,
+    "valle": placebo + d100 + d200 + d300,
+})
+
+# ANOVA de una vía (contexto; Tukey no exige que sea significativo)
+modelo = ols("valle ~ C(dosis)", data=df).fit()
+print(anova_lm(modelo))            # F = 21.58, p = 1.8e-06; MSE = 3.8 con 20 gl
+
+# 1) statsmodels: tabla con IC simultáneos al 95 % (ordena los grupos alfabéticamente)
+res = pairwise_tukeyhsd(df["valle"], df["dosis"], alpha=0.05)
+print(res)
+# 100 mg  Placebo  -3.0  p-adj 0.0654  [-6.1501, 0.1501]  False
+# 200 mg  Placebo  -7.0  p-adj 0.0000  [-10.1501, -3.8499] True  ...
+
+# 2) scipy: mismo resultado; los IC salen de confidence_interval()
+r = stats.tukey_hsd(placebo, d100, d200, d300)
+print(r.pvalue.round(4))           # fila 0: [1. 0.0654 0. 0.]
+ic = r.confidence_interval(confidence_level=0.95)
+print(ic.low[1, 0], ic.high[1, 0]) # 100 mg − placebo: -0.150 6.150
+
+# 3) A mano: valor crítico del rango studentizado y HSD
+q_crit = stats.studentized_range.ppf(0.95, 4, 20)
+hsd = q_crit * np.sqrt(3.8 / 6)
+print(round(q_crit, 4), round(hsd, 4))   # 3.9583 3.1501
+q_obs = 3.0 / np.sqrt(3.8 / 6)
+print(round(q_obs, 4), stats.studentized_range.sf(q_obs, 4, 20))  # 3.7697 0.0654
+
+# 4) pingouin: añade la g de Hedges por par (calculada con las DE de cada pareja)
+print(pg.pairwise_tukey(data=df, dv="valle", between="dosis").round(4))
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("emmeans", "multcomp"))
+valle <- c(3, 5, 3, 6, 4, 3,  6, 9, 5, 8, 10, 4,
+           12, 9, 14, 10, 11, 10,  13, 10, 15, 12, 9, 13)
+dosis <- factor(rep(c("Placebo", "100 mg", "200 mg", "300 mg"), each = 6),
+                levels = c("Placebo", "100 mg", "200 mg", "300 mg"))
+
+fit <- aov(valle ~ dosis)
+summary(fit)                      # F(3, 20) = 21.58, p = 1.76e-06
+
+# 1) R base
+TukeyHSD(fit, conf.level = 0.95)
+# 100 mg-Placebo   3  -0.150  6.150  0.0654
+# 200 mg-Placebo   7   3.850 10.150  0.0000
+# ...
+plot(TukeyHSD(fit))               # gráfico de IC simultáneos
+
+# Cuantil y valor p del rango studentizado
+qtukey(0.95, nmeans = 4, df = 20)                          # 3.958
+ptukey(3 / sqrt(3.8 / 6), nmeans = 4, df = 20, lower.tail = FALSE)  # 0.0654
+
+# 2) emmeans: funciona igual con modelos con covariables o varios factores
+library(emmeans)
+emm <- emmeans(fit, ~ dosis)
+pairs(emm, adjust = "tukey")
+confint(pairs(emm, adjust = "tukey"))
+
+# 3) multcomp: probabilidad exacta con la t multivariante (útil con n desiguales)
+library(multcomp)
+tk <- glht(fit, linfct = mcp(dosis = "Tukey"))
+summary(tk)
+confint(tk)
+cld(tk)                           # letras para tablas
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Un ANOVA de una vía mostró diferencias en el nivel valle de tacrolimus entre grupos, *F*(3, 20) = 21.58, *p* < .001, η² = .76. Las comparaciones por pares de Tukey HSD (IC simultáneos al 95 %) indicaron que las dosis de 200 y 300 mg/día del azol elevaron el nivel valle más que el placebo (diferencias de 7.0 ng/mL, IC [3.85, 10.15], y 8.0 ng/mL, IC [4.85, 11.15]; ambas *p* < .001) y más que 100 mg (4.0 ng/mL, IC [0.85, 7.15], *p* = .010; 5.0 ng/mL, IC [1.85, 8.15], *p* = .001). No se detectaron diferencias entre 100 mg y placebo (3.0 ng/mL, IC [−0.15, 6.15], *p* = .065) ni entre 300 y 200 mg (1.0 ng/mL, IC [−2.15, 4.15], *p* = .811).
+
+No omitas:
+
+- el método de ajuste y la familia (todas las parejas, k = 4, seis comparaciones);
+- los IC simultáneos, no solo los valores p ajustados;
+- las medias y DE de cada grupo, y el MSE o sus gl;
+- si se usó Tukey-Kramer (n desiguales) y cómo se valoró la homocedasticidad.
+
+Las tablas de letras son compactas, pero esconden la magnitud y la incertidumbre de las diferencias; acompáñalas de las diferencias con sus intervalos. Más pautas en [cómo reportar](/conceptos/como-reportar/).
+
+## Errores frecuentes
+
+- **Exigir un ANOVA significativo antes de Tukey** y no mirar las parejas si F no lo es. Tukey ya controla la FWER; la doble barrera solo resta potencia.
+- **Aplicar Tukey con varianzas muy distintas y n desiguales.** Es la situación en que más se aleja de α. Usa Games-Howell.
+- **Usar Tukey cuando solo interesan las comparaciones con un control** o unos pocos contrastes definidos de antemano: Dunnett o los contrastes planificados tienen más potencia para esa familia.
+- **Leer "no significativo" como "iguales".** En el ejemplo, 200 y 300 mg no difieren significativamente, pero el intervalo admite diferencias de hasta 4 ng/mL. Para afirmar equivalencia hace falta un test de [equivalencia (TOST)](/tests/tost/) con margen definido.
+- **Decidir por solapamiento de IC individuales.** Los IC de cada media no ajustan por multiplicidad ni representan el ET de la diferencia.
+- **Aplicar el MSE de un ANOVA entre sujetos a medidas repetidas.** Con datos pareados las comparaciones deben usar el término de error correcto (modelo mixto o t pareadas con ajuste).
+- **Confundir Tukey HSD con Newman-Keuls (SNK) o con "Tukey-b".** SNK no controla la FWER cuando k ≥ 4 (Hochberg y Tamhane, 1987); el procedimiento WSD de Tukey ("Tukey-b" en SPSS) es un compromiso intermedio poco usado hoy.
+- **Interpretar la tabla de letras como si las letras fueran grupos reales.** Que A y B compartan letra y B y C también no implica que A y C no difieran: la "igualdad" no es transitiva.
+
+## Variantes, extensiones y estado del arte
+
+- **Tukey-Kramer** (Kramer, 1956): estándar para n desiguales; conservador (Hayter, 1984).
+- **Probabilidades exactas con la t multivariante**: `multcomp` (Hothorn, Bretz y Westfall, 2008) calcula los valores p ajustados de Tukey para cualquier modelo lineal general (con covariables, factores cruzados, modelos mixtos) integrando numéricamente la t multivariante con la correlación exacta entre contrastes (Genz y Bretz, 2009). Es la forma moderna de "Tukey" en emmeans y multcomp.
+- **Procedimientos escalonados**: REGWQ (Ryan, Einot y Gabriel, Welsch) aplica el rango studentizado de forma secuencial y controla la FWER con algo más de potencia, pero no da IC simultáneos.
+- **Varianzas desiguales**: Games-Howell, Tamhane T2, Dunnett T3 y C.
+- **Robustos**: comparaciones por pares de medias recortadas con método tipo Games-Howell o bootstrap (Wilcox, 2017).
+- **Remuestreo**: la versión de permutación o bootstrap del máximo estadístico (Westfall y Young, 1993) mantiene la lógica de Tukey sin suponer normalidad.
+- **Bayesiano**: en lugar de corregir, los modelos jerárquicos encogen las medias hacia la media común y reducen las comparaciones espurias (Gelman, Hill y Yajima, 2012). Véase [inferencia bayesiana](/conceptos/inferencia-bayesiana/).
+
+## Uso en la literatura
+
+Tukey HSD es el post hoc paramétrico más frecuente cuando interesan todas las parejas: domina en agronomía, ciencias de los alimentos, ecología y en buena parte de la biología experimental, y es una de las opciones por defecto en los paquetes estadísticos de escritorio. La revisión de Day y Quinn (1989) para ecología lo recomendó, en su versión Tukey-Kramer, frente a SNK, Duncan y LSD. Ruxton y Beauchamp (2008) revisaron artículos de *Behavioral Ecology* y encontraron que los post hoc se usaban a menudo de forma rutinaria y sin justificar la familia de comparaciones, y recomendaron planificar los contrastes de antemano cuando sea posible. Las guías de reporte (SAMPL, por ejemplo) piden identificar el método de ajuste y presentar intervalos.
+
+## Referencias
+
+- Day, R. W., y Quinn, G. P. (1989). Comparisons of treatments after an analysis of variance in ecology. *Ecological Monographs*, 59(4), 433–463.
+- Dunnett, C. W. (1980a). Pairwise multiple comparisons in the homogeneous variance, unequal sample size case. *Journal of the American Statistical Association*, 75(372), 789–795.
+- Gelman, A., Hill, J., y Yajima, M. (2012). Why we (usually) don't have to worry about multiple comparisons. *Journal of Research on Educational Effectiveness*, 5(2), 189–211.
+- Genz, A., y Bretz, F. (2009). *Computation of Multivariate Normal and t Probabilities*. Springer.
+- Hayter, A. J. (1984). A proof of the conjecture that the Tukey-Kramer multiple comparisons procedure is conservative. *The Annals of Statistics*, 12(1), 61–75.
+- Hochberg, Y., y Tamhane, A. C. (1987). *Multiple Comparison Procedures*. Wiley.
+- Hothorn, T., Bretz, F., y Westfall, P. (2008). Simultaneous inference in general parametric models. *Biometrical Journal*, 50(3), 346–363.
+- Hsu, J. C. (1996). *Multiple Comparisons: Theory and Methods*. Chapman & Hall.
+- Keuls, M. (1952). The use of the "studentized range" in connection with an analysis of variance. *Euphytica*, 1, 112–122.
+- Kramer, C. Y. (1956). Extension of multiple range tests to group means with unequal numbers of replications. *Biometrics*, 12(3), 307–310.
+- Newman, D. (1939). The distribution of the range in samples from a normal population, expressed in terms of an independent estimate of standard deviation. *Biometrika*, 31(1/2), 20–30.
+- Ruxton, G. D., y Beauchamp, G. (2008). Time for some a priori thinking about post hoc testing. *Behavioral Ecology*, 19(3), 690–693.
+- «Student» (1927). Errors of routine analysis. *Biometrika*, 19(1/2), 151–164.
+- Tukey, J. W. (1949). Comparing individual means in the analysis of variance. *Biometrics*, 5(2), 99–114.
+- Tukey, J. W. (1953/1994). The problem of multiple comparisons. Manuscrito mimeografiado, Princeton University. Publicado en H. I. Braun (Ed.), *The Collected Works of John W. Tukey, Vol. VIII: Multiple Comparisons, 1948–1983*. Chapman & Hall, 1994.
+- Westfall, P. H., y Young, S. S. (1993). *Resampling-Based Multiple Testing*. Wiley.
+- Wilcox, R. R. (2017). *Introduction to Robust Estimation and Hypothesis Testing* (4.ª ed.). Academic Press.

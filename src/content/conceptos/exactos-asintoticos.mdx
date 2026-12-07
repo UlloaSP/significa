@@ -1,0 +1,334 @@
+---
+titulo: "Tests exactos, asintóticos y de Monte Carlo"
+corto: "Exactos y asintóticos"
+seccion: fundamentos
+orden: 110
+resumen: "Las tres formas de obtener la distribución de un estadístico bajo H₀ (enumerarla, aproximarla por teoremas límite o simularla), qué significa realmente que un test sea exacto, por qué los exactos discretos son conservadores, el debate sobre la corrección de Yates, el mid-p y qué hace falta para que una muestra sea suficientemente grande."
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Barras from "../../components/graficas/Barras.astro";
+
+Para calcular un [valor p](/conceptos/valor-p/) hace falta conocer la distribución del estadístico de contraste cuando $H_0$ es cierta. Hay tres maneras de obtenerla: deducirla exactamente, aproximarla con un teorema límite o simularla. La elección importa sobre todo con muestras pequeñas o datos discretos, donde los distintos métodos pueden llevar a conclusiones opuestas con los mismos datos. Esta página explica cada enfoque, sus garantías y sus costes.
+
+## Tres formas de obtener la distribución nula
+
+<div className="tabla-desplazable">
+
+| Enfoque | Cómo obtiene la distribución nula | Garantía | Ejemplos |
+|---|---|---|---|
+| **Exacto** | Deducción matemática o enumeración completa de los resultados posibles | Válido para cualquier $n$ si se cumplen los supuestos | [Binomial exacto](/tests/binomial-exacto/), [Fisher](/tests/fisher-exacto/), [permutación](/tests/permutacion/) completa, t bajo normalidad |
+| **Asintótico** | Teorema límite (TCL, Wilks) que aproxima la distribución cuando $n \to \infty$ | Válido aproximadamente si $n$ es "suficientemente grande" | [z de proporciones](/tests/z-proporciones/), [χ² de Pearson](/tests/chi-cuadrado-independencia/), Wald, aproximación normal de Mann-Whitney |
+| **Monte Carlo** | Simulación de muchos conjuntos de datos bajo $H_0$, o de muchas permutaciones al azar | Válido con un error de simulación controlable | Permutación aleatoria, `chisq.test(simulate.p.value = TRUE)`, bootstrap paramétrico |
+
+</div>
+
+## Tests exactos
+
+### Qué significa "exacto"
+
+La palabra tiene dos sentidos que conviene separar:
+
+1. **Distribución nula exacta**: el valor p se calcula con la distribución verdadera del estadístico bajo $H_0$ y los supuestos del modelo, sin aproximaciones. Es el sentido habitual en "test exacto de Fisher" o "binomial exacto".
+2. **Tamaño exacto**: la probabilidad de rechazar $H_0$ cuando es cierta es exactamente $\alpha$.
+
+Un test con distribución nula exacta garantiza que $P(\text{rechazar} \mid H_0) \le \alpha$: es **válido**. Pero si el estadístico es discreto, el tamaño suele ser **menor** que $\alpha$, a veces mucho. Los tests exactos discretos son exactos en el primer sentido y conservadores en el segundo.
+
+La t de Student es exacta en ambos sentidos **si** los datos son normales: su distribución $t_{n-1}$ es la verdadera para cualquier $n$. Pero ese "si" es un supuesto paramétrico. Los tests exactos no paramétricos, en cambio, solo suponen independencia e intercambiabilidad bajo $H_0$.
+
+### Exactos por enumeración
+
+Cuando el número de resultados posibles es finito y todos se pueden calcular, el valor p es una suma:
+
+- **Binomial**: con $n$ ensayos y $H_0: \pi = \pi_0$, $P(X = k) = \binom{n}{k}\pi_0^k(1-\pi_0)^{n-k}$, y el valor p suma las probabilidades de los resultados al menos tan extremos como el observado.
+- **Tests de rangos**: bajo $H_0$, cada asignación de los rangos a los grupos es igual de probable. Para Mann-Whitney con $n_1$ y $n_2$ observaciones hay $\binom{n_1 + n_2}{n_1}$ asignaciones; el valor p es la proporción con un estadístico al menos tan extremo.
+- **Tests de permutación**: igual, pero con el estadístico original (por ejemplo, la diferencia de medias).
+
+El coste crece de forma combinatoria: con 20 y 20 observaciones hay $\binom{40}{20} \approx 1.4 \times 10^{11}$ permutaciones. Algoritmos como el de redes de Mehta y Patel (1983) o la recursión de los estadísticos de rangos permiten calcular exactamente muchos casos sin enumerarlos uno a uno; cuando no es viable, se recurre a Monte Carlo.
+
+### Tests condicionales: el exacto de Fisher
+
+En una tabla 2 × 2 que compara dos proporciones, la distribución del estadístico bajo $H_0: \pi_1 = \pi_2$ depende del valor común $\pi$, que es desconocido (un **parámetro perturbador**). Fisher resolvió el problema **condicionando** a los márgenes observados: fijados los totales de filas y columnas, la casilla superior izquierda sigue una distribución **hipergeométrica** que no depende de $\pi$ (ver [distribuciones muestrales](/conceptos/distribuciones-muestrales/)):
+
+$$
+P(X = a \mid \text{márgenes}) = \frac{\binom{a + b}{a}\binom{c + d}{c}}{\binom{n}{a + c}} .
+$$
+
+El argumento de Fisher es que los márgenes contienen poca o ninguna información sobre la asociación (son aproximadamente **ancilares**), así que condicionar a ellos no pierde nada relevante. El precio es que, con los márgenes fijos, el número de tablas posibles es pequeño y la distribución nula es muy discreta.
+
+### Tests incondicionales: Barnard y Boschloo
+
+Barnard (1945) propuso no condicionar: calcular el valor p sobre todas las tablas posibles con los tamaños de grupo fijados, como función del parámetro perturbador $\pi$, y tomar el **máximo** sobre $\pi$:
+
+$$
+p = \sup_{\pi \in [0, 1]} P_\pi\big(T \ge t_{\text{obs}}\big) .
+$$
+
+Al considerar más tablas, la distribución es menos discreta y el test es menos conservador y más potente que el de Fisher, a costa de un cálculo más pesado. La variante de Boschloo (1970) usa como estadístico el propio valor p de Fisher y es uniformemente más potente que este. Ver [Barnard y Boschloo](/tests/barnard/).
+
+<Nota tipo="historia">
+El debate entre el test condicional de Fisher y los incondicionales es uno de los más largos de la estadística. Barnard propuso su test en 1945 y más tarde se inclinó por el enfoque condicional; Yates (1984) defendió el de Fisher, y autores como Lydersen, Fagerland y Laake (2009) recomiendan hoy los incondicionales o el mid-p de Fisher frente al Fisher tradicional. El fondo de la discusión es filosófico: qué conjunto de repeticiones hipotéticas es el relevante para evaluar unos datos concretos.
+</Nota>
+
+## Tests asintóticos
+
+### La aproximación normal
+
+Muchos estadísticos son sumas o funciones suaves de medias y, por el [teorema central del límite](/conceptos/distribuciones-muestrales/), tienen distribución aproximadamente normal con $n$ grande. Así se justifican la prueba z de proporciones, la aproximación normal de los estadísticos de rangos (con su media y varianza bajo $H_0$) y los tests de Wald de los coeficientes de regresión logística o de Poisson.
+
+### Wilks y la trinidad de tests de verosimilitud
+
+Para modelos paramétricos regulares, Wilks (1938) demostró que el estadístico del cociente de verosimilitudes entre un modelo y otro anidado con $k$ parámetros menos converge en distribución a una χ²:
+
+$$
+G^2 = -2\ln\frac{L(\hat{\theta}_0)}{L(\hat{\theta})} \xrightarrow{d} \chi^2_k \quad \text{bajo } H_0 .
+$$
+
+Junto con el test de Wald (basado en la estimación y su ET) y el test score o de multiplicadores de Lagrange (basado en la pendiente de la verosimilitud bajo $H_0$), forman la "trinidad" de tests asintóticos, equivalentes con $n$ grande y distintos con $n$ pequeño (ver [Wald, RV y score](/tests/wald-rv-score/)). El [test G](/tests/g-test/) de tablas de contingencia es un cociente de verosimilitudes; el χ² de Pearson es el test score correspondiente.
+
+El teorema exige **condiciones de regularidad**: parámetros en el interior del espacio paramétrico, modelos identificables, número de parámetros fijo. Falla, por ejemplo, al contrastar si una varianza de un efecto aleatorio es cero (el valor nulo está en el borde, y la distribución límite es una mezcla de χ²), o al comparar modelos de mezcla con distinto número de componentes.
+
+## Monte Carlo
+
+Cuando la distribución exacta es demasiado costosa y la asintótica no es fiable, se simula. Para un test de permutación, se generan $m$ permutaciones aleatorias, se calcula el estadístico en cada una y, si $b$ de ellas dan un valor al menos tan extremo como el observado,
+
+$$
+p = \frac{b + 1}{m + 1} .
+$$
+
+El "+1" cuenta la propia muestra observada como una de las permutaciones posibles. Phipson y Smyth (2010) mostraron que la versión sin él, $b/m$, puede dar valores p iguales a cero y no garantiza el control del error tipo I, algo especialmente grave cuando se hacen miles de contrastes y se corrigen por multiplicidad.
+
+El error de Monte Carlo del valor p es aproximadamente $\sqrt{p(1-p)/m}$: con $p$ cerca de 0.05, unos 0.007 con $m = 1000$ y 0.002 con $m = 10\,000$. Para decisiones cerca del umbral o para valores p pequeños que se van a corregir por multiplicidad, hacen falta muchas réplicas.
+
+## Un ejemplo: una tabla 2 × 2 pequeña
+
+Un ensayo piloto en receptores de trasplante hepático con deterioro renal, 10 por grupo, compara la conversión de tacrolimus a everolimus con mantener tacrolimus; el filtrado glomerular mejora en 7 receptores convertidos y en 2 del grupo control (datos ilustrativos):
+
+<div className="tabla-desplazable">
+
+| | Mejora del FGe | Sin mejora | Total |
+|---|---|---|---|
+| Conversión a everolimus | 7 | 3 | 10 |
+| Tacrolimus (control) | 2 | 8 | 10 |
+| Total | 9 | 11 | 20 |
+
+</div>
+
+Las frecuencias esperadas bajo independencia son 4.5 y 5.5 en cada fila: dos de las cuatro casillas tienen esperados menores que 5. Distintos métodos dan resultados a ambos lados de 0.05:
+
+<div className="tabla-desplazable">
+
+| Método | Estadístico | Valor p bilateral |
+|---|---|---|
+| χ² de Pearson (sin corrección) | $\chi^2(1) = 5.05$ | 0.025 |
+| χ² con la corrección de Yates | $\chi^2(1) = 3.23$ | 0.072 |
+| χ² de Pearson multiplicado por $(N-1)/N$ | $\chi^2(1) = 4.80$ | 0.028 |
+| Test G (cociente de verosimilitudes) | $G^2(1) = 5.30$ | 0.021 |
+| Exacto de Fisher | — | 0.070 |
+| Mid-p de Fisher | — | 0.038 |
+| Exacto incondicional de Barnard | — | 0.033 |
+| Exacto incondicional de Boschloo | — | 0.032 |
+
+</div>
+
+<DistribucionNula titulo="χ² con 1 gl y el estadístico de Pearson observado" dist="chi2" gl={1} observado={5.05} etiquetaX="χ²" pie="Aproximación asintótica de Pearson: p = 0.025. El valor crítico al 5 % es 3.84. Con frecuencias esperadas de 4.5 y 5.5 la aproximación es dudosa, y los métodos exactos discrepan entre sí." />
+
+Con los mismos datos, la conclusión "significativo al 5 %" depende del método. Ninguno es "el verdadero valor p"; cada uno responde a una forma distinta de definir las réplicas hipotéticas (condicionando o no a los márgenes) y de tratar la discreción. Lo que sí hay son métodos que controlan mejor o peor el error tipo I y con más o menos potencia, y eso puede evaluarse calculando su tamaño real.
+
+## El conservadurismo de los tests exactos discretos
+
+### El caso binomial
+
+Para un test binomial bilateral con $n = 20$ y $H_0: \pi = 0.5$, los valores p posibles son discretos. La región de rechazo al 5 % es $X \le 5$ o $X \ge 15$, con probabilidad $2 \times 0.0207 = 0.041$ bajo $H_0$. Si se añade $X = 6$ o $X = 14$, el valor p pasa a 0.115. No hay ninguna regla que rechace con probabilidad exactamente 0.05: el tamaño real es 0.041.
+
+El tamaño real oscila con $n$ en forma de dientes de sierra:
+
+<Barras titulo="Tamaño real del test binomial bilateral con α = 0.05 (π₀ = 0.5)" categorias={["10", "20", "30", "40", "50", "60", "70", "80", "90", "100"]} series={[{ nombre: "Exacto", valores: [0.021, 0.041, 0.043, 0.038, 0.033, 0.027, 0.041, 0.033, 0.045, 0.035] }, { nombre: "Mid-p", valores: [0.021, 0.041, 0.043, 0.038, 0.065, 0.052, 0.041, 0.057, 0.045, 0.057] }]} etiquetaX="n" etiquetaY="P(rechazar | H₀)" pie="Cálculo exacto por enumeración. El test exacto nunca supera 0.05, pero con n = 10 rechaza solo un 2.1 % de las veces. El mid-p se acerca más a 0.05 en promedio, a costa de superarlo en algunos n (0.065 con n = 50)." />
+
+### El caso 2 × 2
+
+La tabla muestra la probabilidad real de rechazar $H_0: \pi_1 = \pi_2$ cuando es cierta, con dos grupos de igual tamaño y $\alpha = 0.05$, calculada sumando sobre todas las tablas posibles:
+
+<div className="tabla-desplazable">
+
+| $n$ por grupo, $\pi$ común | Pearson | Pearson $\times (N-1)/N$ | Yates | Fisher | Mid-p de Fisher |
+|---|---|---|---|---|---|
+| 10, 0.5 | 0.042 | 0.042 | 0.013 | 0.013 | 0.042 |
+| 10, 0.2 | 0.030 | 0.030 | 0.008 | 0.008 | 0.030 |
+| 20, 0.5 | 0.043 | 0.043 | 0.018 | 0.020 | 0.039 |
+| 20, 0.2 | 0.050 | 0.050 | 0.018 | 0.023 | 0.044 |
+| 50, 0.2 | 0.052 | 0.049 | 0.028 | 0.028 | 0.043 |
+
+</div>
+
+Con 10 pacientes por grupo, el test de Fisher rechaza una hipótesis nula cierta en un 1.3 % o un 0.8 % de los casos cuando se ha fijado $\alpha = 0.05$. Ese margen no utilizado se paga en **potencia**: el test es mucho menos capaz de detectar diferencias reales de lo que sugiere su nivel nominal. En estos escenarios, el χ² de Pearson sin corrección, que es asintótico, se mantiene muy cerca de 0.05 incluso con frecuencias esperadas pequeñas.
+
+<Nota tipo="avanzado">
+En teoría, un test discreto puede alcanzar exactamente $\alpha$ si es **aleatorizado**: en el resultado frontera se rechaza con una probabilidad elegida para completar $\alpha$, tirando una moneda trucada. Es el test UMP en la teoría de Neyman-Pearson para datos discretos, pero nadie lo usa en la práctica, porque dos analistas con los mismos datos podrían llegar a conclusiones distintas. El mid-p puede verse como su versión "promediada".
+</Nota>
+
+## La corrección de continuidad de Yates
+
+Yates (1934) observó que aproximar una distribución discreta (la de los recuentos) con una continua (la χ²) hace los valores p demasiado pequeños, y propuso restar 0.5 a cada diferencia absoluta entre observados y esperados:
+
+$$
+\chi^2_{\text{Yates}} = \sum \frac{\big(\lvert O - E\rvert - 0.5\big)^2}{E} .
+$$
+
+La corrección acerca el valor p del χ² al del test exacto de Fisher, y para eso funciona: en la tabla anterior, Yates y Fisher tienen tamaños casi idénticos. El debate está en si ese es el objetivo adecuado:
+
+- **A favor** (Mantel y Greenhouse, 1968; Yates, 1984): si el test exacto de referencia es el condicional de Fisher, la corrección es una buena aproximación de él, y los márgenes fijos son la referencia lógica.
+- **En contra** (Grizzle, 1967; Conover, 1974; Haviland, 1990): la corrección hereda el conservadurismo extremo del test de Fisher. Si lo que se quiere es un tamaño real cercano a $\alpha$, el χ² sin corregir se acerca más, como muestra la tabla. La corrección reduce la potencia sin una ganancia en control del error que la justifique.
+
+La recomendación mayoritaria actual es **no aplicar la corrección de Yates** a los tests de independencia. Campbell (2007), tras un amplio estudio de simulación, recomendó el χ² de Pearson multiplicado por $(N-1)/N$ (la versión "N − 1" de Egon Pearson) cuando todas las frecuencias esperadas sean al menos 1, y el test de Fisher-Irwin en caso contrario. R aplica la corrección por defecto en `chisq.test` para tablas 2 × 2 (`correct = TRUE`), y también `scipy.stats.chi2_contingency` (`correction=True`): conviene desactivarla de forma explícita si no se quiere.
+
+## El mid-p
+
+Lancaster (1961) propuso contar solo la mitad de la probabilidad del resultado observado:
+
+$$
+p_{\text{mid}} = P(T \gt t_{\text{obs}} \mid H_0) + \tfrac{1}{2}P(T = t_{\text{obs}} \mid H_0) .
+$$
+
+El mid-p tiene, bajo $H_0$, media 0.5 y una varianza próxima a la de una uniforme, como un valor p continuo. No garantiza que el tamaño sea menor que $\alpha$ (lo supera en algunos $n$, como se ve en la figura binomial), pero su tamaño medio queda mucho más cerca del nominal que el del test exacto. Hay tres argumentos a su favor:
+
+- Corrige la asimetría de tratamiento del resultado observado, que el valor p exacto cuenta entero como "al menos tan extremo".
+- Sus intervalos de confianza asociados tienen cobertura media más cercana a la nominal que los de Clopper-Pearson.
+- Varios textos de referencia en datos categóricos lo recomiendan (Agresti, 2013; Fagerland, Lydersen y Laake, 2017).
+
+En contra: no es un valor p "válido" en sentido estricto ($P(p_{\text{mid}} \le \alpha) \le \alpha$ no se garantiza) y es menos conocido por revisores y lectores. Si se usa, conviene decirlo explícitamente. El ejemplo binomial está desarrollado en [valor p](/conceptos/valor-p/).
+
+## Cuándo es n "suficientemente grande"
+
+No hay un $n$ mágico: la calidad de una aproximación asintótica depende del estadístico, de la distribución de los datos, de la cola en la que se mide el error y del nivel $\alpha$. Las reglas habituales son orientativas:
+
+<div className="tabla-desplazable">
+
+| Aproximación | Regla habitual | Comentario |
+|---|---|---|
+| Normal para una proporción | $n\pi_0 \ge 5$ y $n(1-\pi_0) \ge 5$ (o 10) | Con $\pi_0$ cerca de 0 o 1 hace falta mucho más; usar Wilson o el exacto |
+| χ² de Pearson en tablas | Ninguna frecuencia esperada menor que 1 y no más del 20 % menores que 5 (Cochran, 1954) | Es conservadora: el χ² funciona razonablemente con esperados menores (Campbell, 2007) |
+| Normal para Mann-Whitney o Wilcoxon | Unas 10–20 observaciones por grupo | Con empates hace falta la corrección de la varianza; con menos, usar la distribución exacta |
+| t para medias con datos no normales | Depende de la asimetría; "$n \ge 30$" no tiene base | Con asimetría fuerte, cada cola puede fallar mucho con $n = 30$ (ver [distribuciones muestrales](/conceptos/distribuciones-muestrales/)) |
+| Wald en regresión logística | Unos 10 eventos por parámetro como mínimo, regla discutida | Con separación o probabilidades extremas, preferir RV o métodos penalizados |
+| Wilks (RV) | $n$ grande respecto al número de parámetros, parámetros lejos del borde | Falla con varianzas nulas y mezclas |
+
+</div>
+
+<Nota tipo="idea">
+La forma más fiable de saber si $n$ es suficiente en un problema concreto es **comprobarlo por simulación**: generar datos bajo $H_0$ con características parecidas a las reales (tamaños, distribución, empates) y ver con qué frecuencia el test asintótico rechaza al nivel $\alpha$. Si la tasa está cerca de $\alpha$, la aproximación sirve.
+</Nota>
+
+### Lo que importa es la cola
+
+Las aproximaciones asintóticas suelen funcionar bien en el centro de la distribución y peor en las colas lejanas. Un test con buen tamaño al 5 % puede ser muy impreciso al 0.1 % o al $10^{-6}$. Esto es crítico en contextos con **corrección por multiplicidad** (genómica, cribados masivos), donde las decisiones se toman con valores p minúsculos: allí, la aproximación normal de un test de rangos o el χ² con pocos recuentos pueden producir valores p miles de veces menores que los exactos. En esos contextos conviene usar métodos exactos, aproximaciones de punto de silla o Monte Carlo con muchas réplicas.
+
+## Recomendaciones prácticas
+
+1. **Con datos continuos y tests de rangos o permutación**, usa la distribución exacta o Monte Carlo cuando $n$ sea pequeño; con $n$ moderado, la aproximación normal (corregida por empates) es suficiente para valores p habituales.
+2. **En tablas 2 × 2**, el χ² de Pearson sin corrección o su versión $(N-1)/N$ es adecuado si todas las frecuencias esperadas son al menos 1. Con frecuencias menores, usa un test exacto: preferiblemente incondicional (Boschloo, Barnard) o el mid-p de Fisher. Si se usa el exacto de Fisher tradicional, ten en cuenta que es conservador.
+3. **No apliques la corrección de Yates** por costumbre; si el software la aplica por defecto, desactívala o di que se aplicó.
+4. **Indica siempre qué versión** se usó: "test exacto de Fisher bilateral", "Mann-Whitney con aproximación normal y corrección por empates", "valor p de permutación con 10 000 réplicas".
+5. **Para valores p muy pequeños** que se corrigen por multiplicidad, no confíes en aproximaciones asintóticas sin comprobarlas.
+6. **Recuerda que "exacto" no significa "correcto"**: un test exacto sigue dependiendo de sus supuestos (independencia, intercambiabilidad, márgenes fijos), y un valor p exacto de un análisis mal planteado es exactamente erróneo.
+
+## Código
+
+<Codigo titulo="Una tabla 2 × 2 con todos los métodos y el tamaño real de los tests">
+<Fragment slot="python">
+
+```python
+# Requiere: pip install numpy scipy
+import numpy as np
+from scipy import stats
+
+tabla = np.array([[7, 3], [2, 8]])   # filas: everolimus, control; columnas: mejora, sin mejora
+N = tabla.sum()
+
+pearson = stats.chi2_contingency(tabla, correction=False)
+yates = stats.chi2_contingency(tabla, correction=True)
+g = stats.chi2_contingency(tabla, correction=False, lambda_="log-likelihood")
+n1 = pearson.statistic * (N - 1) / N
+print(pearson.statistic, pearson.pvalue)          # 5.05 0.0246
+print(yates.statistic, yates.pvalue)              # 3.23 0.0722
+print(n1, stats.chi2.sf(n1, 1))                   # 4.80 0.0285
+print(g.statistic, g.pvalue)                      # 5.30 0.0213
+print(stats.fisher_exact(tabla).pvalue)           # 0.0698
+print(stats.barnard_exact(tabla).pvalue)          # 0.0335
+print(stats.boschloo_exact(tabla).pvalue)         # 0.0320
+
+# Mid-p de Fisher (bilateral, criterio de probabilidades)
+hg = stats.hypergeom(N, tabla[:, 0].sum(), tabla[0].sum())
+k = np.arange(0, tabla[0].sum() + 1)
+pk = hg.pmf(k); pobs = hg.pmf(tabla[0, 0])
+midp = pk[pk < pobs * (1 - 1e-7)].sum() + 0.5 * pk[np.isclose(pk, pobs)].sum()
+print(midp)                                       # 0.0376
+
+# Tamaño real del test binomial exacto bilateral (H0: pi = 0.5)
+def tamano(n, alfa=0.05):
+    X = stats.binom(n, 0.5)
+    return sum(X.pmf(x) for x in range(n + 1)
+               if stats.binomtest(x, n, 0.5).pvalue <= alfa)
+for n in [10, 20, 50, 100]:
+    print(n, round(tamano(n), 3))                 # 0.021 0.041 0.033 0.035
+
+# Valor p de Monte Carlo para una permutación: (b + 1) / (m + 1)
+rng = np.random.default_rng(1)
+a = np.array([12.1, 14.3, 11.8, 15.0, 13.2]); b = np.array([16.4, 15.1, 17.9, 14.8, 16.0])
+obs = b.mean() - a.mean(); todo = np.r_[a, b]; m = 10_000
+perm = np.empty(m)
+for i in range(m):
+    x = rng.permutation(todo)
+    perm[i] = x[5:].mean() - x[:5].mean()
+b_ext = np.sum(np.abs(perm) >= abs(obs))
+print((b_ext + 1) / (m + 1))                      # cerca del exacto: 4/252 = 0.016
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+tabla <- matrix(c(7, 3, 2, 8), nrow = 2, byrow = TRUE)
+chisq.test(tabla, correct = FALSE)     # X-squared = 5.05, p = 0.0246
+chisq.test(tabla)                      # Yates por defecto: 3.23, p = 0.0722
+fisher.test(tabla)                     # p = 0.0698
+# install.packages("exact2x2"); exact2x2::exact2x2(tabla, midp = TRUE)  # mid-p
+# install.packages("Exact");    Exact::exact.test(tabla, method = "boschloo", to.plot = FALSE)
+chisq.test(tabla, simulate.p.value = TRUE, B = 1e5)   # Monte Carlo (condicional a márgenes)
+
+N <- sum(tabla)
+x2 <- chisq.test(tabla, correct = FALSE)$statistic * (N - 1) / N
+pchisq(x2, 1, lower.tail = FALSE)      # 0.0285
+
+tamano <- function(n, alfa = 0.05) {
+  x <- 0:n
+  p <- sapply(x, function(k) binom.test(k, n, 0.5)$p.value)
+  sum(dbinom(x[p <= alfa], n, 0.5))
+}
+sapply(c(10, 20, 50, 100), tamano)     # 0.021 0.041 0.033 0.035
+```
+
+</Fragment>
+</Codigo>
+
+## Referencias
+
+- Agresti, A. (2001). Exact inference for categorical data: Recent advances and continuing controversies. *Statistics in Medicine*, 20(17–18), 2709–2722.
+- Agresti, A. (2013). *Categorical Data Analysis* (3.ª ed.). Wiley.
+- Barnard, G. A. (1945). A new test for 2 × 2 tables. *Nature*, 156, 177.
+- Boschloo, R. D. (1970). Raised conditional level of significance for the 2 × 2-table when testing the equality of two probabilities. *Statistica Neerlandica*, 24(1), 1–35.
+- Campbell, I. (2007). Chi-squared and Fisher–Irwin tests of two-by-two tables with small sample recommendations. *Statistics in Medicine*, 26(19), 3661–3675.
+- Cochran, W. G. (1954). Some methods for strengthening the common χ² tests. *Biometrics*, 10(4), 417–451.
+- Conover, W. J. (1974). Some reasons for not using the Yates continuity correction on 2 × 2 contingency tables. *Journal of the American Statistical Association*, 69(346), 374–376.
+- Fagerland, M. W., Lydersen, S., y Laake, P. (2017). *Statistical Analysis of Contingency Tables*. CRC Press.
+- Grizzle, J. E. (1967). Continuity correction in the χ²-test for 2 × 2 tables. *The American Statistician*, 21(4), 28–32.
+- Haviland, M. G. (1990). Yates's correction for continuity and the analysis of 2 × 2 contingency tables. *Statistics in Medicine*, 9(4), 363–367.
+- Lancaster, H. O. (1961). Significance tests in discrete distributions. *Journal of the American Statistical Association*, 56(294), 223–234.
+- Lydersen, S., Fagerland, M. W., y Laake, P. (2009). Recommended tests for association in 2 × 2 tables. *Statistics in Medicine*, 28(7), 1159–1175.
+- Mantel, N., y Greenhouse, S. W. (1968). What is the continuity correction? *The American Statistician*, 22(5), 27–30.
+- Mehta, C. R., y Patel, N. R. (1983). A network algorithm for performing Fisher's exact test in r × c contingency tables. *Journal of the American Statistical Association*, 78(382), 427–434.
+- Phipson, B., y Smyth, G. K. (2010). Permutation p-values should never be zero: Calculating exact p-values when permutations are randomly drawn. *Statistical Applications in Genetics and Molecular Biology*, 9(1), Article 39.
+- Wilks, S. S. (1938). The large-sample distribution of the likelihood ratio for testing composite hypotheses. *The Annals of Mathematical Statistics*, 9(1), 60–62.
+- Yates, F. (1934). Contingency tables involving small numbers and the χ² test. *Supplement to the Journal of the Royal Statistical Society*, 1(2), 217–235.
+- Yates, F. (1984). Tests of significance for 2 × 2 contingency tables. *Journal of the Royal Statistical Society: Series A*, 147(3), 426–463.

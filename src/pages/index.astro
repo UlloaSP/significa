@@ -1,0 +1,271 @@
+---
+import Base from "../layouts/Base.astro";
+import { MAPA } from "../data/mapa";
+import { qnorm, normal } from "../lib/estadistica";
+import { testsPorFamilia, conceptos, url } from "../lib/catalogo";
+
+// Papel probabilístico normal: el eje horizontal está espaciado según los cuantiles de la normal,
+// de modo que una muestra normal aparece como una recta.
+const W = 1200, H = 460, zMax = 3.3;
+const sx = (z: number) => 40 + ((z + zMax) / (2 * zMax)) * (W - 80);
+const probs = [0.001, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.98, 0.99, 0.995, 0.999];
+const etiqueta = (p: number) => `${String(Number((p * 100).toPrecision(3)))} %`;
+const muestra = normal(48, 0, 1, 1908).sort((a, b) => a - b);
+const n = muestra.length;
+// La recta ocupa la franja inferior para dejar libre la esquina superior izquierda al título.
+const sy = (v: number) => H - 28 - ((v + 3.3) / 6.6) * (H * 0.4);
+const puntos = muestra.map((v, i) => ({ x: sx(qnorm((i + 1 - 0.375) / (n + 0.25))), y: sy(v) }));
+const inicio = MAPA.find((m) => m.id === "inicio")!;
+const familias = await testsPorFamilia();
+const total = familias.reduce((s, f) => s + f.tests.length, 0);
+const todosConceptos = await conceptos();
+const clave = ["valor-p", "potencia", "tamano-efecto", "sensibilidad-especificidad", "intervalos-confianza", "comparaciones-multiples"]
+  .map((id) => todosConceptos.find((c) => c.id === id))
+  .filter((c) => c !== undefined);
+---
+<Base titulo="Significa" seccion="inicio">
+  <main id="contenido">
+    <section class="portada">
+      <svg class="papel" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        {probs.map((p) => (
+          <g>
+            <line class={p === 0.5 ? "v media" : "v"} x1={sx(qnorm(p))} x2={sx(qnorm(p))} y1="24" y2={H} />
+            <text x={sx(qnorm(p))} y="16" text-anchor="middle">{etiqueta(p)}</text>
+          </g>
+        ))}
+        <line class="recta" x1={sx(-zMax)} y1={sy(-zMax)} x2={sx(zMax)} y2={sy(zMax)} />
+        {puntos.map((p, i) => <circle cx={p.x} cy={p.y} r="5.5" style={`--i:${i}`} />)}
+      </svg>
+      <div class="portada-texto">
+        <h1>Significa</h1>
+        <p class="lema">Qué test usar, qué exige y cómo se lee. {total} contrastes, de la prueba del signo de Arbuthnot (1710) a los e-valores.</p>
+      </div>
+      <p class="pie-papel">Fondo: papel probabilístico normal. Sus columnas se espacian según los cuantiles de la normal, así que una muestra normal se alinea en una recta. Así se comprobaba la normalidad antes de los gráficos QQ.</p>
+    </section>
+
+    <section class="empezar" aria-labelledby="empezar-titulo">
+      <h2 id="empezar-titulo">{inicio.pregunta}</h2>
+      <ul class="entradas">
+        {inicio.opciones.map((o, i) => (
+          <li>
+            <a href={url(`/mapa/#r=${i}`)}>
+              <span class="e-texto">{o.texto}</span>
+              {o.detalle && <span class="e-detalle">{o.detalle}</span>}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <div class="dos">
+      <section aria-labelledby="familias-titulo">
+        <h2 id="familias-titulo">Familias de tests</h2>
+        <table class="indice-familias">
+          <thead><tr><th scope="col">Familia</th><th scope="col">Tests</th></tr></thead>
+          <tbody>
+            {familias.map((f) => (
+              <tr><th scope="row"><a href={url(`/tests/#${f.clave}`)}>{f.nombre}</a></th><td>{f.tests.length}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+      <section aria-labelledby="conceptos-titulo">
+        <h2 id="conceptos-titulo">Antes de elegir</h2>
+        <p>Seis ideas que conviene tener claras antes de leer cualquier resultado:</p>
+        <ul class="lista-conceptos">
+          {clave.map((c) => (
+            <li><a href={url(`/conceptos/${c!.id}/`)}>{c!.data.titulo}</a><span>{c!.data.resumen}</span></li>
+          ))}
+        </ul>
+        <p><a href={url("/conceptos/")}>Todos los conceptos</a></p>
+      </section>
+    </div>
+  </main>
+</Base>
+
+<style>
+  main {
+    max-width: 80rem;
+    margin: 0 auto;
+    padding: 0 clamp(1rem, 4vw, 3rem);
+  }
+  .portada {
+    position: relative;
+    margin: 0 calc(-1 * clamp(1rem, 4vw, 3rem));
+    border-bottom: 1px solid var(--reticula-fuerte);
+    overflow: hidden;
+  }
+  .papel {
+    display: block;
+    width: 100%;
+    height: clamp(22rem, 46vw, 32rem);
+    font-family: var(--f-titulo);
+    font-size: 11px;
+  }
+  .papel .h {
+    stroke: var(--reticula);
+  }
+  .papel .v {
+    stroke: var(--reticula-fuerte);
+    stroke-width: 1;
+  }
+  .papel .v.media {
+    stroke: var(--tinta-suave);
+  }
+  .papel text {
+    fill: var(--tinta-suave);
+  }
+  .papel .recta {
+    stroke: var(--rojo);
+    stroke-width: 2;
+  }
+  .papel circle {
+    fill: var(--s1);
+    stroke: var(--hoja);
+    stroke-width: 2;
+    animation: aparecer 0.35s ease-out both;
+    animation-delay: calc(var(--i) * 28ms + 150ms);
+  }
+  @keyframes aparecer {
+    from {
+      opacity: 0;
+      transform: translateY(-14px);
+    }
+  }
+  .portada-texto {
+    position: absolute;
+    left: clamp(1rem, 4vw, 3rem);
+    top: clamp(2.5rem, 6vw, 4.5rem);
+    max-width: min(38rem, 70%);
+  }
+  h1 {
+    font-size: clamp(2.6rem, 7.5vw, 6rem);
+    font-weight: 650;
+    line-height: 0.95;
+    letter-spacing: -0.035em;
+    margin: 0 0 1rem;
+    text-shadow: 0 0 12px var(--hoja), 0 0 4px var(--hoja);
+  }
+  .lema {
+    font-size: clamp(1.1rem, 2vw, 1.45rem);
+    line-height: 1.4;
+    max-width: 25rem;
+    text-shadow: 0 0 6px var(--hoja), 0 0 3px var(--hoja), 0 0 2px var(--hoja);
+  }
+  .pie-papel {
+    position: absolute;
+    right: clamp(1rem, 4vw, 3rem);
+    bottom: 0.6rem;
+    max-width: 30rem;
+    margin: 0;
+    font-size: var(--t-xs);
+    line-height: 1.4;
+    color: var(--tinta-suave);
+    text-align: right;
+    background: color-mix(in oklab, var(--hoja) 85%, transparent);
+  }
+  .empezar {
+    padding: 3rem 0 1rem;
+  }
+  .empezar h2,
+  .dos h2 {
+    border: 0;
+    padding: 0;
+    margin: 0 0 1.2rem;
+  }
+  .empezar h2 {
+    font-size: var(--t-2xl);
+  }
+  .entradas {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+    border-top: 2px solid var(--tinta);
+  }
+  .entradas li {
+    margin: 0;
+    border-bottom: 1px solid var(--reticula-fuerte);
+  }
+  .entradas a {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    height: 100%;
+    padding: 0.9rem 1rem 0.9rem 0;
+    text-decoration: none;
+    color: var(--tinta);
+    font-family: var(--f-titulo);
+  }
+  .entradas a:hover .e-texto {
+    text-decoration: underline;
+    text-decoration-color: var(--rojo);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.2em;
+  }
+  .e-texto {
+    font-weight: 650;
+    font-size: var(--t-m);
+    line-height: 1.3;
+  }
+  .e-detalle {
+    color: var(--tinta-suave);
+    font-size: var(--t-s);
+  }
+  .dos {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+    gap: clamp(2rem, 5vw, 5rem);
+    padding: 3rem 0;
+  }
+  .indice-familias {
+    margin: 0;
+    font-size: var(--t-m);
+  }
+  .indice-familias th[scope="row"] {
+    font-family: var(--f-texto);
+    font-weight: 400;
+    font-size: var(--t-m);
+  }
+  .indice-familias td {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: var(--tinta-suave);
+  }
+  .indice-familias tbody tr {
+    border-bottom: 1px solid var(--reticula);
+  }
+  .lista-conceptos {
+    list-style: none;
+    padding: 0;
+    border-top: 2px solid var(--tinta);
+  }
+  .lista-conceptos li {
+    margin: 0;
+    padding: 0.7rem 0;
+    border-bottom: 1px solid var(--reticula-fuerte);
+    display: grid;
+    gap: 0.2rem;
+  }
+  .lista-conceptos a {
+    font-family: var(--f-titulo);
+    font-weight: 650;
+    font-size: var(--t-m);
+  }
+  .lista-conceptos span {
+    font-size: var(--t-m);
+    color: var(--tinta-suave);
+  }
+  @media (max-width: 820px) {
+    .dos {
+      grid-template-columns: 1fr;
+    }
+    .portada-texto {
+      max-width: 90%;
+    }
+    .pie-papel {
+      display: none;
+    }
+  }
+</style>

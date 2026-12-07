@@ -1,0 +1,36 @@
+---
+// Gráfico de interacción: medias de la respuesta por niveles de A (eje x), una línea por nivel de B.
+import Figura from "./Figura.astro";
+import Lienzo from "./Lienzo.astro";
+import { crearMarco, dominio, ruta, serie, fmt } from "../../lib/svg";
+
+interface Props {
+  titulo: string;
+  nivelesA: string[];
+  lineas: { nombre: string; medias: number[]; ee?: number[] }[];
+  etiquetaX?: string;
+  etiquetaY?: string;
+  pie?: string;
+  simulado?: boolean;
+}
+const { titulo, nivelesA, lineas, etiquetaX, etiquetaY, pie, simulado } = Astro.props;
+const vals = lineas.flatMap((l) => l.medias.flatMap((m, i) => [m - (l.ee?.[i] ?? 0) * 1.96, m + (l.ee?.[i] ?? 0) * 1.96]));
+const k = crearMarco({ x: { categorias: nivelesA, etiqueta: etiquetaX }, y: { dominio: dominio(vals, { pad: 0.1 }), etiqueta: etiquetaY } });
+const desp = (j: number) => (j - (lineas.length - 1) / 2) * 6;
+---
+<Figura titulo={titulo} pie={pie ?? "Líneas paralelas indican ausencia de interacción; líneas que se cruzan o divergen la sugieren."} simulado={simulado} leyenda={lineas.map((l) => l.nombre)}>
+  <Lienzo marco={k} descripcion={`${titulo}. ` + lineas.map((l) => `${l.nombre}: ${l.medias.map((m) => fmt(m)).join(", ")}`).join("; ")}>
+    {lineas.map((l, j) => (
+      <g>
+        <path d={ruta(l.medias.map((m, i) => [k.bx!.centro(i) + desp(j), k.sy(m)]))} fill="none" stroke={serie(j)} stroke-width="2" stroke-linejoin="round" />
+        {l.medias.map((m, i) => (
+          <g>
+            {l.ee && <line x1={k.bx!.centro(i) + desp(j)} x2={k.bx!.centro(i) + desp(j)} y1={k.sy(m - 1.96 * l.ee[i])} y2={k.sy(m + 1.96 * l.ee[i])} stroke={serie(j)} stroke-width="1.5" />}
+            <circle cx={k.bx!.centro(i) + desp(j)} cy={k.sy(m)} r="5" fill={serie(j)} stroke="var(--papel)" stroke-width="2"><title>{`${l.nombre}, ${nivelesA[i]}: ${fmt(m)}`}</title></circle>
+          </g>
+        ))}
+        <text x={k.bx!.centro(nivelesA.length - 1) + 14} y={k.sy(l.medias[l.medias.length - 1]) + 4} class="anotacion">{l.nombre}</text>
+      </g>
+    ))}
+  </Lienzo>
+</Figura>

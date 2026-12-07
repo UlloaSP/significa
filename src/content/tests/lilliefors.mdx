@@ -1,0 +1,333 @@
+---
+titulo: "Test de Lilliefors (Kolmogorov-Smirnov con parámetros estimados)"
+corto: "Lilliefors"
+alias: ["Lilliefors test", "Kolmogorov-Smirnov con corrección de Lilliefors", "K-S-Lilliefors"]
+familia: supuestos
+orden: 30
+tipo: diagnóstico
+anio: 1967
+autores: "Hubert W. Lilliefors (1967 normal; 1969 exponencial); aproximación analítica de Dallal y Wilkinson (1986)"
+pregunta: "¿Es compatible la muestra con una distribución normal (o exponencial) cuyos parámetros se estiman de los propios datos?"
+resumen: "Usa el mismo estadístico D que Kolmogorov-Smirnov, pero con una distribución nula que tiene en cuenta que la media y la varianza se estiman de la muestra. Corrige el error más común del K-S como test de normalidad, aunque su potencia sigue siendo inferior a la de Shapiro-Wilk o Anderson-Darling."
+respuesta: "Cuantitativa continua (datos brutos o residuos)"
+escala: [continua]
+predictor: "Ninguno: una muestra o cada grupo por separado"
+diseno: "Una muestra de observaciones independientes"
+uso: 4
+usoNota: "Muy presente en la literatura aplicada porque SPSS lo muestra en Explorar, rotulado como Kolmogorov-Smirnov con «corrección de significación de Lilliefors», junto a Shapiro-Wilk."
+requisitos:
+  - texto: "Observaciones independientes e idénticamente distribuidas"
+    critico: true
+    comprobar: "Por diseño: sin agrupamiento ni medidas repetidas; en series, revisar la autocorrelación."
+    siFalla: "Modela la dependencia y evalúa la normalidad de los residuos del modelo."
+  - texto: "Variable continua, sin muchos empates"
+    critico: true
+    comprobar: "Cuenta los valores distintos; los datos redondeados producen saltos grandes en la ECDF."
+    siFalla: "No uses el test; valora la forma con un gráfico QQ."
+  - texto: "Familia de la hipótesis nula para la que existen tablas (normal o exponencial) con parámetros estimados por los métodos previstos"
+    critico: true
+    comprobar: "La media y la DE muestrales (normal) o la media (exponencial), estimadas con todos los datos."
+    siFalla: "Para otras familias o estimadores, usa un bootstrap paramétrico del estadístico D."
+  - texto: "Se evalúa la muestra adecuada: residuos o cada grupo, no datos de grupos mezclados"
+    critico: true
+    comprobar: "En ANOVA o regresión, aplica el test a los residuos."
+    siFalla: "Una mezcla de grupos con medias distintas parece no normal aunque cada grupo lo sea."
+efecto: "No hay tamaño del efecto estándar; D es la máxima distancia entre la ECDF y la normal ajustada. Informa la asimetría y la curtosis y el gráfico QQ."
+alternativas: ["shapiro-wilk", "anderson-darling", "dagostino-pearson", "kolmogorov-smirnov"]
+graficas: ["ECDF", "QQ", "Histograma"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import ECDF from "../../components/graficas/ECDF.astro";
+import QQ from "../../components/graficas/QQ.astro";
+import { lognormal } from "../../lib/estadistica";
+import Galeria from "../../components/Galeria.astro";
+
+export const estancias = [9, 10, 11, 12, 13, 15, 15, 17, 19, 23, 27, 41];
+export const asimetrica = lognormal(40, 0, 0.5, 9, 7);
+
+## Qué pregunta responde
+
+El test de Lilliefors contrasta si una muestra procede de **alguna** distribución normal, con media y varianza desconocidas. Es la forma correcta de usar el estadístico de [Kolmogorov-Smirnov](/tests/kolmogorov-smirnov/) como test de normalidad cuando los parámetros se estiman de los mismos datos, que es lo que se hace casi siempre.
+
+Se usa en los mismos contextos que [Shapiro-Wilk](/tests/shapiro-wilk/): comprobar la normalidad de una variable o de los residuos antes o después de una t, un ANOVA o una regresión. Su presencia en la literatura se explica sobre todo porque SPSS lo calcula por defecto en el procedimiento Explorar, de modo que muchos artículos de psicología, ciencias de la salud y educación lo reportan como "Kolmogorov-Smirnov" junto a Shapiro-Wilk.
+
+Lilliefors (1969) publicó también la versión para la **exponencial** con media desconocida, útil para tiempos de espera y tiempos de vida.
+
+## Gráficas habituales
+
+Las dos primeras gráficas usan el caso del ejemplo resuelto: los días de estancia hospitalaria, desde la intervención hasta el alta, de 12 receptores de un trasplante hepático (datos ilustrativos; los mismos que en [Shapiro-Wilk](/tests/shapiro-wilk/)). La tercera muestra niveles valle de tacrolimus simulados, una variable de asimetría moderada.
+
+<Galeria>
+
+<ECDF titulo="ECDF de la estancia frente a la normal ajustada" grupos={[{ nombre: "Estancia", valores: estancias }]} normal etiquetaX="Días" simulado={false} pie="La escalera es la proporción de receptores dados de alta hasta cada día; la curva, la normal con la media y la DE de la muestra. La distancia vertical máxima (0.20) está en el centro, a los 15 días. En la cola derecha, escalera y curva están casi juntas aunque una estancia de 41 días sea anómala para una normal: la ECDF comprime las colas." />
+
+<QQ titulo="Gráfico QQ de la estancia" valores={estancias} banda etiquetaY="Días" simulado={false} pie="Los mismos datos en la escala de cuantiles: la cola derecha se separa claramente de la recta y el valor de 41 días sale de la banda. El QQ amplifica las colas; la ECDF las comprime. Por eso el QQ es mejor herramienta para juzgar la normalidad." />
+
+<ECDF titulo="Niveles valle de tacrolimus (n = 40) frente a la normal ajustada" grupos={[{ nombre: "Nivel valle", valores: asimetrica }]} normal etiquetaX="ng/mL" pie="Niveles valle simulados con distribución lognormal (mediana cercana a 7 ng/mL). Con asimetría moderada y 40 datos, la diferencia entre escalera y curva es visible pero no enorme: es el tipo de situación en que Lilliefors rechaza a menudo, pero bastante menos que Shapiro-Wilk." />
+
+</Galeria>
+
+## Origen e historia
+
+A mediados de los años sesenta, el test de Kolmogorov-Smirnov se usaba como test de normalidad sustituyendo μ y σ por la media y la DE muestrales y consultando la tabla de Kolmogorov. Hubert Lilliefors mostró en 1967 que eso daba un test extremadamente conservador. Con simulaciones de Monte Carlo, algo poco habitual en la época, tabuló los valores críticos correctos para $n$ entre 4 y 30 y propuso la aproximación $0.886/\sqrt{n}$ al 5 % para muestras mayores.
+
+En 1969 hizo lo mismo para la exponencial. Stephens (1974) dio fórmulas de modificación del estadístico que permiten usar una única tabla para cualquier $n$, y Dallal y Wilkinson (1986) recalcularon la distribución con mucha más precisión que la tabla original y propusieron una aproximación analítica del valor p que usan hoy R (`nortest::lillie.test`) y otros programas.
+
+## Intuición
+
+Si se estiman μ y σ con la muestra, la normal ajustada se "pega" a los datos: tiene exactamente su media y su DE. La distancia entre la ECDF y esa normal es, por construcción, menor que la distancia a la normal verdadera. Así que, bajo $H_0$, $D$ tiende a ser más pequeño de lo que dice la tabla de Kolmogorov, que supone que $F_0$ se fijó sin mirar los datos.
+
+Lilliefors usa el mismo $D$ pero lo compara con su distribución correcta: la de $D$ cuando, en cada muestra normal simulada, también se estiman la media y la DE. Como la normal estandarizada no depende de μ ni σ, esa distribución depende solo de $n$ y se puede tabular una vez.
+
+<Nota tipo="idea">
+El valor crítico de Lilliefors al 5 % es aproximadamente dos tercios del de Kolmogorov para el mismo $n$. Usar la tabla de Kolmogorov con parámetros estimados exige una distancia un 50 % mayor de la necesaria para rechazar.
+</Nota>
+
+## Hipótesis
+
+$$
+H_0:\ X \sim \mathcal{N}(\mu, \sigma^2) \text{ para algún } \mu,\ \sigma^2
+\qquad
+H_1:\ X \text{ no es normal}
+$$
+
+Es una hipótesis compuesta, como la de Shapiro-Wilk. La versión exponencial contrasta $H_0: X \sim \text{Exp}(\lambda)$ para algún $\lambda > 0$. El test es bilateral por construcción (D toma el máximo de las dos desviaciones), aunque solo rechaza para valores grandes de D.
+
+## Estadístico de contraste
+
+Se estandariza cada dato con la media y la DE muestrales:
+
+$$
+z_i = \frac{x_i - \bar{x}}{s}, \qquad s = \sqrt{\frac{1}{n-1}\sum (x_i - \bar x)^2},
+$$
+
+y se calcula el estadístico de Kolmogorov-Smirnov frente a la normal estándar $\Phi$:
+
+$$
+D = \max\left(D^+, D^-\right), \quad
+D^+ = \max_i\left[\frac{i}{n} - \Phi\!\left(z_{(i)}\right)\right], \quad
+D^- = \max_i\left[\Phi\!\left(z_{(i)}\right) - \frac{i-1}{n}\right].
+$$
+
+Con empates, la ECDF salta varias posiciones de golpe: conviene evaluar $D^+$ con la ECDF en el valor (incluidos todos los empatados) y $D^-$ con la ECDF justo antes. El máximo no cambia si se usa la fórmula anterior con los datos ordenados.
+
+### Distribución bajo H₀
+
+No tiene forma cerrada; se obtiene por simulación. Valores críticos al 5 % (simulación propia de Significa, 50 000 réplicas por $n$), comparados con los de Kolmogorov:
+
+<div className="tabla-desplazable">
+
+| n | Lilliefors (μ, σ estimados) | Kolmogorov (F₀ fija) |
+|---|---|---|
+| 10 | 0.260 | 0.409 |
+| 12 | 0.242 | 0.375 |
+| 15 | 0.218 | 0.338 |
+| 20 | 0.192 | 0.294 |
+| 30 | 0.158 | 0.242 |
+
+</div>
+
+**Aproximación de Dallal y Wilkinson (1986)**, válida para valores p pequeños (hasta 0.10) y $n \le 100$:
+
+$$
+p \approx \exp\!\left(-7.01256\,D^2 (n + 2.78019) + 2.99587\,D\sqrt{n + 2.78019} - 0.122119 + \frac{0.974598}{\sqrt{n}} + \frac{1.67997}{n}\right).
+$$
+
+**Modificación de Stephens (1974).** El estadístico $D^{*} = D\left(\sqrt{n} - 0.01 + 0.85/\sqrt{n}\right)$ tiene valores críticos casi independientes de $n$; al 5 %, el valor crítico es 0.895. `nortest::lillie.test` usa Dallal-Wilkinson cuando el valor p es menor que 0.10 y polinomios en $D^{*}$ en caso contrario.
+
+## Requisitos y supuestos en detalle
+
+**Independencia y continuidad.** Igual que en K-S: la distribución tabulada supone una muestra aleatoria simple de una variable continua. Los datos redondeados producen saltos grandes en la ECDF que inflan D.
+
+**La tabla es específica de la familia y del estimador.** La distribución de Lilliefors vale para la normal con media y DE muestrales. Para otra familia (lognormal, Weibull, gamma) o con otros estimadores (por ejemplo, la DE por máxima verosimilitud con divisor $n$), hay que recalcularla. La solución general es el bootstrap paramétrico.
+
+**Qué muestra se evalúa.** Como en cualquier test de normalidad para un modelo lineal: residuos o grupos por separado.
+
+## Cómo comprobar los supuestos
+
+La independencia y la continuidad se comprueban por diseño y contando valores distintos. Como herramienta para decidir el análisis principal, Lilliefors comparte las limitaciones de todos los tests de normalidad usados como filtro (poca potencia con $n$ pequeño, rechazos triviales con $n$ grande, error tipo I alterado en el procedimiento en dos etapas), agravadas por su menor potencia. La discusión completa y las recomendaciones actuales están en [Shapiro-Wilk](/tests/shapiro-wilk/#cómo-comprobar-los-supuestos) y en [supuestos y diagnóstico](/conceptos/supuestos/): gráficos QQ de residuos y métodos robustos por defecto, como la [t de Welch](/tests/t-welch/).
+
+## Robustez y qué hacer si fallan
+
+Si el test indica una desviación de la normalidad relevante para el análisis:
+
+- **Asimetría**: transformación logarítmica u otro modelo (gamma, lognormal).
+- **Colas pesadas o atípicos**: métodos robustos (medias recortadas, [Yuen](/tests/t-yuen/)) o tests de rangos, sabiendo que cambian la hipótesis.
+- **En cualquier caso**: [bootstrap](/tests/bootstrap/) o [permutación](/tests/permutacion/).
+
+Si lo que falla es el test mismo (datos discretos, dependencia), no hay arreglo dentro de Lilliefors: usa un gráfico y razona sobre el diseño.
+
+## Tamaño del efecto e intervalos
+
+D puede leerse como la mayor discrepancia, en proporción acumulada, entre los datos y la normal ajustada. En el ejemplo, $D = 0.20$ significa que a los 15 días la proporción de receptores ya dados de alta difiere en 20 puntos porcentuales de la que predice la normal. Es una medida descriptiva útil, pero depende de $n$ bajo $H_0$ (su valor esperado disminuye como $1/\sqrt{n}$).
+
+Para cuantificar la desviación en términos interpretables, informa la asimetría y la curtosis con sus errores típicos y muestra el gráfico QQ.
+
+## Potencia y tamaño muestral
+
+Lilliefors es claramente menos potente que Shapiro-Wilk y Anderson-Darling. Razali y Wah (2011) lo situaron en tercer lugar entre los cuatro tests que compararon, solo por delante del K-S sin corregir. La simulación propia de Significa (4000 réplicas por casilla, $\alpha = 0.05$) muestra la proporción de rechazos:
+
+<div className="tabla-desplazable">
+
+| Distribución real | n | Lilliefors | Shapiro-Wilk | K-S con parámetros estimados (incorrecto) |
+|---|---|---|---|---|
+| Normal (error tipo I) | 20 | 0.049 | 0.053 | 0.000 |
+| Normal (error tipo I) | 100 | 0.048 | 0.055 | 0.000 |
+| Lognormal (σ = 0.5) | 20 | 0.339 | 0.509 | 0.016 |
+| Lognormal (σ = 0.5) | 50 | 0.716 | 0.928 | 0.119 |
+| χ² con 4 gl | 50 | 0.700 | 0.948 | 0.072 |
+| Uniforme | 50 | 0.270 | 0.754 | 0.002 |
+| t con 5 gl | 100 | 0.323 | 0.558 | 0.026 |
+
+</div>
+
+La columna de la derecha muestra el efecto del error que Lilliefors corrige: con parámetros estimados y la tabla de Kolmogorov, el test no rechazó ni una sola vez en 4000 muestras normales, y frente a alternativas claras su potencia es casi nula. La corrección es imprescindible, pero ni siquiera corregido alcanza a Shapiro-Wilk, sobre todo frente a distribuciones de colas ligeras como la uniforme.
+
+## Ejemplo resuelto
+
+Las mismas estancias hospitalarias tras un trasplante hepático (días, 12 receptores, datos ilustrativos) del ejemplo de [Shapiro-Wilk](/tests/shapiro-wilk/#ejemplo-resuelto):
+
+$$
+9,\ 10,\ 11,\ 12,\ 13,\ 15,\ 15,\ 17,\ 19,\ 23,\ 27,\ 41
+$$
+
+**Paso 1. Media y DE.** $\bar x = 17.667$, $s = 9.0888$.
+
+**Paso 2. Estandarizar, calcular Φ y comparar con la ECDF** en cada valor distinto. $F_n(x^-)$ es la ECDF justo antes del valor y $F_n(x)$, en el valor.
+
+<div className="tabla-desplazable">
+
+| x | $z$ | $\Phi(z)$ | $F_n(x^-)$ | $F_n(x)$ | $F_n(x) - \Phi$ | $\Phi - F_n(x^-)$ |
+|---|---|---|---|---|---|---|
+| 9 | −0.954 | 0.1702 | 0.0000 | 0.0833 | −0.0868 | **0.1702** |
+| 10 | −0.844 | 0.1995 | 0.0833 | 0.1667 | −0.0328 | 0.1161 |
+| 11 | −0.734 | 0.2316 | 0.1667 | 0.2500 | 0.0184 | 0.0650 |
+| 12 | −0.623 | 0.2665 | 0.2500 | 0.3333 | 0.0668 | 0.0165 |
+| 13 | −0.513 | 0.3038 | 0.3333 | 0.4167 | 0.1128 | −0.0295 |
+| 15 | −0.293 | 0.3846 | 0.4167 | 0.5833 | **0.1987** | −0.0321 |
+| 17 | −0.073 | 0.4708 | 0.5833 | 0.6667 | 0.1959 | −0.1126 |
+| 19 | 0.147 | 0.5583 | 0.6667 | 0.7500 | 0.1917 | −0.1084 |
+| 23 | 0.587 | 0.7213 | 0.7500 | 0.8333 | 0.1120 | −0.0287 |
+| 27 | 1.027 | 0.8478 | 0.8333 | 0.9167 | 0.0689 | 0.0144 |
+| 41 | 2.567 | 0.9949 | 0.9167 | 1.0000 | 0.0051 | 0.0782 |
+
+</div>
+
+$D^+ = 0.1987$ (en $x = 15$), $D^- = 0.1702$ (en $x = 9$), $D = 0.1987$.
+
+**Paso 3. Comparar con el valor crítico.** Para $n = 12$, el valor crítico de Lilliefors al 5 % es 0.242. Como $0.199 < 0.242$, no se rechaza. Con la modificación de Stephens: $D^{*} = 0.1987 \times (3.4641 - 0.01 + 0.2454) = 0.735$, menor que 0.895.
+
+**Paso 4. Valor p.** Simulación con 200 000 muestras normales de tamaño 12: $p = 0.211$. `nortest::lillie.test` da $p = 0.212$ y `statsmodels`, que interpola en sus tablas, $p = 0.218$. Las tres coinciden en lo sustancial.
+
+**Interpretación.** Lilliefors no rechaza la normalidad, mientras que Shapiro-Wilk ($p = 0.021$) y Anderson-Darling ($p = 0.038$) sí lo hacen con los mismos datos. La máxima discrepancia está en el centro (a los 15 días ya habían recibido el alta 7 de los 12 receptores, más de lo que predice la normal), pero lo que caracteriza a esta muestra es la cola derecha (27 y 41 días), y ahí K-S y Lilliefors son poco sensibles. El gráfico QQ muestra la asimetría con claridad.
+
+Si se hubiera usado la tabla de Kolmogorov sin corregir, el valor p habría sido 0.66: una conclusión de "ajuste excelente" sin fundamento.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy statsmodels
+import numpy as np
+from scipy import stats
+from statsmodels.stats.diagnostic import lilliefors
+
+# Días de estancia tras el trasplante hepático (12 receptores)
+x = np.array([9, 10, 11, 12, 13, 15, 15, 17, 19, 23, 27, 41], dtype=float)
+n = len(x)
+
+# Test de Lilliefors (normal)
+D, p = lilliefors(x, dist="norm", pvalmethod="table")
+print(round(D, 4), round(p, 3))      # 0.1987 0.218
+
+# Estadístico a mano
+def estad_D(v):
+    v = np.sort(v)
+    F = stats.norm.cdf((v - v.mean()) / v.std(ddof=1))
+    i = np.arange(1, len(v) + 1)
+    return max(np.max(i/len(v) - F), np.max(F - (i-1)/len(v)))
+print(round(estad_D(x), 4))          # 0.1987
+
+# Valor p por Monte Carlo (la definición del test)
+rng = np.random.default_rng(3)
+sim = np.array([estad_D(rng.standard_normal(n)) for _ in range(200_000)])
+print(np.mean(sim >= estad_D(x)), np.quantile(sim, 0.95))  # ~0.211  ~0.242
+
+# Error frecuente: K-S con la tabla de Kolmogorov y parámetros estimados
+print(stats.kstest(x, stats.norm(x.mean(), x.std(ddof=1)).cdf).pvalue)  # 0.661 (inválido)
+
+# Versión exponencial (media estimada): días entre trasplantes consecutivos,
+# los datos del ejemplo de Kolmogorov-Smirnov
+print(lilliefors(np.array([0.4, 0.9, 1.3, 1.8, 2.2, 2.6, 3.1, 3.5, 4.4, 9.8]), dist="exp"))
+# (0.159, 0.836)
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages("nortest")
+library(nortest)
+# Días de estancia tras el trasplante hepático (12 receptores)
+x <- c(9, 10, 11, 12, 13, 15, 15, 17, 19, 23, 27, 41)
+
+lillie.test(x)
+# D = 0.19873, p-value = 0.2122
+
+# Error frecuente: ks.test con parámetros estimados (R avisa en la documentación)
+ks.test(x, "pnorm", mean(x), sd(x), exact = TRUE)
+# D = 0.19873, p-value = 0.6608 (inválido para este uso; avisa de empates)
+
+# Gráficos
+qqnorm(x); qqline(x)
+plot(ecdf(x)); curve(pnorm(x, mean(x), sd(x)), add = TRUE, col = "red")
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> La prueba de Kolmogorov-Smirnov con corrección de Lilliefors no detectó desviaciones de la normalidad en la estancia hospitalaria tras el trasplante (D = 0.20, p = .21, n = 12), aunque el gráfico QQ mostró asimetría positiva y la prueba de Shapiro-Wilk sí fue significativa (W = 0.83, p = .021).
+
+Qué no omitir: que se aplicó la **corrección de Lilliefors** (si no se dice, el lector no sabe si el valor p es válido), el tamaño muestral y a qué datos se aplicó. Si se reportan Lilliefors y Shapiro-Wilk y discrepan, dilo y explica cuál se usó para decidir; con $n$ pequeño, Shapiro-Wilk es el más fiable de los dos.
+
+<Nota tipo="literatura">
+SPSS muestra la significación de Lilliefors como ".200*" con la nota "límite inferior de la significación verdadera" cuando el valor p supera 0.20, porque su tabla no llega más allá. Ese ".200" no es un valor p exacto: debe reportarse como $p > .20$.
+</Nota>
+
+## Errores frecuentes
+
+- **Llamarlo simplemente "Kolmogorov-Smirnov"** sin aclarar la corrección; el lector no puede saber si el test es válido.
+- **Usar `ks.test(x, "pnorm", mean(x), sd(x))` en R** o `kstest` con parámetros estimados en Python: es el error que Lilliefors corrigió en 1967.
+- **Reportar ".200" de SPSS como valor p exacto.**
+- **Preferirlo a Shapiro-Wilk** cuando se dispone de ambos: es menos potente frente a casi todas las alternativas.
+- **Aplicarlo a la variable respuesta mezclando grupos** en lugar de a los residuos.
+- **Usar las tablas de Lilliefors para otras familias** (lognormal, Weibull): no valen.
+
+## Variantes, extensiones y estado del arte
+
+**Lilliefors exponencial (1969).** Mismo procedimiento con $z_i = x_i/\bar{x}$ y la función de distribución $1 - e^{-z}$. Disponible en `statsmodels` (`dist="exp"`).
+
+**Modificaciones de Stephens (1974).** Transformaciones del estadístico ($D^{*}$) que permiten usar valores críticos únicos, tanto para K-S como para Cramér-von Mises y Anderson-Darling con parámetros estimados.
+
+**Bootstrap paramétrico.** Generaliza la idea de Lilliefors a cualquier familia y estimador: se simulan muestras de la distribución ajustada, se reestiman los parámetros en cada una y se recalcula el estadístico. `scipy.stats.goodness_of_fit` lo hace para K-S, Cramér-von Mises, Anderson-Darling y Filliben.
+
+**Otros estadísticos EDF con parámetros estimados.** Cramér-von Mises (`nortest::cvm.test`) y, sobre todo, [Anderson-Darling](/tests/anderson-darling/) (`nortest::ad.test`) son más potentes que Lilliefors con la misma lógica de corrección. Si se quiere un test basado en la ECDF, Anderson-Darling es la opción recomendable.
+
+## Uso en la literatura
+
+Lilliefors aparece en miles de artículos aplicados, casi siempre como "Kolmogorov-Smirnov" en la salida de SPSS, acompañado de Shapiro-Wilk. Es habitual que los autores reporten ambos y que discrepen con muestras pequeñas, como en el ejemplo de esta página. Las comparaciones de potencia (Razali y Wah, 2011; Yap y Sim, 2011) coinciden en que es inferior a Shapiro-Wilk y Anderson-Darling, y los manuales de estadística aplicada recomiendan cada vez más Shapiro-Wilk o, mejor, la inspección gráfica.
+
+## Referencias
+
+- Dallal, G. E., y Wilkinson, L. (1986). An analytic approximation to the distribution of Lilliefors's test statistic for normality. *The American Statistician, 40*(4), 294–296.
+- Lilliefors, H. W. (1967). On the Kolmogorov-Smirnov test for normality with mean and variance unknown. *Journal of the American Statistical Association, 62*(318), 399–402.
+- Lilliefors, H. W. (1969). On the Kolmogorov-Smirnov test for the exponential distribution with mean unknown. *Journal of the American Statistical Association, 64*(325), 387–389.
+- Razali, N. M., y Wah, Y. B. (2011). Power comparisons of Shapiro-Wilk, Kolmogorov-Smirnov, Lilliefors and Anderson-Darling tests. *Journal of Statistical Modeling and Analytics, 2*(1), 21–33.
+- Stephens, M. A. (1974). EDF statistics for goodness of fit and some comparisons. *Journal of the American Statistical Association, 69*(347), 730–737.
+- Thode, H. C. (2002). *Testing for Normality*. Marcel Dekker.
+- Yap, B. W., y Sim, C. H. (2011). Comparisons of various types of normality tests. *Journal of Statistical Computation and Simulation, 81*(12), 2141–2155.

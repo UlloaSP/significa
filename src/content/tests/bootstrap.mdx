@@ -1,0 +1,526 @@
+---
+titulo: "Bootstrap: intervalos de confianza y tests por remuestreo"
+corto: "Bootstrap"
+alias: ["bootstrap", "remuestreo con reemplazo", "bootstrap no paramétrico", "BCa", "bootstrap-t", "percentile bootstrap"]
+familia: remuestreo
+orden: 20
+tipo: remuestreo
+anio: 1979
+autores: "Bradley Efron (1979); intervalos BCa de Efron (1987); bootstrap-t y teoría de segundo orden de Peter Hall (1988, 1992)"
+pregunta: "¿Cuánta incertidumbre tiene un estimador, y es compatible su valor con H₀, cuando no hay una fórmula fiable para su distribución muestral?"
+resumen: "Aproxima la distribución muestral de un estimador remuestreando los datos con reemplazo y recalculando el estimador miles de veces (principio plug-in). Da errores típicos, sesgos, intervalos de confianza (percentil, básico, normal, bootstrap-t, BCa) y, centrando los datos bajo H₀, valores p. Es la herramienta general para estimadores sin fórmula fiable, pero es un método asintótico que puede fallar con n muy pequeño, colas pesadas o estadísticos extremos."
+respuesta: "Cualquiera: el bootstrap se aplica al estimador (media, mediana, cociente, correlación, AUC, coeficiente, diferencia entre grupos)"
+escala: [cualquiera]
+predictor: "El de la pregunta: ninguno (una muestra), grupos, covariables; el esquema de remuestreo debe imitar el diseño"
+diseno: "Muestras i.i.d. o, con variantes, datos agrupados, series temporales y regresión heterocedástica"
+uso: 4
+usoNota: "Omnipresente para IC de estimadores sin fórmula (medianas, cocientes, efectos indirectos en mediación, métricas de modelos predictivos); los tests de hipótesis por bootstrap son menos frecuentes que los IC."
+requisitos:
+  - texto: "Observaciones independientes e idénticamente distribuidas (o un esquema de remuestreo que reproduzca la dependencia)"
+    critico: true
+    comprobar: "Por diseño: muestreo aleatorio simple; con agrupamiento o series temporales, el bootstrap simple subestima la variabilidad."
+    siFalla: "Bootstrap por conglomerados, por bloques (móviles, estacionario) o wild para regresión heterocedástica."
+  - texto: "La muestra representa bien a la población (la distribución empírica se parece a la poblacional)"
+    critico: true
+    comprobar: "Tamaño muestral razonable para la cola o el cuantil de interés; con n menor que 15 a 20, los IC bootstrap tienden a quedarse cortos."
+    siFalla: "Métodos exactos o paramétricos con n muy pequeño; bootstrap-t o BCa en lugar del percentil; declarar la limitación."
+  - texto: "Estimador suficientemente regular (función suave de la distribución), con distribución límite no degenerada"
+    critico: true
+    comprobar: "Problemático con máximos, mínimos, parámetros en la frontera, estimadores tras selección de modelo o medias con varianza infinita."
+    siFalla: "Bootstrap m de n (submuestreo), bootstrap paramétrico o teoría de valores extremos."
+  - texto: "Para tests: remuestreo bajo H₀ (datos transformados para que cumplan H₀) y estadístico aproximadamente pivotal"
+    critico: true
+    comprobar: "Que el algoritmo centre los datos (o los pondere) para que H₀ se cumpla en el mundo bootstrap, y que use una t o un estadístico estudentizado."
+    siFalla: "Invertir un IC bootstrap de buena calidad (BCa, bootstrap-t) o usar un test de permutación si H₀ implica intercambiabilidad."
+  - texto: "Número de remuestras suficiente para la precisión deseada"
+    critico: false
+    comprobar: "ET bootstrap: 200 a 1000 remuestras; IC percentil o BCa: 2000 a 10 000; valores p cerca de α: 9999 o más; repetir con otra semilla y comparar."
+    siFalla: "Aumentar B; reportar la semilla y B."
+efecto: "El del estimador de interés (diferencia de medias o medianas, d de Cohen, correlación, AUC, efecto indirecto) con IC bootstrap BCa, bootstrap-t o percentil; ET y sesgo bootstrap"
+alternativas: ["permutacion", "t-una-muestra", "t-welch", "regresion-cuantilica", "t-yuen"]
+graficas: ["Histograma", "DistribucionNula", "Forest"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Histograma from "../../components/graficas/Histograma.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Galeria from "../../components/Galeria.astro";
+import { bootstrap, media, cuantil } from "../../lib/estadistica";
+
+export const uci = [2.1, 3.4, 1.8, 5.6, 2.9, 12.7, 4.2, 3.1, 7.8, 2.5, 9.4, 3.8];
+export const bootMedias = bootstrap(uci, media, 4000, 11);
+export const centrados = uci.map((v) => v - 4.9417 + 3);
+export const bootNula = bootstrap(centrados, media, 4000, 13);
+
+## Qué pregunta responde
+
+El bootstrap responde a una pregunta que aparece en casi cualquier análisis: ¿cuánto variaría este número si repitiera el estudio? Para la media de datos normales hay una fórmula ($s/\sqrt n$ y la t de Student). Para la mediana, un cociente de medias, el área bajo una curva ROC, un efecto indirecto en un análisis de mediación o la diferencia entre dos coeficientes de correlación, las fórmulas son aproximaciones asintóticas dudosas o directamente no existen. El bootstrap sustituye la fórmula por cálculo: remuestrea los datos con reemplazo, recalcula el estimador en cada remuestra y usa la variabilidad de esos valores como aproximación a la variabilidad del estimador.
+
+Lo que produce:
+
+- **Error típico** y **sesgo** de un estimador.
+- **Intervalos de confianza** de varios tipos (percentil, básico, normal, bootstrap-t, BCa).
+- **Valores p**, remuestreando en un mundo en el que $H_0$ es cierta.
+
+Aplicaciones típicas:
+
+- **Medicina y epidemiología**: IC de medianas, de cocientes de costes, de diferencias en el AUC, de métricas de calibración.
+- **Psicología**: IC del efecto indirecto en mediación (el bootstrap es el método estándar desde Preacher y Hayes, 2008), de fiabilidades y de tamaños del efecto.
+- **Aprendizaje automático**: incertidumbre de métricas de evaluación, *bagging*, optimismo de un modelo (validación con bootstrap de Efron y Harrell).
+- **Econometría**: errores típicos robustos con bootstrap por conglomerados, wild bootstrap y bootstrap por bloques para series temporales.
+- **Ecología y filogenia**: soporte de las ramas de un árbol filogenético (Felsenstein, 1985).
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto: la estancia en UCI (días, con decimales porque se cuenta en horas) de los 12 primeros receptores de trasplante hepático de un programa que empieza a usar perfusión normotérmica, comparada con una referencia histórica de 3.0 días. Datos ilustrativos. Como casi todas las estancias, la distribución tiene una cola derecha larga.
+
+<Galeria>
+
+<Histograma titulo="Estancia en UCI de 12 receptores" grupos={[{ nombre: "Estancia en UCI", valores: uci }]} clases={6} normal etiquetaX="Días en UCI" pie="Los datos: cola derecha marcada, con dos estancias (9.4 y 12.7 días) muy por encima del resto. La normal ajustada no los describe bien, y con n pequeño esas dos observaciones dominan; es la asimetría que justifica el bootstrap." />
+
+<Histograma titulo="Distribución bootstrap de la media (4000 remuestras)" grupos={[{ nombre: "Medias bootstrap", valores: bootMedias }]} lineas={[{ valor: cuantil(bootMedias, 0.025), etiqueta: "Percentil 2.5" }, { valor: cuantil(bootMedias, 0.975), etiqueta: "Percentil 97.5" }, { valor: 4.94, etiqueta: "Media observada" }]} etiquetaX="Media bootstrap (días)" pie="La gráfica básica del bootstrap: la estancia media recalculada en 4000 remuestras con reemplazo de los 12 pacientes. Las líneas marcan los percentiles 2.5 y 97.5 (IC percentil) y la media observada. La cola superior es más larga, señal de que los IC simétricos (normal, t) no encajan; una distribución muy discreta o con masas puntuales indicaría que el bootstrap falla. Los percentiles difieren ligeramente de los del ejemplo (9999 remuestras, otra semilla)." />
+
+<DistribucionNula titulo="Medias bootstrap con los datos centrados en H₀: μ = 3" dist="empirica" valores={bootNula} observado={4.94} colas="dos" etiquetaX="Media bootstrap bajo H₀ (días)" pie="Las mismas remuestras, pero de los datos desplazados para que su media sea la referencia de 3 días: es lo que cabría esperar si la estancia media fuera 3. La distribución hereda la asimetría de los datos, y la media observada (4.94) cae en la cola derecha. Visualiza el test bootstrap de la media sin estudentizar." />
+
+<Forest titulo="IC 95 % de la estancia media en UCI según el método" referencia={3} filas={[{ etiqueta: "t de Student", est: 4.94, li: 2.81, ls: 7.08 }, { etiqueta: "Bootstrap normal", est: 4.94, li: 3.11, ls: 6.78 }, { etiqueta: "Bootstrap percentil", est: 4.94, li: 3.32, ls: 6.97 }, { etiqueta: "Bootstrap básico", est: 4.94, li: 2.92, ls: 6.57 }, { etiqueta: "Bootstrap BCa", est: 4.94, li: 3.54, ls: 7.41 }, { etiqueta: "Bootstrap-t", est: 4.94, li: 3.21, ls: 8.93 }]} etiquetaX="Media (días)" pie="Seis IC para la misma media; línea de referencia en 3.0 días. Los métodos que corrigen la asimetría (BCa, bootstrap-t) desplazan el intervalo hacia la derecha y el básico hacia la izquierda. Cuando discrepan así, conviene reportar el método elegido de antemano y mencionar la sensibilidad." />
+
+</Galeria>
+
+## Origen e historia
+
+Bradley Efron publicó en 1979, en *The Annals of Statistics*, "Bootstrap methods: Another look at the jackknife". El **jackknife** (Quenouille, 1949; Tukey, 1958) estimaba sesgos y varianzas recalculando el estimador con una observación omitida cada vez. Efron propuso remuestrear $n$ observaciones con reemplazo y mostró que el jackknife era una aproximación lineal a este procedimiento más general. El nombre alude a la expresión inglesa *to pull oneself up by one's bootstraps*: salir del pozo tirando de los cordones de las propias botas, como hace el método al obtener información sobre la incertidumbre usando solo la muestra.
+
+Las dos décadas siguientes fueron de teoría y refinamiento. Bickel y Freedman (1981) y Singh (1981) demostraron su validez asintótica y sus límites. Efron (1987) propuso los intervalos BCa. Hall (1988, 1992) usó expansiones de Edgeworth para explicar por qué algunos intervalos bootstrap son más precisos que la aproximación normal y otros no. Künsch (1989) introdujo el bootstrap por bloques para series dependientes; Wu (1986), Liu (1988) y Mammen (1993) el wild bootstrap para regresión heterocedástica; Rubin (1981) el bootstrap bayesiano. Los manuales de Efron y Tibshirani (1993) y de Davison y Hinkley (1997) consolidaron el método, y hoy está integrado en todos los programas estadísticos.
+
+## Intuición
+
+Si conociéramos la población, podríamos obtener la distribución muestral de un estimador sacando muchas muestras de tamaño $n$ y calculándolo en cada una. No la conocemos, pero tenemos la mejor aproximación disponible: la propia muestra. El bootstrap trata la muestra como si fuera la población y saca de ella muchas "muestras" de tamaño $n$ **con reemplazo**, de modo que algunas observaciones aparecen dos o tres veces y otras ninguna.
+
+La analogía central:
+
+<div className="tabla-desplazable">
+
+| Mundo real | Mundo bootstrap |
+|---|---|
+| Población con distribución $F$ desconocida | Distribución empírica $\hat F_n$ (masa $1/n$ en cada dato) |
+| Parámetro $\theta = t(F)$ | Estimación $\hat\theta = t(\hat F_n)$ |
+| Muestra $X_1, \dots, X_n$ de $F$ | Remuestra $X_1^*, \dots, X_n^*$ de $\hat F_n$ |
+| Estimador $\hat\theta$ | Réplica $\hat\theta^*$ |
+| Error $\hat\theta - \theta$ (desconocido) | Error $\hat\theta^* - \hat\theta$ (calculable) |
+
+</div>
+
+Si la relación entre $\hat\theta^*$ y $\hat\theta$ se parece a la relación entre $\hat\theta$ y $\theta$, la variabilidad observable en el mundo bootstrap informa sobre la variabilidad desconocida en el mundo real.
+
+<Nota tipo="cuidado">
+El bootstrap no crea información. Si la muestra es pequeña o no representa las colas de la población, el mundo bootstrap tampoco lo hará. Con $n = 10$ y una distribución asimétrica, la muestra puede no contener ningún valor de la cola larga, y ningún número de remuestras lo arreglará.
+</Nota>
+
+## Hipótesis
+
+El bootstrap no es un test con una hipótesis fija: es un método para aproximar distribuciones muestrales. Se usa para contrastar hipótesis de dos formas.
+
+**1. Invirtiendo un IC.** Para $H_0: \theta = \theta_0$ frente a $H_1: \theta \neq \theta_0$, se rechaza al nivel α si $\theta_0$ queda fuera del IC bootstrap al $1 - \alpha$. Unilateralmente, se usa un intervalo unilateral.
+
+**2. Remuestreando bajo $H_0$.** Se transforma la distribución empírica para que cumpla $H_0$ y se remuestrea de ella. Ejemplos:
+
+- **Una media**, $H_0: \mu = \mu_0$: se usan los datos centrados $\tilde x_i = x_i - \bar x + \mu_0$, que tienen media exactamente $\mu_0$.
+- **Dos medias** con varianzas posiblemente distintas, $H_0: \mu_1 = \mu_2$: se centra cada grupo en la media común (o se resta a cada uno su media) y se remuestrea **dentro de cada grupo**, lo que respeta la heterocedasticidad.
+- **Coeficiente de regresión**, $H_0: \beta_j = 0$: se remuestrean residuos del modelo reducido, como en Freedman-Lane, o se usa wild bootstrap con restricción.
+
+En los dos casos, bilateral: $H_1: \theta \neq \theta_0$; unilaterales: $\theta > \theta_0$ o $\theta < \theta_0$.
+
+## Estadístico de contraste
+
+### El principio plug-in y el algoritmo
+
+Si $\theta = t(F)$ es un funcional de la distribución, su estimador **plug-in** es $\hat\theta = t(\hat F_n)$: la media muestral para la media, la mediana muestral para la mediana, la correlación muestral para la correlación. El bootstrap aplica el mismo principio a la distribución muestral: la de $\hat\theta - \theta$ bajo $F$ se estima con la de $\hat\theta^* - \hat\theta$ bajo $\hat F_n$.
+
+Esa distribución casi nunca se puede calcular exactamente (hay $\binom{2n-1}{n}$ remuestras distintas), así que se aproxima por Monte Carlo:
+
+1. Para $b = 1, \dots, B$: extrae $X_1^*, \dots, X_n^*$ con reemplazo de los datos y calcula $\hat\theta^*_b$.
+2. Usa la colección $\hat\theta^*_1, \dots, \hat\theta^*_B$ como aproximación de la distribución de $\hat\theta$.
+
+**Error típico y sesgo.**
+
+$$
+\widehat{\operatorname{ET}}_{\text{boot}} = \sqrt{\frac{1}{B-1}\sum_{b=1}^{B} \left(\hat\theta^*_b - \bar\theta^*\right)^2}, \qquad \widehat{\text{sesgo}} = \bar\theta^* - \hat\theta, \qquad \bar\theta^* = \frac1B \sum_b \hat\theta^*_b .
+$$
+
+Corregir el estimador por el sesgo ($\hat\theta - \widehat{\text{sesgo}}$) aumenta su varianza y no suele recomendarse, salvo que el sesgo estimado sea grande en relación con el ET (Efron y Tibshirani, 1993, sugieren preocuparse si supera una cuarta parte del ET).
+
+### Intervalos de confianza
+
+Sea $\hat\theta^*_{(q)}$ el cuantil $q$ de las réplicas, $z_q = \Phi^{-1}(q)$ y $\alpha$ el nivel.
+
+**Normal.** Supone que $\hat\theta$ es aproximadamente normal y usa el ET bootstrap:
+
+$$
+\left[\hat\theta - \widehat{\text{sesgo}} - z_{1-\alpha/2}\,\widehat{\operatorname{ET}}_{\text{boot}},\;\; \hat\theta - \widehat{\text{sesgo}} + z_{1-\alpha/2}\,\widehat{\operatorname{ET}}_{\text{boot}}\right].
+$$
+
+Simétrico por construcción. No capta la asimetría de la distribución muestral.
+
+**Percentil.** Toma directamente los cuantiles de las réplicas:
+
+$$
+\left[\hat\theta^*_{(\alpha/2)},\;\; \hat\theta^*_{(1-\alpha/2)}\right].
+$$
+
+Es el más intuitivo y respeta transformaciones monótonas (el IC de $\log\theta$ es el logaritmo del IC de $\theta$). Es correcto si existe una transformación que hace la distribución de $\hat\theta$ simétrica y sin sesgo; si no, puede tener cobertura pobre. Con $n$ pequeño tiende a ser demasiado estrecho.
+
+**Básico (o percentil invertido).** Usa la distribución de $\hat\theta^* - \hat\theta$ como aproximación de la de $\hat\theta - \theta$:
+
+$$
+\left[2\hat\theta - \hat\theta^*_{(1-\alpha/2)},\;\; 2\hat\theta - \hat\theta^*_{(\alpha/2)}\right].
+$$
+
+Refleja los cuantiles respecto a $\hat\theta$. Si la distribución bootstrap tiene cola derecha larga, el intervalo básico se alarga hacia la **izquierda**. Es la lógica correcta si el error es aproximadamente pivotal (si su distribución no depende de $\theta$), pero con asimetría importante puede comportarse peor que el percentil.
+
+**Bootstrap-t (studentizado).** Remuestrea un estadístico pivotal:
+
+$$
+t^*_b = \frac{\hat\theta^*_b - \hat\theta}{\widehat{\operatorname{ET}}^*_b}, \qquad
+\text{IC} = \left[\hat\theta - t^*_{(1-\alpha/2)}\,\widehat{\operatorname{ET}},\;\; \hat\theta - t^*_{(\alpha/2)}\,\widehat{\operatorname{ET}}\right],
+$$
+
+donde $\widehat{\operatorname{ET}}^*_b$ es el ET calculado dentro de la remuestra $b$ (con una fórmula, como $s^*/\sqrt n$ para la media, o con un bootstrap anidado). Es como la t de Student, pero con los cuantiles de la distribución bootstrap de $t$ en lugar de los de la $t_{n-1}$. Tiene precisión de segundo orden, aunque puede ser inestable con $n$ pequeño (si alguna remuestra tiene un ET muy pequeño, $t^*$ explota) y no respeta transformaciones.
+
+**BCa (bias-corrected and accelerated).** Ajusta los percentiles por un sesgo $z_0$ y una **aceleración** $a$ (la tasa a la que cambia el ET de $\hat\theta$ con $\theta$, ligada a la asimetría):
+
+$$
+\alpha_1 = \Phi\left(\hat z_0 + \frac{\hat z_0 + z_{\alpha/2}}{1 - \hat a(\hat z_0 + z_{\alpha/2})}\right), \qquad
+\alpha_2 = \Phi\left(\hat z_0 + \frac{\hat z_0 + z_{1-\alpha/2}}{1 - \hat a(\hat z_0 + z_{1-\alpha/2})}\right),
+$$
+
+$$
+\text{IC} = \left[\hat\theta^*_{(\alpha_1)},\;\; \hat\theta^*_{(\alpha_2)}\right].
+$$
+
+El **sesgo** se estima con la proporción de réplicas por debajo del estimador:
+
+$$
+\hat z_0 = \Phi^{-1}\left(\frac{\#\lbrace \hat\theta^*_b < \hat\theta \rbrace}{B}\right),
+$$
+
+que vale 0 si la mediana de las réplicas coincide con $\hat\theta$. La **aceleración** se estima con el jackknife: si $\hat\theta_{(i)}$ es el estimador sin la observación $i$ y $\hat\theta_{(\cdot)}$ su media,
+
+$$
+\hat a = \frac{\sum_{i=1}^{n} \left(\hat\theta_{(\cdot)} - \hat\theta_{(i)}\right)^3}{6\left[\sum_{i=1}^{n} \left(\hat\theta_{(\cdot)} - \hat\theta_{(i)}\right)^2\right]^{3/2}} .
+$$
+
+Para la media, $\hat a = \sum (x_i - \bar x)^3 / \left(6 [\sum (x_i - \bar x)^2]^{3/2}\right)$, que es aproximadamente la asimetría muestral dividida por $6\sqrt n$. Con $z_0 = a = 0$, el BCa se reduce al percentil. Respeta transformaciones y tiene precisión de segundo orden. Es la opción por defecto en `scipy.stats.bootstrap` y la recomendación general de Efron y Tibshirani (1993) y DiCiccio y Efron (1996).
+
+### Precisión: primer y segundo orden
+
+Para un IC unilateral de nivel nominal $1 - \alpha$, el error de cobertura de los intervalos normal, percentil y básico es de orden $n^{-1/2}$: son de **primer orden**, como la aproximación normal clásica. El bootstrap-t y el BCa tienen error de orden $n^{-1}$: son de **segundo orden** (Hall, 1988). Con $n = 25$, $n^{-1/2} = 0.2$ y $n^{-1} = 0.04$: salvo constantes, el error de segundo orden es cinco veces menor. En la práctica, cuando la distribución muestral es asimétrica, BCa y bootstrap-t mejoran claramente a los otros tres. Para IC bilaterales simétricos, los errores de primer orden se cancelan parcialmente, y las diferencias son menores.
+
+### Tests de hipótesis con bootstrap
+
+Las reglas de Hall y Wilson (1991):
+
+1. **Remuestrear bajo $H_0$**: la distribución de la que se remuestrea debe cumplir $H_0$ (datos centrados, o reponderados), aunque los datos reales no la cumplan.
+2. **Usar un estadístico pivotal** (estudentizado), cuya distribución dependa poco de parámetros desconocidos.
+
+Para $H_0: \mu = \mu_0$ con la t:
+
+$$
+t_{\text{obs}} = \frac{\bar x - \mu_0}{s / \sqrt n}, \qquad \tilde x_i = x_i - \bar x + \mu_0, \qquad t^*_b = \frac{\bar{\tilde x}^*_b - \mu_0}{s^*_b / \sqrt n} ,
+$$
+
+$$
+p_{\text{der}} = \frac{\#\lbrace t^*_b \ge t_{\text{obs}} \rbrace + 1}{B + 1}, \qquad p_{\text{bilateral}} = \min\left(1,\, 2\min(p_{\text{der}}, p_{\text{izq}})\right).
+$$
+
+La versión bilateral de "colas iguales" es la coherente con el IC bootstrap-t de colas iguales. La versión simétrica ($\lvert t^* \rvert \ge \lvert t_{\text{obs}} \rvert$) es la coherente con un IC simétrico. Si la distribución de $t^*$ es asimétrica, pueden discrepar mucho, como muestra el ejemplo.
+
+## Requisitos y supuestos en detalle
+
+**Independencia (o dependencia reproducida).** El bootstrap simple trata las observaciones como intercambiables e independientes. Si hay conglomerados, hay que remuestrear conglomerados enteros. Si hay dependencia temporal, bloques de observaciones consecutivas. Remuestrear observaciones individuales de datos dependientes subestima el ET, a veces gravemente.
+
+**Representatividad de la muestra.** El bootstrap supone que $\hat F_n$ se parece a $F$ en todo lo que afecta al estimador. Para la media de una distribución con colas moderadas basta un $n$ modesto. Para un percentil extremo (el 99), la muestra debe contener bastantes observaciones en esa cola.
+
+**Regularidad del estimador.** La teoría garantiza la validez asintótica para funcionales "suaves" (diferenciables en el sentido de Hadamard): medias, varianzas, correlaciones, funciones suaves de momentos, cuantiles centrales con densidad positiva. Falla en casos no suaves (véase la sección siguiente).
+
+**Remuestreo bajo $H_0$ para tests.** Remuestrear los datos originales sin centrar y comparar con $\theta_0$ da una distribución centrada en $\hat\theta$, no en $\theta_0$, y produce un test sin potencia o con un nivel incorrecto.
+
+**Número de remuestras.** El error de Monte Carlo se añade a la incertidumbre estadística. Es controlable con suficiente $B$, pero hay que fijarlo.
+
+## Cómo comprobar los supuestos
+
+- **Diseño**: identifica el nivel de muestreo independiente (pacientes, centros, días) y remuestrea a ese nivel.
+- **Histograma de la distribución bootstrap**: debe ser razonablemente continuo. Si es muy discreto (con la mediana y $n$ pequeño), tiene masa en un punto (máximos) o es muy asimétrico, desconfía de los IC simples y prefiere BCa o bootstrap-t, o cuestiona el método.
+- **QQ de las réplicas frente a la normal**: si es aproximadamente normal, los distintos IC coinciden. Si no, importa cuál se elija.
+- **Comparar varios tipos de IC**: si percentil, BCa y bootstrap-t difieren mucho, la distribución muestral es asimétrica o $n$ es insuficiente, y la conclusión es frágil.
+- **Repetir con otra semilla**: si el IC o el valor p cambia de forma apreciable, aumenta $B$.
+- **Diagnóstico de jackknife-después-del-bootstrap** (Efron, 1992): muestra cuánto depende la distribución bootstrap de observaciones concretas. Está en `boot::jack.after.boot` en R.
+
+## Robustez y qué hacer si fallan
+
+### Cuándo falla el bootstrap
+
+**Máximos y mínimos.** Para estimar el extremo superior $\theta$ de una uniforme $(0, \theta)$ con $\hat\theta = X_{(n)}$, la probabilidad de que una remuestra contenga el máximo muestral es $1 - (1 - 1/n)^n \to 1 - e^{-1} \approx 0.632$. La distribución bootstrap de $\hat\theta^*$ tiene una masa del 63 % en $\hat\theta$, mientras que la distribución verdadera de $\hat\theta$ es continua. El bootstrap es inconsistente (Bickel y Freedman, 1981). En una simulación propia con $n = 50$, el 63.9 % de 9999 remuestras repitió el máximo.
+
+**$n$ muy pequeño.** Con $n = 10$, la varianza bootstrap de la media es $\frac{n-1}{n} \cdot \frac{s^2}{n}$, un 10 % menor que la estimación habitual. Además, la distribución empírica no tiene colas. El resultado es que los IC percentil se quedan cortos. Hesterberg (2015) muestra coberturas del percentil claramente por debajo del nominal para $n$ pequeño con datos asimétricos, peores que las de la t clásica. El bootstrap-t y el BCa lo corrigen en parte, pero con $n$ menor que 15 o 20 ningún método bootstrap garantiza la cobertura.
+
+**Colas pesadas.** Para la media de una distribución con varianza infinita, el bootstrap simple no converge a la distribución correcta (Athreya, 1987). Con colas pesadas pero varianza finita, la convergencia es lenta y los IC pueden ser muy imprecisos con $n$ moderado. Alternativas: estimadores robustos (medias recortadas, medianas) con bootstrap, o bootstrap $m$ de $n$.
+
+**Parámetros en la frontera.** Una varianza de un efecto aleatorio que puede ser cero o una correlación cerca de $\pm 1$.
+
+**Estimadores tras selección.** Si un modelo se selecciona con los datos (pasos sucesivos, lasso), el bootstrap ingenuo del modelo final no refleja la incertidumbre de la selección, salvo que se repita la selección dentro de cada remuestra.
+
+**Dependencia ignorada.** Es probablemente el fallo más común en la práctica.
+
+### Remedios
+
+- **Bootstrap $m$ de $n$** (Bickel, Götze y van Zwet, 1997): remuestrear $m \ll n$ observaciones restaura la consistencia en muchos casos no regulares, a costa de elegir $m$.
+- **Submuestreo** (Politis, Romano y Wolf, 1999): remuestrear sin reemplazo subconjuntos de tamaño $b \ll n$. Válido bajo condiciones muy débiles.
+- **Bootstrap paramétrico**: si un modelo paramétrico es creíble, remuestrear de él evita la falta de colas de $\hat F_n$.
+- **Métodos exactos** con $n$ muy pequeño: [test de permutación](/tests/permutacion/), tests exactos o la [t de Student](/tests/t-una-muestra/), que con datos moderadamente asimétricos suele cubrir mejor que el percentil con $n = 10$.
+
+## Tamaño del efecto e intervalos
+
+El bootstrap no tiene un tamaño del efecto propio: es el método para obtener el IC del [tamaño del efecto](/conceptos/tamano-efecto/) que interese. Sus usos más frecuentes en este papel son:
+
+- **d de Cohen o g de Hedges**: IC BCa o bootstrap-t, que no dependen de la normalidad que suponen las fórmulas clásicas del ET de $d$.
+- **Diferencia de medianas** o **cociente de medianas**: sin fórmula sencilla; IC BCa.
+- **Probabilidad de superioridad**, $\hat A$ de Vargha-Delaney, delta de Cliff: IC bootstrap estratificado por grupo.
+- **Efecto indirecto** en mediación ($ab$): IC percentil o BCa, el estándar en psicología desde Preacher y Hayes (2008).
+- **Diferencias de AUC**, métricas de calibración, R² ajustado.
+
+En dos grupos independientes, el remuestreo debe ser **estratificado**: se remuestrea dentro de cada grupo con su tamaño original, no de la muestra conjunta.
+
+## Potencia y tamaño muestral
+
+El bootstrap no tiene una teoría de potencia propia. Con muestras moderadas, los tests bootstrap tienen aproximadamente la potencia del test asintótico correspondiente, de modo que se puede planificar con las fórmulas de la t, de la correlación o del modelo que corresponda, y añadir un margen.
+
+Dos usos específicos del remuestreo en planificación:
+
+1. **Potencia a partir de un piloto**: remuestrear el piloto con el tamaño previsto, añadir el efecto supuesto y aplicar el análisis previsto muchas veces. Es una simulación con la distribución empírica en lugar de una normal. Hay que tener presente que hereda las limitaciones del piloto.
+2. **Precisión de un IC**: elegir $n$ para que la anchura esperada del IC bootstrap sea menor que un umbral, simulando con la distribución supuesta.
+
+**Número de remuestras $B$.** Es una decisión distinta de $n$:
+
+- Error típico: $B = 200$ suele bastar; el coeficiente de variación del ET bootstrap disminuye poco a partir de ahí (Efron y Tibshirani, 1993).
+- IC percentil o BCa: al menos 1000 a 2000; Hesterberg (2015) recomienda 10 000 para que el error Monte Carlo sea despreciable.
+- Valores p: elige $B$ tal que $\alpha(B + 1)$ sea entero (999, 9999) (Davidson y MacKinnon, 2000), y usa $(b+1)/(B+1)$.
+- Comprueba la estabilidad repitiendo con otra semilla.
+
+## Ejemplo resuelto
+
+Un programa de trasplante hepático que empieza a usar perfusión normotérmica registra la estancia en UCI (días, calculada a partir de las horas) de sus 12 primeros receptores. Las estancias suelen ser asimétricas a la derecha: la mayoría son cortas y unas pocas complicaciones las alargan mucho. Interesan la estancia media con su IC y si es compatible con la referencia histórica del programa, 3.0 días. Datos ilustrativos, en días:
+
+2.1, 3.4, 1.8, 5.6, 2.9, 12.7, 4.2, 3.1, 7.8, 2.5, 9.4, 3.8.
+
+**Paso 1. Estimación y método clásico.** $\bar x = 4.942$, $s = 3.362$, $\operatorname{ET} = s/\sqrt{12} = 0.971$. IC 95 % de la t ($t_{11;\,0.975} = 2.201$): $[2.81,\ 7.08]$. Test de $H_0: \mu = 3$: $t(11) = (4.942 - 3)/0.971 = 2.00$, $p = 0.071$. Asimetría muestral: 1.22.
+
+**Paso 2. Distribución bootstrap.** Con $B = 9999$ remuestras (SciPy, semilla 2026): $\widehat{\operatorname{ET}}_{\text{boot}} = 0.937$ (algo menor que 0.971, en parte por el factor $\sqrt{(n-1)/n} = 0.957$), sesgo $= -0.0008$, despreciable como corresponde a la media.
+
+**Paso 3. IC normal.** $4.942 \pm 1.96 \cdot 0.937 = [3.11,\ 6.78]$.
+
+**Paso 4. IC percentil.** Cuantiles 2.5 % y 97.5 % de las réplicas: $[3.32,\ 6.97]$. Es asimétrico respecto a 4.94 (1.63 por debajo y 2.03 por encima), reflejando la cola derecha.
+
+**Paso 5. IC básico.** $[2 \cdot 4.942 - 6.967,\ 2 \cdot 4.942 - 3.316] = [2.92,\ 6.57]$. La asimetría se invierte: el intervalo se alarga hacia la izquierda, lo contrario de lo que sugiere la forma de los datos.
+
+**Paso 6. IC BCa.**
+
+- Sesgo: el 52.85 % de las réplicas quedan por debajo de 4.942, así que $\hat z_0 = \Phi^{-1}(0.5285) = 0.071$.
+- Aceleración (jackknife de la media): $\hat a = \sum (x_i - \bar x)^3 / (6[\sum (x_i - \bar x)^2]^{3/2}) = 0.059$.
+- Percentiles ajustados: con $z_{0.025} = -1.960$, $\hat z_0 + z_{0.025} = -1.889$ y $\alpha_1 = \Phi(0.071 + (-1.889)/(1 + 0.059 \cdot 1.889)) = \Phi(-1.627) = 0.0518$. Análogamente, $\alpha_2 = 0.9913$.
+- IC: percentiles 5.18 % y 99.13 % de las réplicas: $[3.54,\ 7.41]$.
+
+El BCa desplaza el intervalo hacia la derecha respecto al percentil porque la asimetría hace que el ET crezca con la media (aceleración positiva).
+
+**Paso 7. IC bootstrap-t.** Con 9999 remuestras (semilla 2026), los cuantiles de $t^* = (\bar x^* - \bar x)/(s^*/\sqrt n)$ son $-4.114$ y $1.788$, muy asimétricos. El IC es $[4.942 - 1.788 \cdot 0.971,\ 4.942 + 4.114 \cdot 0.971] = [3.21,\ 8.93]$.
+
+**Paso 8. Test bootstrap de $H_0: \mu = 3$.** Se centran los datos en 3 ($\tilde x_i = x_i - 1.942$), se remuestrean 9999 veces (semilla 7) y se calcula $t^*$ en cada remuestra. Con $t_{\text{obs}} = 2.00$: valor p de colas iguales $= 0.024$; valor p simétrico (con $\lvert t^* \rvert$) $= 0.107$.
+
+**Interpretación.** Los métodos discrepan, y la discrepancia es la información principal del ejemplo. Con 12 observaciones y asimetría marcada:
+
+- La t clásica, simétrica, da $[2.81, 7.08]$ y $p = 0.071$.
+- Los métodos que modelan la asimetría (BCa, bootstrap-t) desplazan el intervalo hacia la derecha y excluyen el 3.0.
+- Los dos valores p bootstrap discrepan entre sí porque la distribución de $t^*$ tiene una cola izquierda larga: valores de $t$ muy negativos aparecen en las remuestras sin las dos estancias largas, cuya DE es pequeña.
+
+Una conclusión honesta: la estancia media estimada es 4.9 días, por encima de la referencia. Los IC que tienen en cuenta la asimetría (BCa $[3.54, 7.41]$) excluyen el 3.0, pero con $n = 12$ ningún método garantiza la cobertura nominal y el resultado depende del método. Hacen falta más datos o un modelo paramétrico creíble (por ejemplo, log-normal) para una conclusión firme.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo resuelto">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pingouin
+import numpy as np
+from scipy import stats
+
+# Estancia en UCI (días), datos ilustrativos
+x = np.array([2.1, 3.4, 1.8, 5.6, 2.9, 12.7, 4.2, 3.1, 7.8, 2.5, 9.4, 3.8])
+n, media = len(x), x.mean()
+print(round(media, 4), round(x.std(ddof=1), 4))       # 4.9417 3.3625
+
+# IC con scipy.stats.bootstrap (B = 9999, misma semilla en cada método)
+B = 9999
+for metodo in ["percentile", "basic", "BCa"]:
+    r = stats.bootstrap((x,), np.mean, n_resamples=B, method=metodo,
+                        rng=np.random.default_rng(2026))
+    ic = r.confidence_interval
+    print(metodo, round(ic.low, 3), round(ic.high, 3))
+# percentile 3.316 6.967 / basic 2.917 6.567 / BCa 3.542 7.408
+
+# Distribución bootstrap, ET, sesgo e IC normal
+dist = r.bootstrap_distribution
+et = dist.std(ddof=1)
+print(round(et, 4), round(dist.mean() - media, 4))        # 0.9368 -0.0008
+print(round(media - 1.96 * et, 3), round(media + 1.96 * et, 3))   # 3.105 6.778
+
+# BCa a mano: sesgo z0 y aceleración a (jackknife)
+z0 = stats.norm.ppf(np.mean(dist < media))
+jk = np.array([np.delete(x, i).mean() for i in range(n)])
+a = np.sum((jk.mean() - jk)**3) / (6 * np.sum((jk.mean() - jk)**2)**1.5)
+alfas = [stats.norm.cdf(z0 + (z0 + z) / (1 - a * (z0 + z)))
+         for z in stats.norm.ppf([0.025, 0.975])]
+print(round(z0, 4), round(a, 4), np.round(alfas, 4))     # 0.0714 0.0589 [0.0518 0.9913]
+print(np.round(np.percentile(dist, 100 * np.array(alfas)), 3))   # [3.542 7.408]
+
+# Bootstrap-t (studentizado)
+rng = np.random.default_rng(2026)
+xb = x[rng.integers(0, n, size=(B, n))]
+t_b = (xb.mean(axis=1) - media) / (xb.std(axis=1, ddof=1) / np.sqrt(n))
+q_lo, q_hi = np.percentile(t_b, [2.5, 97.5])
+et_obs = x.std(ddof=1) / np.sqrt(n)
+print(np.round([q_lo, q_hi], 3), round(media - q_hi * et_obs, 3), round(media - q_lo * et_obs, 3))
+# [-4.114  1.788] 3.206 8.935
+
+# Test bootstrap de H0: mu = 3 días, remuestreando datos centrados bajo H0
+mu0 = 3.0
+t_obs = (media - mu0) / et_obs
+xc = x - media + mu0                                  # datos que cumplen H0
+rng = np.random.default_rng(7)
+xb = xc[rng.integers(0, n, size=(B, n))]
+t_b0 = (xb.mean(axis=1) - mu0) / (xb.std(axis=1, ddof=1) / np.sqrt(n))
+p_der = (np.sum(t_b0 >= t_obs) + 1) / (B + 1)
+p_izq = (np.sum(t_b0 <= t_obs) + 1) / (B + 1)
+p_sim = (np.sum(np.abs(t_b0) >= abs(t_obs)) + 1) / (B + 1)
+print(round(t_obs, 3), round(min(1, 2 * min(p_der, p_izq)), 4), round(p_sim, 4))
+# 2.0 0.024 0.1071
+print(round(stats.ttest_1samp(x, mu0).pvalue, 4))    # 0.0708
+
+# pingouin: IC bootstrap percentil ("per") o BCa ("bca"); usa su propio generador
+import pingouin as pg
+print(pg.compute_bootci(x, func="mean", method="per", n_boot=9999, seed=2026))  # [3.3  6.93]
+print(pg.compute_bootci(x, func="mean", method="bca", n_boot=9999, seed=2026))  # [3.49 7.3 ]
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages("boot")
+library(boot)
+# Estancia en UCI (días), datos ilustrativos
+x <- c(2.1, 3.4, 1.8, 5.6, 2.9, 12.7, 4.2, 3.1, 7.8, 2.5, 9.4, 3.8)
+
+# El estadístico devuelve la media y su varianza (necesaria para el bootstrap-t, "stud")
+estad <- function(d, i) {
+  m <- mean(d[i])
+  c(m, var(d[i]) / length(i))
+}
+set.seed(2026)
+b <- boot(x, estad, R = 9999)
+b                                   # sesgo y ET bootstrap (ET cerca de 0.94)
+boot.ci(b, conf = 0.95, type = c("norm", "basic", "perc", "bca", "stud"))
+# Los límites difieren algo de los de Python porque el generador es otro;
+# deben quedar cerca de: normal (3.1, 6.8), básico (2.9, 6.6), percentil (3.3, 7.0),
+# BCa (3.5, 7.4), studentizado (3.2, 8.9)
+
+# Diagnóstico: influencia de cada observación en la distribución bootstrap
+jack.after.boot(b, index = 1)
+
+# Test bootstrap de H0: mu = 3 con datos centrados y estadístico t
+mu0 <- 3
+t_obs <- (mean(x) - mu0) / (sd(x) / sqrt(length(x)))
+xc <- x - mean(x) + mu0
+set.seed(7)
+t_b <- replicate(9999, {
+  s <- sample(xc, replace = TRUE)
+  (mean(s) - mu0) / (sd(s) / sqrt(length(s)))
+})
+p_der <- (sum(t_b >= t_obs) + 1) / (9999 + 1)
+p_izq <- (sum(t_b <= t_obs) + 1) / (9999 + 1)
+min(1, 2 * min(p_der, p_izq))        # cerca de 0.02-0.03 (colas iguales)
+
+# Dos grupos: remuestreo estratificado con boot(..., strata = grupo)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> La estancia media en UCI de los 12 receptores fue de 4.94 días (DE = 3.36; asimetría = 1.22). El IC 95 % bootstrap BCa (B = 9999 remuestras, semilla 2026) fue [3.54, 7.41] días; el IC basado en la t de Student fue [2.81, 7.08]. Dada la asimetría y el tamaño muestral, ambos deben interpretarse con cautela: el bootstrap-t de colas iguales dio p = .024 para H₀: μ = 3.0, frente a p = .071 con la t de Student.
+
+Qué no omitir:
+
+- **Tipo de IC** (percentil, BCa, bootstrap-t…). "IC bootstrap" a secas no basta.
+- **Número de remuestras $B$** y **semilla** o software con versión.
+- **Esquema de remuestreo**: observaciones, conglomerados, estratos, bloques, residuos.
+- **Para tests**: cómo se impuso $H_0$ y qué estadístico se usó.
+- **Si los métodos discrepan**, menciónalo como análisis de sensibilidad.
+
+## Errores frecuentes
+
+1. **Remuestrear sin imponer $H_0$** para calcular un valor p: contar cuántas réplicas de los datos originales caen por debajo de $\theta_0$ no es un test válido en general.
+2. **Ignorar la dependencia**: remuestrear observaciones individuales cuando hay conglomerados o series temporales.
+3. **Usar el bootstrap para "arreglar" un $n$ muy pequeño.** Con $n = 8$, el bootstrap no sabe nada que la muestra no sepa, y los IC percentil son demasiado estrechos.
+4. **No estratificar** en diseños de varios grupos, lo que cambia los tamaños de grupo en cada remuestra.
+5. **Usar el percentil por defecto** con distribuciones asimétricas y $n$ moderado, cuando BCa o bootstrap-t son más precisos.
+6. **$B$ demasiado pequeño para IC o valores p** (100 o 200), y no fijar la semilla.
+7. **Aplicarlo a máximos, mínimos o parámetros en la frontera** sin saber que es inconsistente.
+8. **Confundir bootstrap y permutación**: el bootstrap remuestrea con reemplazo para aproximar la variabilidad; la permutación reordena sin reemplazo bajo $H_0$ y da tests exactos.
+9. **Seleccionar el modelo con todos los datos y luego hacer bootstrap solo del ajuste final**, ignorando la incertidumbre de la selección.
+
+## Variantes, extensiones y estado del arte
+
+- **Bootstrap paramétrico**: se ajusta un modelo $F_{\hat\eta}$ y se simula de él. Útil cuando el modelo es creíble y $n$ es pequeño. Es el método estándar para calibrar tests de razón de verosimilitudes en modelos mixtos (por ejemplo, `pbkrtest::PBmodcomp` en R).
+- **Bootstrap de residuos frente a bootstrap de pares** en regresión: el de residuos supone errores homocedásticos e intercambiables; el de pares (filas completas) es robusto a la heterocedasticidad pero menos eficiente.
+- **Wild bootstrap** (Wu, 1986; Liu, 1988; Mammen, 1993): multiplica cada residuo por una variable aleatoria de media 0 y varianza 1 (Rademacher, o la distribución de dos puntos de Mammen). Respeta la heterocedasticidad. Su versión por conglomerados (*wild cluster bootstrap*, Cameron, Gelbach y Miller, 2008) es la referencia en econometría con pocos conglomerados.
+- **Bootstrap por bloques**: bloques móviles (Künsch, 1989), circulares y bootstrap estacionario con bloques de longitud geométrica (Politis y Romano, 1994), para series temporales. La longitud de bloque crece con $n$.
+- **Bootstrap por conglomerados y multinivel**: remuestrear al nivel superior (centros, escuelas), o en dos etapas.
+- **Bootstrap bayesiano** (Rubin, 1981): en lugar de remuestrear, pondera las observaciones con pesos Dirichlet(1, …, 1). Es la posterior de un modelo multinomial no informativo sobre los valores observados y da resultados casi idénticos al bootstrap clásico.
+- **Bootstrap suavizado**: remuestrea de una estimación de densidad por núcleo, útil para cuantiles con $n$ pequeño.
+- **Doble bootstrap y calibración**: un bootstrap anidado ajusta el nivel de los IC para mejorar la cobertura (Hall, 1986; Beran, 1987), con un coste de $B^2$ cálculos.
+- **Bootstrap $m$ de $n$ y submuestreo** para estadísticos no regulares.
+- **Optimismo de modelos predictivos**: el bootstrap de Efron y la regla .632+ (Efron y Tibshirani, 1997) para estimar el error de predicción, usados en validación interna (Harrell, 2015).
+
+## Uso en la literatura
+
+El bootstrap se ha convertido en un componente rutinario del análisis aplicado. En psicología y ciencias sociales domina el cálculo de IC del efecto indirecto en análisis de mediación desde Preacher y Hayes (2008), con la macro PROCESS y paquetes como `lavaan` y `mediation`. En economía, los errores típicos con bootstrap por conglomerados y el wild cluster bootstrap son estándar cuando hay pocos conglomerados. En medicina se usa para IC de medianas, de cocientes de costes y efectividad, de métricas de modelos predictivos (la guía TRIPOD recomienda la validación interna con bootstrap) y de diferencias de AUC. En filogenia, el soporte bootstrap de las ramas (Felsenstein, 1985) es una de las medidas más reportadas.
+
+Los problemas de reporte más frecuentes son no especificar el tipo de IC, el número de remuestras ni el esquema de remuestreo, y aplicar el percentil con muestras muy pequeñas. Las guías de reporte generales (APA 7, SAMPL) piden describir los métodos con detalle suficiente para reproducirlos, lo que en el bootstrap incluye estos tres elementos.
+
+## Referencias
+
+- Athreya, K. B. (1987). Bootstrap of the mean in the infinite variance case. *The Annals of Statistics*, 15(2), 724–731.
+- Bickel, P. J. y Freedman, D. A. (1981). Some asymptotic theory for the bootstrap. *The Annals of Statistics*, 9(6), 1196–1217.
+- Bickel, P. J., Götze, F. y van Zwet, W. R. (1997). Resampling fewer than n observations: Gains, losses, and remedies for losses. *Statistica Sinica*, 7(1), 1–31.
+- Cameron, A. C., Gelbach, J. B. y Miller, D. L. (2008). Bootstrap-based improvements for inference with clustered errors. *The Review of Economics and Statistics*, 90(3), 414–427.
+- Davidson, R. y MacKinnon, J. G. (2000). Bootstrap tests: How many bootstraps? *Econometric Reviews*, 19(1), 55–68.
+- Davison, A. C. y Hinkley, D. V. (1997). *Bootstrap Methods and their Application*. Cambridge University Press.
+- DiCiccio, T. J. y Efron, B. (1996). Bootstrap confidence intervals. *Statistical Science*, 11(3), 189–228.
+- Efron, B. (1979). Bootstrap methods: Another look at the jackknife. *The Annals of Statistics*, 7(1), 1–26.
+- Efron, B. (1987). Better bootstrap confidence intervals. *Journal of the American Statistical Association*, 82(397), 171–185.
+- Efron, B. (1992). Jackknife-after-bootstrap standard errors and influence functions. *Journal of the Royal Statistical Society: Series B*, 54(1), 83–127.
+- Efron, B. y Tibshirani, R. J. (1993). *An Introduction to the Bootstrap*. Chapman & Hall.
+- Efron, B. y Tibshirani, R. (1997). Improvements on cross-validation: The .632+ bootstrap method. *Journal of the American Statistical Association*, 92(438), 548–560.
+- Felsenstein, J. (1985). Confidence limits on phylogenies: An approach using the bootstrap. *Evolution*, 39(4), 783–791.
+- Hall, P. (1988). Theoretical comparison of bootstrap confidence intervals. *The Annals of Statistics*, 16(3), 927–953.
+- Hall, P. (1992). *The Bootstrap and Edgeworth Expansion*. Springer.
+- Hall, P. y Wilson, S. R. (1991). Two guidelines for bootstrap hypothesis testing. *Biometrics*, 47(2), 757–762.
+- Hesterberg, T. C. (2015). What teachers should know about the bootstrap: Resampling in the undergraduate statistics curriculum. *The American Statistician*, 69(4), 371–386.
+- Künsch, H. R. (1989). The jackknife and the bootstrap for general stationary observations. *The Annals of Statistics*, 17(3), 1217–1241.
+- Mammen, E. (1993). Bootstrap and wild bootstrap for high dimensional linear models. *The Annals of Statistics*, 21(1), 255–285.
+- Politis, D. N. y Romano, J. P. (1994). The stationary bootstrap. *Journal of the American Statistical Association*, 89(428), 1303–1313.
+- Preacher, K. J. y Hayes, A. F. (2008). Asymptotic and resampling strategies for assessing and comparing indirect effects in multiple mediator models. *Behavior Research Methods*, 40(3), 879–891.
+- Rubin, D. B. (1981). The Bayesian bootstrap. *The Annals of Statistics*, 9(1), 130–134.
+- Wu, C. F. J. (1986). Jackknife, bootstrap and other resampling methods in regression analysis. *The Annals of Statistics*, 14(4), 1261–1295.

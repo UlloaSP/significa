@@ -1,0 +1,53 @@
+---
+// Histograma (uno o varios grupos superpuestos) con densidad por núcleo y curva normal opcional.
+import Figura from "./Figura.astro";
+import Lienzo from "./Lienzo.astro";
+import { crearMarco, dominio, ruta, serie, fmt, rango, barraVertical } from "../../lib/svg";
+import { kde, media, de, dnorm } from "../../lib/estadistica";
+
+interface Props {
+  titulo: string;
+  grupos: { nombre: string; valores: number[] }[];
+  clases?: number;
+  densidad?: boolean;
+  normal?: boolean;
+  lineas?: { valor: number; etiqueta: string }[];
+  etiquetaX?: string;
+  pie?: string;
+  simulado?: boolean;
+}
+const { titulo, grupos, clases, densidad = true, normal = false, lineas = [], etiquetaX, pie, simulado } = Astro.props;
+const todos = grupos.flatMap((g) => g.valores);
+const [lo, hi] = dominio(todos, { pad: 0.02 });
+const nb = clases ?? Math.max(6, Math.min(30, Math.ceil(Math.log2(todos.length / grupos.length) + 1) * 2));
+const ancho = (hi - lo) / nb;
+const hist = grupos.map((g) => {
+  const cuentas = Array(nb).fill(0);
+  g.valores.forEach((v) => cuentas[Math.min(nb - 1, Math.floor((v - lo) / ancho))]++);
+  return cuentas.map((c) => c / (g.valores.length * ancho));
+});
+const xs = rango(lo, hi, 120);
+const kdes = grupos.map((g) => kde(g.valores, xs));
+const norms = grupos.map((g) => xs.map((x) => dnorm(x, media(g.valores), de(g.valores))));
+const ymax = Math.max(...hist.flat(), ...(densidad ? kdes.flat() : []), ...(normal ? norms.flat() : []));
+const k = crearMarco({ x: { dominio: [lo, hi], etiqueta: etiquetaX }, y: { dominio: [0, ymax * 1.08], etiqueta: "Densidad" } });
+const varios = grupos.length > 1;
+const desc = `${titulo}. ` + grupos.map((g) => `${g.nombre}: n = ${g.valores.length}, media ${fmt(media(g.valores))}, DE ${fmt(de(g.valores))}`).join("; ");
+---
+<Figura titulo={titulo} pie={[pie, normal ? "Línea discontinua: normal con la media y la desviación típica de la muestra." : ""].filter(Boolean).join(" ")} simulado={simulado} leyenda={varios ? grupos.map((g) => g.nombre) : []}>
+  <Lienzo marco={k} descripcion={desc}>
+    {hist.map((h, gi) => h.map((d, i) => {
+      const x = k.sx(lo + i * ancho) + 1;
+      const w = k.sx(lo + (i + 1) * ancho) - k.sx(lo + i * ancho) - 2;
+      return <path d={barraVertical(x, w, k.y0, k.sy(d), 2)} fill={serie(gi)} fill-opacity={varios ? 0.35 : 0.55}><title>{`${grupos[gi].nombre}: [${fmt(lo + i * ancho)}, ${fmt(lo + (i + 1) * ancho)}) densidad ${fmt(d)}`}</title></path>;
+    }))}
+    {densidad && kdes.map((d, gi) => <path d={ruta(xs.map((x, i) => [k.sx(x), k.sy(d[i])]))} fill="none" stroke={serie(gi)} stroke-width="2" />)}
+    {normal && norms.map((d) => <path d={ruta(xs.map((x, i) => [k.sx(x), k.sy(d[i])]))} fill="none" stroke="var(--tinta)" stroke-width="1.5" stroke-dasharray="5 4" />)}
+    {lineas.map((l) => (
+      <g>
+        <line x1={k.sx(l.valor)} x2={k.sx(l.valor)} y1={k.y0} y2={k.y1 + 14} stroke="var(--rojo)" stroke-width="2" />
+        <text x={k.sx(l.valor) + 6} y={k.y1 + 12} class="anotacion">{l.etiqueta}</text>
+      </g>
+    ))}
+  </Lienzo>
+</Figura>

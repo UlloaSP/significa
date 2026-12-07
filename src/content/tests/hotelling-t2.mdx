@@ -1,0 +1,391 @@
+---
+titulo: "T² de Hotelling (una y dos muestras)"
+corto: "T² de Hotelling"
+alias: ["Hotelling's T-squared", "T² de Hotelling", "t multivariante", "Hotelling's T2 test"]
+familia: factoriales
+orden: 40
+tipo: paramétrico
+anio: 1931
+autores: "Harold Hotelling (1931); distancia generalizada de Prasanta Chandra Mahalanobis (1936)"
+pregunta: "¿Difiere el vector de medias de varias respuestas continuas entre dos grupos, o respecto a un vector de referencia?"
+resumen: "Generaliza la t de Student a varias respuestas a la vez: compara dos vectores de medias, o un vector de medias con uno de referencia, ponderando las diferencias por la matriz de covarianza. Supone normalidad multivariante y, en dos muestras, la misma matriz de covarianza en ambos grupos."
+respuesta: "Dos o más variables cuantitativas continuas medidas en cada unidad"
+escala: [multivariante]
+predictor: "Factor con dos niveles independientes (dos muestras), ninguno (una muestra) o dos condiciones emparejadas (diferencias)"
+diseno: "Dos grupos independientes; una muestra frente a un valor de referencia; o diferencias pareadas"
+uso: 3
+usoNota: "Clásico en morfometría, control de calidad multivariante y medidas repetidas (análisis de perfiles); en ciencias del comportamiento suele aparecer como caso particular de un MANOVA de dos grupos."
+requisitos:
+  - texto: "Vectores de observaciones independientes entre unidades"
+    critico: true
+    comprobar: "Por diseño: aleatorización, ausencia de agrupamiento."
+    siFalla: "Modelos mixtos multivariantes o GEE; si las medidas están emparejadas, la versión para diferencias pareadas."
+  - texto: "Respuestas cuantitativas continuas"
+    critico: true
+    comprobar: "Por la naturaleza de las variables."
+    siFalla: "PERMANOVA con una distancia adecuada; tests multivariantes de rangos espaciales."
+  - texto: "Normalidad multivariante en cada grupo"
+    critico: false
+    comprobar: "QQ de distancias de Mahalanobis frente a ji cuadrado; tests de Mardia o Henze-Zirkler."
+    siFalla: "Con n moderado el contraste es razonablemente robusto; si hay asimetría fuerte o atípicos, versión de permutación o tests basados en signos y rangos espaciales."
+  - texto: "Misma matriz de covarianza en los dos grupos (dos muestras)"
+    critico: true
+    comprobar: "Comparar varianzas y correlaciones por grupo; M de Box con α = 0.001."
+    siFalla: "Con tamaños iguales el T² es robusto; con tamaños desiguales, versiones para el problema de Behrens-Fisher multivariante (Yao, 1965; Nel y Van der Merwe, 1986; Krishnamoorthy y Yu, 2004)."
+  - texto: "Más observaciones que variables (n₁ + n₂ − 2 ≥ p en dos muestras; n − 1 ≥ p en una)"
+    critico: true
+    comprobar: "Contar unidades y variables."
+    siFalla: "Si p se acerca a n, la matriz de covarianza no es invertible o es inestable: tests de alta dimensión (Bai y Saranadasa, 1996; Chen y Qin, 2010) o reducción de dimensión previa."
+  - texto: "Sin atípicos multivariantes"
+    critico: true
+    comprobar: "Distancia de Mahalanobis de cada observación a la media de su grupo."
+    siFalla: "Revisar el registro; análisis de sensibilidad; estimadores robustos de localización y dispersión."
+efecto: "Distancia de Mahalanobis D entre centroides (generalización de d de Cohen); IC simultáneos de tipo T² o de Bonferroni para cada diferencia; coeficientes de la función discriminante de Fisher"
+alternativas: ["manova", "t-student", "t-pareada", "permanova", "bonferroni-holm", "anova-medidas-repetidas"]
+graficas: ["Dispersion", "MediasIC", "Forest", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const cmax = [22, 18, 26, 15, 20, 23, 20, 16, 24, 12, 19, 17];
+export const c0 = [8.4, 5.6, 8.8, 5.6, 7.6, 7.2, 9.2, 7.2, 11.6, 7.2, 8.0, 9.6];
+export const form = [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1];
+
+## Qué pregunta responde
+
+La T² de Hotelling responde a la pregunta de la [t de Student](/tests/t-student/) cuando cada unidad aporta varias respuestas. En su versión de **dos muestras**, contrasta si dos grupos independientes tienen el mismo vector de medias: si la subespecie A y la B tienen el mismo centroide en el espacio de las medidas corporales, si un lote de producción y otro coinciden en un conjunto de especificaciones, si dos grupos clínicos tienen el mismo perfil en varias escalas. En su versión de **una muestra**, contrasta si el vector de medias coincide con un vector de referencia (las especificaciones nominales de un proceso, los valores normativos de varias pruebas). Aplicada a las **diferencias pareadas**, contrasta si un tratamiento cambia un conjunto de variables medidas antes y después en las mismas unidades.
+
+Usar un único contraste multivariante en lugar de $p$ t de Student tiene dos ventajas. Primera, controla la tasa de error tipo I del conjunto sin correcciones. Segunda, y más importante, aprovecha la correlación entre las respuestas: puede detectar una diferencia en una combinación de variables aunque ninguna difiera por separado.
+
+Con más de dos grupos, la generalización es el [MANOVA](/tests/manova/); con dos grupos, los cuatro estadísticos del MANOVA (Wilks, Pillai, Hotelling-Lawley, Roy) son transformaciones exactas de la T² y dan el mismo valor p.
+
+## Gráficas habituales
+
+Todas las gráficas usan el mismo caso, con datos ilustrativos: doce receptores de trasplante hepático estables, seis con tacrolimus de liberación inmediata (dos tomas al día) y seis con tacrolimus de liberación prolongada (una toma al día), en los que se mide en estado estacionario la concentración máxima (Cmáx) y la concentración valle (C0) en sangre, ambas en ng/mL.
+
+<Galeria>
+
+<Dispersion titulo="Concentración valle frente a Cmáx, por formulación" x={cmax} y={c0} grupos={form} nombresGrupos={["Liberación inmediata", "Liberación prolongada"]} ajuste={false} etiquetaX="Cmáx (ng/mL)" etiquetaY="C0 (ng/mL)" pie="Cada punto es un paciente. Dentro de cada formulación, Cmáx y C0 suben juntas (nubes en diagonal): unos pacientes tienen más exposición al fármaco que otros. Las dos nubes están desplazadas en la dirección perpendicular: a igual Cmáx, la liberación prolongada tiene el valle más alto. Esa dirección es la que detecta la T². Preocuparían nubes de orientación o tamaño muy distintos (covarianzas desiguales) o un punto lejos de su nube en la dirección perpendicular a ella." />
+
+<MediasIC titulo="Medias de cada variable con IC 95 %" grupos={[{ nombre: "Cmáx LI", valores: [22, 18, 26, 15, 20, 23] }, { nombre: "Cmáx LP", valores: [20, 16, 24, 12, 19, 17] }, { nombre: "C0 LI", valores: [8.4, 5.6, 8.8, 5.6, 7.6, 7.2] }, { nombre: "C0 LP", valores: [9.2, 7.2, 11.6, 7.2, 8.0, 9.6] }]} etiquetaY="Concentración (ng/mL)" pie="LI: liberación inmediata; LP: liberación prolongada. Mirando cada variable por separado, los intervalos de cada par se solapan. Este gráfico, solo, haría pensar que no hay diferencia entre formulaciones." />
+
+<Forest titulo="Diferencias LI − LP con IC simultáneos al 95 % (tipo T²)" filas={[{ etiqueta: "Cmáx", est: 2.67, li: -4.38, ls: 9.71 }, { etiqueta: "C0", est: -1.6, li: -4.33, ls: 1.13 }]} etiquetaX="Diferencia de medias (ng/mL)" pie="Diferencia entre formulaciones en cada variable. Estos intervalos simultáneos son conservadores para una variable suelta, porque están pensados para cubrir a la vez cualquier combinación de variables. Ninguna variable por sí sola excluye el cero." />
+
+<DistribucionNula titulo="F(2, 9) bajo H₀: T² transformada" dist="f" gl={2} gl2={9} observado={13.41} pie="Valores que tomaría el estadístico si las dos formulaciones tuvieran el mismo vector de medias. El valor crítico al 5 % es 4.26; el F observado, 13.41, corresponde a p = 0.002." />
+
+</Galeria>
+
+## Origen e historia
+
+Harold Hotelling publicó en 1931, en el segundo volumen de *The Annals of Mathematical Statistics*, «The generalization of Student's ratio». Mostró que el cuadrado de la t de Student tiene un análogo multivariante natural y obtuvo su distribución exacta bajo normalidad, que resulta ser una F reescalada. El artículo inauguró la inferencia multivariante moderna junto con el trabajo de Wilks (1932) sobre el análisis de la varianza multivariante.
+
+Mahalanobis (1936), trabajando en antropometría en la India, definió de forma independiente la «distancia generalizada» que mide la separación entre dos poblaciones teniendo en cuenta las correlaciones entre las medidas; la T² de dos muestras es esa distancia multiplicada por un factor de tamaño muestral. Fisher (1936) dedujo en el mismo año la función discriminante lineal, que es la combinación de variables que maximiza la t univariante y cuyo cuadrado máximo es, de nuevo, la T².
+
+Desde entonces el contraste se ha extendido al problema de Behrens-Fisher multivariante (covarianzas distintas), a datos de alta dimensión y a versiones robustas y no paramétricas. En la industria, la carta de control T² de Hotelling es la herramienta estándar del control estadístico de procesos multivariante.
+
+## Intuición
+
+Con una sola variable, la t mide la diferencia de medias en unidades de error típico. Con dos o más variables, la diferencia de medias es un vector, y medirlo «en unidades de error típico» exige tener en cuenta que las variables están correlacionadas.
+
+Imagina dos medidas muy correlacionadas, como la concentración máxima (Cmáx) y la concentración valle (C0) de tacrolimus: los pacientes con más exposición al fármaco tienen picos y valles altos. Una diferencia en la dirección de la exposición (ambas mayores) es poco sorprendente, porque así varía la población. Una diferencia en la dirección contraria (picos más altos y valles más bajos) es muy sorprendente, porque casi ningún paciente se aparta del patrón de exposición en esa dirección. La **distancia de Mahalanobis** formaliza esa idea: mide distancias en un espacio deformado por la matriz de covarianza, de modo que alejarse en una dirección de poca variabilidad cuenta mucho más que alejarse en una dirección de mucha.
+
+La T² es esa distancia al cuadrado entre los dos centroides, multiplicada por $n_1 n_2/(n_1 + n_2)$, igual que $t^2$ es la diferencia de medias al cuadrado dividida por la varianza y multiplicada por el mismo factor. Hay una segunda lectura, que da Fisher: de todas las combinaciones lineales $z = \mathbf{a}^\top \mathbf{y}$, existe una que maximiza la $t^2$ univariante de $z$; ese máximo es exactamente la T². Por eso la T² siempre es al menos tan grande como cualquier $t^2$ individual, y por eso su distribución tiene que penalizar la búsqueda de la mejor combinación.
+
+## Hipótesis
+
+**Dos muestras.** Con $\boldsymbol{\mu}_1, \boldsymbol{\mu}_2 \in \mathbb{R}^p$ los vectores de medias poblacionales,
+
+$$
+H_0: \boldsymbol{\mu}_1 = \boldsymbol{\mu}_2 \qquad \text{frente a} \qquad H_1: \boldsymbol{\mu}_1 \neq \boldsymbol{\mu}_2.
+$$
+
+**Una muestra.** Con un vector de referencia $\boldsymbol{\mu}_0$ fijado antes de ver los datos,
+
+$$
+H_0: \boldsymbol{\mu} = \boldsymbol{\mu}_0 \qquad \text{frente a} \qquad H_1: \boldsymbol{\mu} \neq \boldsymbol{\mu}_0.
+$$
+
+**Diferencias pareadas.** Con $\mathbf{d}_j = \mathbf{y}_j^{\text{después}} - \mathbf{y}_j^{\text{antes}}$, es el caso de una muestra con $\boldsymbol{\mu}_0 = \mathbf{0}$.
+
+La alternativa es siempre ómnibus: alguna componente, o alguna combinación lineal de componentes, difiere. No existe una versión unilateral natural, porque «mayor» no está definido para vectores. Si hay una dirección de interés concreta (por ejemplo, que todas las medidas aumenten), hay contrastes específicos con más potencia, como los de O'Brien (1984) para respuestas múltiples con un efecto en la misma dirección.
+
+## Estadístico de contraste
+
+**Dos muestras.** Con medias muestrales $\bar{\mathbf{y}}_1, \bar{\mathbf{y}}_2$, covarianzas muestrales $\mathbf{S}_1, \mathbf{S}_2$ y la covarianza combinada
+
+$$
+\mathbf{S}_p = \frac{(n_1 - 1)\mathbf{S}_1 + (n_2 - 1)\mathbf{S}_2}{n_1 + n_2 - 2},
+$$
+
+el estadístico es
+
+$$
+T^2 = \frac{n_1 n_2}{n_1 + n_2} (\bar{\mathbf{y}}_1 - \bar{\mathbf{y}}_2)^\top \mathbf{S}_p^{-1} (\bar{\mathbf{y}}_1 - \bar{\mathbf{y}}_2) = \frac{n_1 n_2}{n_1 + n_2} D^2,
+$$
+
+donde $D^2$ es la distancia de Mahalanobis muestral entre los centroides. Con $p = 1$, $\mathbf{S}_p$ es la varianza combinada y $T^2 = t^2$.
+
+**Distribución bajo $H_0$.** Si las observaciones son normales multivariantes con covarianza común $\boldsymbol{\Sigma}$,
+
+$$
+F = \frac{n_1 + n_2 - p - 1}{p\,(n_1 + n_2 - 2)}\, T^2 \sim F_{p,\ n_1 + n_2 - p - 1}.
+$$
+
+El resultado es exacto. La razón: $\bar{\mathbf{y}}_1 - \bar{\mathbf{y}}_2$ es normal multivariante e independiente de $\mathbf{S}_p$, y $(n_1 + n_2 - 2)\mathbf{S}_p$ sigue una distribución de Wishart; el cociente que define $T^2$ es invariante a transformaciones lineales de las variables, de modo que puede calcularse en unas coordenadas donde $\boldsymbol{\Sigma}$ es la identidad y se reduce a un cociente de ji cuadrado independientes. Los [grados de libertad](/conceptos/grados-libertad/) del denominador, $n_1 + n_2 - p - 1$, muestran el precio de estimar una matriz de covarianza: cada variable añadida resta uno.
+
+**Una muestra.** Con $\bar{\mathbf{y}}$ y $\mathbf{S}$ la media y la covarianza de la muestra de tamaño $n$,
+
+$$
+T^2 = n\,(\bar{\mathbf{y}} - \boldsymbol{\mu}_0)^\top \mathbf{S}^{-1} (\bar{\mathbf{y}} - \boldsymbol{\mu}_0), \qquad F = \frac{n - p}{p\,(n - 1)}\, T^2 \sim F_{p,\ n - p}.
+$$
+
+**Bajo la alternativa,** $F$ sigue una F no central con parámetro $\lambda = \frac{n_1 n_2}{n_1 + n_2} \Delta^2$ (dos muestras) o $\lambda = n\Delta^2$ (una muestra), donde $\Delta^2$ es la distancia de Mahalanobis poblacional.
+
+**Aproximación asintótica.** Si $n$ es grande respecto a $p$, $T^2 \approx \chi^2_p$ bajo $H_0$. La F exacta es preferible siempre que se cumplan los supuestos.
+
+**Intervalos simultáneos.** Para cualquier combinación lineal $\mathbf{a}^\top(\boldsymbol{\mu}_1 - \boldsymbol{\mu}_2)$, el intervalo
+
+$$
+\mathbf{a}^\top(\bar{\mathbf{y}}_1 - \bar{\mathbf{y}}_2) \pm \sqrt{\frac{p\,(n_1 + n_2 - 2)}{n_1 + n_2 - p - 1} F_{p,\ n_1 + n_2 - p - 1;\ 1 - \alpha}} \sqrt{\mathbf{a}^\top \mathbf{S}_p \mathbf{a} \left(\frac{1}{n_1} + \frac{1}{n_2}\right)}
+$$
+
+tiene cobertura conjunta $1 - \alpha$ para **todas** las combinaciones a la vez, incluidas las elegidas a la vista de los datos. Es la versión multivariante del método de [Scheffé](/tests/scheffe/). Para unas pocas combinaciones fijadas de antemano (por ejemplo, cada variable por separado), los intervalos de Bonferroni son más estrechos.
+
+## Requisitos y supuestos en detalle
+
+**Normalidad multivariante.** La distribución F exacta la exige. Las simulaciones de Everitt (1979) para una y dos muestras indican que el T² de dos muestras con tamaños parecidos mantiene un nivel razonable ante desviaciones moderadas de la normalidad, mientras que la versión de una muestra es más sensible a la asimetría. Los atípicos multivariantes son más dañinos que la asimetría, y no se detectan necesariamente mirando cada variable por separado: un paciente con Cmáx normal y C0 normal puede ser muy raro en la combinación (un pico alto con un valle bajo).
+
+**Igualdad de covarianzas.** Con $n_1 = n_2$ el contraste es robusto a diferencias moderadas entre $\boldsymbol{\Sigma}_1$ y $\boldsymbol{\Sigma}_2$ (Ito y Schull, 1964; Hakstian, Roed y Lind, 1979). Con tamaños desiguales, el comportamiento es el mismo que el de la t de Student: si el grupo pequeño tiene la mayor dispersión, el contraste es liberal; si la tiene el grande, conservador. En ese caso, usa una versión para covarianzas distintas.
+
+**Número de variables.** Como $\mathbf{S}_p$ tiene que invertirse, hacen falta al menos $p + 1$ grados de libertad de error, y en la práctica muchos más: cuando $p$ es una fracción apreciable de $n_1 + n_2$, la estimación de $\mathbf{S}_p^{-1}$ es muy ruidosa y la potencia cae, aunque el nivel se mantenga.
+
+**Independencia.** Como en cualquier contraste de medias, la dependencia entre unidades invalida el error típico implícito en $\mathbf{S}_p$.
+
+## Cómo comprobar los supuestos
+
+1. **Diagrama de dispersión por grupo** (con dos o tres variables) o matriz de diagramas: forma, orientación y tamaño de cada nube, atípicos.
+2. **QQ de distancias de Mahalanobis.** Calcula $D_j^2$ de cada observación a la media de su grupo con $\mathbf{S}_p$ y compáralas con los cuantiles de $\chi^2_p$. Una curva hacia arriba en el extremo indica colas pesadas o atípicos.
+3. **Tests de normalidad multivariante** de Mardia o Henze-Zirkler, con las advertencias de siempre sobre usar tests de normalidad como filtro.
+4. **Covarianzas por grupo** y, si se quiere, la M de Box con α = 0.001 (ver [MANOVA](/tests/manova/) sobre su hipersensibilidad).
+
+## Robustez y qué hacer si fallan
+
+- **Covarianzas distintas.** Para el problema de Behrens-Fisher multivariante, la aproximación de Yao (1965) y la de Nel y Van der Merwe (1986), con la modificación de Krishnamoorthy y Yu (2004), estiman unos gl efectivos para un estadístico que usa $\mathbf{S}_1/n_1 + \mathbf{S}_2/n_2$ en lugar de la covarianza combinada, como hace la [t de Welch](/tests/t-welch/) en una dimensión.
+- **No normalidad o atípicos.** Versión de permutación: se permutan las etiquetas de grupo de los vectores completos y se recalcula la T², lo que preserva la estructura de correlación. Alternativas basadas en signos y rangos espaciales (Oja, 2010; paquete `SpatialNP`) y estimadores robustos de localización y dispersión.
+- **Alta dimensión.** Si $p$ es comparable a $n$ o mayor, sustituye $\mathbf{S}_p^{-1}$ por la identidad o por una versión regularizada: los tests de Bai y Saranadasa (1996) y de Chen y Qin (2010) son los de referencia; en genómica se aplican a conjuntos de genes.
+
+## Tamaño del efecto e intervalos
+
+- **Distancia de Mahalanobis D.** $D = \sqrt{(\bar{\mathbf{y}}_1 - \bar{\mathbf{y}}_2)^\top \mathbf{S}_p^{-1} (\bar{\mathbf{y}}_1 - \bar{\mathbf{y}}_2)}$ generaliza la d de Cohen: con $p = 1$ coincide con ella. Es una distancia entre centroides medida en unidades de desviación típica multivariante. Con muestras pequeñas, $D^2$ sobrestima $\Delta^2$, y tanto más cuantas más variables hay: incluso con $\Delta = 0$, su valor esperado es positivo, porque la combinación discriminante se ajusta al ruido de la muestra.
+- **Diferencias por variable con IC simultáneos** (de tipo T² o de Bonferroni): describen en qué variables está la diferencia, en sus unidades.
+- **Coeficientes de la función discriminante,** $\mathbf{a} = \mathbf{S}_p^{-1}(\bar{\mathbf{y}}_1 - \bar{\mathbf{y}}_2)$: indican qué combinación separa los grupos. Con variables correlacionadas, interprétalos con cautela, igual que los coeficientes de una regresión múltiple.
+
+## Potencia y tamaño muestral
+
+La potencia se calcula con la F no central y $\lambda = \frac{n_1 n_2}{n_1 + n_2}\Delta^2$. Ejemplos con $\alpha = 0.05$, potencia 0.80 y grupos iguales:
+
+<div className="tabla-desplazable">
+
+| Distancia Δ | p = 2 | p = 5 | p = 10 | t univariante (p = 1) |
+|---|---|---|---|---|
+| 1.0 | 21 por grupo | 29 por grupo | 38 por grupo | 17 por grupo |
+| 0.5 | 79 por grupo | | | 64 por grupo |
+
+</div>
+
+Para la misma Δ, cada variable añadida cuesta potencia. Pero añadir una variable puede **aumentar** Δ mucho si aporta información que las demás no tienen, en especial si está correlacionada positivamente con otra y el efecto va en sentido contrario. Lo difícil es especificar Δ, porque depende de las diferencias esperadas y de toda la matriz de covarianza: usa estudios piloto o simulación. El cálculo directo con la F no central es sencillo en cualquier lenguaje (`pf(..., ncp = )` en R, `scipy.stats.ncf` en Python).
+
+## Ejemplo resuelto
+
+Doce receptores de trasplante hepático estables reciben tacrolimus: seis con la formulación de liberación inmediata (LI, dos tomas al día) y seis con la de liberación prolongada (LP, una toma al día). En estado estacionario se miden la concentración máxima (Cmáx) y la concentración valle (C0) en sangre total, en ng/mL (datos ilustrativos).
+
+<div className="tabla-desplazable">
+
+| Formulación | Cmáx | C0 |
+|---|---|---|
+| LI | 22, 18, 26, 15, 20, 23 | 8.4, 5.6, 8.8, 5.6, 7.6, 7.2 |
+| LP | 20, 16, 24, 12, 19, 17 | 9.2, 7.2, 11.6, 7.2, 8.0, 9.6 |
+
+</div>
+
+**Paso 1. Medias y diferencia.** LI: $(20.67,\ 7.20)$; LP: $(18.00,\ 8.80)$. Diferencia LI − LP: $\mathbf{d} = (2.667,\ -1.600)$. Con LI la Cmáx es algo más alta y el valle algo más bajo.
+
+**Paso 2. t univariados, como referencia.** Cmáx: $t(10) = 1.16$, $p = 0.27$. C0: $t(10) = -1.80$, $p = 0.10$. Ninguno es significativo.
+
+**Paso 3. Covarianzas.**
+
+$$
+\mathbf{S}_{LI} = \begin{pmatrix} 15.07 & 4.64 \\ 4.64 & 1.856 \end{pmatrix}, \quad \mathbf{S}_{LP} = \begin{pmatrix} 16.40 & 5.76 \\ 5.76 & 2.88 \end{pmatrix}, \quad \mathbf{S}_p = \frac{5\mathbf{S}_{LI} + 5\mathbf{S}_{LP}}{10} = \begin{pmatrix} 15.73 & 5.20 \\ 5.20 & 2.368 \end{pmatrix}.
+$$
+
+La correlación dentro de grupos entre Cmáx y C0 es $5.2/\sqrt{15.73 \times 2.368} = 0.85$.
+
+**Paso 4. Inversa de la covarianza combinada.** $\lvert \mathbf{S}_p \rvert = 15.733 \times 2.368 - 5.2^2 = 10.22$, así que
+
+$$
+\mathbf{S}_p^{-1} = \frac{1}{10.22}\begin{pmatrix} 2.368 & -5.20 \\ -5.20 & 15.73 \end{pmatrix} = \begin{pmatrix} 0.2318 & -0.5090 \\ -0.5090 & 1.5400 \end{pmatrix}.
+$$
+
+**Paso 5. Distancia de Mahalanobis.**
+
+$$
+D^2 = 0.2318 \times 2.667^2 + 2 \times (-0.5090) \times 2.667 \times (-1.6) + 1.5400 \times (-1.6)^2 = 1.648 + 4.343 + 3.942 = 9.93,
+$$
+
+$D = 3.15$. El término cruzado, positivo, es el que hace grande la distancia: una diferencia de signo opuesto en dos variables con correlación positiva es muy improbable bajo la variación natural.
+
+**Paso 6. T² y F.**
+
+$$
+T^2 = \frac{6 \times 6}{12} \times 9.934 = 29.80, \qquad F = \frac{12 - 2 - 1}{2 \times 10} \times 29.80 = 0.45 \times 29.80 = 13.41.
+$$
+
+Con $F(2, 9)$, $p = 0.0020$. El valor crítico de $F_{2,9}$ al 5 % es 4.26.
+
+**Paso 7. ¿Dónde está la diferencia?** Los IC simultáneos de tipo T² al 95 % para cada variable usan el multiplicador $\sqrt{2 \times 10/9 \times 4.256} = 3.076$: Cmáx, $2.67 \pm 3.076 \times 2.29 = [-4.38,\ 9.71]$; C0, $-1.60 \pm 3.076 \times 0.888 = [-4.33,\ 1.13]$. Ninguna variable por sí sola difiere. La función discriminante de Fisher, $\mathbf{a} = \mathbf{S}_p^{-1}\mathbf{d} = (1.43,\ -3.82)$, es proporcional a $\text{Cmáx} - 2.67\,\text{C0}$: contrapone el pico al valle, de modo que la diferencia está en la relación entre ambos, no en el nivel global de concentraciones.
+
+**Paso 8. Supuestos.** Las covarianzas de los dos grupos son parecidas (M de Box: $\chi^2(3) = 0.56$, $p = 0.91$), los tamaños son iguales y no hay puntos aislados en el diagrama de dispersión. Con seis pacientes por grupo, las comprobaciones formales tienen poca potencia.
+
+**Interpretación.** Las dos formulaciones difieren en el perfil de concentraciones: a igual Cmáx, la liberación prolongada mantiene un valle más alto; dicho de otro modo, con liberación inmediata el pico es relativamente mayor respecto al valle. $D = 3.15$ es una separación grande, aunque con seis pacientes por grupo está estimada con mucha imprecisión (y sesgada al alza).
+
+**Variante de una muestra.** Si el perfil de referencia de la formulación LI, fijado antes de ver los datos, fuera $\boldsymbol{\mu}_0 = (20,\ 8.8)$ ng/mL, con $\mathbf{S}_{LI}$ y $n = 6$: $T^2 = 45.97$, $F = \frac{6 - 2}{2 \times 5} \times 45.97 = 18.39$, $F(2, 4)$, $p = 0.0096$.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: T² de Hotelling de dos muestras y de una muestra">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pandas pingouin
+import numpy as np
+import pandas as pd
+import pingouin as pg
+from scipy import stats
+
+# Tacrolimus en estado estacionario: columnas Cmáx y C0 (ng/mL); datos ilustrativos
+# A: liberación inmediata; B: liberación prolongada
+A = np.array([[22, 8.4], [18, 5.6], [26, 8.8], [15, 5.6], [20, 7.6], [23, 7.2]])
+B = np.array([[20, 9.2], [16, 7.2], [24, 11.6], [12, 7.2], [19, 8.0], [17, 9.6]])
+n1, n2, p = len(A), len(B), A.shape[1]
+
+# T² de Hotelling para dos muestras, paso a paso
+dif = A.mean(axis=0) - B.mean(axis=0)                      # [ 2.667 -1.6  ]
+Sp = ((n1 - 1) * np.cov(A.T) + (n2 - 1) * np.cov(B.T)) / (n1 + n2 - 2)
+D2 = dif @ np.linalg.solve(Sp, dif)                        # Mahalanobis D² = 9.934
+T2 = n1 * n2 / (n1 + n2) * D2                              # 29.80
+F = (n1 + n2 - p - 1) / (p * (n1 + n2 - 2)) * T2           # 13.41
+gl2 = n1 + n2 - p - 1
+print(f"T2 = {T2:.2f}, F({p}, {gl2}) = {F:.2f}, p = {stats.f.sf(F, p, gl2):.4f}, D = {np.sqrt(D2):.2f}")
+# T2 = 29.80, F(2, 9) = 13.41, p = 0.0020, D = 3.15
+
+# Lo mismo con pingouin
+print(pg.multivariate_ttest(A, B))      # T2 = 29.80, F = 13.41, df1 = 2, df2 = 9, p = 0.002
+
+# t univariados (para comparar): ninguno es significativo
+for j, v in enumerate(["Cmáx", "C0"]):
+    print(v, stats.ttest_ind(A[:, j], B[:, j]))   # Cmáx t = 1.16, p = 0.27; C0 t = -1.80, p = 0.10
+
+# IC simultáneos al 95 % de tipo T² para cada diferencia
+c = np.sqrt(p * (n1 + n2 - 2) / (n1 + n2 - p - 1) * stats.f.ppf(0.95, p, gl2))   # 3.076
+ee = np.sqrt(np.diag(Sp) * (1 / n1 + 1 / n2))
+print(np.c_[dif - c * ee, dif + c * ee].round(2))  # Cmáx [-4.38, 9.71]; C0 [-4.33, 1.13]
+
+# Función discriminante lineal de Fisher: a = Sp^-1 (media_A - media_B)
+print(np.linalg.solve(Sp, dif).round(3))           # [ 1.432 -3.821]  ∝ Cmáx − 2.67·C0
+
+# Una muestra: ¿tiene la formulación A el perfil de referencia (20, 8.8)?
+mu0 = np.array([20, 8.8])
+S = np.cov(A.T)
+T2_1 = n1 * (A.mean(axis=0) - mu0) @ np.linalg.solve(S, A.mean(axis=0) - mu0)
+F_1 = (n1 - p) / (p * (n1 - 1)) * T2_1
+print(f"T2 = {T2_1:.2f}, F({p}, {n1 - p}) = {F_1:.2f}, p = {stats.f.sf(F_1, p, n1 - p):.4f}")
+# T2 = 45.97, F(2, 4) = 18.39, p = 0.0096
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("ICSNP", "Hotelling"))
+# Cmáx y C0 de tacrolimus (ng/mL); A: liberación inmediata, B: prolongada (datos ilustrativos)
+A <- matrix(c(22, 8.4, 18, 5.6, 26, 8.8, 15, 5.6, 20, 7.6, 23, 7.2), ncol = 2, byrow = TRUE)
+B <- matrix(c(20, 9.2, 16, 7.2, 24, 11.6, 12, 7.2, 19, 8.0, 17, 9.6), ncol = 2, byrow = TRUE)
+colnames(A) <- colnames(B) <- c("cmax", "c0")
+
+# A mano
+n1 <- nrow(A); n2 <- nrow(B); p <- ncol(A)
+d  <- colMeans(A) - colMeans(B)
+Sp <- ((n1 - 1) * cov(A) + (n2 - 1) * cov(B)) / (n1 + n2 - 2)
+T2 <- n1 * n2 / (n1 + n2) * drop(t(d) %*% solve(Sp) %*% d)    # 29.80
+F  <- (n1 + n2 - p - 1) / (p * (n1 + n2 - 2)) * T2            # 13.41
+pf(F, p, n1 + n2 - p - 1, lower.tail = FALSE)                  # 0.0020
+
+# Con ICSNP (el estadístico T.2 que imprime ya está en escala F)
+ICSNP::HotellingsT2(A, B)                 # T.2 = 13.41, df1 = 2, df2 = 9, p = 0.002
+# Una muestra frente a mu0 = (20, 8.8)
+ICSNP::HotellingsT2(A, mu = c(20, 8.8))   # F(2, 4) = 18.39, p = 0.0096
+
+# Con el paquete Hotelling; perm = TRUE da la versión de permutación
+Hotelling::hotelling.test(A, B)
+Hotelling::hotelling.test(A, B, perm = TRUE, B = 10000)
+
+# Equivalente: MANOVA de dos grupos (los cuatro estadísticos dan el mismo F)
+g <- factor(rep(c("LI", "LP"), each = 6))
+summary(manova(rbind(A, B) ~ g), test = "Hotelling-Lawley")
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Se compararon la Cmáx y la concentración valle (C0) de tacrolimus entre las formulaciones de liberación inmediata y prolongada mediante una T² de Hotelling de dos muestras. Los vectores de medias difirieron, $T^2 = 29.80$, $F(2, 9) = 13.41$, $p = .002$, con una distancia de Mahalanobis entre centroides $D = 3.15$. Ninguna variable difirió por separado (IC 95 % simultáneos para liberación inmediata − prolongada: Cmáx [−4.38, 9.71] ng/mL; C0 [−4.33, 1.13] ng/mL); la función discriminante (coeficientes 1.43 para la Cmáx y −3.82 para la C0) indica que las formulaciones difieren en la relación entre pico y valle.
+
+No omitas: las medias y covarianzas (o DE y correlaciones) por grupo, el número de variables, cómo se comprobaron la normalidad multivariante y la igualdad de covarianzas, y qué análisis de seguimiento se hizo para localizar la diferencia.
+
+## Errores frecuentes
+
+1. **Hacer $p$ t de Student y no corregir.** Infla la tasa de error tipo I del conjunto y, además, ignora la información de las correlaciones.
+2. **Seguir una T² significativa con t univariados sin corregir, o concluir que «no hay diferencias» porque ningún t es significativo.** El ejemplo muestra que la diferencia puede existir solo en la combinación. Usa IC simultáneos y la función discriminante.
+3. **Usar la aproximación ji cuadrado con muestras pequeñas.** $T^2 \sim \chi^2_p$ solo asintóticamente; con $n$ pequeño es muy liberal. Usa la F exacta.
+4. **Añadir variables sin pensar.** Cada variable que no aporta separación resta un gl del denominador y diluye la potencia.
+5. **Ignorar covarianzas distintas con tamaños desiguales.** Usa una versión de Behrens-Fisher multivariante.
+6. **Usar la T² con $p$ cercano a $n$.** La inversa de la covarianza es inestable; usa tests de alta dimensión.
+7. **Interpretar los coeficientes discriminantes como importancia de cada variable** cuando las variables están muy correlacionadas.
+
+## Variantes, extensiones y estado del arte
+
+- **Medidas repetidas y análisis de perfiles.** Aplicada a las $k - 1$ diferencias sucesivas de $k$ medidas repetidas, la T² de una muestra contrasta la igualdad de medias sin suponer esfericidad. Es la «aproximación multivariante» al [ANOVA de medidas repetidas](/tests/anova-medidas-repetidas/). Con dos grupos, el análisis de perfiles contrasta paralelismo, nivel y planitud con versiones de la T².
+- **Control estadístico de procesos.** La carta de control T² vigila a la vez varias características de calidad de un proceso.
+- **Behrens-Fisher multivariante.** Yao (1965), Nel y Van der Merwe (1986), Krishnamoorthy y Yu (2004).
+- **Permutación y bootstrap.** Permutación de vectores completos; bootstrap de la distribución de $T^2$ cuando no se cumple la normalidad.
+- **Robustos y no paramétricos.** Tests de signos y rangos espaciales (Oja, 2010), estimadores MCD de localización y dispersión.
+- **Alta dimensión.** Bai y Saranadasa (1996), Chen y Qin (2010) y propuestas regularizadas, usados en genómica para contrastar conjuntos de genes.
+- **Bayesianos.** Factores de Bayes para la diferencia de vectores de medias con priors conjugadas normal-Wishart.
+
+## Uso en la literatura
+
+La T² de dos muestras aparece en morfometría y taxonomía (comparación de poblaciones o especies con varias medidas), en control de calidad industrial (cartas T²), en neurociencia y fisiología cuando se comparan perfiles de varias medidas, y en genómica en sus versiones de alta dimensión. En las ciencias del comportamiento se presenta casi siempre como un MANOVA de dos grupos. La crítica de Huberty y Morris (1989) a usar un contraste multivariante como paso previo a análisis univariados se aplica igual aquí: si la pregunta es univariante, la T² sobra; si es multivariante, el seguimiento debe serlo también.
+
+## Referencias
+
+- Bai, Z., y Saranadasa, H. (1996). Effect of high dimension: By an example of a two sample problem. *Statistica Sinica, 6*(2), 311–329.
+- Chen, S. X., y Qin, Y.-L. (2010). A two-sample test for high-dimensional data with applications to gene-set testing. *The Annals of Statistics, 38*(2), 808–835.
+- Everitt, B. S. (1979). A Monte Carlo investigation of the robustness of Hotelling's one- and two-sample T² tests. *Journal of the American Statistical Association, 74*(365), 48–51.
+- Fisher, R. A. (1936). The use of multiple measurements in taxonomic problems. *Annals of Eugenics, 7*(2), 179–188.
+- Hakstian, A. R., Roed, J. C., y Lind, J. C. (1979). Two-sample T² procedure and the assumption of homogeneous covariance matrices. *Psychological Bulletin, 86*(6), 1255–1263.
+- Hotelling, H. (1931). The generalization of Student's ratio. *The Annals of Mathematical Statistics, 2*(3), 360–378.
+- Huberty, C. J., y Morris, J. D. (1989). Multivariate analysis versus multiple univariate analyses. *Psychological Bulletin, 105*(2), 302–308.
+- Ito, K., y Schull, W. J. (1964). On the robustness of the $T_0^2$ test in multivariate analysis of variance when variance-covariance matrices are not equal. *Biometrika, 51*(1–2), 71–82.
+- Johnson, R. A., y Wichern, D. W. (2007). *Applied Multivariate Statistical Analysis* (6.ª ed.). Pearson.
+- Krishnamoorthy, K., y Yu, J. (2004). Modified Nel and Van der Merwe test for the multivariate Behrens-Fisher problem. *Statistics & Probability Letters, 66*(2), 161–169.
+- Mahalanobis, P. C. (1936). On the generalized distance in statistics. *Proceedings of the National Institute of Sciences of India, 2*(1), 49–55.
+- Nel, D. G., y Van der Merwe, C. A. (1986). A solution to the multivariate Behrens-Fisher problem. *Communications in Statistics — Theory and Methods, 15*(12), 3719–3735.
+- O'Brien, P. C. (1984). Procedures for comparing samples with multiple endpoints. *Biometrics, 40*(4), 1079–1087.
+- Oja, H. (2010). *Multivariate Nonparametric Methods with R: An Approach Based on Spatial Signs and Ranks*. Springer.
+- Yao, Y. (1965). An approximate degrees of freedom solution to the multivariate Behrens-Fisher problem. *Biometrika, 52*(1–2), 139–147.

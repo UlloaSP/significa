@@ -1,0 +1,396 @@
+---
+titulo: "Wald, razón de verosimilitudes y score: la trinidad de los contrastes de verosimilitud"
+corto: "Wald, RV y score"
+alias: ["Wald test", "likelihood ratio test", "LRT", "score test", "Rao score test", "Lagrange multiplier test", "LM test", "multiplicadores de Lagrange", "holy trinity"]
+familia: regresion
+orden: 50
+tipo: paramétrico
+anio: 1938
+autores: "Samuel S. Wilks (1938, razón de verosimilitudes, a partir de Neyman y Pearson, 1928); Abraham Wald (1943); C. Radhakrishna Rao (1948, score), y J. Aitchison y S. D. Silvey (1958, multiplicadores de Lagrange)"
+pregunta: "¿Es compatible con los datos la restricción que impone H₀ sobre los parámetros de un modelo de verosimilitud, y cómo se mide esa compatibilidad?"
+resumen: "Tres formas de contrastar hipótesis sobre parámetros de un modelo estimado por máxima verosimilitud: la distancia entre la estimación y el valor nulo (Wald), la caída de la log-verosimilitud al imponer H₀ (razón de verosimilitudes) y la pendiente de la log-verosimilitud en el valor nulo (score). Son asintóticamente equivalentes, pero en muestras finitas difieren, y solo la RV y el score son invariantes a la reparametrización."
+respuesta: "Cualquiera para la que se pueda escribir una verosimilitud (normal, binaria, recuentos, supervivencia, ordinal…)"
+escala: [cualquiera]
+predictor: "Parámetros de un modelo paramétrico; H₀ impone q restricciones sobre ellos"
+diseno: "El que exija el modelo; los dos modelos comparados se ajustan sobre las mismas observaciones"
+uso: 5
+usoNota: "Están detrás de casi todos los valores p de modelos estimados por máxima verosimilitud; muchos tests con nombre propio (χ² de Pearson, log-rank, McNemar, Cochran-Mantel-Haenszel, Breusch-Pagan) son casos particulares del score."
+requisitos:
+  - texto: "Modelo de verosimilitud correctamente especificado (o versión robusta del contraste)"
+    critico: true
+    comprobar: "Diagnósticos del modelo concreto: residuos, dispersión, forma funcional."
+    siFalla: "Wald con varianza sándwich o score robusto (generalizado); la RV clásica deja de ser χ²."
+  - texto: "Condiciones de regularidad: verosimilitud diferenciable, información de Fisher no singular, parámetros identificables"
+    critico: true
+    comprobar: "Que el modelo esté identificado bajo H₀ y H₁; matriz de información invertible."
+    siFalla: "Si un parámetro deja de estar identificado bajo H₀ (número de componentes de una mezcla, punto de cambio), usar bootstrap paramétrico o las cotas de Davies."
+  - texto: "Valor nulo en el interior del espacio paramétrico"
+    critico: true
+    comprobar: "¿Pone H₀ un parámetro en su frontera (varianza cero, dispersión cero, proporción cero)?"
+    siFalla: "Distribución de referencia en mezcla de χ² (por ejemplo, 50 % de masa en 0 y 50 % de χ²₁; Self y Liang, 1987) o bootstrap paramétrico."
+  - texto: "Hipótesis anidadas: H₀ es una restricción del modelo de H₁"
+    critico: true
+    comprobar: "Que el modelo reducido se obtenga fijando o restringiendo parámetros del completo."
+    siFalla: "Para modelos no anidados: criterios de información, test de Vuong o test de Cox."
+  - texto: "Los dos modelos se ajustan sobre exactamente las mismas observaciones"
+    critico: true
+    comprobar: "Mismo n en ambos ajustes; cuidado con los datos faltantes en variables que solo están en el modelo completo."
+    siFalla: "Restringir ambos a los casos completos del modelo mayor o imputar."
+  - texto: "Muestra suficiente para la aproximación asintótica χ²"
+    critico: false
+    comprobar: "Número de eventos (no solo n) en modelos binarios o de supervivencia; estimaciones cerca de la frontera; discrepancias grandes entre los tres estadísticos."
+    siFalla: "Versiones exactas (F en el modelo lineal, tests condicionales), corrección de Bartlett, bootstrap paramétrico o IC de perfil."
+efecto: "El estimador del parámetro con su IC obtenido invirtiendo el contraste elegido: IC de Wald (simétrico), de perfil de verosimilitud (RV) o de score (Wilson para una proporción)"
+alternativas: ["regresion-logistica", "regresion-lineal", "chi-cuadrado-bondad", "g-test", "binomial-exacto", "log-rank", "mcnemar", "breusch-pagan"]
+graficas: ["Dispersion", "DistribucionNula", "Densidades", "Forest"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Densidades from "../../components/graficas/Densidades.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const rejillaP = [0.025, 0.05, 0.075, 0.1, 0.125, 0.15, 0.175, 0.2, 0.225, 0.25, 0.275, 0.3, 0.325, 0.35, 0.375, 0.4];
+export const logVer = [-19.331, -16.774, -15.68, -15.201, -15.071, -15.174, -15.448, -15.857, -16.38, -17.0, -17.71, -18.503, -19.376, -20.327, -21.354, -22.46];
+
+## Qué pregunta responde
+
+Cuando un modelo se estima por **máxima verosimilitud** —una regresión logística, de Poisson, ordinal, de Cox, un modelo mixto— y quieres saber si un parámetro vale cero, si un bloque de coeficientes es nulo o si un modelo más simple basta, hay tres maneras clásicas de construir el contraste:
+
+- **Wald**: estima el modelo completo y mide cuánto se aleja la estimación del valor nulo, en unidades de su error típico.
+- **Razón de verosimilitudes (RV)**: estima ambos modelos y mide cuánto empeora el ajuste al imponer $H_0$.
+- **Score** (Rao) o **multiplicadores de Lagrange** (LM): estima solo el modelo restringido y mide cuánto "querría moverse" la verosimilitud si se liberase la restricción.
+
+Esta página no describe un test concreto sino el **marco** que comparten la mayoría de los tests sobre parámetros. Saber cuál de los tres hay detrás de un valor p explica por qué `summary()` y `anova()` dan valores p distintos para el mismo coeficiente, por qué el IC de Wald de una proporción tiene mala cobertura, por qué un coeficiente enorme en una logística puede salir "no significativo" y por qué tests con nombre propio como el χ² de Pearson o el log-rank son lo que son.
+
+## Gráficas habituales
+
+El caso de las gráficas es el del ejemplo resuelto (datos ilustrativos): en 40 receptores consecutivos de trasplante hepático, 5 presentan un rechazo agudo celular confirmado por biopsia en los tres primeros meses (12.5 %), y se contrasta si esa proporción es compatible con un valor de referencia del 25 % fijado de antemano. La gráfica más reveladora de la trinidad, la log-verosimilitud con sus tres lecturas (la RV como caída vertical, el Wald como distancia horizontal y el score como pendiente), está en la sección de intuición.
+
+<Galeria>
+
+<DistribucionNula titulo="χ² con 1 gl y RV del ejemplo de rechazo" dist="chi2" gl={1} observado={3.859} pie="Los tres estadísticos se comparan con una χ² de 1 gl, cuyo valor crítico al 5 % es 3.84. La RV del ejemplo (3.86) lo supera por muy poco: p = 0.0495. El score (3.33) quedaría a la izquierda del valor crítico y el Wald (5.71), a la derecha." />
+
+<Densidades titulo="Distribuciones χ² de referencia para q = 1, 2 y 4 restricciones" desde={0} hasta={14} curvas={[{ nombre: "χ², 1 gl", dist: "chi2", gl: 1 }, { nombre: "χ², 2 gl", dist: "chi2", gl: 2 }, { nombre: "χ², 4 gl", dist: "chi2", gl: 4 }]} etiquetaX="Estadístico" pie="Al contrastar a la vez q coeficientes, la referencia se desplaza a la derecha: la media de una χ² con q gl es q, y el valor crítico al 5 % pasa de 3.84 (q = 1) a 5.99 (q = 2) y 9.49 (q = 4)." />
+
+<Forest titulo="IC 95 % para la proporción de rechazo según el test invertido" filas={[{ etiqueta: "Wald", est: 0.125, li: 0.023, ls: 0.227 }, { etiqueta: "Wald (escala logit)", est: 0.125, li: 0.053, ls: 0.267 }, { etiqueta: "Perfil (RV)", est: 0.125, li: 0.047, ls: 0.2497 }, { etiqueta: "Score (Wilson)", est: 0.125, li: 0.055, ls: 0.261 }]} referencia={0.25} etiquetaX="Proporción de receptores con rechazo" pie="Cada intervalo reúne los valores de la proporción que su test no rechaza; la línea vertical marca la referencia del 25 %. El de Wald es simétrico y el más desplazado hacia abajo; los demás se acortan por el lado de p = 0, donde la verosimilitud cae más deprisa. Solo el de Wald y, por muy poco, el de perfil excluyen el 25 %." />
+
+</Galeria>
+
+## Origen e historia
+
+Neyman y Pearson (1928) propusieron el cociente de verosimilitudes como criterio general para construir contrastes, y su lema de 1933 mostró que es óptimo en el caso simple frente a simple. Samuel S. Wilks (1938) demostró que, para hipótesis compuestas anidadas, $-2\ln\Lambda$ sigue asintóticamente una $\chi^2$ con tantos grados de libertad como restricciones: el **teorema de Wilks**, base de la RV moderna.
+
+Abraham Wald (1943) desarrolló el contraste basado en la distancia entre el estimador de máxima verosimilitud y el valor nulo, y demostró sus propiedades asintóticas de optimalidad. C. Radhakrishna Rao (1948) propuso el contraste de **score**, basado en la derivada de la log-verosimilitud evaluada en $H_0$. Aitchison y Silvey (1958) y Silvey (1959) llegaron a un contraste equivalente desde la maximización con restricciones, con multiplicadores de Lagrange; de ahí que en econometría se llame **test LM**.
+
+La expresión "santa trinidad" se popularizó en econometría a partir de los años ochenta, con los panoramas de Buse (1982), que dio la interpretación geométrica, y de Engle (1984). Berndt y Savin (1977) habían mostrado que en el modelo lineal los tres cumplen siempre la desigualdad $W \ge RV \ge LM$, lo que explicaba conflictos entre ellos en trabajos aplicados.
+
+## Intuición
+
+Dibuja la log-verosimilitud $\ell(\theta)$ de un parámetro escalar: una colina con cima en el estimador $\hat\theta$. La hipótesis nula fija $\theta = \theta_0$. Hay tres formas de medir lo lejos que está $\theta_0$ de la cima (Buse, 1982):
+
+- **RV**: la **altura** que se pierde al bajar de la cima a $\theta_0$, $\ell(\hat\theta) - \ell(\theta_0)$.
+- **Wald**: la **distancia horizontal** $\hat\theta - \theta_0$, convertida en altura usando la curvatura **en la cima**. Si la colina fuese una parábola perfecta, esa curvatura bastaría para saber cuánto se baja.
+- **Score**: la **pendiente** en $\theta_0$, convertida en distancia usando la curvatura **en $\theta_0$**. Si la pendiente en el valor nulo es grande, la cima está lejos.
+
+Cuando la log-verosimilitud es exactamente cuadrática (modelo lineal normal con varianza conocida), las tres medidas coinciden. Con muestras grandes la log-verosimilitud se aproxima a una parábola cerca del máximo y las tres convergen. Con muestras pequeñas o con log-verosimilitudes asimétricas, Wald y score usan la curvatura en sitios distintos y discrepan; la RV no usa ninguna aproximación cuadrática y por eso es más fiable que el Wald.
+
+<Dispersion titulo="Log-verosimilitud binomial: 5 rechazos en 40 receptores" x={rejillaP} y={logVer} ajuste={false} etiquetaX="Proporción de rechazo p" etiquetaY="Log-verosimilitud ℓ(p)" simulado={false} pie="Cima en p̂ = 0.125 (ℓ = −15.07). En la referencia p₀ = 0.25, ℓ = −17.00: la RV es el doble de la caída, 2 × 1.93 = 3.86. La curva es asimétrica: cae más deprisa hacia la izquierda, donde p se acerca a 0." />
+
+## Hipótesis
+
+Sea $\boldsymbol\theta = (\boldsymbol\psi, \boldsymbol\lambda)$, donde $\boldsymbol\psi$ es el vector de $q$ parámetros de interés y $\boldsymbol\lambda$ los parámetros de ruido (*nuisance*). La hipótesis general es
+
+$$
+H_0\colon \boldsymbol\psi = \boldsymbol\psi_0 \quad\text{frente a}\quad H_1\colon \boldsymbol\psi \neq \boldsymbol\psi_0,
+$$
+
+o, más en general, $H_0\colon \mathbf{r}(\boldsymbol\theta) = \mathbf{0}$ con $q$ restricciones (lineales o no). Para un parámetro escalar existen versiones unilaterales con el estadístico con signo ($z$ de Wald, raíz con signo de la RV, $z$ de score).
+
+## Estadístico de contraste
+
+Notación: $\ell(\boldsymbol\theta)$ log-verosimilitud; $\mathbf{U}(\boldsymbol\theta) = \partial\ell/\partial\boldsymbol\theta$ función score; $\mathcal{I}(\boldsymbol\theta)$ matriz de información de Fisher (esperada) o $\mathcal{J}(\boldsymbol\theta) = -\partial^2\ell/\partial\boldsymbol\theta\,\partial\boldsymbol\theta^\top$ (observada); $\hat{\boldsymbol\theta}$ estimador no restringido; $\tilde{\boldsymbol\theta} = (\boldsymbol\psi_0, \tilde{\boldsymbol\lambda})$ estimador restringido bajo $H_0$.
+
+**Wald**:
+
+$$
+W = (\hat{\boldsymbol\psi} - \boldsymbol\psi_0)^\top\big[\widehat{\mathrm{Var}}(\hat{\boldsymbol\psi})\big]^{-1}(\hat{\boldsymbol\psi} - \boldsymbol\psi_0),
+$$
+
+donde $\widehat{\mathrm{Var}}(\hat{\boldsymbol\psi})$ es el bloque $\boldsymbol\psi\boldsymbol\psi$ de $\mathcal{I}(\hat{\boldsymbol\theta})^{-1}$. Para un parámetro, $W = z^2$ con $z = (\hat\psi - \psi_0)/\mathrm{ET}(\hat\psi)$. Para restricciones no lineales se usa el método delta: $W = \mathbf{r}(\hat{\boldsymbol\theta})^\top[\mathbf{R}\,\widehat{\mathrm{Var}}(\hat{\boldsymbol\theta})\,\mathbf{R}^\top]^{-1}\mathbf{r}(\hat{\boldsymbol\theta})$, con $\mathbf{R} = \partial\mathbf{r}/\partial\boldsymbol\theta^\top$.
+
+**Razón de verosimilitudes**:
+
+$$
+RV = -2\ln\Lambda = 2\big[\ell(\hat{\boldsymbol\theta}) - \ell(\tilde{\boldsymbol\theta})\big] = D_{\text{reducido}} - D_{\text{completo}},
+$$
+
+la diferencia de desvianzas en un GLM.
+
+**Score** (Rao) o LM:
+
+$$
+S = \mathbf{U}(\tilde{\boldsymbol\theta})^\top\,\mathcal{I}(\tilde{\boldsymbol\theta})^{-1}\,\mathbf{U}(\tilde{\boldsymbol\theta}).
+$$
+
+Como $\tilde{\boldsymbol\theta}$ maximiza respecto a $\boldsymbol\lambda$, el score es cero en esas componentes y solo cuenta el bloque de $\boldsymbol\psi$. Muchos tests LM se calculan como $n R^2$ de una regresión auxiliar (Breusch-Pagan, Breusch-Godfrey, White).
+
+**Distribución bajo $H_0$.** Bajo las condiciones de regularidad, los tres convergen a $\chi^2_q$. La idea de la demostración: un desarrollo de Taylor de $\ell$ alrededor de $\hat{\boldsymbol\theta}$ da $RV \approx (\hat{\boldsymbol\theta} - \tilde{\boldsymbol\theta})^\top\mathcal{I}(\hat{\boldsymbol\theta} - \tilde{\boldsymbol\theta})$, que es la forma cuadrática de Wald; y $\mathbf{U}(\tilde{\boldsymbol\theta}) \approx \mathcal{I}(\hat{\boldsymbol\theta} - \tilde{\boldsymbol\theta})$, que la convierte en la de score. Las diferencias entre los tres son de orden $O_p(n^{-1/2})$. Bajo alternativas locales $\boldsymbol\psi = \boldsymbol\psi_0 + \mathbf{h}/\sqrt n$, los tres siguen la misma $\chi^2_q$ no central: tienen la **misma potencia asintótica**.
+
+**Corrección de Bartlett.** El error de la aproximación $\chi^2$ de la RV es de orden $n^{-1}$; dividiendo $RV$ por $1 + b/n$, con $b$ elegido para que su media sea exactamente $q$ (Bartlett, 1937), el error baja a orden $n^{-2}$.
+
+**Versiones exactas.** En el modelo lineal normal, las tres llevan a la misma F tras sustituir $\sigma^2$ por su estimador insesgado: la F es la versión exacta en muestra finita.
+
+## Requisitos y supuestos en detalle
+
+**Regularidad.** El teorema de Wilks necesita que el modelo esté identificado, que la información de Fisher sea definida positiva en el valor verdadero y que la verosimilitud sea suficientemente suave. Falla en tres situaciones típicas:
+
+1. **Parámetro en la frontera.** Contrastar que una varianza de efectos aleatorios es 0, que la dispersión de una binomial negativa es 0 o que una proporción de inflación de ceros es 0. Para un solo parámetro en la frontera, la RV sigue una mezcla $\tfrac12\chi^2_0 + \tfrac12\chi^2_1$ (Chernoff, 1954; Self y Liang, 1987): el valor p correcto es la mitad del de la $\chi^2_1$. Stram y Lee (1994) lo aplicaron a los componentes de varianza de los modelos mixtos.
+2. **Parámetros no identificados bajo $H_0$.** El número de componentes de una mezcla o la posición de un punto de cambio. La RV no sigue ninguna $\chi^2$; se usan bootstrap paramétrico o resultados específicos (Davies, 1987).
+3. **Número de parámetros que crece con n** (por ejemplo, un efecto fijo por individuo en un panel corto): el EMV es inconsistente y la aproximación se rompe.
+
+**Especificación.** Si el modelo está mal especificado, el EMV converge a un "pseudo-valor verdadero" y su varianza es la sándwich $\mathcal{I}^{-1}\mathbf{K}\mathcal{I}^{-1}$, con $\mathbf{K} = \mathrm{Var}(\mathbf{U})$ (White, 1982). Un Wald con esa varianza sigue siendo válido; la RV clásica, no (sigue una combinación ponderada de $\chi^2_1$). Por eso los GEE y la cuasi-verosimilitud trabajan con Wald robusto o score generalizado (Boos, 1992).
+
+**Mismas observaciones.** La RV compara verosimilitudes; si un modelo tiene menos observaciones por datos faltantes en una covariable, la comparación no tiene sentido. Es un error frecuente al usar `anova()` sobre modelos ajustados por separado.
+
+## Cómo comprobar los supuestos
+
+No hay un test del "supuesto de la RV": se comprueba el modelo subyacente con sus diagnósticos. Señales de que la aproximación asintótica no es fiable:
+
+- **Los tres estadísticos discrepan claramente** (por ejemplo, uno da $p = 0.01$ y otro $p = 0.08$). En muestras grandes y modelos regulares deberían coincidir en las primeras cifras.
+- **El IC de perfil es muy asimétrico** respecto al de Wald.
+- **Estimaciones en o cerca de la frontera** (probabilidades ajustadas de 0 o 1, varianzas casi nulas).
+- **Coeficientes grandes con ET aún mayores** en modelos binarios: señal de separación y del efecto Hauck-Donner.
+
+Ante la duda, un **bootstrap paramétrico** de la RV (simular datos bajo el modelo restringido, reajustar ambos modelos y recalcular la RV) da una distribución de referencia sin asintótica.
+
+## Robustez y qué hacer si fallan
+
+**Comportamiento en muestras finitas.** No hay un ganador universal, pero hay regularidades bien documentadas:
+
+- El **Wald** es el más sensible a la parametrización y a la asimetría de la log-verosimilitud. En proporciones, el IC de Wald tiene una cobertura muy irregular y a menudo muy inferior al 95 % incluso con n de cientos (Brown, Cai y DasGupta, 2001). En modelos binarios sufre el **efecto Hauck-Donner** (1977): al crecer $\lvert\hat\beta\rvert$, el ET crece más deprisa y el $z$ de Wald **disminuye**, hasta tender a 0 con separación completa.
+- El **score** suele mantener bien el nivel nominal porque usa la varianza bajo $H_0$; el IC de Wilson, que invierte el score binomial, tiene una cobertura cercana al nivel nominal en casi todo el rango (Agresti y Coull, 1998).
+- La **RV** suele quedar entre ambos y mejora mucho con la corrección de Bartlett. Sus IC de perfil respetan la asimetría de la verosimilitud y los límites del espacio paramétrico.
+- En el modelo lineal con restricciones lineales se cumple siempre $W \ge RV \ge LM$ (Berndt y Savin, 1977), así que el Wald es el más liberal y el LM el más conservador. Fuera del modelo lineal el orden puede cambiar.
+
+**Invariancia a la reparametrización.** La RV es invariante: contrastar $p = 0.5$ o $\operatorname{logit}(p) = 0$ da el mismo estadístico, y el IC de perfil de una transformación monótona es la transformación del IC. El score (con información esperada) también es invariante. El Wald **no**: depende de cómo se escriba la hipótesis. Gregory y Veall (1985) mostraron que $H_0\colon \beta_1\beta_2 = 1$ y $H_0\colon \beta_1 = 1/\beta_2$, que son la misma hipótesis, pueden dar valores p de Wald muy distintos. En el ejemplo de abajo, el Wald sobre $p$ da $p = 0.017$ y sobre $\operatorname{logit}(p)$ da $p = 0.076$.
+
+**Coste computacional.** Wald solo necesita el modelo completo; score, solo el restringido; RV, ambos. Esto explica sus usos: el score es la herramienta natural para **diagnóstico** (¿falta algo en el modelo que he ajustado?), el Wald para presentar muchos coeficientes a la vez y la RV para comparar modelos concretos.
+
+**Alternativas.** Tests exactos condicionales, bootstrap paramétrico, el **test del gradiente** de Terrell (2002), $(\hat{\boldsymbol\theta} - \tilde{\boldsymbol\theta})^\top\mathbf{U}(\tilde{\boldsymbol\theta})$, que no requiere invertir ninguna matriz de información, y las versiones robustas (Wald con sándwich, score generalizado).
+
+## Tamaño del efecto e intervalos
+
+La trinidad produce contrastes, pero cada uno se invierte en un intervalo de confianza: el conjunto de valores $\psi_0$ que el test no rechaza al nivel $\alpha$.
+
+- **IC de Wald**: $\hat\psi \pm z_{1-\alpha/2}\mathrm{ET}$. Simétrico, puede salirse del espacio paramétrico (proporciones menores que 0) y depende de la escala.
+- **IC de perfil (RV)**: $\{\psi_0 : 2[\ell(\hat{\boldsymbol\theta}) - \ell_p(\psi_0)] \le \chi^2_{1;\,1-\alpha}\}$, con $\ell_p$ la log-verosimilitud perfil (maximizada en los parámetros de ruido). Asimétrico cuando debe serlo; es el que da `confint()` en R para GLM.
+- **IC de score**: Wilson para una proporción, Miettinen-Nurminen para diferencias de proporciones.
+
+El tamaño del efecto se informa en la escala del parámetro (OR, IRR, diferencia de medias) con el IC que corresponda al contraste usado.
+
+## Potencia y tamaño muestral
+
+Asintóticamente, los tres tienen la misma potencia: bajo una alternativa $\psi_1$ el estadístico sigue aproximadamente una $\chi^2_q$ no central con parámetro $\lambda = n(\psi_1 - \psi_0)^\top\mathcal{I}_1(\psi_1 - \psi_0)$, donde $\mathcal{I}_1$ es la información por observación. Para un parámetro y potencia 0.80 con $\alpha = 0.05$ bilateral, hace falta $\lambda = (1.960 + 0.842)^2 = 7.85$.
+
+Ejemplo: proporción de rechazo, $p_0 = 0.25$ frente a $p_1 = 0.15$. Con la información evaluada en $p_0$ (como el score), $\mathcal{I}_1 = 1/[p_0(1-p_0)] = 5.33$ y $\lambda = n \times 0.10^2 \times 5.33 = 0.0533n$, de donde $n = 147.2$. Con la información en $p_1$ (como el Wald), $\mathcal{I}_1 = 1/(0.15 \times 0.85)$ y $n = 100.1$. La diferencia no es de potencia real sino de qué aproximación se usa; la potencia exacta del test binomial se calcula directamente. En modelos complejos, la simulación es el método más fiable.
+
+## Ejemplo resuelto
+
+En un programa de trasplante hepático, 5 de 40 receptores consecutivos presentan un rechazo agudo celular confirmado por biopsia en los tres primeros meses (datos ilustrativos). Antes de mirar los datos se fijó como referencia una proporción del 25 %. ¿Es $p = 0.25$?
+
+**Paso 1. Verosimilitud.** $\ell(p) = 5\ln p + 35\ln(1-p)$. Máximo en $\hat p = 5/40 = 0.125$, con $\ell(\hat p) = -15.071$. En el valor nulo, $\ell(0.25) = 5\ln 0.25 + 35\ln 0.75 = -17.000$.
+
+**Paso 2. Ingredientes.** Score: $U(p) = x/p - (n-x)/(1-p)$, así que $U(0.25) = 5/0.25 - 35/0.75 = -26.67$. Información: $\mathcal{I}(p) = n/[p(1-p)]$, que vale $\mathcal{I}(0.25) = 213.33$ y $\mathcal{I}(\hat p) = 40/(0.125 \times 0.875) = 365.71$.
+
+**Paso 3. Los tres estadísticos.**
+
+- Wald: $W = (\hat p - p_0)^2\,\mathcal{I}(\hat p) = 0.125^2 \times 365.71 = 5.71$, $p = 0.017$.
+- RV: $2[\ell(\hat p) - \ell(0.25)] = 2 \times 1.930 = 3.86$, $p = 0.0495$.
+- Score: $S = U(0.25)^2/\mathcal{I}(0.25) = 711.11/213.33 = 3.33$, $p = 0.068$.
+
+Con $\alpha = 0.05$, el Wald rechaza, el score no y la RV queda en la frontera. Además:
+
+- Wald en escala logit: $\operatorname{logit}\hat p = -1.946$ frente a $\operatorname{logit} 0.25 = -1.099$, con $\mathrm{ET} = 1/\sqrt{n\hat p(1-\hat p)} = 0.478$; $W = 3.14$, $p = 0.076$. La misma hipótesis, otro valor p.
+- Test binomial exacto: $p = 0.070$.
+
+**Paso 4. El score es el χ² de Pearson.** Esperados bajo $H_0$: 10 receptores con rechazo y 30 sin rechazo. $X^2 = (5-10)^2/10 + (35-30)^2/30 = 2.50 + 0.83 = 3.33$, idéntico a $S$. Es lo que da `prop.test(5, 40, p = 0.25, correct = FALSE)` en R.
+
+**Paso 5. Intervalos de confianza al 95 %** obtenidos invirtiendo cada test:
+
+<div className="tabla-desplazable">
+
+| Método | Límite inferior | Límite superior | ¿Contiene 0.25? |
+|---|---|---|---|
+| Wald | 0.023 | 0.227 | No |
+| Wald en escala logit | 0.053 | 0.267 | Sí |
+| Perfil (RV) | 0.047 | 0.2497 | No, por muy poco |
+| Score (Wilson) | 0.055 | 0.261 | Sí |
+| Exacto (Clopper-Pearson) | 0.042 | 0.268 | Sí |
+
+</div>
+
+Cada IC es coherente con su propio test: contiene 0.25 exactamente cuando su test no rechaza.
+
+**Paso 6. Un modelo lineal.** En la [regresión lineal](/tests/regresion-lineal/) de esta misma familia, el término del hematocrito se contrastó comparando $\mathrm{SCR}_r = 11.402$ (sin hematocrito) con $\mathrm{SCR}_c = 4.742$ (con hematocrito), con $n = 12$. Las versiones asintóticas son $W = n(\mathrm{SCR}_r - \mathrm{SCR}_c)/\mathrm{SCR}_c = 16.85$, $RV = n\ln(\mathrm{SCR}_r/\mathrm{SCR}_c) = 10.53$ y $LM = n(\mathrm{SCR}_r - \mathrm{SCR}_c)/\mathrm{SCR}_r = 7.01$, con valores p $\chi^2_1$ de 0.00004, 0.0012 y 0.008. Se cumple $W \ge RV \ge LM$. La versión exacta, $F(1, 9) = 12.64$ con $p = 0.006$, es la que debe usarse.
+
+**Paso 7. Una logística.** En el ejemplo de la [regresión logística](/tests/regresion-logistica/) (16 casos de disfunción precoz del injerto en 40 receptores), para el donante en asistolia ajustado por la edad del donante: $W = 4.70$ ($p = 0.030$), $S = 5.24$ ($p = 0.022$), $RV = 5.40$ ($p = 0.020$). Aquí el Wald es el más **conservador**: en modelos no lineales el orden del modelo lineal no se mantiene.
+
+**Interpretación.** Con 40 receptores, la decisión al 5 % depende del test elegido. La RV y el score son preferibles al Wald en la escala de la probabilidad; el exacto es la referencia en este caso simple. Ningún resultado justifica una conclusión firme: la evidencia de que la proporción de rechazo sea menor que el 25 % de referencia es débil.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: los tres tests y sus intervalos">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy statsmodels
+import numpy as np
+from scipy import stats, optimize
+from statsmodels.stats.proportion import proportion_confint
+
+x, n, p0 = 5, 40, 0.25                    # 5 rechazos en 40 receptores; referencia 25 %
+ph = x / n
+ll = lambda p: x * np.log(p) + (n - x) * np.log(1 - p)
+info = lambda p: n / (p * (1 - p))
+U0 = x / p0 - (n - x) / (1 - p0)
+
+W  = (ph - p0) ** 2 * info(ph)            # Wald
+RV = 2 * (ll(ph) - ll(p0))                # razón de verosimilitudes
+S  = U0 ** 2 / info(p0)                   # score
+for nombre, v in [("Wald", W), ("RV", RV), ("Score", S)]:
+    print(nombre, round(v, 3), round(stats.chi2.sf(v, 1), 4))
+# Wald 5.714 0.0168 | RV 3.859 0.0495 | Score 3.333 0.0679
+
+# Wald en escala logit (misma hipótesis, otro estadístico)
+logit = lambda p: np.log(p / (1 - p))
+z_logit = (logit(ph) - logit(p0)) * np.sqrt(n * ph * (1 - ph))
+print(z_logit ** 2, stats.chi2.sf(z_logit ** 2, 1))   # 3.141 0.0764
+
+print(stats.binomtest(x, n, p0).pvalue)              # exacto: 0.0695
+
+# Intervalos de confianza al 95 %
+print(proportion_confint(x, n, method="normal"))    # Wald   (0.023, 0.227)
+print(proportion_confint(x, n, method="wilson"))    # score  (0.055, 0.261)
+print(proportion_confint(x, n, method="beta"))      # exacto (0.042, 0.268)
+c = stats.chi2.ppf(0.95, 1)
+f = lambda p: 2 * (ll(ph) - ll(p)) - c
+print(optimize.brentq(f, 1e-6, ph), optimize.brentq(f, ph, 1 - 1e-6))   # perfil (0.047, 0.2497)
+
+# Modelo lineal: W >= RV >= LM con las sumas de cuadrados del ejemplo de regresión lineal
+n_lm, scr_r, scr_c = 12, 11.4016, 4.7423
+print(n_lm * (scr_r - scr_c) / scr_c,       # 16.85
+      n_lm * np.log(scr_r / scr_c),         # 10.53
+      n_lm * (scr_r - scr_c) / scr_r)       # 7.01
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+x <- 5; n <- 40; p0 <- 0.25; ph <- x / n
+ll <- function(p) x * log(p) + (n - x) * log(1 - p)
+
+W  <- (ph - p0)^2 * n / (ph * (1 - ph))
+RV <- 2 * (ll(ph) - ll(p0))
+S  <- (x / p0 - (n - x) / (1 - p0))^2 / (n / (p0 * (1 - p0)))
+pchisq(c(W = W, RV = RV, S = S), df = 1, lower.tail = FALSE)   # 0.0168 0.0495 0.0679
+
+prop.test(x, n, p = 0.25, correct = FALSE)  # score: X-squared = 3.3333; IC de Wilson
+binom.test(x, n, p = 0.25)                  # exacto: p = 0.06952; IC de Clopper-Pearson
+
+# En un GLM: los tres para el mismo término
+d <- data.frame(y = c(rep(1, x), rep(0, n - x)))
+m1 <- glm(y ~ 1, offset = rep(qlogis(p0), n), family = binomial, data = d)
+summary(m1)$coefficients          # z de Wald sobre logit(p) = logit(0.25): z^2 = 3.141
+# Para modelos anidados m0 y m1 cualesquiera:
+#   anova(m0, m1, test = "LRT")   razón de verosimilitudes
+#   anova(m0, m1, test = "Rao")   score
+#   lmtest::waldtest(m0, m1)      Wald
+#   confint(m1)                   IC de perfil;  confint.default(m1)  IC de Wald
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Se contrastó si la proporción de rechazo agudo celular en los tres primeros meses era igual a la referencia del 25 %, con 5 rechazos en 40 receptores ($\hat p = 0.125$). El test de razón de verosimilitudes dio $\chi^2(1) = 3.86$, $p = .049$; el de score, $\chi^2(1) = 3.33$, $p = .068$; el binomial exacto, $p = .070$. IC 95 % de Wilson para la proporción: [0.055, 0.261].
+
+En la práctica rara vez se informa de los tres. Lo importante es **decir cuál se usó**: "los valores p proceden de tests de razón de verosimilitudes" o "de tests de Wald", y que los IC sean coherentes con el test (perfil con RV, Wald con Wald). En modelos con pocos eventos, coeficientes grandes o parámetros en la frontera, justifica la elección y, si los tres discrepan, dilo.
+
+## Errores frecuentes
+
+1. **Mezclar valores p de Wald (de `summary()`) con IC de perfil (de `confint()`)** y encontrar que un IC que excluye el nulo acompaña a un $p$ mayor que 0.05, o al revés.
+2. **Confiar en el Wald con separación o coeficientes muy grandes** (efecto Hauck-Donner) y concluir que no hay efecto.
+3. **Usar el IC de Wald para proporciones** ($\hat p \pm 1.96\sqrt{\hat p(1-\hat p)/n}$), que puede salirse de [0, 1] y tiene una cobertura muy deficiente con proporciones extremas.
+4. **Aplicar la $\chi^2$ estándar en la frontera** (varianza de un efecto aleatorio, dispersión de la NB): el valor p resultante es conservador.
+5. **Comparar con RV modelos ajustados sobre conjuntos de observaciones distintos** por datos faltantes.
+6. **Comparar con RV modelos no anidados** (logit frente a probit, Poisson frente a modelos con distinta respuesta).
+7. **Usar la RV o el score clásicos con verosimilitudes mal especificadas** (sobredispersión ignorada, datos agrupados): hacen falta las versiones robustas.
+8. **Escribir la hipótesis de Wald de forma arbitraria** cuando es no lineal (cocientes, productos) sin advertir que el resultado depende de la forma.
+
+## Variantes, extensiones y estado del arte
+
+### Tests clásicos que son casos particulares
+
+<div className="tabla-desplazable">
+
+| Test | Modelo y contraste del que es caso particular |
+|---|---|
+| χ² de Pearson (bondad de ajuste, independencia) | Score de la multinomial frente al modelo saturado |
+| Test G | RV de ese mismo contraste |
+| z de dos proporciones con varianza combinada | Score; con varianzas separadas, Wald |
+| Cochran-Armitage | Score de una logística con dosis lineal |
+| McNemar | Score de la logística condicional para pares emparejados |
+| Cochran-Mantel-Haenszel | Score de la logística condicional estratificada (Day y Byar, 1979) |
+| Log-rank | Score del modelo de Cox con una covariable binaria (exacto sin empates) |
+| Breusch-Pagan, White, Breusch-Godfrey | Tests LM ($nR^2$ de una regresión auxiliar) |
+| t de Student, F del modelo lineal | Versión exacta común de los tres en el modelo normal |
+| IC de Wilson / IC de Wald para una proporción | Inversión del score / del Wald |
+
+</div>
+
+Los enlaces de esta tabla: [χ² de bondad de ajuste](/tests/chi-cuadrado-bondad/), [χ² de independencia](/tests/chi-cuadrado-independencia/), [test G](/tests/g-test/), [z de dos proporciones](/tests/z-proporciones/), [Cochran-Armitage](/tests/cochran-armitage/), [McNemar](/tests/mcnemar/), [Cochran-Mantel-Haenszel](/tests/cochran-mantel-haenszel/), [log-rank](/tests/log-rank/), [Breusch-Pagan](/tests/breusch-pagan/), [Durbin-Watson y Breusch-Godfrey](/tests/durbin-watson/).
+
+### Extensiones
+
+- **Robustas**: Wald con varianza sándwich (GEE, ET robustos), score generalizado (Boos, 1992), RV ajustada (Rotnitzky y Jewell, 1990, en GEE).
+- **Corrección de Bartlett** y **aproximaciones de punto de silla** para mejorar la RV en muestras pequeñas; correcciones de Skovgaard para modelos con parámetros de ruido.
+- **Test del gradiente** (Terrell, 2002), cuarta pata de la familia, con las mismas propiedades asintóticas.
+- **Bootstrap paramétrico de la RV** cuando la asintótica falla (frontera, mezclas, muestras pequeñas).
+- **Cuasi-verosimilitud y verosimilitud compuesta**: contrastes tipo RV ajustados.
+- **Factor de Bayes**: la contrapartida bayesiana de la RV integra la verosimilitud sobre la distribución previa en lugar de maximizarla (véase [factor de Bayes](/tests/factor-bayes/)); el BIC es su aproximación.
+
+## Uso en la literatura
+
+Casi todos los valores p de modelos no lineales publicados proceden de uno de los tres, en general del Wald porque es el que imprime por defecto la mayoría del software. En econometría se distingue explícitamente entre los tres y los tests LM son el instrumento estándar de diagnóstico. En bioestadística se recomienda la RV y los IC de perfil para modelos logísticos y de Cox con pocos eventos, y los IC de score o exactos para proporciones (Brown, Cai y DasGupta, 2001; Agresti y Coull, 1998). En modelos mixtos se ha extendido la conciencia del problema de la frontera para los componentes de varianza.
+
+## Referencias
+
+- Agresti, A., & Coull, B. A. (1998). Approximate is better than "exact" for interval estimation of binomial proportions. *The American Statistician, 52*(2), 119–126.
+- Aitchison, J., & Silvey, S. D. (1958). Maximum-likelihood estimation of parameters subject to restraints. *Annals of Mathematical Statistics, 29*(3), 813–828.
+- Bartlett, M. S. (1937). Properties of sufficiency and statistical tests. *Proceedings of the Royal Society of London, Series A, 160*(901), 268–282.
+- Berndt, E. R., & Savin, N. E. (1977). Conflict among criteria for testing hypotheses in the multivariate linear regression model. *Econometrica, 45*(5), 1263–1277.
+- Boos, D. D. (1992). On generalized score tests. *The American Statistician, 46*(4), 327–333.
+- Brown, L. D., Cai, T. T., & DasGupta, A. (2001). Interval estimation for a binomial proportion. *Statistical Science, 16*(2), 101–133.
+- Buse, A. (1982). The likelihood ratio, Wald, and Lagrange multiplier tests: An expository note. *The American Statistician, 36*(3a), 153–157.
+- Chernoff, H. (1954). On the distribution of the likelihood ratio. *Annals of Mathematical Statistics, 25*(3), 573–578.
+- Davies, R. B. (1987). Hypothesis testing when a nuisance parameter is present only under the alternative. *Biometrika, 74*(1), 33–43.
+- Day, N. E., & Byar, D. P. (1979). Testing hypotheses in case-control studies—equivalence of Mantel-Haenszel statistics and logit score tests. *Biometrics, 35*(3), 623–630.
+- Engle, R. F. (1984). Wald, likelihood ratio, and Lagrange multiplier tests in econometrics. En Z. Griliches & M. D. Intriligator (Eds.), *Handbook of econometrics* (Vol. 2, pp. 775–826). North-Holland.
+- Gregory, A. W., & Veall, M. R. (1985). Formulating Wald tests of nonlinear restrictions. *Econometrica, 53*(6), 1465–1468.
+- Hauck, W. W., & Donner, A. (1977). Wald's test as applied to hypotheses in logit analysis. *Journal of the American Statistical Association, 72*(360), 851–853.
+- Neyman, J., & Pearson, E. S. (1928). On the use and interpretation of certain test criteria for purposes of statistical inference. *Biometrika, 20A*(1/2), 175–240.
+- Pawitan, Y. (2001). *In all likelihood: Statistical modelling and inference using likelihood*. Oxford University Press.
+- Rao, C. R. (1948). Large sample tests of statistical hypotheses concerning several parameters with applications to problems of estimation. *Mathematical Proceedings of the Cambridge Philosophical Society, 44*(1), 50–57.
+- Rotnitzky, A., & Jewell, N. P. (1990). Hypothesis testing of regression parameters in semiparametric generalized linear models for cluster correlated data. *Biometrika, 77*(3), 485–497.
+- Self, S. G., & Liang, K.-Y. (1987). Asymptotic properties of maximum likelihood estimators and likelihood ratio tests under nonstandard conditions. *Journal of the American Statistical Association, 82*(398), 605–610.
+- Silvey, S. D. (1959). The Lagrangian multiplier test. *Annals of Mathematical Statistics, 30*(2), 389–407.
+- Stram, D. O., & Lee, J. W. (1994). Variance components testing in the longitudinal mixed effects model. *Biometrics, 50*(4), 1171–1177.
+- Terrell, G. R. (2002). The gradient statistic. *Computing Science and Statistics, 34*, 206–215.
+- Wald, A. (1943). Tests of statistical hypotheses concerning several parameters when the number of observations is large. *Transactions of the American Mathematical Society, 54*(3), 426–482.
+- White, H. (1982). Maximum likelihood estimation of misspecified models. *Econometrica, 50*(1), 1–25.
+- Wilks, S. S. (1938). The large-sample distribution of the likelihood ratio for testing composite hypotheses. *Annals of Mathematical Statistics, 9*(1), 60–62.

@@ -1,0 +1,504 @@
+---
+titulo: "χ² de Pearson de independencia y homogeneidad"
+corto: "χ² de independencia"
+alias: ["Pearson's chi-squared test", "chi-cuadrado de Pearson", "test de independencia en tablas de contingencia", "test de homogeneidad de proporciones"]
+familia: categoricos
+orden: 10
+tipo: no paramétrico
+anio: 1900
+autores: "Karl Pearson (1900); grados de libertad corregidos por Ronald A. Fisher (1922)"
+pregunta: "¿Están asociadas dos variables categóricas, o se reparte igual una variable categórica en varios grupos?"
+resumen: "Compara las frecuencias observadas de una tabla r × c con las que cabría esperar si las dos variables fueran independientes. Es asintótico: necesita frecuencias esperadas suficientes; con tablas pequeñas o dispersas conviene un test exacto."
+respuesta: "Categórica nominal (dos o más categorías)"
+escala: [nominal]
+predictor: "Categórica nominal (dos o más categorías)"
+diseno: "Observaciones independientes clasificadas en una tabla de contingencia r × c (muestreo multinomial, producto-multinomial o Poisson)"
+uso: 5
+usoNota: "Es el contraste más usado para tablas de contingencia en medicina, ciencias sociales y biología; aparece en casi todas las tablas de características basales de los ensayos y estudios observacionales."
+requisitos:
+  - texto: "Ambas variables son categóricas y cada observación cae en una sola celda"
+    critico: true
+    comprobar: "Por diseño: categorías exhaustivas y mutuamente excluyentes; la tabla contiene recuentos de individuos, no porcentajes, medias ni respuestas múltiples."
+    siFalla: "Recodificar; con respuestas múltiples, modelos para datos multirrespuesta (p. ej., test de Rao-Scott o bootstrap)."
+  - texto: "Observaciones independientes: cada unidad aporta un único recuento a la tabla"
+    critico: true
+    comprobar: "Por diseño: sin medidas repetidas, sin pares emparejados, sin conglomerados (centros, familias, aulas)."
+    siFalla: "McNemar o Stuart-Maxwell para pares; Q de Cochran para medidas repetidas binarias; corrección de Rao-Scott o GEE con conglomerados."
+  - texto: "Frecuencias esperadas suficientes (regla de Cochran: al menos el 80 % de las celdas con esperada ≥ 5 y ninguna por debajo de 1)"
+    critico: true
+    comprobar: "Calcular las frecuencias esperadas (fila × columna / N) y revisarlas todas; en 2 × 2, la regla de Campbell (2007): todas ≥ 1 con la versión N − 1."
+    siFalla: "Test exacto de Fisher o Freeman-Halton, Barnard/Boschloo en 2 × 2, test de Monte Carlo condicional, o agrupar categorías con criterio sustantivo fijado de antemano."
+  - texto: "Recuentos fijados por el diseño de muestreo, no por el resultado"
+    critico: false
+    comprobar: "Que las categorías y los puntos de corte se definieran antes de mirar los datos."
+    siFalla: "Si los cortes se eligieron a posteriori, el valor p está sesgado a la baja; declararlo como exploratorio o usar la variable continua original."
+  - texto: "Categorías sin orden, o con un orden que no interesa contrastar"
+    critico: false
+    comprobar: "Si alguna variable es ordinal, preguntarse si la hipótesis es de tendencia."
+    siFalla: "Cochran-Armitage (2 × k ordenada), test lineal-por-lineal (Mantel), regresión logística ordinal: mucho más potentes ante tendencias."
+efecto: "V de Cramér (r × c), φ (2 × 2), w de Cohen; en 2 × 2: odds ratio (OR), riesgo relativo (RR), diferencia de riesgos y NNT, siempre con IC 95 %"
+alternativas: ["fisher-exacto", "g-test", "barnard", "z-proporciones", "cochran-armitage", "cochran-mantel-haenszel", "regresion-logistica"]
+graficas: ["Mosaico", "Barras", "MediasIC", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Mosaico from "../../components/graficas/Mosaico.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+## Qué pregunta responde
+
+El test χ² de Pearson para tablas de contingencia contesta una pregunta muy general: dadas dos variables categóricas medidas sobre los mismos individuos, ¿la distribución de una depende de la otra? Si la respuesta es no, conocer la categoría de una persona en la primera variable no aporta información sobre su categoría en la segunda.
+
+La misma cuenta resuelve dos preguntas que suenan distintas:
+
+- **Independencia.** Se toma una muestra de una población y se clasifica a cada individuo según dos variables. ¿Están asociadas? Por ejemplo, grupo sanguíneo y tipo de úlcera en una cohorte de pacientes, o intención de voto y nivel de estudios en una encuesta.
+- **Homogeneidad.** Se toman muestras separadas de varios grupos y en cada una se mide una variable categórica. ¿Es igual la distribución en todos los grupos? Por ejemplo, la proporción de respuesta en tres brazos de un ensayo, o la composición de especies en cuatro parcelas.
+
+Algunos usos típicos por disciplina:
+
+- **Medicina y epidemiología:** comparar la proporción de eventos entre tratamientos, la distribución de factores de riesgo entre casos y controles, o las características basales de los brazos de un ensayo.
+- **Ciencias sociales y psicología:** asociación entre variables sociodemográficas y respuestas de encuesta; distribución de categorías de conducta entre condiciones experimentales.
+- **Ecología y genética:** asociación entre hábitat y presencia de una especie; frecuencias alélicas o genotípicas en poblaciones distintas (aunque en esos campos es habitual el [test G](/tests/g-test/)).
+- **Aprendizaje automático y minería de datos:** selección de variables categóricas por su asociación con la etiqueta (por ejemplo, `SelectKBest(chi2)` en scikit-learn), donde el estadístico se usa como puntuación de filtrado más que como contraste formal.
+
+El test es **ómnibus**: un resultado significativo dice que la tabla no es compatible con la independencia, pero no dónde está la asociación. Para eso hacen falta los residuos, los tamaños del efecto y, a menudo, contrastes más específicos.
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto (datos ilustrativos): 150 trasplantes hepáticos, 50 de cada tipo de injerto (donante en muerte encefálica, donante en asistolia con perfusión normotérmica regional, PNR, y donante en asistolia sin PNR), clasificados según presentaron o no disfunción precoz del injerto (EAD, criterios de Olthoff). La pregunta es si la proporción de EAD depende del tipo de injerto.
+
+<Galeria>
+
+<Mosaico titulo="EAD según el tipo de injerto" filas={["EAD", "Sin EAD"]} columnas={["Muerte encefálica", "Asistolia con PNR", "Asistolia sin PNR"]} tabla={[[11, 14, 25], [39, 36, 25]]} pie="El ancho de cada columna es proporcional a su total (aquí iguales, 50) y la altura de cada bloque, a la proporción dentro de la columna. Bajo independencia, la línea que separa EAD de Sin EAD estaría a la misma altura en las tres columnas; aquí sube claramente en la asistolia sin PNR." />
+
+<Mosaico titulo="Mosaico coloreado por residuos de Pearson" filas={["EAD", "Sin EAD"]} columnas={["Muerte encefálica", "Asistolia con PNR", "Asistolia sin PNR"]} tabla={[[11, 14, 25], [39, 36, 25]]} residuos pie="El color indica el signo y la magnitud de la discrepancia entre lo observado y lo esperado bajo independencia: hay más EAD de la esperada en la asistolia sin PNR y algo menos en la muerte encefálica. Sería preocupante que una sola celda pequeña concentrara casi toda la discrepancia, porque entonces la conclusión dependería de muy pocos casos." />
+
+<Barras titulo="EAD observada y esperada bajo independencia" categorias={["Muerte encefálica", "Asistolia con PNR", "Asistolia sin PNR"]} series={[{ nombre: "Observado", valores: [11, 14, 25] }, { nombre: "Esperado", valores: [16.67, 16.67, 16.67] }]} etiquetaY="Injertos con EAD" pie="Fila EAD de la tabla en la escala original de recuentos. Si el tipo de injerto no importara, cabría esperar 16.67 EAD en cada grupo (un tercio de 50, porque un tercio del total presentó EAD)." />
+
+<Barras titulo="Distribución de la EAD dentro de cada tipo de injerto" modo="apiladas100" categorias={["Muerte encefálica", "Asistolia con PNR", "Asistolia sin PNR"]} series={[{ nombre: "EAD", valores: [11, 14, 25] }, { nombre: "Sin EAD", valores: [39, 36, 25] }]} pie="Barras apiladas al 100 %: muestran la proporción de EAD dentro de cada grupo (22 %, 28 % y 50 %), que es la comparación de homogeneidad." />
+
+<MediasIC titulo="Proporción de EAD con IC 95 % de Wilson" grupos={[{ nombre: "Muerte encefálica", media: 0.22, li: 0.128, ls: 0.352 }, { nombre: "Asistolia con PNR", media: 0.28, li: 0.175, ls: 0.417 }, { nombre: "Asistolia sin PNR", media: 0.50, li: 0.366, ls: 0.634 }]} etiquetaY="Proporción con EAD" pie="Punto: proporción observada. Barras: IC 95 % de Wilson, que añaden la incertidumbre de cada estimación. Con 50 injertos por grupo los intervalos son anchos; los de muerte encefálica y asistolia sin PNR casi se tocan, pero no se solapan." />
+
+<DistribucionNula titulo="Distribución χ² con 2 gl bajo H₀" dist="chi2" gl={2} observado={9.78} etiquetaX="X²" pie="Distribución del estadístico si la EAD no dependiera del tipo de injerto; la zona sombreada es el 5 % de la cola derecha. El valor observado (9.78) supera el crítico (5.99); el área a su derecha es el valor p, 0.0075." />
+
+</Galeria>
+
+## Origen e historia
+
+Karl Pearson publicó el estadístico en 1900 en el *Philosophical Magazine*, en un artículo cuyo título resume el problema: decidir si un sistema de desviaciones respecto a lo esperado puede atribuirse al muestreo aleatorio. Su objetivo principal era la bondad de ajuste (véase [χ² de bondad de ajuste](/tests/chi-cuadrado-bondad/)), pero demostró el resultado central que sostiene todo lo demás: la suma de los cuadrados de las desviaciones estandarizadas de unos recuentos multinomiales sigue aproximadamente una distribución χ². En 1904 aplicó la idea a tablas de doble entrada y definió el coeficiente de contingencia.
+
+Pearson cometió un error en los [grados de libertad](/conceptos/grados-libertad/). Para una tabla de $r \times c$ celdas usaba $rc - 1$ gl, como si todas las frecuencias esperadas fueran conocidas de antemano, cuando en realidad se estiman a partir de los totales marginales. Ronald A. Fisher mostró en 1922 que cada parámetro estimado consume un grado de libertad y que, para independencia, el número correcto es $(r-1)(c-1)$. En una tabla 2 × 2 la diferencia es enorme: Pearson usaba 3 gl donde corresponde 1, de modo que sus valores p eran demasiado grandes. Pearson se resistió a la corrección y la disputa envenenó durante años la relación entre ambos. Fisher (1924) generalizó el argumento a cualquier modelo con parámetros estimados por métodos eficientes.
+
+Frank Yates propuso en 1934 la corrección por continuidad para tablas 2 × 2, con el fin de aproximar mejor el valor p del test exacto de Fisher. William G. Cochran (1952, 1954) revisó a fondo la aproximación y fijó la regla práctica que aún se enseña sobre frecuencias esperadas mínimas. Shelby Haberman (1973) desarrolló los residuos ajustados que permiten localizar las celdas responsables de la asociación. Desde los años setenta, el test se entiende como un caso particular de los modelos log-lineales y de la regresión logística, y su variante de razón de verosimilitudes, el estadístico $G^2$, pasó a ser la referencia en ese marco.
+
+<Nota tipo="historia">
+El estadístico de Pearson fue uno de los primeros contrastes de significación con una distribución de referencia derivada matemáticamente. Junto con la t de Student (1908) inaugura la inferencia estadística moderna.
+</Nota>
+
+## Intuición
+
+Si dos variables son independientes, la probabilidad de caer en la celda $(i, j)$ es el producto de las probabilidades marginales: $\pi_{ij} = \pi_{i\cdot}\,\pi_{\cdot j}$. Con los totales de la tabla se puede estimar cuántas observaciones esperaríamos en cada celda si eso fuera cierto. Por ejemplo, si un tercio de los injertos de la muestra presentó disfunción precoz y un tercio procede de donantes en muerte encefálica, bajo independencia esperaríamos que un tercio de esos injertos presentara disfunción precoz.
+
+El test compara esas frecuencias esperadas con las observadas. Cada celda aporta su discrepancia al cuadrado, dividida por lo esperado. La división cumple una función precisa: en un recuento de tipo Poisson la varianza es igual a la media, así que $(O - E)/\sqrt{E}$ es una desviación en unidades de error típico. Una diferencia de 8 sobre un esperado de 20 pesa más que la misma diferencia sobre un esperado de 200.
+
+Al sumar los cuadrados de esas desviaciones estandarizadas se obtiene un número que es pequeño cuando la tabla se parece a la tabla de independencia y crece cuando se aleja. Como se suman cuadrados de cantidades aproximadamente normales, la suma sigue de forma aproximada una distribución χ². No todas las desviaciones son libres: los totales de fila y columna están fijados, y eso resta grados de libertad.
+
+## Hipótesis
+
+Sea $\pi_{ij}$ la probabilidad de que una observación caiga en la fila $i$ y la columna $j$, con marginales $\pi_{i\cdot} = \sum_j \pi_{ij}$ y $\pi_{\cdot j} = \sum_i \pi_{ij}$.
+
+**Independencia** (una sola muestra clasificada por dos variables):
+
+$$
+H_0:\ \pi_{ij} = \pi_{i\cdot}\,\pi_{\cdot j}\quad \text{para todo } i, j
+\qquad\text{frente a}\qquad
+H_1:\ \pi_{ij} \neq \pi_{i\cdot}\,\pi_{\cdot j}\ \text{para algún } (i,j).
+$$
+
+**Homogeneidad** (una muestra por cada columna, con la respuesta en filas). Sea $\pi_{i \mid j}$ la probabilidad de la categoría $i$ en el grupo $j$:
+
+$$
+H_0:\ \pi_{i \mid 1} = \pi_{i \mid 2} = \dots = \pi_{i \mid c}\quad \text{para todo } i
+\qquad\text{frente a}\qquad
+H_1:\ \text{alguna distribución condicional difiere.}
+$$
+
+La alternativa no tiene dirección: el test es intrínsecamente "bilateral" en la tabla, aunque se calcule con la cola derecha de la χ². Solo en tablas 2 × 2 tiene sentido un contraste unilateral, y entonces se hace con el estadístico $z$ con signo (véase [z de dos proporciones](/tests/z-proporciones/)), cuyo cuadrado es la χ².
+
+Para la lógica general de las hipótesis, véase [Hipótesis y lógica del contraste](/conceptos/hipotesis/).
+
+## Estadístico de contraste
+
+### Frecuencias esperadas
+
+Con una tabla de $r$ filas y $c$ columnas, recuentos observados $O_{ij}$, totales de fila $R_i$, totales de columna $C_j$ y total $N$, la estimación de máxima verosimilitud de $\pi_{ij}$ bajo $H_0$ es $\hat\pi_{i\cdot}\hat\pi_{\cdot j} = (R_i/N)(C_j/N)$, y la frecuencia esperada es
+
+$$
+E_{ij} = N\,\frac{R_i}{N}\,\frac{C_j}{N} = \frac{R_i\,C_j}{N}.
+$$
+
+### El estadístico
+
+$$
+X^2 = \sum_{i=1}^{r}\sum_{j=1}^{c} \frac{(O_{ij} - E_{ij})^2}{E_{ij}}.
+$$
+
+Una forma equivalente, cómoda para calcular a mano, es $X^2 = \sum_{ij} O_{ij}^2/E_{ij} - N$.
+
+### Distribución bajo H₀ y grados de libertad
+
+Bajo $H_0$ y con $N \to \infty$, $X^2 \xrightarrow{d} \chi^2_{\nu}$ con
+
+$$
+\nu = (r-1)(c-1).
+$$
+
+La cuenta de Fisher es la siguiente. La tabla tiene $rc$ celdas; como suman $N$, quedan $rc - 1$ probabilidades libres bajo la alternativa saturada. Bajo $H_0$ basta con conocer $r - 1$ marginales de fila y $c - 1$ de columna. Los gl son la diferencia entre ambos números de parámetros libres:
+
+$$
+(rc - 1) - \big[(r - 1) + (c - 1)\big] = (r-1)(c-1).
+$$
+
+Otra forma de verlo: con los márgenes fijos, basta rellenar $(r-1)(c-1)$ celdas para que el resto quede determinado. El valor p es $P(\chi^2_\nu \geq X^2_{\text{obs}})$, la [cola derecha](/conceptos/valor-p/): solo las discrepancias grandes cuentan como evidencia contra $H_0$.
+
+### Por qué es una χ²
+
+En muestreo multinomial, el vector de recuentos es asintóticamente normal multivariante con matriz de covarianzas singular (porque suman $N$). $X^2$ es una forma cuadrática en ese vector, y su distribución límite es χ² con tantos gl como el rango efectivo de la forma cuadrática tras estimar los parámetros. Es el mismo resultado que da el teorema de Wilks para la razón de verosimilitudes $G^2 = 2\sum O \ln(O/E)$: ambos estadísticos son asintóticamente equivalentes bajo $H_0$ (véase [test G](/tests/g-test/)).
+
+### Corrección de Yates (solo 2 × 2)
+
+Yates (1934) propuso restar 0.5 a cada discrepancia absoluta antes de elevar al cuadrado:
+
+$$
+X^2_{\text{Yates}} = \sum_{ij} \frac{\big(\lvert O_{ij} - E_{ij}\rvert - 0.5\big)^2}{E_{ij}}.
+$$
+
+La idea era aproximar mejor el valor p del test exacto de Fisher, que es discreto, mediante una distribución continua. Lo consigue: el valor p de Yates se parece al de Fisher. El problema es que el propio test de Fisher es conservador cuando los márgenes no están fijados por el diseño (véase [Exacto de Fisher](/tests/fisher-exacto/)), y Yates hereda ese conservadurismo. Las simulaciones muestran que el error de tipo I real queda a menudo muy por debajo del nominal, con la consiguiente pérdida de potencia (Haviland, 1990; Campbell, 2007; Lydersen, Fagerland y Laake, 2009). Por eso hoy se desaconseja como opción por defecto. R la aplica por defecto en `chisq.test()` y `prop.test()` para tablas 2 × 2, y `scipy.stats.chi2_contingency` también (`correction=True`): conviene desactivarla de forma explícita o, al menos, declarar cuál se usó.
+
+### Versión N − 1 (2 × 2)
+
+Egon Pearson (1947) propuso multiplicar el estadístico por $(N-1)/N$:
+
+$$
+X^2_{N-1} = X^2\,\frac{N-1}{N}.
+$$
+
+Esta versión coincide con el estadístico que se obtiene condicionando en ambos márgenes con la varianza hipergeométrica exacta. Campbell (2007) comparó por simulación muchas variantes para 2 × 2 y recomendó $X^2_{N-1}$ siempre que todas las esperadas sean al menos 1, y el test de Fisher-Irwin en caso contrario. Con $N$ grande la diferencia con $X^2$ es despreciable.
+
+### Exacto frente a asintótico
+
+El valor p de la χ² es una aproximación. Existen alternativas que no dependen de ella: el test exacto condicional (Fisher en 2 × 2, Freeman-Halton en r × c), los tests incondicionales exactos ([Barnard y Boschloo](/tests/barnard/)) y el valor p de Monte Carlo condicionado a los márgenes (`chisq.test(..., simulate.p.value = TRUE)` en R). Véase [Exactos y asintóticos](/conceptos/exactos-asintoticos/).
+
+## Requisitos y supuestos en detalle
+
+**Independencia de las observaciones.** Es el supuesto más importante y el que no se puede arreglar con más datos. La derivación asume que los $N$ individuos son extracciones independientes. Si un mismo paciente aparece dos veces (antes y después), si se cuentan ojos en lugar de pacientes o si los individuos vienen agrupados en hospitales o aulas, la varianza real de los recuentos es mayor que la supuesta y el valor p sale demasiado pequeño, a veces por órdenes de magnitud. Con pares, el test adecuado es [McNemar](/tests/mcnemar/); con medidas repetidas binarias, la [Q de Cochran](/tests/cochran-q/); con conglomerados, la corrección de Rao-Scott o modelos [GEE](/tests/gee/).
+
+**Recuentos, no porcentajes.** El estadístico depende de $N$. Aplicarlo a porcentajes (que suman 100) o a cualquier escala arbitraria da un valor sin sentido: multiplicar todos los recuentos por 10 multiplica $X^2$ por 10.
+
+**Frecuencias esperadas suficientes.** La aproximación χ² es asintótica. Cuando las esperadas son pequeñas, la distribución real de $X^2$ es discreta y puede alejarse de la χ², en general con exceso de rechazos en unas configuraciones y defecto en otras. La **regla de Cochran** (1952, 1954) dice que la aproximación es aceptable si ninguna frecuencia esperada es menor que 1 y no más del 20 % son menores que 5. Fíjate en que la regla habla de frecuencias **esperadas**, no observadas: una celda con 0 observaciones no es un problema si su esperada es 6.
+
+La regla de Cochran era deliberadamente prudente. Trabajos posteriores mostraron que, para el nivel de significación del 5 %, el test funciona bien con esperadas medias bastante más bajas, sobre todo en tablas grandes con esperadas equilibradas. Para 2 × 2, la recomendación con mejor respaldo empírico es la de Campbell (2007): usar $X^2_{N-1}$ si todas las esperadas son ≥ 1, y el test de Fisher-Irwin en caso contrario.
+
+**Diseño de muestreo.** Hay tres esquemas clásicos, y el test es válido en los tres:
+
+- **Multinomial:** se fija $N$ y se clasifica a cada individuo por ambas variables (pregunta de independencia).
+- **Producto-multinomial:** se fijan los totales de una variable (por ejemplo, 50 personas por grupo) y se observa la otra (pregunta de homogeneidad).
+- **Poisson:** no se fija nada; se cuenta lo que ocurre en un periodo o región.
+
+Las tres verosimilitudes conducen a las mismas frecuencias esperadas, el mismo estadístico y la misma distribución asintótica (Agresti, 2013). Lo que cambia es la interpretación y qué medidas del efecto tienen sentido. En un estudio de casos y controles, por ejemplo, los totales de enfermedad están fijados por el diseño, de modo que se puede estimar la OR pero no el riesgo relativo.
+
+**Categorías definidas de antemano.** Si los puntos de corte de una variable continua o la agrupación de categorías se eligen después de mirar la tabla, se elige de facto la tabla más significativa y el valor p pierde su significado.
+
+## Cómo comprobar los supuestos
+
+La independencia se comprueba leyendo el diseño, no con un test. Pregúntate cuántas veces puede aparecer cada unidad experimental en la tabla. Si la respuesta es "más de una", el test no es válido.
+
+Las frecuencias esperadas se comprueban calculándolas. Todo software las devuelve (`chisq.test(x)$expected` en R, `res.expected_freq` en SciPy) y R avisa con "Chi-squared approximation may be incorrect" cuando alguna es menor que 5. Ese aviso es un recordatorio para mirar la tabla de esperadas, no un veredicto: lo que importa es la regla completa.
+
+Si las esperadas no son suficientes, hay tres salidas razonables:
+
+1. un test exacto o de Monte Carlo, que no necesita la aproximación;
+2. agrupar categorías, solo si la agrupación tiene sentido sustantivo y se decide sin mirar el resultado;
+3. aceptar la aproximación cuando las violaciones son leves y la tabla es grande, declarándolo.
+
+<Nota tipo="cuidado">
+Eliminar filas o columnas con pocos casos cambia la población a la que se refiere la conclusión. Si se hace, hay que decirlo y justificarlo.
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+**Esperadas pequeñas.** El estadístico de Pearson es más robusto ante esperadas pequeñas que el de razón de verosimilitudes $G^2$: con esperadas bajas, $G^2$ tiende a rechazar de más y su aproximación χ² es peor (Agresti, 2013). Esta es una de las razones por las que $X^2$ sigue siendo la opción por defecto para el contraste ómnibus. Cuando las esperadas son claramente insuficientes, la alternativa directa es el test exacto condicional (Fisher o Freeman-Halton) o su versión de Monte Carlo.
+
+**Falta de independencia.** No hay robustez. Con conglomerados, el efecto de diseño infla la varianza y el valor p nominal es anticonservador. La corrección de Rao-Scott ajusta $X^2$ por el efecto de diseño y es la estándar en encuestas complejas (paquete `survey` de R, `svychisq`).
+
+**Variables ordinales.** El test es válido, pero ignora el orden y reparte su potencia en $(r-1)(c-1)$ direcciones. Si la hipótesis de interés es una tendencia, un test de 1 gl como [Cochran-Armitage](/tests/cochran-armitage/) o el lineal-por-lineal concentra toda la potencia en esa dirección y puede detectar efectos que la χ² ómnibus no ve.
+
+**Confusión.** La χ² mide asociación marginal. Si una tercera variable se relaciona con las dos, la asociación observada puede desaparecer o invertirse dentro de los estratos (paradoja de Simpson). Para controlarla: [Cochran-Mantel-Haenszel](/tests/cochran-mantel-haenszel/) o [regresión logística](/tests/regresion-logistica/).
+
+## Tamaño del efecto e intervalos
+
+El valor de $X^2$ no es un [tamaño del efecto](/conceptos/tamano-efecto/): crece proporcionalmente a $N$. Con la misma asociación, 10 veces más datos dan una χ² 10 veces mayor.
+
+### φ y V de Cramér
+
+En 2 × 2, el coeficiente **φ** es la correlación de Pearson entre las dos variables codificadas como 0/1:
+
+$$
+\varphi = \sqrt{\frac{X^2}{N}} \quad (\text{con signo}: \ \varphi = \frac{ad - bc}{\sqrt{(a+b)(c+d)(a+c)(b+d)}}).
+$$
+
+En tablas mayores, la **V de Cramér** (1946) normaliza por el máximo posible:
+
+$$
+V = \sqrt{\frac{X^2}{N\,(\min(r, c) - 1)}}, \qquad 0 \le V \le 1.
+$$
+
+$V = 0$ indica independencia en la muestra y $V = 1$, asociación perfecta. En 2 × 2, $V = \lvert\varphi\rvert$. La V muestral está sesgada al alza, sobre todo con $N$ pequeño y tablas grandes; Bergsma (2013) propuso una versión corregida por sesgo que conviene usar en esos casos.
+
+La **w de Cohen** es $w = \sqrt{\sum (p_{1ij} - p_{0ij})^2/p_{0ij}}$, con proporciones en lugar de recuentos; su estimación muestral es $\sqrt{X^2/N}$. Cohen (1988) propuso 0.1, 0.3 y 0.5 como valores pequeño, mediano y grande. Para V, los mismos cortes solo valen con $\min(r,c) = 2$; con más categorías, la equivalencia es $V = w/\sqrt{\min(r,c) - 1}$. Como todas las etiquetas genéricas, estas son un último recurso cuando no existe un referente del propio campo.
+
+### Medidas para tablas 2 × 2
+
+Si la tabla 2 × 2 tiene grupos en filas (expuestos arriba) y desenlace en columnas (evento a la izquierda), con celdas $a, b, c, d$, se definen:
+
+- **Diferencia de riesgos (DR):** $\hat p_1 - \hat p_2 = a/(a+b) - c/(c+d)$. Es la escala absoluta, la que importa para decidir.
+- **Número necesario a tratar (NNT):** $1/\lvert \text{DR}\rvert$, número de personas que hay que tratar para obtener un evento adicional (Laupacis, Sackett y Roberts, 1988). Su IC se obtiene invirtiendo los límites del IC de la DR; si este incluye el 0, el IC del NNT es discontinuo e incluye el infinito (Altman, 1998).
+- **Riesgo relativo (RR):** $\hat p_1/\hat p_2$, con IC calculado en escala logarítmica: $\operatorname{ET}(\ln \text{RR}) = \sqrt{1/a - 1/(a+b) + 1/c - 1/(c+d)}$.
+- **Odds ratio (OR):** $ad/(bc)$, con $\operatorname{ET}(\ln \text{OR}) = \sqrt{1/a + 1/b + 1/c + 1/d}$ (método de Woolf). Es la única de las tres que se puede estimar en estudios de casos y controles y la que estima la regresión logística.
+
+La OR exagera el RR cuando el desenlace es frecuente; con desenlaces raros (por debajo del 10 % aproximadamente), ambos casi coinciden. Para el IC de la diferencia de proporciones, el método de Newcombe es preferible al de Wald (véase [z de dos proporciones](/tests/z-proporciones/)).
+
+## Potencia y tamaño muestral
+
+Bajo una alternativa concreta, $X^2$ sigue aproximadamente una χ² **no central** con $\nu$ gl y parámetro de no centralidad $\lambda = N w^2$. La [potencia](/conceptos/potencia/) es
+
+$$
+1 - \beta = P\big(\chi^2_{\nu}(\lambda) > \chi^2_{\nu,\,1-\alpha}\big).
+$$
+
+Ejemplo: para detectar $w = 0.3$ con $\nu = 2$, $\alpha = 0.05$ y potencia 0.80, el valor crítico es $\chi^2_{2,\,0.95} = 5.99$ y hace falta $\lambda \approx 9.63$, es decir, $N = 9.63/0.09 \approx 107.05$, que se redondea a **108**. Con $N = 150$ y $w = 0.3$ la potencia sería 0.92.
+
+El paso difícil es traducir la hipótesis científica a $w$. Lo más honesto es escribir la tabla de proporciones que se espera bajo $H_1$ y calcular $w$ a partir de ella. Para dos proporciones conviene planificar con la fórmula específica de [z de dos proporciones](/tests/z-proporciones/), que permite fijar la diferencia en la escala natural. Software: `pwr.chisq.test()` del paquete `pwr` en R, `GofChisquarePower` en statsmodels y G*Power.
+
+## Ejemplo resuelto
+
+Un programa de trasplante hepático revisa 150 trasplantes (datos ilustrativos), 50 consecutivos de cada tipo de injerto: donante en muerte encefálica, donante en asistolia con perfusión normotérmica regional (PNR) y donante en asistolia sin PNR. La pregunta es si la proporción de disfunción precoz del injerto (EAD) depende del tipo de injerto. Es un diseño producto-multinomial, con los totales por columna fijados.
+
+<div className="tabla-desplazable">
+
+| | Muerte encefálica | Asistolia con PNR | Asistolia sin PNR | Total |
+|---|---|---|---|---|
+| EAD | 11 | 14 | 25 | 50 |
+| Sin EAD | 39 | 36 | 25 | 100 |
+| Total | 50 | 50 | 50 | 150 |
+
+</div>
+
+**Paso 1. Frecuencias esperadas.** Con $E_{ij} = R_i C_j / N$: para "EAD", $50 \times 50 / 150 = 16.667$ en cada columna; para "Sin EAD", $100 \times 50/150 = 33.333$. Todas las esperadas son ≥ 5, así que la regla de Cochran se cumple holgadamente.
+
+**Paso 2. Contribuciones de cada celda.**
+
+<div className="tabla-desplazable">
+
+| Celda | $O$ | $E$ | $O - E$ | $(O-E)^2/E$ | Residuo de Pearson | Residuo ajustado |
+|---|---|---|---|---|---|---|
+| EAD, muerte encefálica | 11 | 16.667 | −5.667 | 1.927 | −1.388 | −2.082 |
+| EAD, asistolia con PNR | 14 | 16.667 | −2.667 | 0.427 | −0.653 | −0.980 |
+| EAD, asistolia sin PNR | 25 | 16.667 | 8.333 | 4.167 | 2.041 | 3.062 |
+| Sin EAD, muerte encefálica | 39 | 33.333 | 5.667 | 0.963 | 0.981 | 2.082 |
+| Sin EAD, asistolia con PNR | 36 | 33.333 | 2.667 | 0.213 | 0.462 | 0.980 |
+| Sin EAD, asistolia sin PNR | 25 | 33.333 | −8.333 | 2.083 | −1.443 | −3.062 |
+
+</div>
+
+**Paso 3. Estadístico.** $X^2 = 1.927 + 0.427 + 4.167 + 0.963 + 0.213 + 2.083 = 9.780$.
+
+**Paso 4. Grados de libertad y valor p.** $\nu = (2-1)(3-1) = 2$. Con 2 gl, la función de supervivencia de la χ² tiene forma cerrada, $P(\chi^2_2 \ge x) = e^{-x/2}$, así que $p = e^{-4.890} = 0.0075$. El valor crítico al 5 % es 5.99; el observado lo supera.
+
+**Paso 5. Tamaño del efecto.** $V = \sqrt{9.780/(150 \times 1)} = 0.255$ (corregida por sesgo según Bergsma: 0.228).
+
+**Paso 6. Localizar la asociación.** Los residuos ajustados de Haberman son
+
+$$
+d_{ij} = \frac{O_{ij} - E_{ij}}{\sqrt{E_{ij}\,(1 - R_i/N)\,(1 - C_j/N)}},
+$$
+
+que bajo $H_0$ son aproximadamente $N(0,1)$. Para la celda "EAD, asistolia sin PNR": $8.333/\sqrt{16.667 \times 0.667 \times 0.667} = 8.333/\sqrt{7.407} = 3.06$. La asistolia sin PNR tiene más EAD de la esperada; la muerte encefálica, algo menos ($d = -2.08$), y la asistolia con PNR queda cerca de lo esperado. Con 6 celdas y corrección de Bonferroni, el umbral bilateral es $z_{1 - 0.05/12} = 2.64$: solo las dos celdas de la asistolia sin PNR ($\lvert d\rvert = 3.06$) lo superan.
+
+<Nota tipo="cuidado">
+Los residuos de Pearson ($(O-E)/\sqrt E$) tienen varianza menor que 1 bajo $H_0$, así que compararlos con 1.96 es conservador. Los residuos ajustados (también llamados estandarizados) corrigen esa varianza y son los que deben compararse con la normal.
+</Nota>
+
+**Paso 7. Una comparación 2 × 2 para cuantificar.** Si interesa especialmente la asistolia sin PNR frente a la muerte encefálica (comparación que debería estar planificada o corregirse por multiplicidad), la tabla 2 × 2 es 25/50 frente a 11/50. Su $X^2$ es 8.507 (1 gl, $p = 0.0035$); con la corrección de Yates bajaría a 7.335 ($p = 0.0068$) y con la versión $N-1$ sería 8.422 ($p = 0.0037$). Las medidas del efecto son:
+
+- DR $= 0.50 - 0.22 = 0.28$, IC 95 % de Newcombe [0.092, 0.442];
+- $1/\text{DR} = 3.6$: con la lógica del NNT (aquí sería un número necesario para dañar), por cada 3 o 4 injertos de asistolia sin PNR en lugar de muerte encefálica aparecería, en promedio, una EAD más, si la diferencia fuera causal;
+- RR $= 0.50/0.22 = 2.27$, IC 95 % [1.26, 4.10];
+- OR $= (25 \times 39)/(25 \times 11) = 3.55$, IC 95 % (Woolf) [1.49, 8.45];
+- $\varphi = \sqrt{8.507/100} = 0.292$.
+
+**Interpretación.** La proporción de EAD depende del tipo de injerto ($\chi^2(2) = 9.78$, $p = 0.008$, $V = 0.26$): 22 % con donante en muerte encefálica, 28 % en asistolia con PNR y 50 % en asistolia sin PNR. La diferencia se concentra en la asistolia sin PNR, cuya proporción de EAD es 28 puntos mayor que la de la muerte encefálica. Al ser datos observacionales, la comparación no separa el efecto del tipo de injerto del de otras diferencias entre donantes y receptores.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# Requisitos: pip install numpy scipy statsmodels
+import numpy as np
+from scipy import stats
+from scipy.stats.contingency import association, odds_ratio, relative_risk
+from statsmodels.stats.contingency_tables import Table, Table2x2
+from statsmodels.stats.proportion import confint_proportions_2indep
+
+# Filas: EAD, sin EAD; columnas: muerte encefálica, asistolia con PNR, asistolia sin PNR
+obs = np.array([[11, 14, 25],
+                [39, 36, 25]])
+
+res = stats.chi2_contingency(obs)          # en r x c no se aplica corrección
+print(res.statistic, res.dof, res.pvalue)  # 9.78  2  0.00752
+print(res.expected_freq)                   # [[16.67 16.67 16.67] [33.33 33.33 33.33]]
+
+# Residuos de Pearson y ajustados (Haberman)
+pearson = (obs - res.expected_freq) / np.sqrt(res.expected_freq)
+print(pearson.round(3))                    # [[-1.388 -0.653 2.041] [0.981 0.462 -1.443]]
+print(Table(obs).standardized_resids.round(3))  # [[-2.082 -0.98 3.062] [2.082 0.98 -3.062]]
+
+# V de Cramér
+print(association(obs, method="cramer"))   # 0.2553
+
+# Comparación 2 x 2: asistolia sin PNR frente a muerte encefálica
+# (filas = tipo de injerto; columnas = EAD, sin EAD)
+t2 = np.array([[25, 25],
+               [11, 39]])
+sin = stats.chi2_contingency(t2, correction=False)
+yates = stats.chi2_contingency(t2, correction=True)
+print(sin.statistic, sin.pvalue)           # 8.507  0.00354
+print(yates.statistic, yates.pvalue)       # 7.335  0.00676
+n = t2.sum()
+x2_n1 = sin.statistic * (n - 1) / n
+print(x2_n1, stats.chi2.sf(x2_n1, 1))      # 8.422  0.00371
+
+print(odds_ratio(t2, kind="sample").statistic)                  # 3.55
+print(Table2x2(t2).oddsratio_confint())                         # (1.49, 8.45)
+rr = relative_risk(25, 50, 11, 50)
+print(rr.relative_risk, rr.confidence_interval())               # 2.27 (1.26, 4.10)
+print(confint_proportions_2indep(25, 50, 11, 50, method="newcomb"))  # (0.092, 0.442)
+
+# Potencia: N para w = 0.3, gl = 2, alfa = 0.05, potencia = 0.80
+from statsmodels.stats.power import GofChisquarePower
+print(GofChisquarePower().solve_power(effect_size=0.3, alpha=0.05,
+                                      power=0.80, n_bins=3))    # 107.05 -> 108
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# Paquetes opcionales: install.packages(c("DescTools", "pwr"))
+obs <- matrix(c(11, 14, 25,
+                39, 36, 25), nrow = 2, byrow = TRUE,
+              dimnames = list(EAD = c("Si", "No"),
+                              Injerto = c("ME", "Asistolia_PNR", "Asistolia_sin_PNR")))
+
+res <- chisq.test(obs)       # en r x c no hay corrección de Yates
+res                          # X-squared = 9.78, df = 2, p-value = 0.007521
+res$expected                 # 16.67 y 33.33 en todas las columnas
+res$residuals                # residuos de Pearson
+res$stdres                   # residuos ajustados: -2.08, -0.98, 3.06 (fila EAD)
+
+# Valor p de Monte Carlo condicionado a los márgenes (útil con esperadas pequeñas)
+chisq.test(obs, simulate.p.value = TRUE, B = 1e5)
+
+library(DescTools)
+CramerV(obs, conf.level = 0.95)   # 0.255 con IC
+
+# Asistolia sin PNR frente a muerte encefálica
+t2 <- matrix(c(25, 25,
+               11, 39), nrow = 2, byrow = TRUE)
+chisq.test(t2, correct = FALSE)   # X-squared = 8.5069, p = 0.003538
+chisq.test(t2)                    # Yates por defecto: 7.3351, p = 0.006762
+OddsRatio(t2, conf.level = 0.95)  # 3.55 [1.49, 8.45]
+BinomDiffCI(25, 50, 11, 50, method = "score")  # Newcombe: 0.28 [0.092, 0.442]
+
+library(pwr)
+pwr.chisq.test(w = 0.3, df = 2, sig.level = 0.05, power = 0.80)  # N = 107.05
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> La proporción de disfunción precoz del injerto difirió según el tipo de injerto, $\chi^2(2, N = 150) = 9.78$, $p = .008$, $V = 0.26$. Presentó EAD el 22 % de los injertos de donante en muerte encefálica, el 28 % de los de asistolia con PNR y el 50 % de los de asistolia sin PNR. Los residuos ajustados indicaron más EAD de la esperada en la asistolia sin PNR ($d = 3.06$; umbral de Bonferroni 2.64). La diferencia de riesgos entre asistolia sin PNR y muerte encefálica fue de 0.28 (IC 95 % de Newcombe [0.09, 0.44]; RR = 2.27, IC 95 % [1.26, 4.10]).
+
+No omitas: la tabla de recuentos (no solo porcentajes), los gl y $N$, si se usó corrección de continuidad, la comprobación de las frecuencias esperadas y una medida del efecto con su IC. En 2 × 2, informa de la diferencia de riesgos o del RR además de la OR, porque la OR se malinterpreta con facilidad como un RR. Véase [Cómo reportar](/conceptos/como-reportar/).
+
+## Errores frecuentes
+
+1. **Aplicarlo a datos pareados o repetidos.** Por ejemplo, comparar la proporción de sintomáticos antes y después de un tratamiento en los mismos pacientes con una tabla 2 × 2 de "momento × síntoma". La tabla correcta cruza la respuesta antes con la respuesta después y se analiza con [McNemar](/tests/mcnemar/).
+2. **Contar unidades que no son independientes.** Contar dientes, lesiones o visitas como si fueran pacientes, o ignorar el agrupamiento por centro.
+3. **Mirar las frecuencias observadas en lugar de las esperadas** para decidir si el test es válido, o creer que una celda con 0 lo invalida.
+4. **Usar la corrección de Yates sin saberlo.** Es la opción por defecto en R y SciPy para 2 × 2, y lo que se informa a veces no coincide con lo que se cree haber calculado.
+5. **Interpretar χ² o el valor p como fuerza de la asociación.** Con $N$ grande, asociaciones triviales dan valores p minúsculos.
+6. **Hacer post hoc sin corrección.** Recorrer todas las celdas o todos los pares de columnas sin controlar la multiplicidad. Véase [Comparaciones múltiples](/conceptos/comparaciones-multiples/).
+7. **Ignorar el orden de las categorías.** Con dosis, edades por tramos o escalas Likert, la χ² ómnibus desperdicia potencia; un test de tendencia es más adecuado si la hipótesis es monótona.
+8. **Concluir causalidad o ausencia de confusión.** La asociación marginal puede cambiar al estratificar (paradoja de Simpson).
+9. **Presentar la OR como si fuera un riesgo relativo** con desenlaces frecuentes, lo que exagera el efecto.
+10. **Dicotomizar o agrupar categorías a posteriori** hasta que la tabla salga significativa.
+
+## Variantes, extensiones y estado del arte
+
+**Familia de divergencias de potencia.** Cressie y Read (1984) mostraron que $X^2$ y $G^2$ son miembros de una familia $2\sum O[(O/E)^\lambda - 1]/[\lambda(\lambda+1)]$, con $\lambda = 1$ para Pearson y $\lambda \to 0$ para $G^2$. Recomendaron $\lambda = 2/3$ como compromiso con buena aproximación χ² en muestras pequeñas. Está disponible en `scipy.stats.power_divergence(lambda_="cressie-read")` y en `chi2_contingency(..., lambda_=...)`.
+
+**Tests exactos y de Monte Carlo.** El test exacto condicional de Fisher (2 × 2) y su extensión r × c de Freeman y Halton (1951) calculan el valor p con la distribución hipergeométrica multivariante. El algoritmo de red de Mehta y Patel (1983) los hizo viables en tablas grandes. Cuando el cálculo exacto es demasiado costoso, se simulan tablas con los mismos márgenes (`simulate.p.value = TRUE`).
+
+**Tests incondicionales.** En 2 × 2, los tests de [Barnard y Boschloo](/tests/barnard/) son más potentes que Fisher sin perder el control exacto del error de tipo I.
+
+**Encuestas complejas.** La corrección de Rao-Scott (1981, 1984) ajusta $X^2$ por el efecto de diseño de muestras estratificadas y por conglomerados.
+
+**Modelos.** El test de independencia es el contraste de razón de verosimilitudes (o score) entre el modelo log-lineal de independencia y el saturado. La [regresión logística](/tests/regresion-logistica/) y los modelos log-lineales permiten ajustar por covariables, contrastar interacciones y modelar variables ordinales.
+
+**Enfoque bayesiano.** Gunel y Dickey (1974) derivaron factores de Bayes para tablas de contingencia bajo los distintos esquemas de muestreo; están implementados en JASP y en el paquete `BayesFactor` de R (`contingencyTableBF`). Véase [Factor de Bayes](/tests/factor-bayes/).
+
+**Permutación.** Con el paquete `coin` de R (`chisq_test(..., distribution = approximate())`) se obtiene un valor p de permutación condicionado en los márgenes, que permite además puntuaciones para variables ordinales.
+
+## Uso en la literatura
+
+La χ² de Pearson es probablemente el contraste más citado para datos categóricos. Es omnipresente en las tablas de características basales de los estudios observacionales y en análisis secundarios de ensayos. En revisiones de la estadística empleada en revistas médicas, los tests para tablas de contingencia figuran sistemáticamente entre los procedimientos más usados, junto con la t de Student.
+
+Las guías de presentación de resultados (SAMPL, de Lang y Altman, 2013) piden que se informe del test exacto usado, de si se aplicó corrección de continuidad y de los recuentos en que se basa cada porcentaje. CONSORT desaconseja los contrastes de significación para comparar características basales en ensayos aleatorizados, porque cualquier diferencia es por definición fruto del azar; aun así, siguen apareciendo con frecuencia.
+
+La tendencia reciente es triple: abandonar la corrección de Yates como opción por defecto (Campbell, 2007; Lydersen et al., 2009; Fagerland, Lydersen y Laake, 2017), sustituir el test ómnibus por medidas del efecto con IC y, cuando hay confusión, pasar directamente a modelos de regresión. En ecología y genética de poblaciones es habitual preferir el [test G](/tests/g-test/), por su aditividad.
+
+## Referencias
+
+- Agresti, A. (2013). *Categorical data analysis* (3.ª ed.). Wiley.
+- Altman, D. G. (1998). Confidence intervals for the number needed to treat. *BMJ*, 317(7168), 1309–1312.
+- Bergsma, W. (2013). A bias-correction for Cramér's V and Tschuprow's T. *Journal of the Korean Statistical Society*, 42(3), 323–328.
+- Campbell, I. (2007). Chi-squared and Fisher–Irwin tests of two-by-two tables with small sample recommendations. *Statistics in Medicine*, 26(19), 3661–3675.
+- Cochran, W. G. (1952). The χ² test of goodness of fit. *Annals of Mathematical Statistics*, 23(3), 315–345.
+- Cochran, W. G. (1954). Some methods for strengthening the common χ² tests. *Biometrics*, 10(4), 417–451.
+- Cohen, J. (1988). *Statistical power analysis for the behavioral sciences* (2.ª ed.). Lawrence Erlbaum.
+- Cramér, H. (1946). *Mathematical methods of statistics*. Princeton University Press.
+- Cressie, N., y Read, T. R. C. (1984). Multinomial goodness-of-fit tests. *Journal of the Royal Statistical Society: Series B*, 46(3), 440–464.
+- Fagerland, M. W., Lydersen, S., y Laake, P. (2017). *Statistical analysis of contingency tables*. Chapman & Hall/CRC.
+- Fisher, R. A. (1922). On the interpretation of χ² from contingency tables, and the calculation of P. *Journal of the Royal Statistical Society*, 85(1), 87–94.
+- Fisher, R. A. (1924). The conditions under which χ² measures the discrepancy between observation and hypothesis. *Journal of the Royal Statistical Society*, 87(3), 442–450.
+- Freeman, G. H., y Halton, J. H. (1951). Note on an exact treatment of contingency, goodness of fit and other problems of significance. *Biometrika*, 38(1/2), 141–149.
+- Gunel, E., y Dickey, J. (1974). Bayes factors for independence in contingency tables. *Biometrika*, 61(3), 545–557.
+- Haberman, S. J. (1973). The analysis of residuals in cross-classified tables. *Biometrics*, 29(1), 205–220.
+- Haviland, M. G. (1990). Yates's correction for continuity and the analysis of 2 × 2 contingency tables. *Statistics in Medicine*, 9(4), 363–367.
+- Lang, T. A., y Altman, D. G. (2013). Basic statistical reporting for articles published in biomedical journals: The "Statistical Analyses and Methods in the Published Literature" or the SAMPL guidelines. En P. Smart, H. Maisonneuve y A. Polderman (Eds.), *Science editors' handbook*. European Association of Science Editors.
+- Laupacis, A., Sackett, D. L., y Roberts, R. S. (1988). An assessment of clinically useful measures of the consequences of treatment. *New England Journal of Medicine*, 318(26), 1728–1733.
+- Lydersen, S., Fagerland, M. W., y Laake, P. (2009). Recommended tests for association in 2 × 2 tables. *Statistics in Medicine*, 28(7), 1159–1175.
+- Mehta, C. R., y Patel, N. R. (1983). A network algorithm for performing Fisher's exact test in r × c contingency tables. *Journal of the American Statistical Association*, 78(382), 427–434.
+- Pearson, E. S. (1947). The choice of statistical tests illustrated on their application to 2 × 2 tables. *Biometrika*, 34(1/2), 139–167.
+- Pearson, K. (1900). On the criterion that a given system of deviations from the probable in the case of a correlated system of variables is such that it can be reasonably supposed to have arisen from random sampling. *Philosophical Magazine*, Serie 5, 50(302), 157–175.
+- Rao, J. N. K., y Scott, A. J. (1981). The analysis of categorical data from complex sample surveys: Chi-squared tests for goodness of fit and independence in two-way tables. *Journal of the American Statistical Association*, 76(374), 221–230.
+- Rao, J. N. K., y Scott, A. J. (1984). On chi-squared tests for multiway contingency tables with cell proportions estimated from survey data. *Annals of Statistics*, 12(1), 46–60.
+- Yates, F. (1934). Contingency tables involving small numbers and the χ² test. *Supplement to the Journal of the Royal Statistical Society*, 1(2), 217–235.

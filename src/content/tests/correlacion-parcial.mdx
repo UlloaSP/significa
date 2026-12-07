@@ -1,0 +1,461 @@
+---
+titulo: "Correlación parcial y semiparcial"
+corto: "Correlación parcial"
+alias: ["partial correlation", "semipartial correlation", "part correlation", "correlación parte", "r_xy·z"]
+familia: correlacion
+orden: 50
+tipo: paramétrico
+anio: 1897
+autores: "G. Udny Yule (1897; notación de 1907); distribución muestral exacta: Ronald A. Fisher (1924)"
+pregunta: "¿Se asocian linealmente dos variables cuantitativas una vez descontado el efecto lineal de otras variables?"
+resumen: "La correlación parcial mide la asociación lineal entre X e Y después de quitar a ambas la parte que explican linealmente unas covariables Z; la semiparcial quita Z solo de una de ellas. Su contraste es el de la pendiente de X en la regresión múltiple, con n − 2 − k gl. Responde a una pregunta estadística (asociación residual), no causal: el resultado depende de qué se controla y de si las covariables están bien medidas."
+respuesta: "Cuantitativa continua (Y)"
+escala: [continua]
+predictor: "Cuantitativa continua (X) y k covariables de control (cuantitativas o indicadores)"
+diseno: "Una muestra de unidades independientes con todas las variables medidas en cada unidad"
+uso: 3
+usoNota: "Frecuente en psicología, epidemiología y neurociencia (conectividad funcional); su forma matricial es la base de los modelos gráficos gaussianos y de las redes psicológicas, muy usadas desde mediados de la década de 2010."
+requisitos:
+  - texto: "Relaciones lineales de X y de Y con cada covariable, y entre X e Y una vez controladas"
+    critico: true
+    comprobar: "Diagramas de dispersión de X e Y frente a cada covariable y de los residuos de X frente a los de Y; gráficos de residuos parciales en la regresión."
+    siFalla: "Modela la no linealidad de la covariable (splines, polinomios) antes de residualizar, o usa la correlación parcial de Spearman si las relaciones son monótonas."
+  - texto: "Las covariables son variables de confusión pertinentes, no colisionadores ni mediadores"
+    critico: true
+    comprobar: "Con un diagrama causal (DAG) construido con conocimiento del dominio antes de mirar los datos."
+    siFalla: "Controlar por un colisionador crea asociaciones espurias; controlar por un mediador elimina parte del efecto que se quería estudiar. Revisa el conjunto de ajuste."
+  - texto: "Covariables medidas con alta fiabilidad"
+    critico: true
+    comprobar: "Fiabilidad conocida del instrumento (α, ω, test-retest); desconfía de covariables ruidosas o de constructos medidos con un solo ítem."
+    siFalla: "El control es incompleto y queda confusión residual. Usa modelos de ecuaciones estructurales con variables latentes o correcciones por error de medida."
+  - texto: "Observaciones independientes"
+    critico: true
+    comprobar: "Por diseño: sin agrupamiento ni medidas repetidas."
+    siFalla: "Modelos mixtos o correlaciones dentro de sujeto (correlación de medidas repetidas)."
+  - texto: "Normalidad multivariante (al menos, residuos normales y homocedásticos) para el valor p y el IC"
+    critico: false
+    comprobar: "QQ de los residuos de X e Y tras regresarlos sobre Z; gráfico de residuos frente a ajustados para ver heterocedasticidad."
+    siFalla: "Con n moderado la t es robusta a desviaciones leves. Con colas pesadas: test de permutación de los residuos, bootstrap o correlación parcial de rangos."
+  - texto: "Ausencia de atípicos multivariantes influyentes"
+    critico: false
+    comprobar: "Distancia de Cook y residuos estudentizados en la regresión de Y sobre X y Z; dispersión de residuos de X frente a residuos de Y."
+    siFalla: "Verifica si son errores; reporta el análisis con y sin ellos, o usa una versión robusta (correlación parcial a partir de una matriz de covarianzas robusta, como MCD)."
+  - texto: "Tamaño muestral suficiente respecto al número de covariables"
+    critico: false
+    comprobar: "Los gl son n − 2 − k; el IC de Fisher requiere n − 3 − k positivo y razonablemente grande."
+    siFalla: "Reduce el número de covariables o, en problemas de alta dimensión, usa estimadores regularizados de la matriz de precisión."
+efecto: "r parcial (IC por z de Fisher con ET 1/√(n − 3 − k)), r semiparcial, sr² = ΔR² y r² parcial = ΔR²/(1 − R² de Y sobre Z)"
+alternativas: ["pearson", "spearman", "regresion-lineal", "ancova", "modelos-mixtos"]
+graficas: ["MatrizCorrelacion", "Dispersion", "DistribucionNula", "Potencia"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import MatrizCorrelacion from "../../components/graficas/MatrizCorrelacion.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Potencia from "../../components/graficas/Potencia.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const peso = [58, 62, 65, 68, 71, 74, 77, 80, 84, 88, 93, 98];
+export const dosis = [5.0, 6.5, 7.0, 6.0, 6.5, 7.0, 8.0, 8.0, 7.5, 9.0, 9.5, 11.0];
+export const aclcr = [66, 79, 73, 69, 85, 75, 93, 95, 104, 95, 108, 111];
+export const resDosis = [-0.3, 0.71, 0.84, -0.53, -0.4, -0.27, 0.35, -0.02, -1.01, 0, -0.12, 0.76];
+export const resAclcr = [-0.64, 7.79, -1.63, -9.05, 3.52, -9.9, 4.68, 3.26, 7.69, -5.87, 1.43, -1.28];
+
+## Qué pregunta responde
+
+Dos variables pueden correlacionar porque ambas dependen de una tercera. La correlación parcial responde a la pregunta: **si se quita a X y a Y la parte que explican linealmente unas covariables Z, ¿queda asociación lineal entre lo que sobra?** Se escribe $r_{XY\cdot Z}$ («la correlación de X e Y parcializando Z»).
+
+La **correlación semiparcial** (o correlación parte) quita Z solo de una de las dos variables. Responde a otra pregunta: ¿cuánto de la varianza **total** de Y explica la parte de X que no comparte con Z? Es la contribución única de X en una regresión múltiple.
+
+Usos típicos:
+
+- **Psicología y ciencias sociales.** La relación entre ansiedad y rendimiento controlando el nivel previo, o entre dos rasgos controlando la deseabilidad social.
+- **Epidemiología.** Asociaciones entre exposiciones continuas ajustadas por edad, sexo o nivel socioeconómico, como paso exploratorio antes de modelos completos.
+- **Neurociencia.** La conectividad funcional por correlación parcial entre series temporales de regiones cerebrales, que elimina las asociaciones mediadas por otras regiones.
+- **Genómica y psicología de redes.** La matriz completa de correlaciones parciales (cada par controlando todas las demás variables) define un modelo gráfico gaussiano: una red cuyas aristas son dependencias condicionales.
+- **Farmacia clínica.** Con un fármaco pautado por peso, la dosis y el aclaramiento de creatinina de Cockcroft-Gault (que incluye el peso en su fórmula) correlacionan con fuerza; parcializando el peso, la asociación desaparece. Es el ejemplo resuelto de esta página.
+
+## Gráficas habituales
+
+Las gráficas usan los datos del ejemplo resuelto (datos ilustrativos): doce receptores de trasplante hepático en la primera semana, con su peso (kg), la dosis diaria inicial de tacrolimus (mg/día, pautada según el peso) y el aclaramiento de creatinina estimado por Cockcroft-Gault (mL/min), una fórmula que también incluye el peso. La pregunta es si dosis y aclaramiento se asocian más allá de lo que ambos deben al peso.
+
+<MatrizCorrelacion titulo="Correlaciones de orden cero" variables={[{ nombre: "Peso", valores: peso }, { nombre: "Dosis", valores: dosis }, { nombre: "Aclaramiento", valores: aclcr }]} pie="Las tres correlaciones simples entre peso, dosis de tacrolimus y aclaramiento de creatinina superan 0.85. Una matriz así no permite distinguir qué asociaciones son directas y cuáles pasan por otra variable." />
+
+La matriz de orden cero es el punto de partida y lo que debe reportarse junto a las parciales. Lo preocupante es interpretar sus celdas como asociaciones directas.
+
+<Galeria>
+
+<Dispersion titulo="Dosis y aclaramiento sin controlar" x={dosis} y={aclcr} etiquetaX="Dosis inicial de tacrolimus (mg/día)" etiquetaY="Aclaramiento de creatinina (mL/min)" pie="Relación fuerte en bruto: r = 0.88. Los receptores más pesados reciben más dosis y tienen un aclaramiento estimado mayor. Leída sin más, sugeriría que más tacrolimus va con mejor función renal." />
+
+<Dispersion titulo="Residuos tras quitar el peso (gráfico de variable añadida)" x={resDosis} y={resAclcr} etiquetaX="Residuo de la dosis sobre el peso (mg/día)" etiquetaY="Residuo del aclaramiento sobre el peso (mL/min)" pie="La correlación de esta nube es la parcial, 0.09. Qué mirar: si un punto domina la pendiente, si hay curvatura (control lineal insuficiente) o si la dispersión cambia a lo largo del eje." />
+
+</Galeria>
+
+El gráfico de variable añadida es el diagnóstico central. Muestra exactamente lo que la parcial resume y permite ver si uno o dos receptores sostienen la asociación residual.
+
+<DistribucionNula titulo="Distribución t con 9 gl bajo H₀" dist="t" gl={9} observado={0.259} pie="Cómo se distribuiría el estadístico si dosis y aclaramiento no se asociaran una vez descontado el peso. El valor observado, t = 0.26, cae en el centro de la distribución nula; el valor p bilateral es 0.80." />
+
+## Origen e historia
+
+G. Udny Yule, colaborador de Karl Pearson, estudió en 1897 la correlación entre varias variables a la vez y definió los coeficientes de regresión «netos» y las correlaciones que hoy llamamos parciales. Su artículo de 1907 introdujo la notación con subíndices separados por un punto ($r_{12\cdot 3}$, $r_{12\cdot 34}$) que se sigue usando. Yule aplicó estas ideas a datos sociales, como la relación entre pobreza y tipo de asistencia a los pobres controlando otras variables, y fue de los primeros en advertir que una correlación entre totales puede deberse a una tercera variable.
+
+Fisher (1924) cerró la cuestión inferencial con un resultado elegante: en la normal multivariante, la correlación parcial muestral con $k$ variables controladas tiene la misma distribución que una correlación simple calculada con $n - k$ observaciones. Todo lo que se sabe de la [r de Pearson](/tests/pearson/) se traslada restando $k$ al tamaño muestral.
+
+En la segunda mitad del siglo XX, Dempster (1972) mostró que fijar a cero elementos de la inversa de la matriz de covarianzas (las correlaciones parciales nulas) define un modelo de independencia condicional, lo que dio origen a los modelos gráficos gaussianos. Con el lazo gráfico (Friedman, Hastie y Tibshirani, 2008) estos modelos se hicieron estimables con muchas variables, y desde mediados de la década de 2010 la psicología los adoptó como «redes psicológicas» (Epskamp y Fried, 2018).
+
+## Intuición
+
+Imagina que regresas X sobre Z y te quedas con los residuos: la parte de X que Z no predice linealmente. Haces lo mismo con Y. La correlación parcial es la correlación de Pearson entre esos dos residuos. Si X e Y solo estaban asociadas porque ambas siguen a Z, sus residuos no tendrán nada en común.
+
+La semiparcial correlaciona los residuos de X con Y **sin residualizar**. Como Y conserva toda su varianza, la semiparcial es siempre menor o igual en valor absoluto que la parcial: el denominador incluye la varianza de Y que ya explica Z.
+
+Un ejemplo geométrico ayuda. Con variables centradas como vectores en $\mathbb{R}^n$, la correlación es el coseno del ángulo entre ellos. La parcial proyecta X e Y sobre el subespacio ortogonal a Z y mide el coseno del ángulo entre las proyecciones.
+
+## Hipótesis
+
+Con $\rho_{XY\cdot Z}$ la correlación parcial poblacional:
+
+$$
+H_0: \rho_{XY\cdot Z} = 0
+$$
+
+- Bilateral: $H_1: \rho_{XY\cdot Z} \neq 0$.
+- Unilaterales: $H_1: \rho_{XY\cdot Z} > 0$ o $H_1: \rho_{XY\cdot Z} < 0$.
+
+La misma $H_0$ es equivalente a que la pendiente de X en la regresión de Y sobre X y Z valga cero, y a que la semiparcial poblacional valga cero. Por eso las tres preguntas comparten un único contraste.
+
+En la normal multivariante, $\rho_{XY\cdot Z} = 0$ equivale a la **independencia condicional** de X e Y dado Z. Fuera de la normalidad, una parcial nula solo garantiza ausencia de asociación lineal residual.
+
+## Estadístico de contraste
+
+### Fórmula de primer orden
+
+Con una sola covariable Z y las correlaciones simples («de orden cero»):
+
+$$
+r_{XY\cdot Z} = \frac{r_{XY} - r_{XZ}\,r_{YZ}}{\sqrt{\left(1 - r_{XZ}^2\right)\left(1 - r_{YZ}^2\right)}}
+$$
+
+El numerador resta de la correlación observada la parte que «predice» el camino a través de Z; el denominador reescala por la varianza de X y de Y que Z no explica.
+
+La semiparcial que quita Z solo de X es
+
+$$
+r_{Y(X\cdot Z)} = \frac{r_{XY} - r_{XZ}\,r_{YZ}}{\sqrt{1 - r_{XZ}^2}}
+$$
+
+### Fórmula recursiva para varias covariables
+
+Para controlar Z y W se aplica la misma fórmula a las correlaciones de primer orden:
+
+$$
+r_{XY\cdot ZW} = \frac{r_{XY\cdot Z} - r_{XW\cdot Z}\,r_{YW\cdot Z}}{\sqrt{\left(1 - r_{XW\cdot Z}^2\right)\left(1 - r_{YW\cdot Z}^2\right)}}
+$$
+
+y así sucesivamente. El orden en que se añaden las covariables no altera el resultado.
+
+### Por residuos
+
+Si $e_X$ son los residuos de la regresión de X sobre todas las covariables $Z_1, \dots, Z_k$ (con intercepto) y $e_Y$ los de Y, entonces
+
+$$
+r_{XY\cdot Z} = \operatorname{cor}(e_X, e_Y), \qquad r_{Y(X\cdot Z)} = \operatorname{cor}(e_X, Y)
+$$
+
+Este es el método más transparente y el que conviene usar para ver los datos.
+
+### Por la matriz de precisión
+
+Si $\Omega = R^{-1}$ es la inversa de la matriz de correlaciones (o de covarianzas) de todas las variables, la parcial de cada par controlando **todas** las demás es
+
+$$
+r_{ij\cdot \text{resto}} = -\frac{\omega_{ij}}{\sqrt{\omega_{ii}\,\omega_{jj}}}
+$$
+
+Es la forma que usan los modelos gráficos gaussianos: un cero en $\Omega$ es una arista ausente en la red.
+
+### Contraste
+
+Por el resultado de Fisher (1924), con $k$ covariables
+
+$$
+t = r_{XY\cdot Z}\sqrt{\frac{n - 2 - k}{1 - r_{XY\cdot Z}^2}}, \qquad \text{gl} = n - 2 - k
+$$
+
+sigue una t de Student bajo $H_0$ si las variables son normales multivariantes. Este $t$ es **idéntico** al de la pendiente de X en la regresión múltiple de Y sobre X y Z. Los [grados de libertad](/conceptos/grados-libertad/) pierden uno por cada covariable porque cada una consume un parámetro al residualizar.
+
+El IC usa la transformación $z$ de Fisher con
+
+$$
+\text{ET}(z) = \frac{1}{\sqrt{n - 3 - k}}
+$$
+
+### Relaciones con la regresión múltiple
+
+Con $R^2_{Y\cdot Z}$ la proporción de varianza de Y explicada por Z y $R^2_{Y\cdot XZ}$ la explicada por X y Z juntos:
+
+$$
+r_{Y(X\cdot Z)}^2 = R^2_{Y\cdot XZ} - R^2_{Y\cdot Z} = \Delta R^2, \qquad r_{XY\cdot Z}^2 = \frac{\Delta R^2}{1 - R^2_{Y\cdot Z}}
+$$
+
+La semiparcial al cuadrado es el incremento de $R^2$ al añadir X; la parcial al cuadrado es ese incremento relativo a la varianza que quedaba por explicar. La pendiente estandarizada $\beta$ de X es una tercera medida distinta, que no está acotada en $[-1, 1]$ cuando hay colinealidad.
+
+<Nota tipo="cuidado">
+Algunas funciones calculan el valor p de la semiparcial aplicando a $r_{Y(X\cdot Z)}$ la fórmula de la t de la parcial. Ese valor p no coincide con el de la pendiente y es conservador. Como $H_0$ es la misma para las tres medidas, el contraste correcto es el $t$ de la pendiente (o, lo que es igual, el de la parcial).
+</Nota>
+
+## Requisitos y supuestos en detalle
+
+**Linealidad.** La correlación parcial quita solo la parte **lineal** de la covariable. Si el aclaramiento crece con el peso de forma curva y la dosis de forma lineal, los residuos conservarán una dependencia común con el peso y la parcial será distinta de cero aunque no haya relación directa. Es la causa más frecuente de «control incompleto».
+
+**Papel causal de las covariables.** La correlación parcial es una operación estadística; si su resultado tiene sentido depende de qué es Z. Si Z es una causa común de X e Y (un confusor), parcializarla ayuda a aislar la asociación que no pasa por Z. Si Z es un **mediador** (X → Z → Y), parcializarla elimina la vía indirecta. Si Z es un **colisionador** (X → Z ← Y), parcializarla **crea** una asociación entre X e Y que no existía: el sesgo de selección endógena (Elwert y Winship, 2014). Ningún análisis de los datos sin supuestos externos distingue entre estos casos; se decide con un diagrama causal.
+
+**Fiabilidad de las covariables.** Controlar por una medida ruidosa de Z equivale a controlar solo por la parte de Z que la medida captura. El resto de la confusión permanece en los residuos. Westfall y Yarkoni (2016) mostraron por simulación que con fiabilidades habituales en psicología y muestras grandes, la tasa de falsos positivos al afirmar que «X predice Y por encima de Z» puede ser muy alta.
+
+**Normalidad multivariante.** Es lo que hace exacta la distribución t y válido el IC de Fisher. Con distribuciones de colas pesadas el valor p de la parcial es menos fiable, igual que en la r de Pearson.
+
+**Independencia y tamaño muestral.** Como en toda correlación. Con muchas covariables respecto a $n$, los gl se agotan y la estimación es inestable; con más variables que observaciones, la matriz de covarianzas no es invertible y hacen falta métodos regularizados.
+
+## Cómo comprobar los supuestos
+
+- **Matriz de dispersión** de todas las variables: busca curvaturas, atípicos y variables con poca variabilidad.
+- **Dispersión de residuos de X frente a residuos de Y** (gráfico de variable añadida): es la representación exacta de lo que mide la parcial. Debe verse una nube sin curvatura ni puntos que dominen la pendiente.
+- **Residuos de cada variable frente a la covariable**: si se ve una curva, la covariable no está bien controlada con un término lineal.
+- **QQ de los residuos** y gráfico de residuos frente a ajustados en la regresión múltiple.
+- **Diagnósticos de influencia** (distancia de Cook) en la regresión de Y sobre X y Z.
+
+Los tests formales de normalidad multivariante (Mardia, Henze-Zirkler) existen, pero con muestras pequeñas tienen poca potencia y con grandes detectan desviaciones irrelevantes; los gráficos dicen más (ver [supuestos](/conceptos/supuestos/)).
+
+## Robustez y qué hacer si fallan
+
+- **No linealidad monótona o atípicos**: correlación parcial de **Spearman**, que aplica la fórmula a las correlaciones de rangos. Es una aproximación razonable, aunque su distribución exacta no es la de la parcial de Pearson.
+- **No linealidad conocida en la covariable**: incluir la covariable con splines o polinomios en las regresiones auxiliares y correlacionar los residuos.
+- **Colas pesadas**: test de permutación permutando los residuos de X respecto a los de Y (enfoque de Freedman y Lane para la regresión), o IC bootstrap del estadístico.
+- **Atípicos multivariantes**: estimar la matriz de covarianzas con un estimador robusto (MCD) y calcular la parcial a partir de ella.
+- **Error de medida en las covariables**: modelos de ecuaciones estructurales con variables latentes, que estiman la relación entre constructos corrigiendo la falta de fiabilidad.
+- **Dependencias no lineales generales**: la correlación de distancias parcial y los tests de independencia condicional basados en núcleos (ver [dependencia no lineal](/tests/correlacion-distancia/)).
+
+## Tamaño del efecto e intervalos
+
+Hay tres magnitudes y conviene decir cuál se reporta:
+
+- **r parcial**: asociación entre las partes de X e Y no explicadas por Z. Útil cuando ambas variables se tratan simétricamente.
+- **r semiparcial** y su cuadrado $\Delta R^2$: proporción de la varianza total de Y que explica X de forma única. Útil en regresión jerárquica.
+- **r² parcial**: proporción de la varianza residual de Y (la que Z no explica) que explica X.
+
+El IC de la parcial se obtiene con la $z$ de Fisher usando $n - 3 - k$:
+
+$$
+z = \operatorname{artanh}(r_{XY\cdot Z}), \qquad z \pm \frac{z_{1-\alpha/2}}{\sqrt{n - 3 - k}}, \qquad \text{y se vuelve con } \tanh
+$$
+
+Para la semiparcial no hay una transformación tan sencilla; se usa el bootstrap o el IC de $\Delta R^2$.
+
+Los valores de referencia de Cohen (0.10, 0.30, 0.50) se aplican a veces a la parcial, pero una parcial de 0.30 tras controlar covariables que explican casi toda la varianza puede corresponder a una contribución única diminuta en la escala de Y. Reporta siempre la correlación de orden cero junto a la parcial para que el lector vea cuánto cambia (ver [tamaño del efecto](/conceptos/tamano-efecto/)).
+
+## Potencia y tamaño muestral
+
+Por el resultado de Fisher, la [potencia](/conceptos/potencia/) para detectar una parcial $\rho_{XY\cdot Z}$ con $k$ covariables es la de una correlación simple con $n - k$ observaciones. La aproximación es
+
+$$
+n \approx \left(\frac{z_{1-\alpha/2} + z_{1-\beta}}{\operatorname{artanh}(\rho_{XY\cdot Z})}\right)^2 + 3 + k
+$$
+
+Para $\rho_{XY\cdot Z} = 0.30$, $\alpha = 0.05$, potencia 0.80 y tres covariables: $84.9 + 3 \approx 88$ observaciones. El cálculo exacto equivale al del contraste del incremento de $R^2$ en regresión múltiple con $f^2 = \rho_{XY\cdot Z}^2/(1 - \rho_{XY\cdot Z}^2)$ y un grado de libertad en el numerador, disponible en G\*Power y en `pwr::pwr.f2.test` de R.
+
+La dificultad práctica no es el cálculo sino el valor esperado: las parciales publicadas suelen ser menores que las correlaciones de orden cero de las que parten, y es fácil sobreestimarlas a partir de estudios previos que no controlaban lo mismo.
+
+<Potencia titulo="Potencia para una correlación (n total, sumar k para la parcial)" tipo="r" efectos={[0.1, 0.3, 0.5]} pie="Curvas de la aproximación de Fisher con α = 0.05 bilateral. Para una correlación parcial con k covariables, el n necesario es el de la curva más k." />
+
+## Ejemplo resuelto
+
+Doce receptores de trasplante hepático en la primera semana tras la intervención: peso (kg), dosis diaria inicial de tacrolimus (mg/día, pautada según el peso) y aclaramiento de creatinina estimado por Cockcroft-Gault (mL/min), cuya fórmula multiplica por el peso. Datos ilustrativos.
+
+<div className="tabla-desplazable">
+
+| Receptor | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Peso (kg) | 58 | 62 | 65 | 68 | 71 | 74 | 77 | 80 | 84 | 88 | 93 | 98 |
+| Dosis (mg/día) | 5.0 | 6.5 | 7.0 | 6.0 | 6.5 | 7.0 | 8.0 | 8.0 | 7.5 | 9.0 | 9.5 | 11.0 |
+| Aclaramiento (mL/min) | 66 | 79 | 73 | 69 | 85 | 75 | 93 | 95 | 104 | 95 | 108 | 111 |
+
+</div>
+
+**Paso 1. Correlaciones de orden cero.** Con X = dosis, Y = aclaramiento y Z = peso:
+
+$$
+r_{XY} = 0.878633, \qquad r_{XZ} = 0.938737, \qquad r_{YZ} = 0.923903
+$$
+
+La correlación simple entre dosis y aclaramiento es muy alta: $t = 5.82$ con 10 gl, $p = 0.00017$.
+
+**Paso 2. Numerador.** $0.878633 - 0.938737 \times 0.923903 = 0.878633 - 0.867302 = 0.011331$.
+
+**Paso 3. Denominador.** $1 - 0.938737^2 = 0.118773$; $1 - 0.923903^2 = 0.146403$; $\sqrt{0.118773 \times 0.146403} = \sqrt{0.0173887} = 0.131866$.
+
+**Paso 4. Parcial.**
+
+$$
+r_{XY\cdot Z} = \frac{0.011331}{0.131866} = 0.0859
+$$
+
+<Nota tipo="cuidado">
+Con correlaciones de orden cero tan altas, el numerador es una diferencia pequeña entre dos números grandes. Si redondeas las correlaciones a dos decimales (0.88, 0.94 y 0.92) antes de operar, sale 0.114 en vez de 0.086, un error del 32 %. Calcula con todos los decimales o usa los residuos.
+</Nota>
+
+**Paso 5. Contraste.** Con $k = 1$, $\text{gl} = 12 - 2 - 1 = 9$:
+
+$$
+t = 0.0859\sqrt{\frac{9}{1 - 0.00738}} = 0.0859 \times 3.0111 = 0.259, \qquad p = 0.802
+$$
+
+**Paso 6. Comprobación por residuos.** Regresando sobre el peso: dosis $= -1.863 + 0.123\,\text{peso}$ y aclaramiento $= 0.476 + 1.141\,\text{peso}$. La correlación entre los dos vectores de residuos es 0.0859. En la regresión múltiple del aclaramiento sobre la dosis y el peso, la pendiente de la dosis es 0.896 mL/min por mg/día, con $t = 0.259$ y $p = 0.802$: el mismo contraste.
+
+**Paso 7. IC 95 %.** $z = \operatorname{artanh}(0.0859) = 0.0861$; $\text{ET} = 1/\sqrt{12 - 3 - 1} = 1/\sqrt 8 = 0.3536$; $0.0861 \pm 1.96 \times 0.3536 = [-0.607;\ 0.779]$, que en la escala de $r$ es $[-0.54;\ 0.65]$.
+
+**Paso 8. Semiparcial.** Quitando el peso solo de la dosis: $0.011331/\sqrt{0.118773} = 0.011331/0.344634 = 0.0329$. Su cuadrado, 0.00108, es exactamente el incremento de $R^2$ al añadir la dosis a un modelo que ya contiene el peso ($R^2$ pasa de 0.85360 a 0.85468). La r² parcial es $0.00108/(1 - 0.85360) = 0.0074 = 0.0859^2$.
+
+**Interpretación.** La fuerte correlación entre la dosis de tacrolimus y el aclaramiento de creatinina ($r = 0.88$) se explica casi por completo por el peso: parcializándolo, $r_{XY\cdot Z} = 0.09$, IC 95 % $[-0.54;\ 0.65]$, $p = 0.80$. El intervalo es muy ancho con 12 receptores: los datos son compatibles con una ausencia de asociación residual, pero no la demuestran. Que el peso sea aquí una causa común de ambas variables (de la dosis por la pauta y del aclaramiento por la fórmula) es un conocimiento externo al análisis, no una conclusión de él.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# pip install numpy pandas scipy statsmodels pingouin
+import numpy as np
+import pandas as pd
+import pingouin as pg
+import statsmodels.formula.api as smf
+from scipy import stats
+
+# Peso (kg), dosis inicial de tacrolimus (mg/día) y aclaramiento de creatinina
+# por Cockcroft-Gault (mL/min) de 12 receptores
+df = pd.DataFrame({
+    "peso":  [58, 62, 65, 68, 71, 74, 77, 80, 84, 88, 93, 98],
+    "dosis": [5.0, 6.5, 7.0, 6.0, 6.5, 7.0, 8.0, 8.0, 7.5, 9.0, 9.5, 11.0],
+    "aclcr": [66, 79, 73, 69, 85, 75, 93, 95, 104, 95, 108, 111],
+})
+
+# Correlación parcial (gl = n - 2 - k)
+print(pg.partial_corr(data=df, x="dosis", y="aclcr", covar="peso"))
+#          n         r           CI95     p_val
+# pearson 12  0.085929  [-0.54, 0.65]  0.801653
+
+# Matriz de parciales (cada par controlando el resto)
+print(pg.pcorr(df).round(4))      # dosis-aclcr: 0.0859
+
+# Por residuos
+ex = smf.ols("dosis ~ peso", df).fit().resid
+ey = smf.ols("aclcr ~ peso", df).fit().resid
+print(np.corrcoef(ex, ey)[0, 1])  # 0.0859
+
+# Mismo contraste que la pendiente en la regresión múltiple
+m = smf.ols("aclcr ~ dosis + peso", df).fit()
+print(m.tvalues["dosis"], m.pvalues["dosis"])   # 0.2587  0.8017
+
+# Semiparcial (peso quitado solo de la dosis) y su relación con R²
+print(pg.partial_corr(data=df, x="dosis", y="aclcr", x_covar="peso")["r"])  # 0.0329
+m0 = smf.ols("aclcr ~ peso", df).fit()
+print(m.rsquared - m0.rsquared)   # 0.001081 = 0.0329**2
+# Ojo: el p_val que pingouin da para la semiparcial (0.924) no es el de la pendiente;
+# el contraste correcto de H0 es t = 0.2587, p = 0.8017.
+
+# Parcial de Spearman (sobre rangos)
+print(pg.partial_corr(data=df, x="dosis", y="aclcr", covar="peso", method="spearman"))
+# r = 0.2603
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages("ppcor")
+library(ppcor)
+peso  <- c(58, 62, 65, 68, 71, 74, 77, 80, 84, 88, 93, 98)
+dosis <- c(5.0, 6.5, 7.0, 6.0, 6.5, 7.0, 8.0, 8.0, 7.5, 9.0, 9.5, 11.0)
+aclcr <- c(66, 79, 73, 69, 85, 75, 93, 95, 104, 95, 108, 111)
+
+cor.test(dosis, aclcr)            # r = 0.879, t = 5.819, df = 10
+
+# Correlación parcial
+pcor.test(dosis, aclcr, peso)
+#   estimate   p.value statistic  n gp  Method
+# 0.08592899 0.8016532 0.2587440 12  1 pearson
+
+# Semiparcial (peso quitado del primer argumento)
+spcor.test(dosis, aclcr, peso)$estimate      # 0.03288
+
+# Matriz completa de parciales
+pcor(data.frame(peso, dosis, aclcr))$estimate
+
+# Por residuos y por regresión múltiple
+cor(resid(lm(dosis ~ peso)), resid(lm(aclcr ~ peso)))   # 0.0859
+summary(lm(aclcr ~ dosis + peso))    # dosis: t = 0.259, p = 0.802
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> La dosis inicial de tacrolimus y el aclaramiento de creatinina estimado por Cockcroft-Gault correlacionaron fuertemente, $r(10) = .88$, $p < .001$. Controlando el peso, la correlación parcial fue $r(9) = .09$, IC 95 % $[-.54, .65]$, $p = .802$; la contribución única de la dosis a la varianza del aclaramiento fue $sr^2 = .001$.
+
+No omitas: qué variables se controlaron y por qué (el argumento causal), la correlación de orden cero junto a la parcial, los gl ($n - 2 - k$) y si reportas la parcial o la semiparcial.
+
+## Errores frecuentes
+
+- **Leer la parcial como «efecto directo».** La parcial es una asociación condicional. Interpretarla causalmente exige que el conjunto de covariables bloquee todas las vías de confusión y no abra ninguna nueva, lo que no se comprueba con los datos.
+- **Controlar por un colisionador o un mediador.** Por ejemplo, en una muestra de personas hospitalizadas, o controlando una variable posterior a la exposición. Puede crear asociaciones donde no las hay o borrar las que existen.
+- **Creer que controlar una covariable ruidosa elimina su influencia.** Con fiabilidad imperfecta, la confusión residual persiste y la parcial puede ser «significativa» solo por eso (Westfall y Yarkoni, 2016).
+- **Usar $n - 2$ gl en lugar de $n - 2 - k$.** Inflan la significación, sobre todo con muchas covariables y $n$ pequeño.
+- **Confundir parcial y semiparcial**, o reportar una con el nombre de la otra. La semiparcial es siempre menor en valor absoluto.
+- **Redondear las correlaciones antes de aplicar la fórmula.** Con correlaciones altas, el error de redondeo puede cambiar el signo del resultado.
+- **Suponer que el control lineal basta.** Si la covariable se relaciona de forma curva con X o con Y, quedan restos de su influencia en los residuos.
+- **Interpretar la ausencia de arista en una red estimada con lazo como independencia demostrada.** La regularización pone a cero aristas débiles; un cero estimado no es evidencia de independencia condicional.
+
+## Variantes, extensiones y estado del arte
+
+**Parciales no paramétricas.** La parcial de Spearman aplica la fórmula a correlaciones de rangos; la de Kendall existe pero su distribución muestral es complicada y se usa poco para inferencia. Ninguna equivale en general a un contraste de independencia condicional.
+
+**Correlación parcial y correlación condicional.** La parcial es la correlación entre residuos lineales; la correlación condicional es la correlación de X e Y dentro de cada valor de Z, promediada. Coinciden en la normal multivariante, pero no en general (Baba, Shibata y Sibuya, 2004). Cuando la pregunta es la independencia condicional sin supuestos de linealidad, hay tests específicos: correlación de distancias parcial, tests basados en núcleos y la medida de covarianza generalizada (GCM) de Shah y Peters (2020). Estos autores demostraron además que no existe un test de independencia condicional que sea válido para toda distribución y a la vez tenga potencia: hay que asumir algo sobre cómo Z se relaciona con X e Y.
+
+**Modelos gráficos gaussianos (redes de correlaciones parciales).** La matriz de todas las parciales, obtenida de la matriz de precisión, define una red en la que dos variables están unidas si su parcial es distinta de cero controlando todas las demás. Es hoy uno de los usos más visibles de la correlación parcial:
+
+- **Estimación regularizada.** El lazo gráfico (*graphical lasso*; Friedman et al., 2008) penaliza la matriz de precisión para obtener una red dispersa. En psicología se elige el grado de penalización con el criterio EBIC (paquetes `qgraph` y `bootnet` de R; Epskamp y Fried, 2018). Meinshausen y Bühlmann (2006) propusieron la alternativa de regresiones lazo nodo a nodo.
+- **Contracción.** Schäfer y Strimmer (2005) propusieron estimar la matriz de covarianzas por contracción (*shrinkage*) para que sea invertible y estable con muchas variables, con aplicación en genómica (paquete `GeneNet`).
+- **Precisión y estabilidad.** Epskamp, Borsboom y Fried (2018) propusieron evaluar la precisión de las aristas y la estabilidad de los índices de centralidad con bootstrap (paquete `bootnet`), y desaconsejaron interpretar la centralidad sin esa comprobación.
+- **Críticas.** Williams y Rast (2020) argumentaron que, en las condiciones habituales en psicología ($n$ grande respecto al número de variables), la regularización no aporta ventajas claras y los métodos no regularizados controlan mejor los falsos positivos. Williams y Mulder (2020) implementaron modelos gráficos gaussianos bayesianos en el paquete `BGGM`.
+- **Más allá de lo gaussiano.** Para datos ordinales se usan matrices policóricas; para mezclas de tipos de variables, modelos gráficos mixtos; para series temporales, modelos de vectores autorregresivos con redes contemporáneas y temporales.
+
+**Descubrimiento causal.** Algoritmos como PC (Spirtes, Glymour y Scheines, 2000) usan contrastes de correlación parcial nula como tests de independencia condicional para inferir estructuras causales compatibles con los datos, bajo supuestos fuertes (suficiencia causal, fidelidad).
+
+## Uso en la literatura
+
+La correlación parcial se usa de forma rutinaria en psicología, ciencias de la educación y epidemiología como análisis complementario de matrices de correlación, aunque en los artículos más recientes suele sustituirse por la regresión múltiple, que da la misma información con más flexibilidad. En neurociencia, la conectividad funcional por correlación parcial es una opción estándar frente a la correlación simple. En psicopatología, el enfoque de redes basado en modelos gráficos gaussianos se difundió con rapidez desde 2015 y generó una literatura metodológica propia sobre estabilidad, replicabilidad y elección de estimadores.
+
+Las críticas recurrentes en la literatura metodológica son dos: el uso de la parcial para afirmar efectos «independientes» o «directos» sin argumento causal y la subestimación de la confusión residual por error de medida (Westfall y Yarkoni, 2016).
+
+## Referencias
+
+- Baba, K., Shibata, R. y Sibuya, M. (2004). Partial correlation and conditional correlation as measures of conditional independence. *Australian & New Zealand Journal of Statistics, 46*(4), 657–664.
+- Cohen, J., Cohen, P., West, S. G. y Aiken, L. S. (2003). *Applied multiple regression/correlation analysis for the behavioral sciences* (3.ª ed.). Erlbaum.
+- Dempster, A. P. (1972). Covariance selection. *Biometrics, 28*(1), 157–175.
+- Elwert, F. y Winship, C. (2014). Endogenous selection bias: The problem of conditioning on a collider variable. *Annual Review of Sociology, 40*, 31–53.
+- Epskamp, S., Borsboom, D. y Fried, E. I. (2018). Estimating psychological networks and their accuracy: A tutorial paper. *Behavior Research Methods, 50*(1), 195–212.
+- Epskamp, S. y Fried, E. I. (2018). A tutorial on regularized partial correlation networks. *Psychological Methods, 23*(4), 617–634.
+- Fisher, R. A. (1924). The distribution of the partial correlation coefficient. *Metron, 3*, 329–332.
+- Freedman, D. y Lane, D. (1983). A nonstochastic interpretation of reported significance levels. *Journal of Business & Economic Statistics, 1*(4), 292–298.
+- Friedman, J., Hastie, T. y Tibshirani, R. (2008). Sparse inverse covariance estimation with the graphical lasso. *Biostatistics, 9*(3), 432–441.
+- Kim, S. (2015). ppcor: An R package for a fast calculation to semi-partial correlation coefficients. *Communications for Statistical Applications and Methods, 22*(6), 665–674.
+- Meinshausen, N. y Bühlmann, P. (2006). High-dimensional graphs and variable selection with the Lasso. *The Annals of Statistics, 34*(3), 1436–1462.
+- Schäfer, J. y Strimmer, K. (2005). A shrinkage approach to large-scale covariance matrix estimation and implications for functional genomics. *Statistical Applications in Genetics and Molecular Biology, 4*(1), artículo 32.
+- Shah, R. D. y Peters, J. (2020). The hardness of conditional independence testing and the generalised covariance measure. *The Annals of Statistics, 48*(3), 1514–1538.
+- Spirtes, P., Glymour, C. y Scheines, R. (2000). *Causation, prediction, and search* (2.ª ed.). MIT Press.
+- Westfall, J. y Yarkoni, T. (2016). Statistically controlling for confounding constructs is harder than you think. *PLoS ONE, 11*(3), e0152719.
+- Williams, D. R. y Mulder, J. (2020). BGGM: Bayesian Gaussian graphical models in R. *Journal of Open Source Software, 5*(51), 2111.
+- Williams, D. R. y Rast, P. (2020). Back to the basics: Rethinking partial correlation network methodology. *British Journal of Mathematical and Statistical Psychology, 73*(2), 187–212.
+- Yule, G. U. (1897). On the theory of correlation. *Journal of the Royal Statistical Society, 60*(4), 812–854.
+- Yule, G. U. (1907). On the theory of correlation for any number of variables, treated by a new system of notation. *Proceedings of the Royal Society of London, Series A, 79*, 182–193.

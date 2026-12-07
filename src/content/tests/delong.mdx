@@ -1,0 +1,658 @@
+---
+titulo: "Test de DeLong para comparar áreas bajo curvas ROC correlacionadas"
+corto: "DeLong (comparar AUC)"
+alias: ["DeLong test", "test de DeLong, DeLong y Clarke-Pearson", "comparación de curvas ROC", "roc.test de pROC"]
+familia: diagnostico
+orden: 10
+tipo: no paramétrico
+anio: 1988
+autores: "Elizabeth R. DeLong, David M. DeLong y Daniel L. Clarke-Pearson"
+pregunta: "¿Discriminan igual de bien dos marcadores, pruebas o modelos aplicados a los mismos pacientes?"
+resumen: "Compara las áreas bajo la curva ROC (AUC) de dos o más marcadores medidos en los mismos sujetos, estimando sin supuestos de distribución la covarianza entre ambas AUC mediante los componentes de colocación. Es el estándar para comparar capacidad discriminativa en diseños pareados."
+respuesta: "Estado de referencia binario (enfermo o sano, evento o no evento) y una puntuación continua u ordinal por marcador"
+escala: [binaria, continua]
+predictor: "Dos o más marcadores, pruebas o modelos de predicción aplicados a los mismos sujetos"
+diseno: "Pareado: cada sujeto aporta un valor de cada marcador; enfermos y sanos son muestras independientes entre sí"
+uso: 4
+usoNota: "Es la comparación de AUC por defecto en pROC, Stata (roccomp) y SAS (PROC LOGISTIC con ROCCONTRAST), y aparece de forma rutinaria en estudios de biomarcadores, radiología y modelos predictivos clínicos."
+requisitos:
+  - texto: "Estado verdadero de cada sujeto definido por un estándar de referencia válido y aplicado a todos"
+    critico: true
+    comprobar: "Por diseño: describir el estándar de referencia, comprobar que se aplicó a toda la muestra y con independencia del resultado de los marcadores (STARD 2015)."
+    siFalla: "Correcciones del sesgo de verificación (Begg y Greenes 1983), modelos de clase latente si no existe un estándar de oro."
+  - texto: "Ambos marcadores medidos en los mismos sujetos (diseño pareado)"
+    critico: true
+    comprobar: "Por diseño: cada fila de datos contiene el estado y las dos puntuaciones del mismo sujeto; no hay valores ausentes en uno solo de los marcadores."
+    siFalla: "Si las muestras son distintas, comparar las AUC como independientes (la covarianza es cero); con ausencias parciales, imputación múltiple o análisis de casos completos declarado."
+  - texto: "Sujetos independientes entre sí: una observación por sujeto y marcador"
+    critico: true
+    comprobar: "Por diseño: sin varias lesiones, ojos o episodios por paciente ni centros con fuerte agrupamiento sin tener en cuenta."
+    siFalla: "Análisis ROC para datos agrupados (Obuchowski 1997) o bootstrap por conglomerados que remuestree pacientes completos."
+  - texto: "AUC estimadas en datos que no se usaron para construir los marcadores"
+    critico: true
+    comprobar: "Por diseño: si los marcadores son modelos ajustados, evaluar en una muestra de validación externa o con validación cruzada anidada."
+    siFalla: "No usar DeLong para modelos anidados ajustados en los mismos datos (Demler et al. 2012): contrastar el coeficiente añadido con un test de razón de verosimilitudes y validar fuera de muestra."
+  - texto: "Dirección del marcador fijada antes de ver los datos (valores altos indican enfermedad, o al revés)"
+    critico: true
+    comprobar: "Protocolo o plan de análisis previo; en pROC, fijar direction en lugar de dejar la detección automática."
+    siFalla: "Si la dirección se eligió mirando los datos, la AUC está sesgada hacia arriba y nunca baja de 0.5; repetir con la dirección justificada a priori."
+  - texto: "Marcador continuo u ordinal con suficientes valores distintos"
+    critico: false
+    comprobar: "Contar valores distintos y empates entre enfermos y sanos; los empates cuentan como 1/2."
+    siFalla: "Con pocas categorías (escala de 5 puntos de un radiólogo) la AUC empírica infraestima la del modelo binormal suave; considerar el modelo binormal (Dorfman-Alf) o declarar el carácter discreto."
+  - texto: "Tamaños de enfermos y sanos suficientes para la aproximación normal, sobre todo con AUC cercanas a 1"
+    critico: false
+    comprobar: "Mirar cuántos sujetos hay en el grupo menor y si alguna AUC supera 0.95; comprobar que el IC de Wald no se sale de [0, 1]."
+    siFalla: "Bootstrap pareado estratificado, IC en escala logit o test de permutación de Venkatraman (2000)."
+efecto: "Diferencia de AUC con IC 95 %; AUC de cada marcador con su IC; sensibilidad, especificidad, VPP, VPN y razones de verosimilitud en el umbral de uso clínico"
+alternativas: ["bootstrap", "permutacion", "mann-whitney", "mcnemar", "regresion-logistica", "wald-rv-score"]
+graficas: ["ROC", "Cajas", "Dispersion", "Forest", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import ROC from "../../components/graficas/ROC.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const aEnf = [10.6, 9.7, 9.5, 15.2, 10.9, 12.7, 11.5, 10.4, 10.2, 11.9];
+export const aSano = [9.9, 7.4, 8.0, 6.9, 8.3, 8.7, 13.9, 8.3, 5.5, 8.6, 5.9, 7.0];
+export const bEnf = [158, 161, 214, 353, 155, 249, 176, 257, 242, 204];
+export const bSano = [208, 154, 179, 197, 191, 199, 299, 256, 138, 225, 115, 142];
+export const clases = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+## Qué pregunta responde
+
+Una prueba diagnóstica o un modelo de predicción produce una puntuación: la concentración de un biomarcador, la probabilidad que devuelve una regresión logística, la escala de sospecha de un radiólogo. La curva ROC resume cómo separa esa puntuación a los sujetos con la condición de los sujetos sin ella, a lo largo de todos los umbrales posibles, y el área bajo la curva (AUC) condensa esa separación en un número. El test de DeLong responde a la pregunta siguiente: **si dos marcadores se han medido en los mismos pacientes, ¿es distinta su AUC?**
+
+El matiz "en los mismos pacientes" es lo que da sentido al test. Cuando ambos marcadores se miden en las mismas personas, sus AUC están correlacionadas: un paciente con enfermedad avanzada tiende a puntuar alto en los dos, y uno atípico perjudica a los dos a la vez. Compararlas como si fueran independientes infla el error típico de la diferencia y desperdicia potencia. DeLong, DeLong y Clarke-Pearson (1988) mostraron cómo estimar esa covarianza sin suponer ninguna distribución para las puntuaciones.
+
+Ejemplos de uso:
+
+- **Medicina de laboratorio**: ¿discrimina mejor la procalcitonina que la proteína C reactiva entre sepsis bacteriana y otras causas de fiebre?
+- **Radiología**: dos lectores, o una lectura con y sin ayuda de un algoritmo, sobre las mismas mamografías.
+- **Modelos pronósticos**: una escala clásica frente a un modelo de aprendizaje automático evaluados en la misma cohorte de validación externa.
+- **Psicología y psiquiatría**: dos cuestionarios de cribado de depresión aplicados a los mismos participantes con entrevista diagnóstica como referencia.
+- **Ecología y teledetección**: dos modelos de distribución de especies evaluados sobre los mismos puntos de presencia y ausencia.
+
+Si los marcadores se han medido en muestras distintas, el problema es más sencillo: las AUC son independientes y basta con un test z con la suma de varianzas. Si la pregunta es si añadir una variable a un modelo mejora la discriminación, DeLong suele ser la herramienta equivocada (véase [Errores frecuentes](#errores-frecuentes)).
+
+## Gráficas habituales
+
+El caso de esta página (datos ilustrativos): 22 receptores de trasplante hepático con sospecha de rechazo se someten a biopsia, que es el estándar de referencia; 10 tienen rechazo agudo celular según los criterios de Banff y 12 no. El mismo día se miden en todos dos marcadores: el ADN libre derivado del donante (dd-cfDNA, en % del ADN libre circulante), que es el marcador nuevo, y la ALT (U/L), el de uso habitual. En ambos, un valor más alto apunta a rechazo.
+
+<Galeria>
+
+<ROC titulo="Curvas ROC del dd-cfDNA y la ALT en los mismos 22 pacientes" curvas={[{ nombre: "dd-cfDNA", puntajes: aEnf.concat(aSano), clases: clases }, { nombre: "ALT", puntajes: bEnf.concat(bSano), clases: clases }]} umbral={10} pie="Cada curva recorre todos los umbrales posibles de un marcador: en el eje vertical, la sensibilidad (proporción de rechazos detectados); en el horizontal, 1 − especificidad (proporción de pacientes sin rechazo que dan positivo). La diagonal es un marcador que no discrimina. El punto marca el umbral del 10 % de dd-cfDNA (Se = 0.80, 1 − Es = 0.08). Una curva por encima de la otra en todo el recorrido respalda que la diferencia de áreas resume bien la comparación; si se cruzan, la AUC promedia zonas donde gana cada marcador y conviene mirar la región clínica de interés." />
+
+<Cajas titulo="dd-cfDNA según el resultado de la biopsia" grupos={[{ nombre: "Con rechazo", valores: aEnf }, { nombre: "Sin rechazo", valores: aSano }]} modo="nube" puntos etiquetaY="dd-cfDNA (%)" pie="Cuanto menos se solapan los dos grupos, mayor es el área bajo la curva. El dd-cfDNA separa bien; el solapamiento se debe sobre todo a un paciente sin rechazo con 13.9 %, que supera a nueve de los diez rechazos y es el que más pesa en los cálculos de DeLong. Lo preocupante serían varios atípicos de este tipo o una dirección invertida (valores más bajos con rechazo)." />
+
+<Cajas titulo="ALT según el resultado de la biopsia" grupos={[{ nombre: "Con rechazo", valores: bEnf }, { nombre: "Sin rechazo", valores: bSano }]} modo="nube" puntos etiquetaY="ALT (U/L)" pie="La ALT está elevada en todos (se biopsiaron por sospecha de disfunción del injerto) y los dos grupos se solapan mucho más que con el dd-cfDNA: discrimina peor. El mismo paciente sin rechazo destaca aquí con 299 U/L." />
+
+<Dispersion titulo="dd-cfDNA frente a ALT en cada paciente" x={aEnf.concat(aSano)} y={bEnf.concat(bSano)} grupos={clases.map((c) => 1 - c)} nombresGrupos={["Con rechazo", "Sin rechazo"]} etiquetaX="dd-cfDNA (%)" etiquetaY="ALT (U/L)" pie="Los dos marcadores están correlacionados (r = 0.73): los pacientes con valores altos en uno tienden a tenerlos en el otro. Esa correlación hace que las dos AUC estimadas en los mismos pacientes estén correlacionadas, y por eso el diseño pareado gana potencia. Los puntos de un grupo situados en la zona del otro son los errores; si coinciden en ambos ejes, los marcadores fallan en los mismos pacientes." />
+
+<Forest titulo="Diferencia de AUC (dd-cfDNA − ALT) con IC 95 %" filas={[{ etiqueta: "DeLong pareado", est: 0.275, li: 0.053, ls: 0.497 }, { etiqueta: "Bootstrap pareado (percentil)", est: 0.275, li: 0.083, ls: 0.517 }, { etiqueta: "Ignorando el emparejamiento", est: 0.275, li: -0.013, ls: 0.563 }]} referencia={0} etiquetaX="Diferencia de AUC" pie="La misma diferencia de áreas (0.275 a favor del dd-cfDNA) con tres formas de calcular su incertidumbre (véase el ejemplo resuelto). DeLong y el bootstrap pareado coinciden. Tratar las dos AUC como si vinieran de pacientes distintos ensancha el intervalo hasta incluir el cero." />
+
+<DistribucionNula titulo="Distribución normal estándar bajo H₀ y z observado" dist="normal" observado={2.42} colas="dos" etiquetaX="z de DeLong" pie="Si los dos marcadores discriminaran igual, el estadístico z seguiría esta normal estándar. El z observado (2.42) cae en la región de rechazo bilateral al 5 %; el área sombreada más allá de ±2.42 es el valor p, 0.015." />
+
+</Galeria>
+
+## Origen e historia
+
+La curva ROC (*receiver operating characteristic*) nació en la teoría de detección de señales aplicada al radar durante la Segunda Guerra Mundial y pasó a la psicofísica en los años cincuenta. Su entrada en medicina se debe sobre todo a Lee Lusted y, más tarde, a Charles Metz, que la convirtieron en el instrumento estándar para evaluar pruebas de imagen.
+
+El vínculo con la estadística no paramétrica lo estableció Bamber (1975): el área bajo la curva ROC empírica es exactamente el estadístico U de Mann-Whitney dividido por el producto de los tamaños muestrales. La AUC hereda así toda la teoría de los estadísticos U de Hoeffding (1948). Hanley y McNeil (1982) popularizaron esta interpretación entre los radiólogos y propusieron una fórmula aproximada para su error típico, basada en suponer que las puntuaciones siguen distribuciones exponenciales. Un año después, Hanley y McNeil (1983) abordaron la comparación de dos AUC obtenidas en los mismos casos, con una correlación entre áreas que se leía en una tabla a partir de las correlaciones de Kendall entre las puntuaciones de ambas pruebas.
+
+DeLong, DeLong y Clarke-Pearson (1988), un equipo de bioestadística y ginecología oncológica de la Universidad de Duke, publicaron en *Biometrics* el procedimiento que se usa hoy. Aplicaron la teoría de los estadísticos U generalizados y los componentes estructurales de Sen (1960) para obtener una matriz de covarianzas de un vector de AUC enteramente empírica, sin tablas ni supuestos de forma. El método generaliza a cualquier número de marcadores y a cualquier contraste lineal entre sus AUC.
+
+El cálculo original requiere comparar cada enfermo con cada sano, un coste proporcional a $mn$. Sun y Xu (2014) mostraron que los mismos componentes se obtienen ordenando las puntuaciones, con coste $O((m+n)\log(m+n))$, y esa implementación es la que usan pROC y otros paquetes modernos.
+
+## Intuición
+
+### Antes del AUC: sensibilidad, especificidad, valores predictivos y razones de verosimilitud
+
+Toda curva ROC es una colección de tablas 2×2, una por umbral. Conviene fijar primero lo que mide cada casilla. Con un umbral $c$, se declara positivo a quien tiene puntuación igual o mayor que $c$. Al cruzar ese resultado con el estado real se obtienen cuatro recuentos: verdaderos positivos (VP), falsos negativos (FN), falsos positivos (FP) y verdaderos negativos (VN).
+
+En el ejemplo resuelto de esta página, el dd-cfDNA con umbral del 10 % da esta tabla en los 10 pacientes con rechazo (los «enfermos») y los 12 sin rechazo (los «sanos»):
+
+| | Enfermo | Sano | Total |
+|---|---|---|---|
+| dd-cfDNA ≥ 10 % (positivo) | VP = 8 | FP = 1 | 9 |
+| dd-cfDNA menor que 10 % (negativo) | FN = 2 | VN = 11 | 13 |
+| Total | 10 | 12 | 22 |
+
+A partir de ella se definen dos pares de medidas con lógica distinta.
+
+**Sensibilidad y especificidad** se calculan por columnas, condicionando en el estado verdadero:
+
+$$
+\text{Se} = P(+ \mid \text{enfermo}) = \frac{VP}{VP + FN} = \frac{8}{10} = 0.800,
+\qquad
+\text{Es} = P(- \mid \text{sano}) = \frac{VN}{VN + FP} = \frac{11}{12} = 0.917.
+$$
+
+La sensibilidad es la proporción de enfermos que la prueba detecta; la especificidad, la proporción de sanos que deja pasar como negativos. Son propiedades de la prueba en una población con un espectro de enfermedad dado y, en principio, no dependen de la prevalencia. Ese "en principio" importa: si la gravedad de los casos cambia entre poblaciones (sesgo de espectro, Ransohoff y Feinstein 1978), ambas cambian. La página de [sensibilidad y especificidad](/conceptos/sensibilidad-especificidad/) desarrolla estas ideas.
+
+**Valores predictivos** se calculan por filas, condicionando en el resultado de la prueba, que es lo que conoce quien atiende al paciente:
+
+$$
+\text{VPP} = P(\text{enfermo} \mid +) = \frac{VP}{VP + FP} = \frac{8}{9} = 0.889,
+\qquad
+\text{VPN} = P(\text{sano} \mid -) = \frac{VN}{VN + FN} = \frac{11}{13} = 0.846.
+$$
+
+Estos valores sí dependen de la prevalencia $\pi$. El teorema de Bayes los expresa en función de Se, Es y $\pi$:
+
+$$
+\text{VPP} = \frac{\text{Se}\,\pi}{\text{Se}\,\pi + (1-\text{Es})(1-\pi)},
+\qquad
+\text{VPN} = \frac{\text{Es}\,(1-\pi)}{\text{Es}\,(1-\pi) + (1-\text{Se})\,\pi}.
+$$
+
+En la muestra del ejemplo la prevalencia es $10/22 = 0.455$, y las fórmulas devuelven los mismos 0.889 y 0.846 de la tabla. Si la misma prueba se usara para vigilar a receptores estables, con una prevalencia de rechazo del 5 %, el VPP caería a $0.8 \cdot 0.05 / (0.8 \cdot 0.05 + 0.0833 \cdot 0.95) = 0.336$: dos de cada tres positivos serían falsos. El VPN subiría a 0.989. Un VPP calculado en un estudio de casos y controles, con prevalencia fijada por el diseño, no se puede trasladar a la práctica.
+
+**Razones de verosimilitud** (RV) combinan sensibilidad y especificidad en una sola cifra por resultado:
+
+$$
+\text{RV}^{+} = \frac{\text{Se}}{1-\text{Es}} = \frac{0.800}{0.0833} = 9.6,
+\qquad
+\text{RV}^{-} = \frac{1-\text{Se}}{\text{Es}} = \frac{0.200}{0.917} = 0.218.
+$$
+
+Su ventaja es operativa: multiplican las odds previas para dar las odds posteriores. Con una prevalencia del 5 %, las odds previas son $0.05/0.95 = 0.0526$; tras un positivo, $0.0526 \times 9.6 = 0.505$, que corresponde a una probabilidad de $0.505/1.505 = 0.336$, el mismo VPP de antes. El nomograma de Fagan (1975) hace este cálculo de forma gráfica. Como orientación, una RV⁺ mayor que 10 o una RV⁻ menor que 0.1 suelen considerarse capaces de cambiar decisiones clínicas; son umbrales de conveniencia, no propiedades estadísticas.
+
+El índice de Youden, $J = \text{Se} + \text{Es} - 1$, mide la distancia vertical entre la curva ROC y la diagonal en un umbral. En el ejemplo vale 0.717 con umbral del 10 % y 0.833 con umbral del 9.5 %, el máximo de la muestra. Elegir el umbral que maximiza $J$ en los mismos datos donde luego se reportan Se y Es produce estimaciones optimistas.
+
+### De las tablas a la curva y de la curva al área
+
+Si se recorre el umbral desde el valor más alto al más bajo, cada sujeto que cruza el umbral añade un paso a la curva: hacia arriba si es enfermo (sube la sensibilidad), hacia la derecha si es sano (sube $1 - \text{Es}$). La curva ROC empírica es esa escalera, y su área se puede calcular sin dibujarla.
+
+El área bajo la curva empírica es la proporción de parejas (enfermo, sano) en las que el enfermo puntúa más alto, contando los empates como medio acierto:
+
+$$
+\widehat{\text{AUC}} = \frac{1}{mn}\sum_{i=1}^{m}\sum_{j=1}^{n}\psi(X_i, Y_j),
+\qquad
+\psi(X, Y) =
+\begin{cases}
+1 & X > Y \\
+1/2 & X = Y \\
+0 & X < Y
+\end{cases}
+$$
+
+donde $X_1, \dots, X_m$ son las puntuaciones de los $m$ enfermos y $Y_1, \dots, Y_n$ las de los $n$ sanos. Esta suma es exactamente el estadístico $U$ de [Mann-Whitney](/tests/mann-whitney/) dividido por $mn$. Su valor poblacional, $\theta = P(X > Y) + \tfrac12 P(X = Y)$, tiene una lectura directa: la probabilidad de que un enfermo elegido al azar puntúe más alto que un sano elegido al azar. Por eso la AUC no depende de ningún umbral ni de la prevalencia, y tampoco de transformaciones monótonas de la puntuación.
+
+### Por qué la covarianza lo cambia todo
+
+La varianza de una diferencia es
+
+$$
+\operatorname{Var}(\hat\theta_A - \hat\theta_B) = \operatorname{Var}(\hat\theta_A) + \operatorname{Var}(\hat\theta_B) - 2\operatorname{Cov}(\hat\theta_A, \hat\theta_B).
+$$
+
+Si los marcadores se miden en los mismos pacientes, la covarianza suele ser positiva y grande: la muestra que favorece a A tiende a favorecer a B. Ignorarla sobreestima el error típico de la diferencia y reduce la potencia. La aportación de DeLong es estimar esa covarianza sin modelo, descomponiendo la AUC en contribuciones individuales.
+
+Cada enfermo $i$ aporta su **componente de colocación** $V_{10}(X_i)$: la proporción de sanos a los que supera. Cada sano $j$ aporta $V_{01}(Y_j)$: la proporción de enfermos que lo superan. La AUC es la media de cualquiera de las dos colecciones. Si un enfermo "fácil" tiene un $V_{10}$ alto en el marcador A y también en el B, esa coincidencia, repetida en la muestra, es la covarianza entre las dos AUC. DeLong la estima como la covarianza muestral de los componentes de colocación.
+
+## Hipótesis
+
+Sean $\theta_A$ y $\theta_B$ las AUC poblacionales de los dos marcadores en la población de la que proceden enfermos y sanos.
+
+- Bilateral: $H_0: \theta_A = \theta_B$ frente a $H_1: \theta_A \neq \theta_B$.
+- Unilateral: $H_0: \theta_A \le \theta_B$ frente a $H_1: \theta_A > \theta_B$, cuando la hipótesis de superioridad de A está fijada de antemano.
+- No inferioridad: $H_0: \theta_A - \theta_B \le -\delta$ frente a $H_1: \theta_A - \theta_B > -\delta$, con un margen $\delta$ clínicamente justificado (por ejemplo, 0.05). Se usa cuando A es más barato o menos invasivo y basta con que no sea apreciablemente peor.
+
+Con $k$ marcadores, la hipótesis general es $H_0: L\boldsymbol\theta = \mathbf{0}$ para una matriz de contrastes $L$, por ejemplo todas las AUC iguales.
+
+Conviene recordar qué no contrasta: que dos AUC sean iguales no implica que las curvas lo sean. Dos curvas que se cruzan pueden tener la misma área y servir para usos opuestos, una mejor en la zona de alta especificidad y otra en la de alta sensibilidad.
+
+## Estadístico de contraste
+
+### Componentes de colocación
+
+Para cada marcador $r = 1, \dots, k$, con puntuaciones $X_i^{(r)}$ en enfermos y $Y_j^{(r)}$ en sanos:
+
+$$
+V_{10}^{(r)}(X_i) = \frac{1}{n}\sum_{j=1}^{n}\psi\big(X_i^{(r)}, Y_j^{(r)}\big),
+\qquad
+V_{01}^{(r)}(Y_j) = \frac{1}{m}\sum_{i=1}^{m}\psi\big(X_i^{(r)}, Y_j^{(r)}\big).
+$$
+
+Se cumple que $\hat\theta^{(r)} = \frac1m\sum_i V_{10}^{(r)}(X_i) = \frac1n\sum_j V_{01}^{(r)}(Y_j)$.
+
+### Matriz de covarianzas
+
+Se construyen las matrices $k \times k$ de covarianzas muestrales de los componentes, con denominadores $m-1$ y $n-1$:
+
+$$
+S_{10}^{(r,s)} = \frac{1}{m-1}\sum_{i=1}^{m}\big[V_{10}^{(r)}(X_i) - \hat\theta^{(r)}\big]\big[V_{10}^{(s)}(X_i) - \hat\theta^{(s)}\big],
+$$
+
+$$
+S_{01}^{(r,s)} = \frac{1}{n-1}\sum_{j=1}^{n}\big[V_{01}^{(r)}(Y_j) - \hat\theta^{(r)}\big]\big[V_{01}^{(s)}(Y_j) - \hat\theta^{(s)}\big].
+$$
+
+El estimador de la matriz de covarianzas del vector de AUC es
+
+$$
+\mathbf{S} = \frac{1}{m}S_{10} + \frac{1}{n}S_{01}.
+$$
+
+La razón de esta forma es la descomposición de Hoeffding: un estadístico U de dos muestras es, salvo un término de orden menor, la suma de una media sobre los enfermos y una media sobre los sanos, que son independientes entre sí. Los componentes de colocación son la versión empírica de las proyecciones de Hoeffding.
+
+### Estadístico para dos marcadores
+
+Con $L = (1, -1)$:
+
+$$
+z = \frac{\hat\theta_A - \hat\theta_B}{\sqrt{\mathbf{S}_{AA} + \mathbf{S}_{BB} - 2\mathbf{S}_{AB}}}.
+$$
+
+Bajo $H_0$ y con $m, n \to \infty$ en proporción fija, $z$ sigue asintóticamente una normal estándar. El valor p bilateral es $2[1 - \Phi(\lvert z\rvert)]$, donde $\Phi$ es la función de distribución normal estándar.
+
+### Estadístico general
+
+Para $k$ marcadores y un contraste $L$ de rango $q$:
+
+$$
+\chi^2 = (L\hat{\boldsymbol\theta})^{\top}\,(L\mathbf{S}L^{\top})^{-1}\,(L\hat{\boldsymbol\theta}) \;\sim\; \chi^2_q \text{ bajo } H_0.
+$$
+
+Los [grados de libertad](/conceptos/grados-libertad/) son el número de restricciones lineales independientes. Con tres marcadores y $H_0$ de igualdad total, $q = 2$.
+
+### Exactitud de la aproximación
+
+El test es asintótico (véase [exactos y asintóticos](/conceptos/exactos-asintoticos/)). La normalidad de $\hat\theta$ requiere que ni enfermos ni sanos sean escasos y empeora cuando la AUC se acerca a 1, porque la distribución de $\hat\theta$ queda truncada y asimétrica. No hay corrección por continuidad estándar. Los empates se tratan con el peso 1/2 de $\psi$, que ya está incluido en los componentes; no hace falta otra corrección.
+
+## Requisitos y supuestos en detalle
+
+**Estándar de referencia válido y completo.** Todo el análisis condiciona en el estado verdadero. Si la referencia es imperfecta, las AUC de ambos marcadores se atenúan, y no necesariamente por igual. Si solo se verificó a una parte de los pacientes, y la verificación dependió del resultado de alguno de los marcadores (se hizo biopsia a los que salieron positivos), aparece el sesgo de verificación (Begg y Greenes 1983), que puede favorecer justo al marcador que guio la verificación.
+
+**Diseño pareado.** La fórmula de la covarianza solo tiene sentido si el componente de colocación del sujeto $i$ en A y en B corresponde a la misma persona. Si un marcador falta en algunos sujetos, el análisis se restringe a los casos completos o requiere métodos para datos ausentes; mezclar casos completos con incompletos rompe el emparejamiento.
+
+**Independencia entre sujetos.** La teoría de los estadísticos U supone observaciones independientes. Con varias lesiones por paciente o los dos ojos de cada persona, los componentes de colocación de un mismo paciente están correlacionados y DeLong infraestima la varianza. Obuchowski (1997) adaptó el método a conglomerados; el bootstrap que remuestrea pacientes completos es una alternativa sencilla.
+
+**Marcadores no construidos con los mismos datos.** Este es el requisito que más se incumple. Si A y B son modelos ajustados en la misma muestra, ambas AUC son optimistas y la diferencia hereda el sobreajuste. En modelos anidados (B = A más un predictor nuevo), la distribución de la diferencia de AUC bajo $H_0$ no es normal y el test de DeLong es extremadamente conservador: Demler, Pencina y D'Agostino (2012) lo mostraron analítica y empíricamente. Para esa pregunta, el contraste correcto es el del coeficiente del predictor añadido ([Wald, RV y score](/tests/wald-rv-score/)).
+
+**Dirección fijada a priori.** La AUC empírica depende de que "más alto" signifique "más enfermo". Si la dirección se elige mirando los datos, la AUC nunca baja de 0.5 y su distribución bajo $H_0$ deja de ser la que asume el test. pROC elige la dirección automáticamente por defecto comparando medianas, lo que conviene desactivar.
+
+**Escala de la puntuación.** Con escalas de pocas categorías hay muchos empates, la curva empírica tiene pocos vértices y la AUC empírica es menor que la del modelo binormal suave ajustado a los mismos datos. DeLong sigue siendo válido para la AUC empírica, pero las AUC de marcadores con distinta granularidad no se comparan en igualdad de condiciones.
+
+**Tamaño muestral.** No hay un mínimo universal. La aproximación normal es más frágil cuando el grupo menor tiene pocos sujetos y cuando alguna AUC supera 0.95. Una señal de alarma práctica es que el IC de Wald de una AUC se salga de [0, 1], como ocurre en el ejemplo resuelto.
+
+## Cómo comprobar los supuestos
+
+Casi todos los supuestos se comprueban por diseño, no con tests. Lo que sí conviene mirar en los datos:
+
+1. **Distribución de cada marcador por grupo** (cajas o violines). Sirve para ver la dirección, la presencia de atípicos con mucha influencia (un sano con valor muy alto pesa en todos los $V_{01}$ de los enfermos) y si hay muchos empates.
+2. **Dispersión de A frente a B coloreada por estado.** Muestra la correlación entre marcadores, que es la fuente de la covarianza entre AUC, y permite ver si los errores de ambos coinciden en los mismos pacientes.
+3. **Curvas ROC superpuestas.** Si se cruzan, la diferencia de AUC resume mal la comparación y conviene mirar la AUC parcial en la región de interés o los pares Se-Es en umbrales concretos.
+4. **Tabla de componentes de colocación.** Un componente de colocación aislado, muy distinto del resto, señala al paciente que más empuja la diferencia.
+5. **Comparación DeLong frente a bootstrap.** Si el error típico de DeLong y el del bootstrap pareado difieren mucho, la aproximación asintótica no es fiable con esos datos.
+
+No existe un "test de normalidad" previo que haya que superar: DeLong no supone normalidad de las puntuaciones, solo normalidad asintótica de las AUC estimadas.
+
+## Robustez y qué hacer si fallan
+
+DeLong es invariante a transformaciones monótonas de cada marcador y no depende de la forma de sus distribuciones. Su punto débil son las muestras pequeñas y las AUC extremas. En simulaciones publicadas, con decenas de sujetos por grupo y AUC moderadas, el error de tipo I se mantiene cerca del nominal; con pocos enfermos y AUC cercanas a 1, el IC de Wald pierde cobertura. En el ejemplo resuelto, el IC 95 % de la AUC de A va de 0.758 a 1.059, un límite imposible.
+
+Alternativas concretas según el fallo:
+
+- **Muestras pequeñas o AUC extremas**: [bootstrap](/tests/bootstrap/) pareado y estratificado, que remuestrea enfermos y sanos por separado y conserva las dos puntuaciones de cada paciente; IC de cada AUC en escala logit, $\operatorname{logit}(\hat\theta) \pm 1.96\, \text{ET}/[\hat\theta(1-\hat\theta)]$, que en el ejemplo da 0.619 a 0.984 para el marcador A.
+- **Interés en las curvas completas y no solo en el área**: test de [permutación](/tests/permutacion/) de Venkatraman (2000), que contrasta la igualdad de las curvas ROC pareadas y detecta curvas que se cruzan.
+- **Interés en una región clínica concreta**: AUC parcial (McClish 1989), comparada por bootstrap.
+- **Comparar sensibilidades o especificidades en un umbral fijo**: [McNemar](/tests/mcnemar/) sobre los enfermos (sensibilidades) y sobre los sanos (especificidades).
+- **Modelos anidados**: test de razón de verosimilitudes del predictor añadido en [regresión logística](/tests/regresion-logistica/), y validación externa para cuantificar la mejora en discriminación.
+- **Datos agrupados**: método de Obuchowski (1997) o bootstrap por conglomerados.
+- **Supervivencia**: el índice C de Harrell generaliza la AUC a tiempos censurados; se compara con métodos específicos o bootstrap, no con DeLong tal cual.
+
+## Tamaño del efecto e intervalos
+
+El [tamaño del efecto](/conceptos/tamano-efecto/) natural es la **diferencia de AUC** con su [intervalo de confianza](/conceptos/intervalos-confianza/):
+
+$$
+(\hat\theta_A - \hat\theta_B) \pm z_{1-\alpha/2}\sqrt{\mathbf{S}_{AA} + \mathbf{S}_{BB} - 2\mathbf{S}_{AB}}.
+$$
+
+Una diferencia de 0.05 en AUC significa que, entre todas las parejas enfermo-sano, el marcador A ordena correctamente un 5 % más de parejas que B. Para traducirla a consecuencias clínicas conviene acompañarla de Se, Es, VPP, VPN y RV en el umbral que se usaría en la práctica.
+
+Para la AUC de un solo marcador, el error típico de DeLong es $\sqrt{\mathbf{S}_{rr}}$. La fórmula de Hanley y McNeil (1982) es una aproximación que supone una forma concreta para las distribuciones:
+
+$$
+\operatorname{Var}(\hat\theta) \approx \frac{\theta(1-\theta) + (m-1)(Q_1 - \theta^2) + (n-1)(Q_2 - \theta^2)}{mn},
+\qquad Q_1 = \frac{\theta}{2-\theta},\; Q_2 = \frac{2\theta^2}{1+\theta}.
+$$
+
+Sigue siendo útil para planificar el tamaño muestral, cuando todavía no hay datos.
+
+Escalas de referencia muy citadas (Hosmer y Lemeshow, *Applied Logistic Regression*) califican una AUC de 0.7 a 0.8 como aceptable, de 0.8 a 0.9 como excelente y de 0.9 en adelante como sobresaliente. Son convenciones. Una AUC de 0.75 puede ser valiosa para un cribado barato y del todo insuficiente para decidir una cirugía. Bajo el modelo binormal con varianzas iguales, $\theta = \Phi(d/\sqrt2)$, donde $d$ es la diferencia de medias estandarizada entre enfermos y sanos; una AUC de 0.76 corresponde a $d \approx 1$.
+
+## Potencia y tamaño muestral
+
+La [potencia](/conceptos/potencia/) depende de las dos AUC, de la correlación entre sus estimaciones y del número de enfermos y sanos. Una aproximación habitual usa la varianza de Hanley y McNeil para cada AUC y una correlación supuesta $\rho$ entre las estimaciones:
+
+$$
+\text{ET}_{\Delta} = \sqrt{v_A + v_B - 2\rho\sqrt{v_A v_B}},
+\qquad
+\text{potencia} \approx \Phi\!\left(\frac{\lvert\theta_A - \theta_B\rvert}{\text{ET}_{\Delta}} - z_{1-\alpha/2}\right).
+$$
+
+Ejemplo: para detectar AUC de 0.85 frente a 0.75 con $\alpha = 0.05$ bilateral y potencia del 80 %, con el mismo número de enfermos y sanos y una correlación de 0.5 entre las AUC estimadas, hacen falta unos 79 enfermos y 79 sanos. Si las estimaciones fueran independientes ($\rho = 0$), harían falta 153 de cada grupo: el emparejamiento casi divide la muestra a la mitad. La correlación entre AUC estimadas suele ser algo menor que la correlación entre las puntuaciones; en el ejemplo resuelto es 0.45 frente a 0.73.
+
+Las diferencias de AUC realistas entre marcadores competidores son pequeñas (0.02 a 0.05) y exigen cientos de eventos. Por eso tantos estudios de biomarcadores con 50 o 100 pacientes no encuentran diferencias significativas y no pueden afirmar equivalencia. En R, `pROC::power.roc.test` calcula potencia o tamaño muestral a partir de dos curvas piloto o de AUC supuestas (método de Obuchowski y McClish). En Python no hay una función estándar; lo más fiable es simular datos binormales con la correlación prevista y aplicar el test.
+
+## Ejemplo resuelto
+
+En 22 receptores de trasplante hepático biopsiados por sospecha de rechazo se mide el mismo día el dd-cfDNA (A, % del ADN libre circulante; el marcador nuevo) y la ALT (B, U/L; el de uso habitual). La biopsia, valorada con los criterios de Banff, es el estándar de referencia: 10 pacientes tienen rechazo agudo celular y 12 no. En ambos marcadores un valor más alto indica rechazo (dirección fijada en el protocolo). Datos ilustrativos. En el lenguaje de las fórmulas, los pacientes con rechazo son los «enfermos» y los demás, los «sanos».
+
+### Paso 1. Datos y componentes de colocación de los pacientes con rechazo
+
+Para cada paciente con rechazo, $V_{10}$ es el número de pacientes sin rechazo a los que supera, dividido entre 12.
+
+<div className="tabla-desplazable">
+
+| Con rechazo | dd-cfDNA (%) | ALT (U/L) | Sin rechazo superados en A | $V_{10}^{A}$ | Sin rechazo superados en B | $V_{10}^{B}$ |
+|---|---|---|---|---|---|---|
+| 1 | 10.6 | 158 | 11 | 0.917 | 4 | 0.333 |
+| 2 | 9.7 | 161 | 10 | 0.833 | 4 | 0.333 |
+| 3 | 9.5 | 214 | 10 | 0.833 | 9 | 0.750 |
+| 4 | 15.2 | 353 | 12 | 1.000 | 12 | 1.000 |
+| 5 | 10.9 | 155 | 11 | 0.917 | 4 | 0.333 |
+| 6 | 12.7 | 249 | 11 | 0.917 | 10 | 0.833 |
+| 7 | 11.5 | 176 | 11 | 0.917 | 4 | 0.333 |
+| 8 | 10.4 | 257 | 11 | 0.917 | 11 | 0.917 |
+| 9 | 10.2 | 242 | 11 | 0.917 | 10 | 0.833 |
+| 10 | 11.9 | 204 | 11 | 0.917 | 8 | 0.667 |
+
+</div>
+
+### Paso 2. Componentes de colocación de los pacientes sin rechazo
+
+Para cada paciente sin rechazo, $V_{01}$ es el número de pacientes con rechazo que lo superan, dividido entre 10.
+
+<div className="tabla-desplazable">
+
+| Sin rechazo | dd-cfDNA (%) | ALT (U/L) | Con rechazo que lo superan en A | $V_{01}^{A}$ | Con rechazo que lo superan en B | $V_{01}^{B}$ |
+|---|---|---|---|---|---|---|
+| 1 | 9.9 | 208 | 8 | 0.8 | 5 | 0.5 |
+| 2 | 7.4 | 154 | 10 | 1.0 | 10 | 1.0 |
+| 3 | 8.0 | 179 | 10 | 1.0 | 6 | 0.6 |
+| 4 | 6.9 | 197 | 10 | 1.0 | 6 | 0.6 |
+| 5 | 8.3 | 191 | 10 | 1.0 | 6 | 0.6 |
+| 6 | 8.7 | 199 | 10 | 1.0 | 6 | 0.6 |
+| 7 | 13.9 | 299 | 1 | 0.1 | 1 | 0.1 |
+| 8 | 8.3 | 256 | 10 | 1.0 | 2 | 0.2 |
+| 9 | 5.5 | 138 | 10 | 1.0 | 10 | 1.0 |
+| 10 | 8.6 | 225 | 10 | 1.0 | 4 | 0.4 |
+| 11 | 5.9 | 115 | 10 | 1.0 | 10 | 1.0 |
+| 12 | 7.0 | 142 | 10 | 1.0 | 10 | 1.0 |
+
+</div>
+
+No hay empates entre pacientes con y sin rechazo en ninguno de los marcadores, así que todos los $\psi$ valen 0 o 1.
+
+### Paso 3. AUC
+
+La suma de pacientes sin rechazo superados es 109 en A y 76 en B. Con $mn = 120$ parejas:
+
+$$
+\hat\theta_A = \frac{109}{120} = 0.9083,
+\qquad
+\hat\theta_B = \frac{76}{120} = 0.6333,
+\qquad
+\hat\theta_A - \hat\theta_B = 0.2750.
+$$
+
+La media de los $V_{01}$ da lo mismo: $(0.8 + 1 + \dots + 1)/12 = 0.9083$ en A. El estadístico $U$ de Mann-Whitney para A es 109, y $109/120$ es la AUC.
+
+### Paso 4. Covarianzas de los componentes
+
+Varianzas y covarianza muestrales (denominadores 9 y 11):
+
+| | $s^2_A$ | $s^2_B$ | $s_{AB}$ |
+|---|---|---|---|
+| Con rechazo, $S_{10}$ | 0.002238 | 0.074383 | 0.005093 |
+| Sin rechazo, $S_{01}$ | 0.068106 | 0.098788 | 0.046061 |
+
+La covarianza positiva en ambos grupos es la huella del emparejamiento: el paciente con rechazo 4 es "fácil" en los dos marcadores y el paciente sin rechazo 7, con valores altos en A y en B, es "difícil" en los dos.
+
+### Paso 5. Matriz de covarianzas de las AUC
+
+$$
+\operatorname{Var}(\hat\theta_A) = \frac{0.002238}{10} + \frac{0.068106}{12} = 0.000224 + 0.005676 = 0.005899
+$$
+
+$$
+\operatorname{Var}(\hat\theta_B) = \frac{0.074383}{10} + \frac{0.098788}{12} = 0.007438 + 0.008232 = 0.015671
+$$
+
+$$
+\operatorname{Cov}(\hat\theta_A, \hat\theta_B) = \frac{0.005093}{10} + \frac{0.046061}{12} = 0.000509 + 0.003838 = 0.004348
+$$
+
+Los errores típicos son 0.0768 para A y 0.1252 para B, y la correlación entre las dos AUC estimadas es $0.004348/\sqrt{0.005899 \cdot 0.015671} = 0.45$.
+
+### Paso 6. Estadístico z y valor p
+
+$$
+\operatorname{Var}(\hat\theta_A - \hat\theta_B) = 0.005899 + 0.015671 - 2(0.004348) = 0.012875,
+\qquad
+\text{ET} = 0.1135
+$$
+
+$$
+z = \frac{0.2750}{0.1135} = 2.42,
+\qquad
+p = 2[1 - \Phi(2.42)] = 0.0154.
+$$
+
+IC 95 % de la diferencia: $0.275 \pm 1.96 \times 0.1135$, es decir, de 0.053 a 0.497.
+
+### Paso 7. Qué habría pasado sin tener en cuenta el emparejamiento
+
+Si se tratan las AUC como independientes, $\text{ET} = \sqrt{0.005899 + 0.015671} = 0.1469$, $z = 1.87$ y $p = 0.061$. El IC 95 % iría de −0.013 a 0.563. El mismo dato, analizado con el diseño equivocado, deja de ser significativo.
+
+### Paso 8. Comprobación con bootstrap
+
+Un bootstrap pareado y estratificado con 5000 réplicas (semilla 2026), que remuestrea por separado los 10 pacientes con rechazo y los 12 sin rechazo conservando sus dos valores, da un error típico de 0.111 para la diferencia, muy parecido al de DeLong, y un IC percentil del 95 % de 0.083 a 0.517.
+
+### Decisión e interpretación
+
+Con $\alpha = 0.05$ se rechaza $H_0$: el dd-cfDNA discrimina el rechazo mejor que la ALT en esta población. La diferencia estimada es grande, 0.275 puntos de AUC, pero el intervalo es muy ancho (de 0.05 a 0.50) porque solo hay 10 rechazos. El estudio permite afirmar que el dd-cfDNA no es peor que la ALT, no cuantificar con precisión cuánto mejor es. La AUC del dd-cfDNA, 0.908, tiene un IC de Wald que llega a 1.059, señal de que con este tamaño la aproximación normal es frágil para cada AUC por separado; el IC en escala logit (0.619 a 0.984) es preferible. La conclusión sobre la diferencia se sostiene con el bootstrap.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: DeLong, bootstrap pareado y medidas de la tabla 2×2">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy scikit-learn
+import numpy as np
+from scipy import stats
+from sklearn.metrics import roc_auc_score
+
+# 22 receptores de trasplante hepático biopsiados (datos ilustrativos)
+# A = dd-cfDNA (%), B = ALT (U/L); "enf" = rechazo agudo celular en la biopsia, "sano" = sin rechazo
+A_enf = np.array([10.6, 9.7, 9.5, 15.2, 10.9, 12.7, 11.5, 10.4, 10.2, 11.9])
+A_sano = np.array([9.9, 7.4, 8.0, 6.9, 8.3, 8.7, 13.9, 8.3, 5.5, 8.6, 5.9, 7.0])
+B_enf = np.array([158, 161, 214, 353, 155, 249, 176, 257, 242, 204])
+B_sano = np.array([208, 154, 179, 197, 191, 199, 299, 256, 138, 225, 115, 142])
+
+def colocacion(enf, sano):
+    """Componentes de colocación de DeLong: V10 (enfermos) y V01 (sanos)."""
+    psi = (enf[:, None] > sano[None, :]) + 0.5 * (enf[:, None] == sano[None, :])
+    return psi.mean(axis=1), psi.mean(axis=0)
+
+def delong(enf1, sano1, enf2, sano2):
+    V10 = np.vstack([colocacion(enf1, sano1)[0], colocacion(enf2, sano2)[0]])
+    V01 = np.vstack([colocacion(enf1, sano1)[1], colocacion(enf2, sano2)[1]])
+    auc = V10.mean(axis=1)
+    m, n = V10.shape[1], V01.shape[1]
+    S = np.cov(V10) / m + np.cov(V01) / n         # matriz 2x2 de covarianzas de las AUC
+    dif = auc[0] - auc[1]
+    et = np.sqrt(S[0, 0] + S[1, 1] - 2 * S[0, 1])
+    z = dif / et
+    return auc, S, dif, et, z, 2 * stats.norm.sf(abs(z))
+
+auc, S, dif, et, z, p = delong(A_enf, A_sano, B_enf, B_sano)
+print(auc)                  # [0.908 0.633]
+print(S)                    # [[0.00590 0.00435] [0.00435 0.01567]]
+print(dif, et, z, p)        # 0.275 0.1135 2.424 0.0154
+print(dif - 1.96 * et, dif + 1.96 * et)   # IC 95 %: 0.053 a 0.497
+
+# Comprobación: AUC = U / (m n)
+U = stats.mannwhitneyu(A_enf, A_sano).statistic
+print(U, U / (10 * 12))     # 109.0 0.908
+y = np.r_[np.ones(10), np.zeros(12)]
+print(roc_auc_score(y, np.r_[A_enf, A_sano]), roc_auc_score(y, np.r_[B_enf, B_sano]))
+
+# Bootstrap pareado y estratificado (se remuestrea el paciente, no el marcador)
+rng = np.random.default_rng(2026)
+difs = []
+for _ in range(5000):
+    i = rng.integers(0, 10, 10)
+    j = rng.integers(0, 12, 12)
+    difs.append(roc_auc_score(y, np.r_[A_enf[i], A_sano[j]]) - roc_auc_score(y, np.r_[B_enf[i], B_sano[j]]))
+difs = np.array(difs)
+print(difs.std(ddof=1), np.percentile(difs, [2.5, 97.5]))  # 0.111  [0.083 0.517]
+
+# Sensibilidad, especificidad, VPP, VPN y razones de verosimilitud del dd-cfDNA con umbral del 10 %
+vp, fn = (A_enf >= 10).sum(), (A_enf < 10).sum()
+fp, vn = (A_sano >= 10).sum(), (A_sano < 10).sum()
+sens, esp = vp / (vp + fn), vn / (vn + fp)
+print(vp, fn, fp, vn)                                   # 8 2 1 11
+print(sens, esp, vp / (vp + fp), vn / (vn + fn))       # 0.800 0.917 0.889 0.846
+print(sens / (1 - esp), (1 - sens) / esp)               # RV+ = 9.6, RV- = 0.218
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages("pROC")
+library(pROC)
+
+# A = dd-cfDNA (%), B = ALT (U/L); datos ilustrativos
+A_enf  <- c(10.6, 9.7, 9.5, 15.2, 10.9, 12.7, 11.5, 10.4, 10.2, 11.9)
+A_sano <- c(9.9, 7.4, 8.0, 6.9, 8.3, 8.7, 13.9, 8.3, 5.5, 8.6, 5.9, 7.0)
+B_enf  <- c(158, 161, 214, 353, 155, 249, 176, 257, 242, 204)
+B_sano <- c(208, 154, 179, 197, 191, 199, 299, 256, 138, 225, 115, 142)
+estado <- c(rep(1, 10), rep(0, 12))
+
+# Dirección fijada a priori: valores altos = rechazo (controles < casos)
+rocA <- roc(estado, c(A_enf, A_sano), levels = c(0, 1), direction = "<")
+rocB <- roc(estado, c(B_enf, B_sano), levels = c(0, 1), direction = "<")
+auc(rocA)   # 0.9083
+auc(rocB)   # 0.6333
+
+# Test de DeLong para curvas pareadas
+roc.test(rocA, rocB, method = "delong", paired = TRUE)
+# Z = 2.4236, p-value = 0.01537
+
+# Varianza DeLong de cada AUC e IC
+var(rocA)                          # 0.005899
+ci.auc(rocA, method = "delong")
+
+# Alternativas: bootstrap pareado (estratificado por defecto) y Venkatraman
+set.seed(2026)
+roc.test(rocA, rocB, method = "bootstrap", boot.n = 5000, paired = TRUE)
+roc.test(rocA, rocB, method = "venkatraman", paired = TRUE)
+
+# Sensibilidad, especificidad y valores predictivos con dd-cfDNA del 10 %
+coords(rocA, x = 10, input = "threshold",
+       ret = c("sensitivity", "specificity", "ppv", "npv"))
+# 0.800 0.917 0.889 0.846
+```
+
+</Fragment>
+</Codigo>
+
+En R, el bootstrap de pROC no reproduce el valor exacto de Python porque usa otro generador de números aleatorios; el error típico debe rondar 0.11.
+
+## Cómo reportarlo
+
+> Se compararon las áreas bajo la curva ROC del ADN libre derivado del donante (dd-cfDNA) y de la ALT para diagnosticar el rechazo agudo celular, medidos en los mismos 22 receptores de trasplante hepático (10 con rechazo confirmado por biopsia según los criterios de Banff y 12 sin él), con el test de DeLong para curvas correlacionadas. La AUC del dd-cfDNA fue 0.91 (IC 95 % en escala logit: 0.62 a 0.98) y la de la ALT, 0.63 (ET = 0.13). La diferencia de AUC fue 0.28 (IC 95 %: 0.05 a 0.50), z = 2.42, p = .015; un bootstrap pareado estratificado con 5000 réplicas dio un IC percentil de 0.08 a 0.52. Con el umbral preespecificado del 10 %, el dd-cfDNA tuvo una sensibilidad de 0.80 (8/10), una especificidad de 0.92 (11/12), una RV⁺ de 9.6 y una RV⁻ de 0.22.
+
+Qué no omitir:
+
+- Número de enfermos y de sanos, no solo el total, y cómo se definió el estado (estándar de referencia).
+- Que el diseño es pareado y que se usó un test para AUC correlacionadas.
+- Ambas AUC con IC y la diferencia con IC, no solo el valor p.
+- Si el umbral de Se y Es estaba preespecificado o se eligió en los datos; en este segundo caso, advertir del optimismo.
+- Si los marcadores son modelos, en qué datos se ajustaron y en cuáles se evaluaron.
+- Las recomendaciones de STARD 2015 para estudios de exactitud diagnóstica, y TRIPOD (o TRIPOD+AI) para modelos de predicción.
+
+## Errores frecuentes
+
+1. **Comparar AUC pareadas como independientes.** Infla el error típico y reduce la potencia, como muestra el paso 7 del ejemplo, donde p pasa de 0.015 a 0.061.
+2. **Usar DeLong para modelos anidados ajustados en los mismos datos.** Es el error más extendido en la literatura de biomarcadores. La distribución nula de la diferencia de AUC no es normal cuando el modelo menor está contenido en el mayor, y el test es muy conservador (Demler et al. 2012). Además, contrastar el coeficiente del predictor nuevo y contrastar la mejora de AUC son, bajo $H_0$, la misma hipótesis: basta con el primero.
+3. **Evaluar los modelos en los mismos datos en que se ajustaron.** Ambas AUC están infladas por sobreajuste, más la del modelo más flexible. La comparación debe hacerse en validación externa o con validación cruzada anidada.
+4. **Dejar que el software elija la dirección.** Con muestras pequeñas, una dirección elegida por los datos convierte una AUC de 0.45 en una de 0.55.
+5. **Concluir equivalencia por un valor p no significativo.** Con 50 pacientes, una diferencia de AUC de 0.05 casi nunca será significativa. La equivalencia o la no inferioridad requieren un margen definido y un IC que quede dentro de él.
+6. **Elegir el umbral óptimo y reportar Se y Es en los mismos datos.** El umbral que maximiza el índice de Youden se ajusta al ruido de la muestra y sobreestima ambas medidas.
+7. **Reportar el VPP de un estudio de casos y controles como si fuera aplicable a la práctica.** Depende de la prevalencia, que en ese diseño fija el investigador.
+8. **Tomar la AUC como medida de utilidad clínica.** La AUC resume la discriminación en todos los umbrales, incluidos los que nadie usaría. Una mejora de AUC pequeña puede ser irrelevante o importante según dónde se produzca; el análisis de curvas de decisión (Vickers y Elkin 2006) mide el beneficio neto en el rango de umbrales clínicamente razonable.
+9. **Ignorar el agrupamiento.** Varias lesiones o ambos ojos por paciente hacen que la varianza de DeLong sea demasiado pequeña.
+10. **Comparar muchos marcadores dos a dos sin ajuste.** Con $k$ marcadores conviene un test global con $\chi^2_{k-1}$ y, después, comparaciones con corrección por [multiplicidad](/conceptos/comparaciones-multiples/).
+
+## Variantes, extensiones y estado del arte
+
+**Implementación rápida.** Sun y Xu (2014) obtuvieron los componentes de colocación a partir de rangos, con coste $O(N\log N)$; con cientos de miles de observaciones, como en aprendizaje automático, es la única forma práctica.
+
+**Varios marcadores y contrastes generales.** El estadístico $\chi^2$ con matriz de contrastes $L$ permite contrastar la igualdad de $k$ AUC, tendencias o combinaciones. Stata lo implementa en `roccomp` y SAS en `ROCCONTRAST`.
+
+**Datos agrupados y varios lectores.** Obuchowski (1997) extendió el método a conglomerados. En estudios de imagen con varios lectores y varios casos (MRMC), los métodos de Dorfman, Berbaum y Metz (1992) y de Obuchowski y Rockette (1995) separan la variabilidad entre lectores y entre casos; DeLong aplicado a un único lector no generaliza a otros lectores.
+
+**AUC parcial.** McClish (1989) propuso restringir el área a un rango de especificidades o sensibilidades de interés clínico, con una versión estandarizada. Se compara por bootstrap.
+
+**Comparación de curvas completas.** El test de permutación de Venkatraman (2000) contrasta la igualdad de las curvas ROC y no solo de sus áreas, lo que lo hace sensible a curvas que se cruzan.
+
+**IC mejorados para una AUC.** Las transformaciones logit y los métodos basados en la U de Mann-Whitney (Newcombe 2006) mejoran la cobertura cerca de 0 y de 1.
+
+**Validación cruzada.** Promediar AUC de pliegues de validación cruzada y aplicar DeLong a cada pliegue no da un IC válido. LeDell, Petersen y van der Laan (2015) propusieron una varianza basada en la función de influencia para la AUC validada por cruce.
+
+**Supervivencia y desenlaces dependientes del tiempo.** El índice C de Harrell et al. (1982) es la extensión natural a datos censurados; las curvas ROC dependientes del tiempo de Heagerty y colaboradores tratan la discriminación en un horizonte concreto.
+
+**Más allá de la discriminación.** Para evaluar un marcador nuevo, el consenso actual pide combinar discriminación (AUC), calibración y utilidad clínica (curvas de decisión). Las medidas de reclasificación NRI e IDI (Pencina et al. 2008) se propusieron como complemento, pero han recibido críticas importantes por su comportamiento con modelos mal calibrados y no se recomiendan como sustituto de la validación.
+
+**Enfoques bayesianos y modelos binormales.** Los modelos binormales y semiparamétricos dan curvas suaves y permiten inferencia bayesiana sobre la AUC y sus diferencias; son útiles con escalas ordinales de pocas categorías.
+
+## Uso en la literatura
+
+El test de DeLong es el procedimiento por defecto para comparar AUC en el paquete pROC de R (Robin et al. 2011), en `roccomp` de Stata, en MedCalc y en SAS. Por esa disponibilidad aparece en una parte muy grande de los estudios de exactitud diagnóstica en medicina de laboratorio, radiología, cardiología y oncología, y cada vez más en artículos que comparan modelos de aprendizaje automático con escalas clínicas.
+
+Dos tendencias marcan su uso actual. La primera es la crítica al uso de DeLong para modelos anidados, que ha llevado a revistas de bioestadística y epidemiología clínica a recomendar el test del coeficiente añadido y la validación externa. La segunda es el desplazamiento del interés desde la AUC sola hacia el trío discriminación, calibración y beneficio neto, recogido en TRIPOD (Collins et al. 2015) y en su actualización para inteligencia artificial, TRIPOD+AI (Collins et al. 2024). STARD 2015 (Bossuyt et al. 2015) exige, para estudios de exactitud diagnóstica, describir el estándar de referencia, el flujo de pacientes y si los umbrales estaban preespecificados.
+
+## Referencias
+
+- Bamber, D. (1975). The area above the ordinal dominance graph and the area below the receiver operating characteristic graph. *Journal of Mathematical Psychology, 12*(4), 387–415.
+- Begg, C. B., y Greenes, R. A. (1983). Assessment of diagnostic tests when disease verification is subject to selection bias. *Biometrics, 39*(1), 207–215.
+- Bossuyt, P. M., Reitsma, J. B., Bruns, D. E., et al. (2015). STARD 2015: An updated list of essential items for reporting diagnostic accuracy studies. *BMJ, 351*, h5527.
+- Collins, G. S., Reitsma, J. B., Altman, D. G., y Moons, K. G. M. (2015). Transparent reporting of a multivariable prediction model for individual prognosis or diagnosis (TRIPOD): The TRIPOD statement. *BMJ, 350*, g7594.
+- Collins, G. S., Moons, K. G. M., Dhiman, P., et al. (2024). TRIPOD+AI statement: Updated guidance for reporting clinical prediction models that use regression or machine learning methods. *BMJ, 385*, e078378.
+- DeLong, E. R., DeLong, D. M., y Clarke-Pearson, D. L. (1988). Comparing the areas under two or more correlated receiver operating characteristic curves: A nonparametric approach. *Biometrics, 44*(3), 837–845.
+- Demler, O. V., Pencina, M. J., y D'Agostino, R. B. (2012). Misuse of DeLong test to compare AUCs for nested models. *Statistics in Medicine, 31*(23), 2577–2587.
+- Dorfman, D. D., Berbaum, K. S., y Metz, C. E. (1992). Receiver operating characteristic rating analysis: Generalization to the population of readers and patients with the jackknife method. *Investigative Radiology, 27*(9), 723–731.
+- Fagan, T. J. (1975). Nomogram for Bayes's theorem. *New England Journal of Medicine, 293*(5), 257.
+- Hanley, J. A., y McNeil, B. J. (1982). The meaning and use of the area under a receiver operating characteristic (ROC) curve. *Radiology, 143*(1), 29–36.
+- Hanley, J. A., y McNeil, B. J. (1983). A method of comparing the areas under receiver operating characteristic curves derived from the same cases. *Radiology, 148*(3), 839–843.
+- Harrell, F. E., Califf, R. M., Pryor, D. B., Lee, K. L., y Rosati, R. A. (1982). Evaluating the yield of medical tests. *JAMA, 247*(18), 2543–2546.
+- Hoeffding, W. (1948). A class of statistics with asymptotically normal distribution. *Annals of Mathematical Statistics, 19*(3), 293–325.
+- Hosmer, D. W., Lemeshow, S., y Sturdivant, R. X. (2013). *Applied Logistic Regression* (3.ª ed.). Wiley.
+- LeDell, E., Petersen, M., y van der Laan, M. (2015). Computationally efficient confidence intervals for cross-validated area under the ROC curve estimates. *Electronic Journal of Statistics, 9*(1), 1583–1607.
+- McClish, D. K. (1989). Analyzing a portion of the ROC curve. *Medical Decision Making, 9*(3), 190–195.
+- Newcombe, R. G. (2006). Confidence intervals for an effect size measure based on the Mann–Whitney statistic. Part 2: Asymptotic methods and evaluation. *Statistics in Medicine, 25*(4), 559–573.
+- Obuchowski, N. A. (1997). Nonparametric analysis of clustered ROC curve data. *Biometrics, 53*(2), 567–578.
+- Obuchowski, N. A., y Rockette, H. E. (1995). Hypothesis testing of diagnostic accuracy for multiple readers and multiple tests: An ANOVA approach with dependent observations. *Communications in Statistics: Simulation and Computation, 24*(2), 285–308.
+- Pencina, M. J., D'Agostino, R. B., Sr., D'Agostino, R. B., Jr., y Vasan, R. S. (2008). Evaluating the added predictive ability of a new marker: From area under the ROC curve to reclassification and beyond. *Statistics in Medicine, 27*(2), 157–172.
+- Pepe, M. S. (2003). *The Statistical Evaluation of Medical Tests for Classification and Prediction*. Oxford University Press.
+- Ransohoff, D. F., y Feinstein, A. R. (1978). Problems of spectrum and bias in evaluating the efficacy of diagnostic tests. *New England Journal of Medicine, 299*(17), 926–930.
+- Robin, X., Turck, N., Hainard, A., et al. (2011). pROC: An open-source package for R and S+ to analyze and compare ROC curves. *BMC Bioinformatics, 12*, 77.
+- Sen, P. K. (1960). On some convergence properties of U-statistics. *Calcutta Statistical Association Bulletin, 10*, 1–18.
+- Sun, X., y Xu, W. (2014). Fast implementation of DeLong's algorithm for comparing the areas under correlated receiver operating characteristic curves. *IEEE Signal Processing Letters, 21*(11), 1389–1393.
+- Venkatraman, E. S. (2000). A permutation test to compare receiver operating characteristic curves. *Biometrics, 56*(4), 1134–1138.
+- Vickers, A. J., y Elkin, E. B. (2006). Decision curve analysis: A novel method for evaluating prediction models. *Medical Decision Making, 26*(6), 565–574.
+- Youden, W. J. (1950). Index for rating diagnostic tests. *Cancer, 3*(1), 32–35.
+- Zhou, X.-H., Obuchowski, N. A., y McClish, D. K. (2011). *Statistical Methods in Diagnostic Medicine* (2.ª ed.). Wiley.

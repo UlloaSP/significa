@@ -1,0 +1,417 @@
+---
+titulo: "Contrastes planificados: ortogonales, polinómicos y de Helmert"
+corto: "Contrastes planificados"
+alias: ["a priori contrasts", "planned comparisons", "contrastes a priori", "contrastes ortogonales", "contrastes polinómicos", "análisis de tendencias", "contrastes de Helmert", "medias marginales estimadas", "emmeans"]
+familia: post-hoc
+orden: 110
+tipo: paramétrico
+anio: 1935
+autores: "Ronald A. Fisher (partición de la suma de cuadrados en componentes de 1 gl, 1935); tablas de polinomios ortogonales de Fisher y Yates (1938)"
+pregunta: "¿Se cumple una hipótesis concreta sobre las medias, formulada antes de ver los datos como una combinación lineal de ellas (tendencia lineal, tratamiento frente a control, un grupo frente a la media de otros)?"
+resumen: "Un contraste es una combinación de medias con coeficientes que suman cero; se contrasta con una t (o un F con 1 gl) que usa el MSE del modelo. Cuando las preguntas se fijan de antemano y son pocas, cada contraste tiene mucha más potencia que el F global o que cualquier post hoc. Si son ortogonales, sus sumas de cuadrados descomponen exactamente la variación entre grupos."
+respuesta: "Cuantitativa continua (intervalo o razón)"
+escala: [continua]
+predictor: "Factor con k ≥ 3 niveles; para contrastes polinómicos, niveles cuantitativos ordenados"
+diseno: "Grupos independientes o cualquier modelo lineal (factorial, ANCOVA, mixto) a través de sus medias marginales estimadas"
+uso: 3
+usoNota: "Habituales en psicología experimental, ensayos de dosis-respuesta y agronomía (tendencias con la dosis de fertilizante); infrautilizados frente a los post hoc, según varias revisiones metodológicas."
+requisitos:
+  - texto: "Contrastes especificados antes de ver los datos (protocolo o registro previo)"
+    critico: true
+    comprobar: "Documento previo con los coeficientes o la hipótesis inequívoca que los determina."
+    siFalla: "Si el contraste se eligió mirando las medias, trátalo como post hoc: Scheffé para contrastes arbitrarios, Tukey para pares."
+  - texto: "Coeficientes que suman cero"
+    critico: true
+    comprobar: "Sumando los coeficientes; si no suman cero, la combinación no es un contraste y su valor depende de la media global."
+    siFalla: "Reescalar o redefinir la combinación."
+  - texto: "Observaciones independientes dentro y entre grupos"
+    critico: true
+    comprobar: "Por diseño: aleatorización, sin medidas repetidas ni agrupamiento."
+    siFalla: "Contrastes sobre las medias marginales de un modelo mixto (emmeans)."
+  - texto: "Errores con distribución normal"
+    critico: false
+    comprobar: "QQ de los residuos; cajas por grupo."
+    siFalla: "Robusto con n moderado; con asimetría fuerte, contrastes con medias recortadas o bootstrap."
+  - texto: "Varianzas iguales en los grupos que intervienen en el contraste"
+    critico: true
+    comprobar: "DE por grupo; atención a los grupos con coeficientes grandes, que dominan el ET del contraste."
+    siFalla: "ET con varianzas separadas, Σ c²s²/n, y gl de Welch-Satterthwaite (opción de varianzas desiguales en SPSS; contrastes con errores típicos sándwich)."
+  - texto: "Para contrastes polinómicos: niveles cuantitativos ordenados y coeficientes adaptados a su espaciado"
+    critico: false
+    comprobar: "Los coeficientes de tabla (−3, −1, 1, 3, etc.) suponen niveles equiespaciados y n iguales."
+    siFalla: "Generar los polinomios ortogonales con los valores reales (contr.poly(scores = …) en R) o ajustar una regresión con la dosis como variable numérica."
+  - texto: "Ortogonalidad entre contrastes (deseable, no imprescindible)"
+    critico: false
+    comprobar: "Σ cᵢdᵢ/nᵢ = 0 para cada par de contrastes."
+    siFalla: "Los contrastes no ortogonales son válidos, pero sus SC no suman la SC entre grupos y responden preguntas solapadas; conviene ajustar por multiplicidad (Holm)."
+efecto: "Valor del contraste en unidades de la respuesta con IC 95 %; contraste estandarizado ψ/√MSE; η² del contraste (SCψ/SCtotal) o η² parcial; proporción de la SC entre grupos que explica"
+alternativas: ["anova-una-via", "scheffe", "dunnett", "bonferroni-holm", "tukey-hsd", "regresion-lineal"]
+graficas: ["MediasIC", "Barras", "Forest"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import MediasIC from "../../components/graficas/MediasIC.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const placebo = [3, 5, 3, 6, 4, 3];
+export const d100 = [6, 9, 5, 8, 10, 4];
+export const d200 = [12, 9, 14, 10, 11, 10];
+export const d300 = [13, 10, 15, 12, 9, 13];
+
+## Qué pregunta responde
+
+El F del [ANOVA de una vía](/tests/anova-una-via/) contesta una pregunta difusa: ¿son iguales todas las medias? Los post hoc contestan otra: ¿qué parejas difieren? Muchas veces la hipótesis científica es más precisa que ambas y puede escribirse como una **combinación lineal de medias**:
+
+- **Dosis-respuesta**: ¿aumenta el efecto de forma lineal con la dosis? ¿Hay una curvatura (efecto techo)?
+- **Tratamiento frente a control**: ¿difiere la media de los tratamientos activos de la del placebo?
+- **Estructura del diseño**: con dos terapias cognitivas, una farmacológica y un control, ¿difieren las terapias activas del control? Entre las activas, ¿difiere la farmacológica de las cognitivas? ¿Y las dos cognitivas entre sí?
+- **Agronomía**: respuesta lineal y cuadrática del rendimiento a la dosis de nitrógeno, para estimar la dosis óptima.
+
+Un contraste planificado contrasta exactamente esa combinación, con un solo grado de libertad, y concentra en ella toda la información del experimento. Por eso es mucho más potente que el F global y que cualquier procedimiento post hoc cuando la hipótesis es concreta y se formuló antes de ver los datos.
+
+## Gráficas habituales
+
+Las gráficas usan los datos ilustrativos del ejemplo resuelto. Veinticuatro receptores de trasplante hepático estables, con una dosis fija de tacrolimus, se asignan al azar a placebo (0 mg) o a 100, 200 o 300 mg/día de un antifúngico azólico, seis por grupo, y se mide el nivel valle de tacrolimus al séptimo día (ng/mL). Las dosis son equiespaciadas y el protocolo plantea de antemano un análisis de tendencia: si el nivel sube de forma lineal con la dosis y si hay curvatura.
+
+<Galeria>
+
+<MediasIC titulo="Nivel valle medio de tacrolimus por dosis de azol con IC 95 %" grupos={[{ nombre: "0 mg", valores: placebo }, { nombre: "100 mg", valores: d100 }, { nombre: "200 mg", valores: d200 }, { nombre: "300 mg", valores: d300 }]} etiquetaY="Tacrolimus valle (ng/mL)" pie="Con niveles cuantitativos, la gráfica muestra la forma de la relación que los contrastes polinómicos cuantifican. Aquí la tendencia es claramente creciente, con un posible aplanamiento entre 200 y 300 mg. Si los puntos dibujaran una U, un contraste lineal no lo detectaría." />
+
+<Barras titulo="Suma de cuadrados de cada contraste (SC entre grupos = 246)" categorias={["Contraste 1", "Contraste 2", "Contraste 3"]} series={[{ nombre: "Polinómicos (lineal, cuadrático, cúbico)", valores: [235.2, 6.0, 4.8] }, { nombre: "Helmert (placebo vs. dosis, 100 vs. 200-300, 200 vs. 300)", valores: [162, 81, 3] }]} etiquetaY="Suma de cuadrados" pie="Cuánto de la variación entre grupos recoge cada contraste en dos particiones ortogonales distintas; las dos suman 246. Que un único contraste recoja casi toda la SC entre grupos indica que la pregunta planificada captura la estructura del efecto." />
+
+<Forest titulo="Contrastes planificados con IC 95 % (no simultáneos)" filas={[{ etiqueta: "Pendiente por 100 mg (lineal)", est: 2.8, li: 2.06, ls: 3.54 }, { etiqueta: "Dosis (media) − placebo", est: 6, li: 4.08, ls: 7.92 }, { etiqueta: "100 mg − media(200, 300 mg)", est: -4.5, li: -6.53, ls: -2.47 }, { etiqueta: "300 mg − 200 mg", est: 1, li: -1.35, ls: 3.35 }]} referencia={0} etiquetaX="Valor del contraste (ng/mL), IC 95 %" pie="Los contrastes expresados en unidades interpretables: cuántos ng/mL sube el nivel por cada 100 mg de azol, o cuánto difieren dos grupos de dosis. Los intervalos son individuales; si estos contrastes formaran una familia que sostiene una sola conclusión, habría que ajustarlos (por ejemplo, con Holm o con la t multivariante)." />
+
+</Galeria>
+
+## Origen e historia
+
+Fisher, en *The Design of Experiments* (1935), mostró que la suma de cuadrados de los tratamientos puede dividirse en componentes de un grado de libertad, cada uno asociado a una pregunta concreta, y lo aplicó a experimentos factoriales y a niveles cuantitativos de un factor. Fisher y Yates incluyeron en sus *Statistical Tables* (1938) los coeficientes de los polinomios ortogonales para niveles equiespaciados, que durante décadas se copiaron de los apéndices de los manuales.
+
+En psicología, los textos de diseño experimental de las décadas siguientes (Keppel, Kirk; más tarde Maxwell y Delaney) convirtieron los contrastes planificados en la alternativa recomendada a la secuencia "ANOVA y después post hoc", y Rosenthal y Rosnow los defendieron como la forma de hacer preguntas "enfocadas" (Rosenthal, Rosnow y Rubin, 2000). La generalización moderna a modelos con varios factores, covariables o efectos aleatorios pasa por las **medias marginales estimadas** (*population marginal means*, Searle, Speed y Milliken, 1980; antes llamadas *least-squares means*), que el paquete emmeans de R (Lenth, 2016, como lsmeans) ha hecho estándar.
+
+## Intuición
+
+Con k grupos hay $k - 1$ [grados de libertad](/conceptos/grados-libertad/) entre grupos: $k - 1$ "direcciones" independientes en que las medias pueden diferir. El F global reparte su atención entre todas a la vez. Si se sabe de antemano en qué dirección se espera la diferencia (por ejemplo, una tendencia creciente con la dosis), un test que mire solo en esa dirección no diluye la señal en las otras $k - 2$ direcciones, donde solo hay ruido.
+
+<Nota tipo="idea">
+Es la misma lógica que la de un test unilateral frente a uno bilateral, pero en varias dimensiones: concentrar la potencia donde la teoría dice que está el efecto. La condición es la misma: la dirección se fija antes de ver los datos.
+</Nota>
+
+## Hipótesis
+
+Un contraste es
+
+$$
+\psi = \sum_{i=1}^{k} c_i \mu_i, \qquad \sum_{i=1}^{k} c_i = 0
+$$
+
+y se contrasta
+
+$$
+H_0: \psi = 0 \qquad \text{frente a} \qquad H_1: \psi \neq 0 \quad (\text{o } \psi > 0, \ \psi < 0 \text{ si la dirección está prevista})
+$$
+
+La condición de suma cero garantiza que $\psi$ no cambie si se suma una constante a todas las medias: un contraste compara medias entre sí, no con un valor absoluto.
+
+## Estadístico de contraste
+
+### Estimación, error típico y t
+
+$$
+\hat\psi = \sum_{i} c_i \bar y_i, \qquad \text{ET}(\hat\psi) = \sqrt{\text{MSE}\sum_i \frac{c_i^2}{n_i}}, \qquad t = \frac{\hat\psi}{\text{ET}(\hat\psi)} \sim t_{N-k} \text{ bajo } H_0
+$$
+
+con MSE el cuadrado medio del error del ANOVA. El [intervalo de confianza (IC)](/conceptos/intervalos-confianza/) es $\hat\psi \pm t_{1-\alpha/2;\,N-k}\,\text{ET}(\hat\psi)$.
+
+### Suma de cuadrados de un contraste
+
+$$
+\text{SC}_\psi = \frac{\hat\psi^2}{\sum_i c_i^2/n_i}, \qquad F = \frac{\text{SC}_\psi}{\text{MSE}} = t^2 \sim F_{1,\,N-k}
+$$
+
+$\text{SC}_\psi$ no depende de la escala de los coeficientes (multiplicar todos los $c_i$ por 2 deja $\text{SC}_\psi$ igual), pero $\hat\psi$ sí. Para que $\hat\psi$ sea interpretable conviene escalar los coeficientes positivos para que sumen 1 y los negativos para que sumen −1: entonces $\hat\psi$ es la diferencia entre dos medias de grupos de medias.
+
+### Ortogonalidad
+
+Dos contrastes $\mathbf c$ y $\mathbf d$ son **ortogonales** si
+
+$$
+\sum_i \frac{c_i d_i}{n_i} = 0
+$$
+
+(con n iguales, $\sum c_i d_i = 0$). Bajo normalidad y homocedasticidad, los estimadores de contrastes ortogonales son independientes (sus numeradores lo son; comparten el MSE del denominador). Un conjunto de $k - 1$ contrastes ortogonales descompone exactamente la variación entre grupos:
+
+$$
+\text{SC}_{\text{entre}} = \sum_{l=1}^{k-1} \text{SC}_{\psi_l}
+$$
+
+Cada contraste responde a una pregunta distinta y sin solapamiento, y el F global es la media de sus F: $F_{\text{global}} = \frac{1}{k-1}\sum_l F_{\psi_l}$.
+
+### Polinomios ortogonales
+
+Para niveles cuantitativos equiespaciados y n iguales, los coeficientes de tabla son:
+
+<div className="tabla-desplazable">
+
+| k | Lineal | Cuadrático | Cúbico |
+|---|---|---|---|
+| 3 | −1, 0, 1 | 1, −2, 1 | — |
+| 4 | −3, −1, 1, 3 | 1, −1, −1, 1 | −1, 3, −3, 1 |
+| 5 | −2, −1, 0, 1, 2 | 2, −1, −2, −1, 2 | −1, 2, 0, −2, 1 |
+
+</div>
+
+El contraste lineal mide la tendencia; el cuadrático, la curvatura (techo o valle); el cúbico, un cambio de curvatura. Son ortogonales entre sí y equivalen a ajustar sucesivamente una recta, una parábola y una cúbica a las medias. Con niveles no equiespaciados (0, 5, 10, 40 mg) o n desiguales hay que generar los polinomios con los valores reales: `contr.poly(4, scores = c(0, 5, 10, 40))` en R. R usa por defecto la versión normalizada (coeficientes divididos por su norma) para los factores ordenados.
+
+### Helmert
+
+Los contrastes de Helmert comparan cada nivel con la media de los siguientes:
+
+$$
+(3, -1, -1, -1), \quad (0, 2, -1, -1), \quad (0, 0, 1, -1)
+$$
+
+Son ortogonales y responden a preguntas encadenadas: ¿el control frente a todos los tratamientos?, ¿el primer tratamiento frente a los restantes?, etc. Encajan con diseños en que el primer nivel es una referencia y los siguientes, variantes cada vez más específicas. Atención a la terminología: `contr.helmert` de R (y el Helmert de patsy en Python) compara cada nivel con la media de los **anteriores** (en SPSS esa versión se llama *Difference*), y SPSS llama Helmert a la versión "frente a los siguientes".
+
+### No hace falta un F significativo
+
+Un contraste planificado no se apoya en el F global: es un test de nivel α por sí mismo. Exigir antes un F significativo solo le resta potencia. Además, un contraste puede ser significativo sin que lo sea el F, precisamente porque concentra la señal: si las medias crecen linealmente, el contraste lineal recoge casi toda la $\text{SC}_{\text{entre}}$ con 1 gl, mientras que el F la reparte entre $k - 1$ gl.
+
+### Por qué los planificados no exigen el mismo ajuste
+
+La corrección por multiplicidad existe para compensar la **selección**: si se miran muchas comparaciones y se informa de la más llamativa, el valor p nominal es engañoso. Con contrastes planificados no hay selección: el número de preguntas es pequeño, está fijado de antemano y no depende de los datos. Eso no elimina la multiplicidad, pero cambia su peso:
+
+- **Postura clásica** (Keppel, Kirk, y en general los manuales de diseño experimental): hasta $k - 1$ contrastes ortogonales planificados pueden contrastarse cada uno a nivel α, porque cada uno es una pregunta distinta con su propia conclusión. Se controla la tasa de error **por comparación**, no por familia.
+- **Postura estricta**: aunque sean ortogonales, la probabilidad de algún falso positivo entre $k - 1$ contrastes es aproximadamente $1 - (1 - \alpha)^{k-1}$ (unos 0.14 con tres contrastes). Si las conclusiones se combinan en una sola afirmación ("el fármaco funciona": cualquiera de los contrastes lo apoyaría), hay que controlar la FWER con Holm o Bonferroni.
+
+El criterio útil es preguntarse **qué conclusión depende de qué test**. Si cada contraste sostiene una afirmación separada que se informará igual salga como salga, puede usarse α por contraste (con la tasa declarada). Si varios contrastes son vías alternativas para una misma afirmación, la familia es esa afirmación y hay que ajustar. En ensayos confirmatorios, las agencias reguladoras exigen el control de la FWER sobre las hipótesis que sostienen una afirmación de eficacia, aunque estén planificadas. El debate general está en [Bonferroni, Holm y afines](/tests/bonferroni-holm/) y en [comparaciones múltiples](/conceptos/comparaciones-multiples/).
+
+Lo que no cabe es usar el argumento "eran planificados" para contrastes que no lo eran, o planificar muchos contrastes no ortogonales para tener más oportunidades.
+
+### Medias marginales estimadas (emmeans)
+
+En diseños con un solo factor y n iguales, los contrastes se aplican a las medias brutas. En diseños desequilibrados, factoriales, con covariables o con efectos aleatorios, la media bruta de cada nivel mezcla el efecto del factor con la composición del grupo. Las **medias marginales estimadas** (EMM) son las predicciones del modelo para cada nivel, promediadas con pesos iguales sobre los niveles de los otros factores y evaluadas en la media de las covariables. Los contrastes planificados se definen sobre ellas exactamente igual que sobre medias brutas: $\hat\psi = \sum c_i\,\widehat{\text{EMM}}_i$, con el ET que da la matriz de covarianzas del modelo. emmeans en R implementa esto para modelos lineales, generalizados y mixtos.
+
+## Requisitos y supuestos en detalle
+
+**Planificación previa.** Es el supuesto que da sentido al método. Un contraste "planificado" después de ver las medias es un contraste post hoc, y su valor p nominal subestima el error. La garantía mínima es que los coeficientes estén escritos en el protocolo o en el registro previo.
+
+**Independencia, normalidad y homocedasticidad.** Las del ANOVA. La homocedasticidad requiere más cuidado que en el F global, porque un contraste puede depender mucho de pocos grupos. Si los grupos con coeficientes grandes tienen varianzas mayores que el resto, el MSE común subestima el ET del contraste. La alternativa es el ET con varianzas separadas, $\sqrt{\sum c_i^2 s_i^2/n_i}$, con gl de Welch-Satterthwaite.
+
+**Ortogonalidad.** Deseable, no obligatoria. Con n desiguales, los polinomios de tabla dejan de ser ortogonales; hay que recalcularlos o aceptar el solapamiento.
+
+**Polinómicos**: niveles cuantitativos, ordenados y, para los coeficientes de tabla, equiespaciados.
+
+**Qué test global le precede**: ninguno. El F se puede reportar como descripción, pero los contrastes no dependen de él.
+
+## Cómo comprobar los supuestos
+
+Los diagnósticos del ANOVA: cajas por grupo, QQ de los residuos, residuos frente a medias ajustadas, DE por grupo. Lo específico es mirar la dispersión de los grupos que más pesan en cada contraste. Para contrastes polinómicos, el gráfico de medias frente a la dosis muestra si la forma de la relación es plausible. [Levene](/tests/levene/) puede acompañar, sin funcionar como filtro.
+
+## Robustez y qué hacer si fallan
+
+- **Heterocedasticidad**: ET con varianzas separadas y gl de Welch (SPSS lo ofrece en la tabla de contrastes como "no se asumen varianzas iguales"); en R, `multcomp::glht` con `vcov = sandwich`.
+- **No normalidad**: con n moderado, la t del contraste es robusta como la del ANOVA. Con asimetría fuerte, contrastes con medias recortadas o bootstrap.
+- **El contraste se eligió tras ver los datos**: [Scheffé](/tests/scheffe/).
+- **Dosis con muchos niveles**: tratar la dosis como numérica en una [regresión lineal](/tests/regresion-lineal/) (o con splines) suele ser más natural que los polinomios ortogonales de alto grado.
+- **Interés en la menor dosis eficaz**: [Dunnett](/tests/dunnett/) o tests de tendencia escalonados.
+
+## Tamaño del efecto e intervalos
+
+El tamaño del efecto más útil es el **propio contraste** en unidades de la respuesta, con coeficientes escalados para que sea interpretable (una diferencia de medias, una pendiente por unidad de dosis), con su IC. Otras medidas:
+
+- **Contraste estandarizado**: $\hat\psi/\sqrt{\text{MSE}}$, análogo a la d de Cohen cuando los coeficientes suman 1 y −1.
+- **η² del contraste**: $\text{SC}_\psi/\text{SC}_{\text{total}}$; y el **η² parcial**, $\text{SC}_\psi/(\text{SC}_\psi + \text{SC}_{\text{error}})$.
+- **Proporción de la variación entre grupos**: $\text{SC}_\psi/\text{SC}_{\text{entre}}$; en análisis de tendencias indica qué parte del efecto del factor es lineal. Rosenthal, Rosnow y Rubin (2000) proponen además las correlaciones $r_{\text{contraste}}$ y $r_{\text{alerting}}$.
+
+Más en [tamaños del efecto](/conceptos/tamano-efecto/).
+
+## Potencia y tamaño muestral
+
+La potencia de un contraste se calcula con la t no central de $N - k$ gl y parámetro de no centralidad
+
+$$
+\delta = \frac{\psi}{\sigma\sqrt{\sum_i c_i^2/n_i}}
+$$
+
+Ejemplo: cuatro dosis equiespaciadas con medias verdaderas 0, 1, 2 y 3 y σ = 3. Con el contraste lineal $(-3, -1, 1, 3)$, $\psi = 10$ y, con n = 15 por grupo, $\delta = 10/(3\sqrt{20/15}) = 2.89$, potencia 0.81. El F global, con no centralidad $\lambda = n\sum(\mu_i - \bar\mu)^2/\sigma^2 = 8.33$, tiene una potencia de solo 0.64 con los mismos datos. Para llegar al 80 % con el F harían falta algo más de 20 por grupo.
+
+<Barras titulo="Potencia del contraste lineal frente al F global (medias 0, 1, 2, 3; σ = 3; α = 0.05)" categorias={["n = 6", "n = 10", "n = 15", "n = 20"]} series={[{ nombre: "Contraste lineal planificado", valores: [0.41, 0.63, 0.81, 0.91] }, { nombre: "F global del ANOVA", valores: [0.25, 0.44, 0.64, 0.79] }]} etiquetaY="Potencia" pie="Cálculo exacto con las distribuciones t y F no centrales. Cuando el efecto real tiene la forma prevista, el contraste planificado necesita bastantes menos participantes." />
+
+La ganancia desaparece si la forma prevista es errónea: un contraste lineal no detecta un efecto en forma de U. En R, la potencia se calcula directamente con `pt(..., ncp = delta)`; G\*Power lo admite como un F con 1 gl en el numerador y tamaño del efecto $f$ del contraste.
+
+## Ejemplo resuelto
+
+Son los datos ilustrativos de [Tukey HSD](/tests/tukey-hsd/): nivel valle de tacrolimus (ng/mL) al séptimo día en receptores de trasplante hepático asignados a 0 (placebo), 100, 200 o 300 mg/día de un antifúngico azólico, seis por grupo. Medias 4, 7, 11 y 12 ng/mL; $\text{MSE} = 3.8$ con 20 gl; $\text{SC}_{\text{entre}} = 246$, $\text{SC}_{\text{error}} = 76$.
+
+El protocolo planteaba el análisis de tendencia: ¿hay una relación lineal con la dosis y, además, curvatura?
+
+**Paso 1. Contrastes polinómicos.** Con n = 6, $\text{ET} = \sqrt{3.8\sum c_i^2/6}$:
+
+<div className="tabla-desplazable">
+
+| Contraste | Coeficientes | $\hat\psi$ | $\sum c_i^2$ | ET | $t$ | $p$ | $\text{SC}_\psi$ |
+|---|---|---|---|---|---|---|---|
+| Lineal | −3, −1, 1, 3 | $-12 - 7 + 11 + 36 = 28$ | 20 | 3.559 | 7.867 | 1.5 × 10⁻⁷ | $28^2/(20/6) = 235.2$ |
+| Cuadrático | 1, −1, −1, 1 | $4 - 7 - 11 + 12 = -2$ | 4 | 1.592 | −1.257 | 0.223 | $4/(4/6) = 6.0$ |
+| Cúbico | −1, 3, −3, 1 | $-4 + 21 - 33 + 12 = -4$ | 20 | 3.559 | −1.124 | 0.274 | $16/(20/6) = 4.8$ |
+
+</div>
+
+**Paso 2. Comprobación de la descomposición.** $235.2 + 6.0 + 4.8 = 246 = \text{SC}_{\text{entre}}$. El componente lineal explica el $235.2/246 = 95.6\,\%$ de la variación entre dosis; su η² parcial es $235.2/(235.2 + 76) = 0.76$. El F del lineal, $235.2/3.8 = 61.9$, es casi el triple del F global (21.58): concentrar 1 gl en la dirección correcta multiplica la señal.
+
+**Paso 3. Interpretación en unidades.** Dividiendo el contraste lineal por $\sum c_i x_i = -3(0) - 1(100) + 1(200) + 3(300) = 1000$ se obtiene la pendiente: $28/1000 = 0.028$ ng/mL por mg, o **2.8 ng/mL por cada 100 mg**, IC 95 % [2.06, 3.54]. No hay evidencia de curvatura ($p = 0.22$), aunque con seis pacientes por grupo el estudio tiene poca potencia para detectarla: el componente cuadrático (−2) sugiere un aplanamiento entre 200 y 300 mg, compatible con una inhibición del CYP3A4 que se acerca a la saturación.
+
+**Alternativa: contrastes de Helmert.** Si el protocolo hubiera planteado preguntas encadenadas, los contrastes de Helmert en unidades de diferencia de medias dan:
+
+<div className="tabla-desplazable">
+
+| Pregunta | Contraste | $\hat\psi$ (ng/mL) | IC 95 % | $t$ | $p$ | $\text{SC}_\psi$ |
+|---|---|---|---|---|---|---|
+| Dosis (media) frente a placebo | −1, ⅓, ⅓, ⅓ | 6.0 | [4.08, 7.92] | 6.529 | 2.3 × 10⁻⁶ | 162 |
+| 100 mg frente a media de 200 y 300 mg | 0, 1, −½, −½ | −4.5 | [−6.53, −2.47] | −4.617 | 0.0002 | 81 |
+| 300 mg frente a 200 mg | 0, 0, −1, 1 | 1.0 | [−1.35, 3.35] | 0.889 | 0.385 | 3 |
+
+</div>
+
+También suman $162 + 81 + 3 = 246$: otra partición ortogonal de la misma variación, que responde a otras preguntas. Elegir entre una y otra es una decisión científica previa, no estadística.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: contrastes polinómicos y de Helmert">
+<Fragment slot="python">
+
+```python
+# pip install numpy pandas statsmodels
+import numpy as np
+import pandas as pd
+import statsmodels.formula.api as smf
+
+placebo = [3, 5, 3, 6, 4, 3]
+d100 = [6, 9, 5, 8, 10, 4]
+d200 = [12, 9, 14, 10, 11, 10]
+d300 = [13, 10, 15, 12, 9, 13]
+df = pd.DataFrame({
+    "dosis": pd.Categorical(["0 mg"] * 6 + ["100 mg"] * 6 + ["200 mg"] * 6 + ["300 mg"] * 6,
+                            categories=["0 mg", "100 mg", "200 mg", "300 mg"]),
+    "valle": placebo + d100 + d200 + d300,
+})
+
+# Modelo de medias de celda (sin intercepto): cada coeficiente es una media
+m = smf.ols("valle ~ C(dosis) - 1", data=df).fit()
+print(m.params.values)                 # [ 4.  7. 11. 12.]
+
+# Contrastes planificados (filas = contrastes, columnas = grupos)
+L = np.array([
+    [-3, -1, 1, 3],   # lineal
+    [1, -1, -1, 1],   # cuadrático
+    [-1, 3, -3, 1],   # cúbico
+])
+print(m.t_test(L))
+# c0 (lineal):     28.0  ET 3.559  t = 7.867  p < 0.001  IC [20.58, 35.42]
+# c1 (cuadrático): -2.0  ET 1.592  t = -1.257 p = 0.223
+# c2 (cúbico):     -4.0  ET 3.559  t = -1.124 p = 0.274
+
+# Suma de cuadrados de cada contraste: SC = psi^2 / sum(c^2 / n)
+medias, n = m.params.values, 6
+for nombre, c in zip(["lineal", "cuadrático", "cúbico"], L):
+    psi = c @ medias
+    print(nombre, psi ** 2 / np.sum(c ** 2 / n))   # 235.2, 6.0, 4.8 (suman 246 = SC entre)
+
+# En unidades interpretables: pendiente por 100 mg y preguntas de Helmert
+U = np.array([
+    [-0.3, -0.1, 0.1, 0.3],     # pendiente por 100 mg
+    [-1, 1/3, 1/3, 1/3],        # media de las dosis − placebo
+    [0, 1, -0.5, -0.5],         # 100 mg − media(200, 300 mg)
+    [0, 0, -1, 1],              # 300 − 200 mg
+])
+print(m.t_test(U))
+# 2.8 [2.058, 3.542]; 6.0 [4.083, 7.917]; -4.5 [-6.533, -2.467]; 1.0 [-1.348, 3.348]
+
+# Con la codificación polinómica de patsy (versión normalizada, como contr.poly de R)
+mp = smf.ols("valle ~ C(dosis, Poly)", data=df).fit()
+print(mp.params.round(4))   # Linear 6.2610 (= 28/sqrt(20)), Quadratic -1.0, Cubic -0.8944
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages("emmeans")
+valle <- c(3, 5, 3, 6, 4, 3,  6, 9, 5, 8, 10, 4,
+           12, 9, 14, 10, 11, 10,  13, 10, 15, 12, 9, 13)
+dosis <- factor(rep(c("0", "100", "200", "300"), each = 6))
+fit <- aov(valle ~ dosis)
+
+# 1) R base: partición de la SC con contrastes polinómicos
+contrasts(dosis) <- contr.poly(4)
+fit_p <- aov(valle ~ dosis)
+summary(fit_p, split = list(dosis = list(lineal = 1, cuadratico = 2, cubico = 3)))
+# lineal     1  235.2  F = 61.89  p = 1.5e-07
+# cuadratico 1    6.0  F =  1.58  p = 0.223
+# cubico     1    4.8  F =  1.26  p = 0.274
+
+# 2) emmeans: contrastes polinómicos y a medida sobre las medias marginales
+library(emmeans)
+emm <- emmeans(fit, ~ dosis)
+contrast(emm, "poly")                    # 28, -2, -4 con sus t y p
+contrast(emm, method = list(
+  "pendiente por 100 mg"  = c(-0.3, -0.1, 0.1, 0.3),
+  "dosis - placebo"       = c(-1, 1/3, 1/3, 1/3),
+  "100 - media(200,300)"  = c(0, 1, -0.5, -0.5),
+  "300 - 200"             = c(0, 0, -1, 1)
+), adjust = "none") |> summary(infer = TRUE)
+
+# Si la familia lo requiere, ajuste de Holm o por la t multivariante
+contrast(emm, "poly", adjust = "holm")
+
+# 3) Niveles no equiespaciados: polinomios con los valores reales
+contr.poly(4, scores = c(0, 5, 10, 40))
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Según el plan de análisis, la relación dosis-respuesta se evaluó con contrastes polinómicos ortogonales sobre el MSE del ANOVA (3.8, 20 gl). El componente lineal fue significativo, *t*(20) = 7.87, *p* < .001, y explicó el 95.6 % de la variación entre dosis (η² parcial = .76): el nivel valle de tacrolimus aumentó 2.8 ng/mL por cada 100 mg/día de azol (IC 95 % [2.06, 3.54]). Los componentes cuadrático, *t*(20) = −1.26, *p* = .223, y cúbico, *t*(20) = −1.12, *p* = .274, no fueron significativos. Los contrastes se evaluaron a α = .05 cada uno, sin ajuste por multiplicidad, al ser ortogonales y planificados.
+
+No omitas: los coeficientes (o su descripción inequívoca), que estaban planificados y dónde consta, la tasa de error adoptada (por contraste o por familia) y el MSE con sus gl.
+
+## Errores frecuentes
+
+- **Presentar como planificado un contraste elegido tras ver las medias.** Es el error que invalida todo lo demás.
+- **Exigir un F global significativo** antes de los contrastes planificados, perdiendo la ventaja de potencia.
+- **Usar coeficientes de tabla con niveles no equiespaciados o n desiguales.** Los polinomios dejan de corresponder a la tendencia lineal real y dejan de ser ortogonales.
+- **Confundir las dos versiones de Helmert** (frente a los siguientes o frente a los anteriores) al interpretar la salida del programa.
+- **Interpretar los coeficientes de `contr.poly`** como pendientes: están normalizados (6.26 en el ejemplo, no 28 ni 0.028 ng/mL por mg).
+- **Concluir que no hay curvatura** porque el contraste cuadrático no es significativo con muestras pequeñas.
+- **Planificar muchos contrastes no ortogonales** y contrastarlos todos sin ajuste.
+- **Aplicar contrastes a medias brutas en diseños desequilibrados o con covariables**, en lugar de a las medias marginales estimadas.
+
+## Variantes, extensiones y estado del arte
+
+- **Contrastes en modelos generales**: con emmeans o multcomp, los mismos contrastes se aplican a modelos factoriales (contrastes de interacción, "interaction contrasts"), [ANCOVA](/tests/ancova/), modelos generalizados (en la escala del predictor lineal o de la respuesta) y [modelos mixtos](/tests/modelos-mixtos/).
+- **Ajuste por la t multivariante**: si la familia de contrastes planificados debe controlar la FWER, multcomp calcula el ajuste exacto teniendo en cuenta su correlación, menos conservador que Bonferroni (Hothorn, Bretz y Westfall, 2008).
+- **Tests de tendencia con restricciones de orden**: los contrastes de Williams y la familia de contrastes de tipo "multiple contrast tests" (Bretz, Hothorn y Westfall, 2010) cubren varias formas de dosis-respuesta a la vez con control de la FWER; el enfoque MCP-Mod combina esa idea con modelado de la curva y es aceptado por agencias reguladoras para estudios de búsqueda de dosis.
+- **Contrastes con varianzas desiguales**: ET separados y gl de Welch; errores típicos sándwich.
+- **Bayesiano**: los contrastes se estiman como combinaciones de parámetros del posterior, con intervalos de credibilidad; los factores de Bayes para hipótesis de orden permiten contrastar patrones como $\mu_1 \lt \mu_2 \lt \mu_3$.
+
+## Uso en la literatura
+
+Los contrastes planificados son habituales en psicología experimental, en ensayos de dosis-respuesta y en agronomía (respuesta lineal y cuadrática a la fertilización), y son la forma natural de expresar hipótesis en diseños factoriales a través de emmeans. Aun así, revisiones metodológicas como la de Ruxton y Beauchamp (2008) en ecología del comportamiento observan que la secuencia "ANOVA y post hoc de todas las parejas" se usa por inercia en muchos estudios con hipótesis concretas que se habrían contrastado mejor con contrastes planificados. Los registros previos y los informes registrados (*registered reports*) favorecen su uso, porque obligan a fijar las comparaciones antes de los datos.
+
+## Referencias
+
+- Bretz, F., Hothorn, T., y Westfall, P. (2010). *Multiple Comparisons Using R*. CRC Press.
+- Fisher, R. A. (1935). *The Design of Experiments*. Oliver and Boyd.
+- Fisher, R. A., y Yates, F. (1938). *Statistical Tables for Biological, Agricultural and Medical Research*. Oliver and Boyd.
+- Hothorn, T., Bretz, F., y Westfall, P. (2008). Simultaneous inference in general parametric models. *Biometrical Journal*, 50(3), 346–363.
+- Kirk, R. E. (2013). *Experimental Design: Procedures for the Behavioral Sciences* (4.ª ed.). Sage.
+- Lenth, R. V. (2016). Least-squares means: The R package lsmeans. *Journal of Statistical Software*, 69(1), 1–33.
+- Maxwell, S. E., Delaney, H. D., y Kelley, K. (2018). *Designing Experiments and Analyzing Data: A Model Comparison Perspective* (3.ª ed.). Routledge.
+- Rosenthal, R., Rosnow, R. L., y Rubin, D. B. (2000). *Contrasts and Effect Sizes in Behavioral Research: A Correlational Approach*. Cambridge University Press.
+- Ruxton, G. D., y Beauchamp, G. (2008). Time for some a priori thinking about post hoc testing. *Behavioral Ecology*, 19(3), 690–693.
+- Searle, S. R., Speed, F. M., y Milliken, G. A. (1980). Population marginal means in the linear model: An alternative to least squares means. *The American Statistician*, 34(4), 216–221.

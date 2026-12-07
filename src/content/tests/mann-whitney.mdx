@@ -1,0 +1,554 @@
+---
+titulo: "U de Mann-Whitney (test de suma de rangos de Wilcoxon)"
+corto: "U de Mann-Whitney"
+alias: ["Wilcoxon-Mann-Whitney", "WMW", "test de suma de rangos de Wilcoxon", "Wilcoxon rank-sum test", "Mann-Whitney U test"]
+familia: dos-independientes
+orden: 40
+tipo: no paramétrico
+anio: 1947
+autores: "Frank Wilcoxon (1945, suma de rangos W); Henry B. Mann y Donald R. Whitney (1947, estadístico U y distribución exacta)"
+pregunta: "¿Tiende una población a producir valores mayores que la otra, es decir, es P(Y > X) distinta de 1/2?"
+resumen: "Compara dos muestras independientes mediante los rangos de la muestra conjunta. Contrasta la igualdad de distribuciones y es sensible a que P(Y > X) se aleje de 1/2; solo es un contraste de medianas si las dos distribuciones tienen la misma forma y difieren por un desplazamiento. Es la alternativa habitual a la t cuando hay asimetría, atípicos o datos ordinales."
+respuesta: "Ordinal o cuantitativa (continua o discreta con empates)"
+escala: [ordinal, continua]
+predictor: "Factor con dos niveles independientes"
+diseno: "Dos grupos independientes, entre sujetos"
+uso: 5
+usoNota: "Es el test no paramétrico más usado en biomedicina, psicología y ecología; con frecuencia se reporta como si comparara medianas, lo que solo es correcto bajo el modelo de desplazamiento."
+requisitos:
+  - texto: "Observaciones independientes dentro de cada grupo y entre grupos"
+    critico: true
+    comprobar: "Por diseño: aleatorización, sin medidas repetidas, sin agrupamiento (aulas, camadas, centros) ni pares emparejados."
+    siFalla: "Wilcoxon de rangos con signo si hay emparejamiento; modelos mixtos, GEE o tests de rangos para datos agrupados si hay conglomerados."
+  - texto: "Respuesta al menos ordinal: los valores deben poder ordenarse de forma significativa"
+    critico: true
+    comprobar: "Por la naturaleza de la variable; una variable nominal no admite rangos."
+    siFalla: "χ² o exacto de Fisher para variables nominales."
+  - texto: "Bajo H₀ las dos muestras proceden de la misma distribución (intercambiabilidad de las etiquetas de grupo)"
+    critico: true
+    comprobar: "Es la hipótesis que se contrasta; lo que debe verificarse es qué alternativa interesa y si la forma y la dispersión son comparables (cajas, violines, ECDF)."
+    siFalla: "Si la pregunta es P(Y > X) = 1/2 con dispersiones distintas, usa Brunner-Munzel; si es la media, t de Welch; si es la mediana, regresión cuantílica o bootstrap de la diferencia de medianas."
+  - texto: "Para interpretarlo como contraste de medianas o de localización: misma forma y misma dispersión en ambos grupos (modelo de desplazamiento puro)"
+    critico: false
+    comprobar: "Gráficos de cajas, violines o ECDF por grupo; razón de RIC o de DE robustas; ECDF que no se cruzan y son paralelas en horizontal."
+    siFalla: "Reporta el resultado como diferencia estocástica (probabilidad de superioridad), no como diferencia de medianas; con heterocedasticidad, Brunner-Munzel."
+  - texto: "Variable continua (sin empates) para que la distribución exacta tabulada sea válida"
+    critico: false
+    comprobar: "Contar valores repetidos; con escalas Likert o recuentos habrá muchos empates."
+    siFalla: "Rangos medios con varianza corregida por empates, o distribución exacta condicional por permutación (coin en R)."
+  - texto: "Tamaño muestral suficiente para la aproximación normal si no se usa la distribución exacta"
+    critico: false
+    comprobar: "Con n₁ y n₂ menores que 20 aproximadamente y sin empates, usa la distribución exacta."
+    siFalla: "Distribución exacta (sin empates) o permutación exacta o Monte Carlo (con empates)."
+efecto: "Probabilidad de superioridad P(Y > X) + ½P(Y = X) (A de Vargha-Delaney), correlación biserial de rangos o delta de Cliff (2A − 1), diferencia de Hodges-Lehmann con IC exacto"
+alternativas: ["brunner-munzel", "t-welch", "permutacion", "t-yuen", "mediana-mood", "regresion-ordinal"]
+graficas: ["Cajas", "ECDF", "DistribucionNula", "Forest"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import ECDF from "../../components/graficas/ECDF.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import Galeria from "../../components/Galeria.astro";
+import { normal, permutacionDifMedias } from "../../lib/estadistica";
+
+export const nmp = [1243, 1512, 978, 1871, 1118, 1429, 1046, 1693];
+export const frio = [1762, 2135, 1384, 1947, 2541, 1617, 2283, 1489, 2006];
+export const rangosNmp = [4, 8, 1, 12, 3, 6, 2, 10];
+export const rangosFrio = [11, 15, 5, 13, 17, 9, 16, 7, 14];
+export const estrecha = normal(60, 60, 4, 21);
+export const ancha = normal(60, 60, 16, 22);
+
+## Qué pregunta responde
+
+El test de Mann-Whitney responde a esta pregunta: si tomo al azar una observación de cada grupo, ¿es más probable que la del grupo B supere a la del grupo A que lo contrario? Formalmente, contrasta si $P(Y > X)$ difiere de $1/2$, donde $X$ e $Y$ son observaciones independientes de cada población. Para obtenerlo, sustituye los valores por sus **rangos** (su posición en la muestra conjunta ordenada) y comprueba si los rangos de un grupo son sistemáticamente más altos que los del otro.
+
+Se usa cuando la [t de Student](/tests/t-student/) o la [t de Welch](/tests/t-welch/) resultan dudosas o inadecuadas:
+
+- **Medicina clínica**: estancias hospitalarias, concentraciones de biomarcadores o puntuaciones de dolor, variables muy asimétricas o con atípicos.
+- **Psicología y educación**: escalas ordinales, ítems Likert, tiempos de reacción con cola derecha larga.
+- **Ecología**: abundancias, biomasas o tasas con muchos valores pequeños y algunos enormes.
+- **Ingeniería de software y aprendizaje automático**: comparar el rendimiento de dos algoritmos en ejecuciones independientes, donde la guía de Arcuri y Briand (2011) recomienda precisamente este test junto con la $\hat A_{12}$ de Vargha-Delaney.
+
+Es uno de los contrastes más citados de toda la estadística aplicada y también uno de los peor interpretados. El malentendido central, que recorre toda esta página, es creer que compara medianas.
+
+## Gráficas habituales
+
+Salvo una, las gráficas usan el caso del ejemplo resuelto: el pico de ALT (U/L) en la primera semana tras el trasplante hepático en 17 receptores, 8 cuyos injertos se preservaron con perfusión normotérmica y 9 con almacenamiento estático en frío. Datos ilustrativos. El pico de transaminasas refleja la lesión de isquemia-reperfusión y suele ser asimétrico, con algunos valores muy altos.
+
+<Galeria>
+
+<Cajas titulo="Pico de ALT según la preservación del injerto" grupos={[{ nombre: "Perfusión normotérmica", valores: nmp }, { nombre: "Frío estático", valores: frio }]} modo="nube" etiquetaY="Pico de ALT (U/L)" pie="Cada punto es un receptor. Qué mirar: la posición relativa de las dos nubes y si sus dispersiones son comparables. Aquí el grupo en frío está desplazado hacia arriba con una dispersión parecida. Una dispersión o una forma claramente distintas impedirían leer el resultado como una diferencia de medianas." />
+
+<ECDF titulo="Distribuciones empíricas acumuladas del pico de ALT" grupos={[{ nombre: "Perfusión normotérmica", valores: nmp }, { nombre: "Frío estático", valores: frio }]} etiquetaX="Pico de ALT (U/L)" pie="Cada curva da, para cada valor de ALT, la proporción de receptores con un pico menor o igual. La del frío está casi siempre a la derecha: para casi cualquier umbral, menos receptores de ese grupo quedan por debajo. Si las curvas se cruzaran, los grupos diferirían en dispersión o forma." />
+
+<ECDF titulo="Misma mediana, distinta dispersión" grupos={[{ nombre: "DE 4", valores: estrecha }, { nombre: "DE 16", valores: ancha }]} etiquetaX="FGe (mL/min/1.73 m²)" pie="Caso aparte, simulado: el filtrado glomerular de dos poblaciones simétricas con la misma mediana (60) y DE de 4 y 16. Las ECDF se cruzan cerca de 60. Es el problema de Behrens-Fisher: el WMW no está diseñado para él, y un rechazo aquí no indica que las medianas difieran." />
+
+<DistribucionNula titulo="Distribución nula de la diferencia de rangos medios" dist="empirica" valores={permutacionDifMedias(rangosFrio, rangosNmp, 4000, 7)} observado={6.14} colas="dos" etiquetaX="Rango medio frío − rango medio normotérmica" pie="Qué diferencia de rangos medios saldría si la preservación no influyera: se reparten al azar los 17 rangos entre los grupos 4000 veces. Es una función lineal de U, así que es la distribución nula del WMW. El valor observado (6.14) cae en la cola derecha; la proporción de valores tan extremos aproxima el valor p exacto (0.011)." />
+
+<DistribucionNula titulo="Aproximación normal del estadístico U" dist="normal" observado={-2.454} colas="dos" etiquetaX="z" pie="La alternativa para muestras grandes: U estandarizado frente a la normal. El z del ejemplo, con corrección por continuidad, es −2.454 y cae en la región de rechazo bilateral al 5 %." />
+
+<Forest titulo="Diferencia en el pico de ALT (U/L) con IC 95 %" filas={[{ etiqueta: "Hodges-Lehmann (IC exacto)", est: 518.5, li: 141, ls: 960 }, { etiqueta: "Diferencia de medias (Welch)", est: 545.9, li: 183.4, ls: 908.3 }]} etiquetaX="Frío − normotérmica (U/L)" pie="Dos estimaciones del desplazamiento: la de Hodges-Lehmann (mediana de las diferencias entre pares de receptores) y la diferencia de medias. Si coinciden, la elección del test importa poco; si discrepan, la forma de las distribuciones importa." />
+
+</Galeria>
+
+## Origen e historia
+
+Frank Wilcoxon, químico de la American Cyanamid, publicó en 1945 una nota de cuatro páginas en *Biometrics Bulletin* con dos procedimientos para ahorrar cálculos en la industria: el test de **suma de rangos** para dos muestras independientes (con tamaños iguales) y el de [rangos con signo](/tests/wilcoxon-signo-rango/) para datos pareados. Su estadístico era la suma de rangos de un grupo, $W$.
+
+Dos años después, Henry B. Mann y su estudiante Donald R. Whitney, en *Annals of Mathematical Statistics*, plantearon el problema en términos de **orden estocástico**: ¿es una variable "estocásticamente mayor" que otra? Definieron el estadístico $U$ como el número de pares $(x_i, y_j)$ en los que un valor supera al otro, admitieron tamaños distintos, obtuvieron una relación de recurrencia para su distribución exacta, la tabularon para muestras pequeñas y probaron su normalidad asintótica. Ambos estadísticos son equivalentes: difieren en una constante.
+
+La idea tenía precedentes. Kruskal (1957) documentó en sus notas históricas que Gustav Deuchler había propuesto en 1914 un procedimiento esencialmente igual y que hubo otras reinvenciones antes de 1945. Por eso la literatura usa los nombres Wilcoxon-Mann-Whitney (WMW), suma de rangos de Wilcoxon y U de Mann-Whitney para el mismo test.
+
+Hodges y Lehmann (1956) le dieron su prestigio teórico al demostrar que su eficiencia frente a la t nunca baja de 0.864 y es de 0.955 bajo normalidad. En 1963 los mismos autores derivaron el estimador de desplazamiento asociado. A partir de los años noventa se acumularon advertencias sobre su uso como test de medianas o de localización cuando las varianzas difieren: Pratt (1964), Hart (2001) en el *BMJ*, Fagerland y Sandvik (2009), Divine y colaboradores (2018). Esas advertencias desembocaron en la recomendación del [test de Brunner-Munzel](/tests/brunner-munzel/) para el problema de Behrens-Fisher no paramétrico.
+
+## Intuición
+
+Ordena las $N = n_1 + n_2$ observaciones de menor a mayor y numéralas de 1 a $N$. Si los dos grupos proceden de la misma distribución, las etiquetas de grupo están repartidas al azar entre esos puestos: cualquier subconjunto de $n_1$ rangos tiene la misma probabilidad de corresponder al grupo 1. La suma de rangos del grupo 1 debería entonces rondar su valor esperado, $n_1 (N+1)/2$. Si el grupo 2 tiende a dar valores mayores, acaparará los rangos altos y el grupo 1 sumará poco.
+
+La versión de Mann y Whitney es todavía más directa: forma todos los pares posibles, uno de cada grupo ($n_1 n_2$ pares), y cuenta en cuántos gana cada grupo. Si las distribuciones son iguales, cada grupo debería ganar más o menos la mitad de los duelos. El cociente $U / (n_1 n_2)$ estima la probabilidad de que una observación de un grupo supere a una del otro.
+
+Esta segunda lectura deja claro qué mide el test: el resultado de los duelos, no la distancia entre medianas. Dos distribuciones con la misma mediana pueden ganar cada una distinto número de duelos si una es asimétrica, y dos distribuciones con medianas distintas pueden empatar en duelos si sus formas lo compensan.
+
+<Nota tipo="cuidado">
+El test de Mann-Whitney **no** compara medianas en general. Contrasta la igualdad de distribuciones y detecta alternativas en las que $P(Y > X) \neq 1/2$. Solo cuando las dos distribuciones tienen exactamente la misma forma y dispersión, y una está desplazada respecto de la otra, la diferencia que detecta coincide con la diferencia de medianas (y de medias, y de cualquier cuantil).
+</Nota>
+
+## Hipótesis
+
+Sean $X_1,\dots,X_{n_1}$ independientes con función de distribución $F$ e $Y_1,\dots,Y_{n_2}$ independientes con distribución $G$, y las dos muestras independientes entre sí. Hay tres formulaciones, de la más general a la más restrictiva, y conviene saber cuál se está usando.
+
+**1. Hipótesis nula exacta (la que garantiza el nivel α).**
+
+$$
+H_0: F = G
+$$
+
+Bajo esta $H_0$ todas las asignaciones de rangos a grupos son equiprobables, y la distribución exacta de $U$ es correcta sin ningún otro supuesto.
+
+**2. Parámetro de interés: el efecto relativo (probabilidad de superioridad).**
+
+$$
+\theta = P(Y > X) + \tfrac{1}{2} P(Y = X)
+$$
+
+La alternativa ante la que el test es consistente (su potencia tiende a 1 al crecer $n$) es $H_1: \theta \neq 1/2$. Las unilaterales son $H_1: \theta > 1/2$ ($Y$ tiende a ser mayor) y $H_1: \theta < 1/2$. Sin embargo, la hipótesis $H_0: \theta = 1/2$ **no** es la que el test controla: si $F \neq G$ pero $\theta = 1/2$ (por ejemplo, misma mediana y distinta dispersión, ambas simétricas), la varianza de $U$ ya no es la de la nula y la tasa de error tipo I se desvía de α. Para contrastar $\theta = 1/2$ sin suponer $F = G$ está el [test de Brunner-Munzel](/tests/brunner-munzel/).
+
+**3. Modelo de desplazamiento (location shift).** Si se supone que $G(t) = F(t - \Delta)$ para todo $t$, es decir, que $Y$ tiene la misma distribución que $X + \Delta$:
+
+$$
+H_0: \Delta = 0 \quad \text{frente a} \quad H_1: \Delta \neq 0 \;(\text{o } \Delta > 0,\ \Delta < 0)
+$$
+
+Solo en este modelo $\Delta$ es a la vez la diferencia de medianas, de medias (si existen) y de cualquier cuantil, y solo aquí "el Mann-Whitney compara medianas" es una frase correcta. El modelo exige igualdad de forma y de dispersión: es un supuesto fuerte que casi nunca se comprueba.
+
+## Estadístico de contraste
+
+### Suma de rangos de Wilcoxon
+
+Asigna a cada una de las $N$ observaciones su rango $R$ en la muestra conjunta (1 para la menor). La suma de rangos del grupo 1 es
+
+$$
+W_1 = \sum_{i=1}^{n_1} R(X_i), \qquad W_1 + W_2 = \frac{N(N+1)}{2}.
+$$
+
+Bajo $H_0: F = G$,
+
+$$
+E(W_1) = \frac{n_1 (N+1)}{2}, \qquad \operatorname{Var}(W_1) = \frac{n_1 n_2 (N+1)}{12}.
+$$
+
+### Estadístico U de Mann-Whitney
+
+$$
+U_1 = \sum_{i=1}^{n_1} \sum_{j=1}^{n_2} \left[ \mathbb{1}(X_i > Y_j) + \tfrac{1}{2}\,\mathbb{1}(X_i = Y_j) \right], \qquad U_1 + U_2 = n_1 n_2 .
+$$
+
+$U_1$ cuenta los pares en los que gana el grupo 1, con medio punto por empate. La equivalencia con $W$ es exacta:
+
+$$
+U_1 = W_1 - \frac{n_1 (n_1+1)}{2}.
+$$
+
+La razón: la $i$-ésima observación más pequeña del grupo 1 tiene rango $R_{(i)}$, y por debajo de ella hay $i-1$ observaciones de su propio grupo, de modo que supera a $R_{(i)} - i$ observaciones del grupo 2. Sumando, $U_1 = \sum_i (R_{(i)} - i) = W_1 - n_1(n_1+1)/2$. Por tanto $E(U_1) = n_1 n_2 / 2$ y $\operatorname{Var}(U_1) = n_1 n_2 (N+1)/12$, igual que $W_1$.
+
+El software no se pone de acuerdo sobre qué publica: R (`wilcox.test`) llama `W` al $U$ del primer argumento; SciPy (`mannwhitneyu`) devuelve el $U$ del primer argumento; SPSS muestra un $U$ junto con la $W$ de Wilcoxon. Al leer un artículo hay que saber de qué grupo es el $U$ que se reporta.
+
+### Distribución exacta
+
+Sin empates y bajo $H_0$, cada uno de los $\binom{N}{n_1}$ subconjuntos de rangos es igualmente probable. Si $c(u; m, n)$ es el número de asignaciones con $U = u$ (con $m$ y $n$ observaciones en cada grupo), mirar si el valor más grande pertenece al grupo 1 (y entonces gana sus $n$ duelos) o al grupo 2 da la recurrencia de Mann y Whitney:
+
+$$
+c(u; m, n) = c(u - n;\, m-1, n) + c(u;\, m, n-1),
+$$
+
+y $P(U = u) = c(u; m, n) / \binom{m+n}{m}$. La distribución es simétrica en torno a $mn/2$. El valor p bilateral exacto es $2 \min\{P(U \le u_{\text{obs}}), P(U \ge u_{\text{obs}})\}$, con tope en 1. Es un caso particular de un [test de permutación](/tests/permutacion/) sobre los rangos.
+
+### Aproximación normal, empates y continuidad
+
+Para muestras grandes,
+
+$$
+z = \frac{U_1 - \dfrac{n_1 n_2}{2} \pm 0.5}{\sqrt{\dfrac{n_1 n_2}{12}\left[(N+1) - \dfrac{\sum_{k} (t_k^3 - t_k)}{N(N-1)}\right]}}
+$$
+
+se distribuye aproximadamente como $N(0, 1)$, donde $t_k$ es el número de observaciones empatadas en el $k$-ésimo grupo de empates. A los valores empatados se les asigna el **rango medio**: si las posiciones 7, 8 y 9 tienen el mismo valor, cada una recibe 8. El término $\sum (t_k^3 - t_k)$ reduce la varianza porque los rangos medios están menos dispersos que los enteros. Sin empates el corchete vale $N+1$.
+
+El $\pm 0.5$ es la **corrección por continuidad**: $U$ toma valores separados por 1 (o 0.5 con empates), y restar media unidad en dirección a la media mejora la aproximación de una distribución discreta por una continua. Se resta cuando $U_1$ está por encima de la media y se suma cuando está por debajo. R la aplica por defecto (`correct = TRUE`), igual que SciPy (`use_continuity=True`).
+
+Con empates, la distribución exacta tabulada deja de ser válida. La alternativa correcta es la **distribución exacta condicional**: permutar los rangos medios observados, que es lo que hacen `coin::wilcox_test(distribution = "exact")` en R o `scipy.stats.permutation_test` sobre los rangos.
+
+<Nota tipo="avanzado">
+Con muchos empates (por ejemplo, una escala de 5 puntos) el test sigue siendo válido con rangos medios, pero la aproximación normal sin corregir es conservadora, y el efecto relativo $\theta$ con medio punto por empate es el parámetro natural. Esto conecta el WMW con el modelo de odds proporcionales: el test de score de una [regresión ordinal](/tests/regresion-ordinal/) logística con un solo predictor binario es, asintóticamente, el test de Wilcoxon.
+</Nota>
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** La distribución nula se basa en que las etiquetas son intercambiables entre unidades independientes. Si varias observaciones proceden del mismo paciente, de la misma camada o del mismo aula, la varianza real de $U$ es mayor que la nominal y los valores p resultan demasiado pequeños. Es el supuesto más grave y no se arregla con rangos.
+
+**Escala ordinal.** El test solo usa el orden. Por eso es invariante ante cualquier transformación monótona creciente: logaritmos, raíces o cambios de unidad dan exactamente el mismo $U$ y el mismo valor p. Esta propiedad es una virtud con datos ordinales y con variables cuya escala es arbitraria.
+
+**Qué hipótesis se contrasta.** La validez del valor p está garantizada para $H_0: F = G$. Si los grupos difieren en dispersión o forma pero el investigador quiere saber si difieren en "localización" o en $\theta$, el test puede rechazar con una frecuencia distinta de α aunque esa cantidad sea igual en ambos grupos. Ese es el problema de Behrens-Fisher, que se trata más abajo.
+
+**Forma y dispersión iguales para hablar de medianas.** Es un supuesto de interpretación, no de validez: el valor p es correcto para $F = G$, pero la frase "las medianas difieren" solo se sigue del rechazo si se acepta el modelo de desplazamiento.
+
+**Empates.** Los empates no invalidan el test si se usan rangos medios con la varianza corregida o la distribución condicional exacta. Lo que no es válido es usar la tabla de valores críticos sin empates cuando los hay.
+
+## Cómo comprobar los supuestos
+
+- **Independencia**: se juzga por el diseño, no con un test.
+- **Forma y dispersión**: compara las distribuciones con cajas, violines o *raincloud* por grupo y, sobre todo, con las **funciones de distribución empíricas (ECDF)**. Bajo desplazamiento puro, las dos ECDF son copias trasladadas en horizontal y no se cruzan. Si se cruzan, hay diferencias de dispersión o forma, y $\theta$ puede no reflejar una diferencia de medianas.
+- **Dispersión**: el cociente de rangos intercuartílicos o el test de [Fligner-Killeen](/tests/fligner-killeen/) dan una idea, pero no deben usarse como filtro para decidir el test. Elegir el test según el resultado de un contraste previo altera el error tipo I del procedimiento en dos etapas (Zimmerman, 2004, lo mostró para la elección entre t de Student y de Welch).
+- **Normalidad**: no hace falta. Tampoco tiene sentido elegir entre t y Mann-Whitney según un [Shapiro-Wilk](/tests/shapiro-wilk/): con $n$ pequeño el test de normalidad no detecta nada, y con $n$ grande rechaza desviaciones irrelevantes. Elige el test según la pregunta (media, mediana, $\theta$) y la escala de la variable.
+
+## Robustez y qué hacer si fallan
+
+### Eficiencia relativa asintótica
+
+La **eficiencia relativa asintótica (ERA)** de un test A frente a otro B es el límite del cociente $n_B / n_A$ de tamaños muestrales que necesitan para alcanzar la misma potencia ante alternativas cada vez más próximas a $H_0$. Una ERA de 0.955 significa que, con muestras grandes, el test A necesita unas $100 / 0.955 \approx 105$ observaciones para igualar lo que B consigue con 100.
+
+Para el modelo de desplazamiento con densidad $f$ y varianza $\sigma^2$, la ERA del WMW frente a la t es
+
+$$
+\text{ERA}(\text{WMW}, t) = 12\, \sigma^2 \left( \int_{-\infty}^{\infty} f(x)^2 \, dx \right)^2 .
+$$
+
+<div className="tabla-desplazable">
+
+| Distribución de los datos | ERA del WMW frente a la t |
+|---|---|
+| Normal | $3/\pi \approx 0.955$ |
+| Uniforme | $1$ |
+| Logística | $\pi^2/9 \approx 1.097$ |
+| Laplace (doble exponencial) | $1.5$ |
+| Normal contaminada, colas pesadas | puede ser muy superior a 1 |
+| Cualquier distribución continua (cota inferior) | $108/125 = 0.864$ |
+| Sin varianza finita (Cauchy) | $\infty$ (la t no es consistente) |
+
+</div>
+
+El resultado de Hodges y Lehmann (1956) es notable: en el peor de los casos se pierde un 13.6 % de eficiencia, y en el mejor la ganancia no tiene límite. Esta asimetría de riesgos es la razón de fondo para preferir un procedimiento de rangos cuando no se sabe nada de las colas.
+
+### El problema de Behrens-Fisher
+
+El **problema de Behrens-Fisher** consiste en comparar la localización de dos poblaciones con varianzas posiblemente distintas. La t de Student lo resuelve mal y la de Welch bien. Muchos manuales presentan el Mann-Whitney como remedio "sin supuestos", pero no lo es: cuando las varianzas difieren, el WMW no controla el error tipo I para la hipótesis de igualdad de medianas ni para $\theta = 1/2$ (Pratt, 1964).
+
+Una simulación propia lo ilustra (20 000 réplicas, normales con media 0 en ambos grupos, así que $\theta = 1/2$ y las medianas coinciden, DE 1 y 4, α = 0.05):
+
+<div className="tabla-desplazable">
+
+| Grupo con DE 1 | Grupo con DE 4 | Rechazo WMW | Rechazo Brunner-Munzel | Rechazo Welch |
+|---|---|---|---|---|
+| n = 10 | n = 30 | 0.016 | 0.051 | 0.050 |
+| n = 30 | n = 10 | 0.135 | 0.053 | 0.051 |
+| n = 20 | n = 20 | 0.076 | 0.053 | 0.052 |
+
+</div>
+
+El patrón reproduce lo conocido para la t de Student: si el grupo pequeño es el más variable, el test es liberal (casi triplica α); si es el grande, es conservador y pierde potencia. Ni siquiera con tamaños iguales queda protegido. Fagerland y Sandvik (2009) y Divine y colaboradores (2018) muestran patrones parecidos con distribuciones asimétricas, donde además el WMW puede rechazar casi siempre con medianas idénticas.
+
+### Qué hacer
+
+- **La pregunta es $\theta$ y las dispersiones difieren**: [Brunner-Munzel](/tests/brunner-munzel/), o su versión de permutación con muestras pequeñas.
+- **La pregunta es la media**: [t de Welch](/tests/t-welch/), con [bootstrap](/tests/bootstrap/) si la asimetría es fuerte y $n$ pequeño.
+- **La pregunta es la mediana**: [regresión cuantílica](/tests/regresion-cuantilica/) con un predictor binario o IC bootstrap de la diferencia de medianas. El [test de la mediana de Mood](/tests/mediana-mood/) también contrasta medianas, pero con poca potencia.
+- **Localización robusta con colas pesadas**: [t de Yuen](/tests/t-yuen/) con medias recortadas.
+- **Variable ordinal con pocas categorías**: WMW con rangos medios o [regresión ordinal](/tests/regresion-ordinal/), que además permite ajustar covariables.
+
+## Tamaño del efecto e intervalos
+
+Un valor p no dice cuánto difieren los grupos. Con el WMW se reportan los [tamaños del efecto](/conceptos/tamano-efecto/) coherentes con lo que el test mide.
+
+### Probabilidad de superioridad (CLES, A de Vargha-Delaney)
+
+$$
+\hat\theta = \hat A_{21} = \frac{U_2}{n_1 n_2} = \frac{1}{n_1 n_2} \sum_{i,j} \left[ \mathbb{1}(Y_j > X_i) + \tfrac12 \mathbb{1}(Y_j = X_i) \right].
+$$
+
+McGraw y Wong (1992) la llamaron *common language effect size* porque se explica sin jerga: "en el 86 % de los pares, el receptor del grupo B tuvo un pico de ALT mayor que el del A". Vargha y Delaney (2000) la generalizaron a variables discretas con el medio punto por empate y la denotaron $A$. Vale 0.5 sin efecto y está acotada en $[0, 1]$. Bajo normalidad con varianzas iguales, $\theta = \Phi(d / \sqrt{2})$, de modo que $d = 0.2, 0.5, 0.8$ corresponden a $\theta \approx 0.56, 0.64, 0.71$, los umbrales que proponen Vargha y Delaney. Como toda etiqueta de pequeño, mediano o grande, son referencias de último recurso.
+
+### Correlación biserial de rangos y delta de Cliff
+
+$$
+r_{rb} = 2\hat\theta - 1 = \frac{U_2 - U_1}{n_1 n_2} = \frac{2\,(\bar R_2 - \bar R_1)}{N}.
+$$
+
+La primera forma es la de Kerby (2014), la "fórmula de la diferencia simple": proporción de pares favorables menos proporción de desfavorables. La última es la de Glass (1966), basada en los rangos medios. El **delta de Cliff** (Cliff, 1993), $\delta = P(Y > X) - P(Y < X)$, es exactamente la misma cantidad, con o sin empates. Va de −1 (todas las $Y$ por debajo de todas las $X$) a +1, con 0 como ausencia de efecto. Los umbrales de $\theta$ equivalen a $\delta \approx 0.11, 0.28, 0.43$.
+
+Muchos programas reportan además $r = z / \sqrt{N}$ (Rosenthal). Es una transformación del estadístico de contraste, depende de cómo se calcule $z$ (con o sin corrección, con o sin empates) y no tiene una interpretación directa. Es preferible $r_{rb}$ o $\hat\theta$.
+
+**IC para $\theta$ o $\delta$**: los métodos fiables usan la varianza no restringida de $\hat\theta$, la misma que el estimador de Brunner-Munzel, con transformación logit para no salirse de $[0,1]$. También sirve el bootstrap BCa. Cliff (1993) propuso su propio IC asimétrico para $\delta$.
+
+### Estimador de Hodges-Lehmann
+
+Bajo el modelo de desplazamiento, el estimador natural de $\Delta$ es la mediana de las $n_1 n_2$ diferencias por pares (Hodges y Lehmann, 1963):
+
+$$
+\hat\Delta_{HL} = \operatorname{mediana}\{\, Y_j - X_i : i = 1,\dots,n_1;\ j = 1,\dots,n_2 \,\}.
+$$
+
+**No** es la diferencia de medianas. Hereda la eficiencia del test (0.955 frente a la diferencia de medias bajo normalidad) y su robustez (punto de ruptura cercano al 29 %).
+
+**IC exacto por inversión del test.** Ordena las $n_1 n_2$ diferencias: $D_{(1)} \le \dots \le D_{(n_1 n_2)}$. Si $k$ es el menor entero con $P(U \le k) \ge \alpha/2$ bajo $H_0$, el intervalo
+
+$$
+\left[ D_{(k)},\; D_{(n_1 n_2 - k + 1)} \right]
+$$
+
+tiene confianza al menos $1 - 2P(U \le k - 1)$. Es el conjunto de desplazamientos $\Delta_0$ que el test no rechazaría al restar $\Delta_0$ a las $Y$. Su interpretación como IC de una diferencia de localización depende del modelo de desplazamiento. Sin ese modelo, $\hat\Delta_{HL}$ sigue siendo un estimador bien definido (la mediana de las diferencias por pares), pero no es ni la diferencia de medianas ni la de medias.
+
+## Potencia y tamaño muestral
+
+La [potencia](/conceptos/potencia/) es la probabilidad de rechazar $H_0$ cuando es falsa. Noether (1987) dio una aproximación en función de $\theta$ que no exige suponer ninguna distribución concreta:
+
+$$
+N = \frac{(z_{1-\alpha/2} + z_{1-\beta})^2}{12\, c\,(1-c)\,(\theta - 1/2)^2},
+$$
+
+donde $N$ es el tamaño total, $c = n_1/N$ la fracción en el grupo 1 y $z_q$ el cuantil $q$ de la normal estándar.
+
+**Ejemplo.** Con $\alpha = 0.05$, potencia 0.80 ($z = 1.960$ y $0.842$), grupos iguales ($c = 0.5$) y un efecto plausible de $\theta = 0.70$:
+
+$$
+N = \frac{(1.960 + 0.842)^2}{12 \cdot 0.25 \cdot 0.2^2} = \frac{7.849}{0.12} = 65.4 \;\Rightarrow\; 66 \text{ en total (33 por grupo)}.
+$$
+
+Si el efecto se piensa como $d = 0.5$ bajo normalidad, $\theta = \Phi(0.5/\sqrt2) = 0.638$, y la fórmula da $N = 137$ (69 por grupo), frente a 64 por grupo para la t. Dividir el tamaño de la t por la ERA ($64 / 0.955 \approx 67$) da un resultado parecido. Esa regla es la que usa G*Power en su opción "A.R.E." para Wilcoxon-Mann-Whitney.
+
+Para escenarios concretos (asimetría, empates, varianzas desiguales) lo más fiable es simular: generar datos con la distribución supuesta, aplicar el test miles de veces y contar rechazos.
+
+## Ejemplo resuelto
+
+Un estudio piloto compara el pico de ALT (U/L) en la primera semana tras el trasplante hepático entre injertos preservados con perfusión normotérmica (grupo 1, $n_1 = 8$) y con almacenamiento estático en frío (grupo 2, $n_2 = 9$). Datos ilustrativos:
+
+- Perfusión normotérmica: 1243, 1512, 978, 1871, 1118, 1429, 1046, 1693
+- Frío estático: 1762, 2135, 1384, 1947, 2541, 1617, 2283, 1489, 2006
+
+Medianas: 1336 y 1947 U/L. No hay empates.
+
+**Paso 1. Ordenar y asignar rangos** ($N = 17$). N indica perfusión normotérmica y F frío:
+
+<div className="tabla-desplazable">
+
+| Rango | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Valor | 978 | 1046 | 1118 | 1243 | 1384 | 1429 | 1489 | 1512 | 1617 | 1693 | 1762 | 1871 | 1947 | 2006 | 2135 | 2283 | 2541 |
+| Grupo | N | N | N | N | F | N | F | N | F | N | F | N | F | F | F | F | F |
+
+</div>
+
+**Paso 2. Sumas de rangos.**
+
+$$
+W_1 = 1+2+3+4+6+8+10+12 = 46, \qquad W_2 = 5+7+9+11+13+14+15+16+17 = 107.
+$$
+
+Comprobación: $46 + 107 = 153 = 17 \cdot 18 / 2$.
+
+**Paso 3. Estadísticos U.**
+
+$$
+U_1 = 46 - \frac{8 \cdot 9}{2} = 10, \qquad U_2 = 8 \cdot 9 - 10 = 62.
+$$
+
+De los 72 pares formados por un receptor de cada grupo, el de perfusión normotérmica tiene el pico más alto en 10 y el de frío en 62.
+
+**Paso 4. Valor p exacto.** Hay $\binom{17}{8} = 24\,310$ asignaciones equiprobables de rangos al grupo de perfusión normotérmica. De ellas, 135 dan $U_1 \le 10$:
+
+$$
+P(U_1 \le 10) = \frac{135}{24\,310} = 0.00555, \qquad p_{\text{bilateral}} = 2 \cdot 0.00555 = 0.0111.
+$$
+
+El valor crítico bilateral al 5 % es 15: se rechaza si $\min(U_1, U_2) \le 15$. Como $10 \le 15$, se rechaza $H_0$.
+
+**Paso 5. Aproximación normal (para comparar).** $E(U) = 36$ y $\sqrt{\operatorname{Var}(U)} = \sqrt{8 \cdot 9 \cdot 18 / 12} = 10.392$. Con corrección por continuidad:
+
+$$
+z = \frac{10 - 36 + 0.5}{10.392} = -2.454, \qquad p = 0.0141.
+$$
+
+Sin corrección, $z = -2.502$ y $p = 0.0124$. Con muestras tan pequeñas, la diferencia con el exacto (0.0111) es apreciable: usa el exacto.
+
+**Paso 6. Tamaños del efecto.**
+
+- Probabilidad de superioridad: $\hat\theta = 62 / 72 = 0.861$.
+- Correlación biserial de rangos y delta de Cliff: $r_{rb} = \delta = (62 - 10)/72 = 0.722$. Con rangos medios: $\bar R_2 - \bar R_1 = 11.889 - 5.750 = 6.139$ y $2 \cdot 6.139 / 17 = 0.722$.
+- Hodges-Lehmann: la mediana de las 72 diferencias $Y_j - X_i$ (la media de las diferencias 36.ª y 37.ª) es $\hat\Delta = 518.5$ U/L.
+- IC 95 % exacto: el menor $k$ con $P(U \le k) \ge 0.025$ es $k = 16$, porque $P(U \le 15) = 0.0232$. El IC es $[D_{(16)}, D_{(57)}] = [141,\ 960]$ U/L, con confianza real $1 - 2 \cdot 0.0232 = 0.954$.
+
+**Interpretación.** En el 86 % de las comparaciones entre un receptor de cada grupo, el del injerto conservado en frío tuvo un pico de ALT más alto ($U = 62$, $p = 0.011$). Si se acepta que el método de preservación desplaza toda la distribución sin cambiar su forma, el desplazamiento estimado es de 518.5 U/L (IC 95 % de 141 a 960). Las DE muestrales (320 y 381 U/L) y las cajas no sugieren dispersiones muy distintas, así que la lectura como desplazamiento es razonable, aunque con $n = 17$ no se puede comprobar con precisión. A modo de contraste, la t de Welch da $p = 0.006$ y una diferencia de medias de 545.9 U/L (IC 95 % de 183.4 a 908.3).
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo resuelto">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy pingouin
+import numpy as np
+from scipy import stats
+import pingouin as pg
+
+# Pico de ALT (U/L), datos ilustrativos
+nmp = np.array([1243, 1512, 978, 1871, 1118, 1429, 1046, 1693])           # perfusión normotérmica
+frio = np.array([1762, 2135, 1384, 1947, 2541, 1617, 2283, 1489, 2006])   # frío estático
+n1, n2 = len(nmp), len(frio)
+
+# Rangos conjuntos y suma de rangos de Wilcoxon
+rangos = stats.rankdata(np.concatenate([nmp, frio]))
+W1 = rangos[:n1].sum()
+print(W1, rangos[n1:].sum())                 # 46.0 107.0
+U1 = W1 - n1 * (n1 + 1) / 2
+print(U1, n1 * n2 - U1)                      # 10.0 62.0
+
+# Test exacto (sin empates, n pequeño). SciPy devuelve el U del primer argumento
+res = stats.mannwhitneyu(frio, nmp, method="exact")
+print(res.statistic, round(res.pvalue, 5))   # 62.0 0.01111
+
+# Aproximación normal con corrección por continuidad
+res_n = stats.mannwhitneyu(frio, nmp, method="asymptotic")
+print(round(res_n.pvalue, 5))                # 0.01414
+
+# Tamaños del efecto a partir de las 72 diferencias por pares
+dif = np.subtract.outer(frio, nmp)
+ps = (dif > 0).mean() + 0.5 * (dif == 0).mean()      # probabilidad de superioridad
+print(round(ps, 4), round(2 * ps - 1, 4))            # 0.8611 0.7222  (r_rb = delta de Cliff)
+print(np.median(dif))                                # 518.5  (Hodges-Lehmann)
+
+# IC 95 % exacto de Hodges-Lehmann: estadísticos de orden k y mn - k + 1
+d = np.sort(dif.ravel())
+k = 16   # menor k con P(U <= k) >= 0.025; equivale a qwilcox(0.025, 8, 9) en R
+print(d[k - 1], d[n1 * n2 - k])                      # 141 960
+
+# pingouin: U, p, correlación biserial de rangos (RBC) y CLES
+print(pg.mwu(frio, nmp))
+#      U_val alternative     p_val       RBC      CLES
+# MWU   62.0   two-sided  0.011107  0.722222  0.861111
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# Pico de ALT (U/L), datos ilustrativos
+nmp  <- c(1243, 1512, 978, 1871, 1118, 1429, 1046, 1693)          # perfusión normotérmica
+frio <- c(1762, 2135, 1384, 1947, 2541, 1617, 2283, 1489, 2006)   # frío estático
+
+# Exacto por defecto (n < 50 y sin empates). W es el U del primer argumento
+wilcox.test(frio, nmp, conf.int = TRUE)
+# W = 62, p-value = 0.01111
+# 95 percent confidence interval: 141 960
+# difference in location: 518.5
+
+# Aproximación normal con corrección por continuidad
+wilcox.test(frio, nmp, exact = FALSE, correct = TRUE)$p.value
+# 0.01414
+
+# Tamaños del efecto
+dif <- outer(frio, nmp, "-")
+ps  <- mean(dif > 0) + 0.5 * mean(dif == 0)   # 0.8611
+2 * ps - 1                                    # 0.7222
+
+# install.packages("effectsize")
+library(effectsize)
+rank_biserial(frio, nmp)                      # r_rb = 0.72 con IC
+cliffs_delta(frio, nmp)                       # delta = 0.72 con IC
+
+# Distribución exacta condicional (válida también con empates)
+# install.packages("coin")
+library(coin)
+datos <- data.frame(
+  alt   = c(nmp, frio),
+  grupo = factor(rep(c("nmp", "frio"), c(8, 9)))
+)
+wilcox_test(alt ~ grupo, data = datos, distribution = "exact", conf.int = TRUE)
+# p-value = 0.01111 (el signo de Z y del IC depende del orden de los niveles)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> El pico de ALT en la primera semana fue mayor con almacenamiento estático en frío (Mdn = 1947 U/L, RIC = 1617–2135) que con perfusión normotérmica (Mdn = 1336 U/L, RIC = 1100–1557); test de Wilcoxon-Mann-Whitney exacto, U = 62, p = .011. En el 86 % de los pares de receptores, el del injerto conservado en frío tuvo el pico más alto (probabilidad de superioridad = 0.86; correlación biserial de rangos = .72). La diferencia de Hodges-Lehmann fue de 518.5 U/L (IC 95 % [141, 960]).
+
+Qué no omitir:
+
+- **Qué $U$ se reporta** (de qué grupo) o, mejor, el tamaño del efecto con su dirección explícita.
+- **Exacto o asintótico**, y si hubo corrección por continuidad y por empates.
+- **Un tamaño del efecto y su IC**: $\hat\theta$ o $r_{rb}$ como mínimo. El Hodges-Lehmann con IC si se asume el modelo de desplazamiento.
+- **Descriptivos por grupo**: medianas y RIC, y además medias y DE si son informativas.
+- **No escribas "las medianas difieren significativamente"** salvo que justifiques el modelo de desplazamiento. Escribe "los valores del grupo B tendieron a ser mayores".
+
+## Errores frecuentes
+
+1. **Interpretarlo como test de medianas.** Es el error más extendido. Divine y colaboradores (2018) construyen ejemplos con medianas idénticas en los que el WMW rechaza casi siempre, y otros con medianas distintas en los que casi nunca rechaza. Hart (2001) lo ilustró en el *BMJ* con datos clínicos.
+2. **Usarlo como remedio universal para la heterocedasticidad.** Con varianzas distintas no protege el error tipo I, como muestra la tabla de simulación: es tan sensible como la t de Student. Usa Brunner-Munzel o Welch.
+3. **Elegirlo tras un test de normalidad.** El procedimiento en dos etapas no tiene el α nominal, y la elección debe depender de la pregunta.
+4. **Usar tablas exactas con empates**, o la aproximación normal con $n$ muy pequeño.
+5. **Ignorar la dependencia**: analizar como independientes medidas repetidas del mismo sujeto u observaciones agrupadas.
+6. **Reportar solo U y p**, sin dirección ni tamaño del efecto, o con un $r = z/\sqrt N$ cuyo cálculo no se especifica.
+7. **Confundir el Hodges-Lehmann con la diferencia de medianas.** Son estimadores distintos, y en el ejemplo valen 518.5 y 611 U/L.
+8. **Decir que es "menos potente" que la t de forma general.** Bajo normalidad pierde muy poco (ERA de 0.955), y con colas pesadas suele ser bastante más potente.
+
+## Variantes, extensiones y estado del arte
+
+- **Distribución exacta condicional con empates**: algoritmo de desplazamiento de Streitberg y Röhmel (1986), implementado en `coin`.
+- **Test de Fligner-Policello (1981)**: versión robusta para el problema de Behrens-Fisher con distribuciones simétricas, hoy superada en general por Brunner-Munzel.
+- **[Brunner-Munzel (2000)](/tests/brunner-munzel/)**: estudentiza $\hat\theta$ con una varianza no restringida y aproxima con una t de Satterthwaite. Contrasta $\theta = 1/2$ sin suponer $F = G$. Su versión de permutación (Neubert y Brunner, 2007) es la recomendada con muestras pequeñas.
+- **[Kruskal-Wallis](/tests/kruskal-wallis/)**: generalización a $k$ grupos. Con $k = 2$ equivale al WMW con aproximación normal sin corrección de continuidad.
+- **Extensiones a diseños factoriales y longitudinales**: efectos relativos no paramétricos (Brunner, Domhof y Langer, 2002; Brunner, Bathke y Konietschke, 2018), en los paquetes de R `rankFD`, `nparLD` y `nparcomp`.
+- **Regresión ordinal de odds proporcionales**: generaliza el WMW a modelos con covariables, y su test de score coincide asintóticamente con él. Harrell la recomienda como sustituto general del WMW cuando hay que ajustar.
+- **Tests de rangos para datos agrupados**: versiones con conglomerados (Rosner, Glynn y Lee, 2003) y por estratos (van Elteren, 1960).
+- **Versiones bayesianas**: factor de Bayes para el WMW basado en aumento de datos con variables latentes normales (van Doorn y colaboradores, 2020), implementado en JASP.
+- **Equivalencia y no inferioridad**: TOST aplicado sobre $\theta$ con la varianza de Brunner-Munzel.
+
+## Uso en la literatura
+
+El WMW es el test no paramétrico más usado en la investigación biomédica y en las ciencias del comportamiento, y suele ser el segundo test de dos grupos más frecuente, por detrás de la t. Los problemas documentados en su uso son tres: se presenta como test de medianas, se elige tras un test de normalidad y se reporta sin tamaño del efecto.
+
+Las guías **SAMPL** (Lang y Altman, 2013) piden identificar el test, describir los datos asimétricos con mediana y rango intercuartílico, y reportar las estimaciones con IC, no solo valores p. El manual de estilo de la **APA (7.ª ed.)** exige tamaños del efecto con IC para los resultados principales. En ingeniería de software empírica, Arcuri y Briand (2011) fijaron el par WMW más $\hat A_{12}$ como estándar para comparar algoritmos aleatorizados, y en estadística aplicada crece el uso de Brunner-Munzel como sustituto cuando hay heterocedasticidad (Karch, 2021, en psicología).
+
+## Referencias
+
+- Arcuri, A. y Briand, L. (2011). A practical guide for using statistical tests to assess randomized algorithms in software engineering. *Proceedings of the 33rd International Conference on Software Engineering (ICSE)*, 1–10.
+- Brunner, E. y Munzel, U. (2000). The nonparametric Behrens-Fisher problem: Asymptotic theory and a small-sample approximation. *Biometrical Journal*, 42(1), 17–25.
+- Cliff, N. (1993). Dominance statistics: Ordinal analyses to answer ordinal questions. *Psychological Bulletin*, 114(3), 494–509.
+- Divine, G. W., Norton, H. J., Barón, A. E. y Juarez-Colunga, E. (2018). The Wilcoxon–Mann–Whitney procedure fails as a test of medians. *The American Statistician*, 72(3), 278–286.
+- Fagerland, M. W. y Sandvik, L. (2009). The Wilcoxon–Mann–Whitney test under scrutiny. *Statistics in Medicine*, 28(10), 1487–1497.
+- Glass, G. V. (1966). Note on rank biserial correlation. *Educational and Psychological Measurement*, 26(3), 623–631.
+- Hart, A. (2001). Mann-Whitney test is not just a test of medians: differences in spread can be important. *BMJ*, 323, 391–393.
+- Hodges, J. L. y Lehmann, E. L. (1956). The efficiency of some nonparametric competitors of the t-test. *Annals of Mathematical Statistics*, 27(2), 324–335.
+- Hodges, J. L. y Lehmann, E. L. (1963). Estimates of location based on rank tests. *Annals of Mathematical Statistics*, 34(2), 598–611.
+- Hollander, M., Wolfe, D. A. y Chicken, E. (2014). *Nonparametric Statistical Methods* (3.ª ed.). Wiley.
+- Kerby, D. S. (2014). The simple difference formula: An approach to teaching nonparametric correlation. *Comprehensive Psychology*, 3, 11.IT.3.1.
+- Kruskal, W. H. (1957). Historical notes on the Wilcoxon unpaired two-sample test. *Journal of the American Statistical Association*, 52(279), 356–360.
+- Lehmann, E. L. (2006). *Nonparametrics: Statistical Methods Based on Ranks* (ed. revisada). Springer.
+- Mann, H. B. y Whitney, D. R. (1947). On a test of whether one of two random variables is stochastically larger than the other. *Annals of Mathematical Statistics*, 18(1), 50–60.
+- McGraw, K. O. y Wong, S. P. (1992). A common language effect size statistic. *Psychological Bulletin*, 111(2), 361–365.
+- Noether, G. E. (1987). Sample size determination for some common nonparametric tests. *Journal of the American Statistical Association*, 82(398), 645–647.
+- Pratt, J. W. (1964). Robustness of some procedures for the two-sample location problem. *Journal of the American Statistical Association*, 59(307), 665–680.
+- Zimmerman, D. W. (2004). A note on preliminary tests of equality of variances. *British Journal of Mathematical and Statistical Psychology*, 57(1), 173–181.
+- Vargha, A. y Delaney, H. D. (2000). A critique and improvement of the CL common language effect size statistics of McGraw and Wong. *Journal of Educational and Behavioral Statistics*, 25(2), 101–132.
+- Wilcoxon, F. (1945). Individual comparisons by ranking methods. *Biometrics Bulletin*, 1(6), 80–83.

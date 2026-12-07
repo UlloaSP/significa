@@ -1,0 +1,352 @@
+---
+titulo: "El valor p"
+corto: "Valor p"
+seccion: fundamentos
+orden: 40
+resumen: "Qué es exactamente un valor p, qué no es, cómo se distribuye cuando la hipótesis nula es cierta y cuando no lo es, cómo traducirlo a sorpresa (S-valor) y a evidencia bayesiana, de dónde sale el umbral 0.05 y cómo tratar los valores p de tests discretos."
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Histograma from "../../components/graficas/Histograma.astro";
+import { normal, media, pnorm } from "../../lib/estadistica";
+
+export const valorP = (efecto, semilla) => {
+  const z = media(normal(20, efecto, 1, semilla)) * Math.sqrt(20);
+  return 2 * (1 - pnorm(Math.abs(z)));
+};
+export const pH0 = Array.from({ length: 2000 }, (_, i) => valorP(0, i + 1));
+export const pH1 = Array.from({ length: 2000 }, (_, i) => valorP(0.5, 10001 + i));
+
+El valor p es el número más citado de la estadística aplicada y probablemente el peor entendido. Su definición cabe en una línea, pero cada palabra de esa línea importa. Esta página la desmonta pieza a pieza, muestra cómo se comporta el valor p como variable aleatoria y presenta las herramientas que permiten leerlo sin sobrevalorarlo: el S-valor, las cotas bayesianas y el mid-p de los tests discretos. La lógica general del contraste está en [hipótesis](/conceptos/hipotesis/).
+
+## Definición exacta
+
+<Nota tipo="definicion">
+El **valor p** es la probabilidad de obtener un valor del estadístico de contraste **al menos tan extremo** como el observado, **suponiendo que la hipótesis nula $H_0$ y todos los demás supuestos del modelo** (independencia, distribución, ausencia de sesgos, análisis fijado de antemano) son ciertos.
+</Nota>
+
+Si $T$ es un estadístico en el que los valores grandes indican discrepancia con $H_0$ y $t_{\text{obs}}$ es el valor observado:
+
+$$
+p = P(T \ge t_{\text{obs}} \mid H_0) .
+$$
+
+Cuatro precisiones convierten esta fórmula en una definición completa:
+
+1. **"Al menos tan extremo" depende del estadístico y de la alternativa.** En un contraste bilateral con un estadístico simétrico, $p = P(\lvert T\rvert \ge \lvert t_{\text{obs}}\rvert \mid H_0)$, el doble del unilateral. Con estadísticos que agregan cuadrados (χ², F) solo hay una cola. Con distribuciones discretas y asimétricas (binomial, hipergeométrica) "más extremo" tiene varias definiciones razonables: duplicar la cola menor, o sumar las probabilidades de todos los resultados con probabilidad no mayor que la del observado (el criterio que usan `scipy.stats.binomtest` y el [test exacto de Fisher](/tests/fisher-exacto/) en R). Pueden dar valores distintos.
+2. **El condicionamiento incluye el modelo completo.** El valor p se calcula bajo $H_0$ **y** bajo los supuestos del test. Un valor p pequeño indica que algo del conjunto falla, no necesariamente $H_0$: puede fallar la independencia, puede haber atípicos, o el análisis puede haberse elegido después de ver los datos.
+3. **Con hipótesis nulas compuestas** (por ejemplo $H_0: \mu \le 0$), el valor p es el máximo sobre todos los valores de la nula: $p = \sup_{\theta \in \Theta_0} P_\theta(T \ge t_{\text{obs}})$. Para estadísticos monótonos, ese máximo se alcanza en la frontera ($\mu = 0$).
+4. **Es una función de los datos**, y por tanto una variable aleatoria con su propia distribución, distinta bajo $H_0$ y bajo $H_1$.
+
+## Un ejemplo
+
+Un estudio compara el filtrado glomerular a los 12 meses del trasplante hepático entre dos pautas de inmunosupresión, con 20 receptores por grupo (datos ilustrativos), y obtiene una [t de Student](/tests/t-student/) de 2.10 con 38 gl. El valor p bilateral es
+
+$$
+p = 2\,P(t_{38} \ge 2.10) = 0.042 .
+$$
+
+En palabras: si el filtrado glomerular medio fuera igual con las dos pautas, las varianzas iguales, las observaciones independientes y aproximadamente normales, y este fuera el único análisis previsto, se obtendría una t de 2.10 o más en valor absoluto en un 4.2 % de las réplicas del estudio.
+
+<DistribucionNula titulo="Distribución t con 38 gl bajo H₀ y t observada" dist="t" gl={38} observado={2.10} etiquetaX="t" pie="El valor p es el área de las dos colas más allá de ±2.10: 0.021 en cada una, 0.042 en total. Las líneas de la región crítica con α = 0.05 están en ±2.024." />
+
+## El valor p como variable aleatoria
+
+### Bajo H₀: distribución uniforme
+
+Si el estadístico es continuo y $H_0$ es simple y cierta, el valor p sigue una distribución **uniforme en [0, 1]**. La demostración es corta. Sea $F_0$ la función de distribución de $T$ bajo $H_0$, continua; el valor p unilateral es $p = 1 - F_0(T)$. Entonces, para cualquier $u \in [0, 1]$,
+
+$$
+P(p \le u) = P\big(1 - F_0(T) \le u\big) = P\big(F_0(T) \ge 1 - u\big) = 1 - (1 - u) = u,
+$$
+
+porque $F_0(T)$ es uniforme (transformación integral de probabilidad). La consecuencia es la propiedad que define un test válido:
+
+$$
+P(p \le \alpha \mid H_0) = \alpha \quad \text{para todo } \alpha .
+$$
+
+Rechazar cuando $p \le 0.05$ produce falsos positivos en exactamente el 5 % de los estudios en que $H_0$ es cierta. Pero también significa que bajo $H_0$ es igual de probable obtener $p = 0.03$ que $p = 0.53$ o $p = 0.93$: un valor p grande no es evidencia de que $H_0$ sea cierta, porque cualquier valor es igual de probable.
+
+Con estadísticos discretos o nulas compuestas, la distribución es **superuniforme**: $P(p \le u) \le u$. El test es válido pero conservador (ver más abajo el mid-p).
+
+<Histograma titulo="2000 valores p simulados con H₀ cierta" grupos={[{ nombre: "Valores p bajo H₀", valores: pH0 }]} clases={20} densidad={false} lineas={[{ valor: 0.05, etiqueta: "0.05" }]} etiquetaX="Valor p" pie="Prueba z bilateral con n = 20 y media real 0. Cada barra contiene alrededor del 5 % de los valores. En la simulación, el 4.8 % cae por debajo de 0.05 y el 48.8 % por debajo de 0.5." />
+
+<Nota tipo="idea">
+La uniformidad bajo $H_0$ es una herramienta de diagnóstico. Si se calculan miles de valores p (por ejemplo, en un estudio genómico) y su histograma no es plano en la zona alta, algo falla en el modelo: dependencia no modelada, estratificación de la población, un test mal calibrado. Los gráficos QQ de valores p en escala $-\log_{10}$ son el estándar en genética para detectar esta inflación.
+</Nota>
+
+### Bajo H₁: distribución sesgada hacia cero
+
+Cuando hay un efecto real, los valores p se acumulan cerca de 0, y la forma exacta depende de la [potencia](/conceptos/potencia/). Para una prueba z unilateral con parámetro de no centralidad $\delta$ (el efecto medido en errores típicos), la densidad del valor p es
+
+$$
+f(p) = \frac{\varphi(z_{1-p} - \delta)}{\varphi(z_{1-p})} = \exp\!\left(\delta\, z_{1-p} - \frac{\delta^2}{2}\right),
+$$
+
+donde $z_{1-p} = \Phi^{-1}(1-p)$. Con $\delta = 0$ se recupera la uniforme; al crecer $\delta$, la masa se desplaza hacia 0.
+
+<Histograma titulo="2000 valores p simulados con un efecto real" grupos={[{ nombre: "Valores p bajo H₁", valores: pH1 }]} clases={20} densidad={false} lineas={[{ valor: 0.05, etiqueta: "0.05" }]} etiquetaX="Valor p" pie="Prueba z bilateral con n = 20 y media real 0.5 DE (δ = 2.24, potencia teórica 0.61). En la simulación, el 63 % de los valores p queda por debajo de 0.05, pero el resto se reparte por todo el intervalo." />
+
+La figura muestra algo que sorprende a muchos investigadores: **con un efecto real y una potencia del 61 %, el valor p varía enormemente entre réplicas**. En este escenario, los percentiles de la distribución del valor p son:
+
+<div className="tabla-desplazable">
+
+| Percentil | 10 % | 25 % | 50 % | 75 % | 90 % |
+|---|---|---|---|---|---|
+| Valor p | 0.00044 | 0.0036 | 0.025 | 0.118 | 0.340 |
+
+</div>
+
+Dos réplicas exactas del mismo estudio pueden dar $p = 0.0004$ y $p = 0.34$ sin que nada haya cambiado salvo el azar del muestreo. Cumming (2008) mostró lo poco que un valor p predice el de una réplica, y más tarde popularizó para este fenómeno la expresión "danza de los valores p". Un valor p aislado es un indicador muy ruidoso de la evidencia y del tamaño del efecto.
+
+## Lo que el valor p no es
+
+### Los seis principios de la ASA
+
+En 2016 la American Statistical Association publicó por primera vez una declaración oficial sobre un procedimiento estadístico concreto (Wasserstein y Lazar, 2016). Sus seis principios, traducidos:
+
+1. **Los valores p pueden indicar cuán incompatibles son los datos con un modelo estadístico especificado.** Cuanto menor es $p$, mayor la incompatibilidad, siempre que los supuestos del modelo se cumplan.
+2. **Los valores p no miden la probabilidad de que la hipótesis estudiada sea cierta, ni la probabilidad de que los datos se hayan producido solo por azar.** Son afirmaciones sobre los datos en relación con una hipótesis, no sobre la hipótesis.
+3. **Las conclusiones científicas y las decisiones de negocio o de política no deben basarse solo en si un valor p supera un umbral.**
+4. **La inferencia correcta exige transparencia y un informe completo.** Hacer muchos análisis e informar solo de los que dan $p$ pequeño (*p-hacking*, selección de resultados) invalida la interpretación de los valores p.
+5. **Un valor p, o la significación estadística, no mide el tamaño de un efecto ni la importancia de un resultado.** Efectos triviales dan $p$ minúsculos con muestras enormes; efectos grandes dan $p$ altos con muestras pequeñas.
+6. **Por sí solo, un valor p no es una buena medida de la evidencia sobre un modelo o una hipótesis.** Un $p$ cercano a 0.05 aporta, por sí mismo, evidencia débil contra $H_0$.
+
+### Malentendidos frecuentes
+
+Greenland y colaboradores (2016) catalogaron 25 interpretaciones erróneas de valores p, intervalos de confianza y potencia. Las más comunes referidas al valor p:
+
+<div className="tabla-desplazable">
+
+| Interpretación errónea | Por qué es errónea |
+|---|---|
+| "$p$ es la probabilidad de que $H_0$ sea cierta" | $p$ se calcula **suponiendo** $H_0$; no puede ser su probabilidad. $P(\text{datos} \mid H_0) \ne P(H_0 \mid \text{datos})$ |
+| "$p$ es la probabilidad de que el resultado se deba al azar" | Es la misma confusión: el azar ya se ha supuesto como única explicación para calcular $p$ |
+| "$p \gt 0.05$ demuestra que no hay efecto" | Puede deberse a falta de potencia. Hace falta un [test de equivalencia](/tests/tost/) o un IC estrecho |
+| "Un $p$ grande es evidencia a favor de $H_0$" | Bajo $H_0$ todos los valores de $p$ son igual de probables; un $p$ grande puede ser igual de probable bajo alternativas cercanas |
+| "$p = 0.05$ significa que, si rechazo, me equivoco con probabilidad 0.05" | Eso sería $P(H_0 \mid \text{rechazo})$, que depende de la proporción de nulas verdaderas y de la potencia (ver [errores](/conceptos/errores/)) |
+| "$1 - p$ es la probabilidad de que el resultado se replique" | La probabilidad de obtener otra vez $p \lt 0.05$ depende de la potencia; con $p = 0.05$ en el primer estudio y el efecto estimado como cierto, ronda el 50 % |
+| "Un $p$ menor indica un efecto mayor" | $p$ mezcla tamaño del efecto y tamaño muestral |
+| "Si un estudio da $p = 0.03$ y otro $p = 0.20$, se contradicen" | Ambos pueden ser compatibles con el mismo efecto; la diferencia entre "significativo" y "no significativo" no es en sí misma significativa (Gelman y Stern, 2006) |
+| "$p = 0.049$ y $p = 0.051$ indican cosas opuestas" | Indican prácticamente la misma compatibilidad |
+| "Basta con informar $p \lt 0.05$" | Hay que dar el valor exacto, el tamaño del efecto y su IC |
+
+</div>
+
+<Nota tipo="cuidado">
+El valor p solo tiene su interpretación nominal si el análisis (variables, exclusiones, test, covariables, tamaño muestral) se fijó antes de ver los datos. Simmons, Nelson y Simonsohn (2011) mostraron que combinando unas pocas decisiones flexibles razonables la tasa de falsos positivos puede superar el 60 % con $\alpha = 0.05$. Gelman y Loken llamaron a este problema el "jardín de los senderos que se bifurcan": no hace falta probar muchos análisis a propósito, basta con que la elección dependa de los datos.
+</Nota>
+
+## El valor p como medida de compatibilidad
+
+Greenland y colaboradores proponen leer el valor p no como un veredicto sobre $H_0$ sino como una medida continua de **compatibilidad** entre los datos y el modelo completo. Un valor p de 1 indica que los datos son perfectamente compatibles con el modelo (el estimador coincide con el valor nulo); un valor p cercano a 0, que son muy incompatibles.
+
+Esta lectura tiene una consecuencia práctica: no hay nada especial en el valor nulo cero. Se puede calcular el valor p para **cualquier** valor hipotético del parámetro. La curva que asigna a cada valor $\theta_0$ el valor p de $H_0: \theta = \theta_0$ se llama **función de valor p** o curva de confianza; su corte a la altura 0.05 da el intervalo de confianza al 95 %. Los valores del parámetro con $p$ alto son muy compatibles con los datos; los que tienen $p$ bajo, poco. Rafi y Greenland (2020) proponen sustituir "intervalo de confianza" por "intervalo de compatibilidad" precisamente por esta razón.
+
+## El S-valor: la sorpresa en bits
+
+Los valores p viven en una escala poco intuitiva: la diferencia entre 0.05 y 0.01 parece pequeña pero es importante, y la diferencia entre 0.50 y 0.46 parece igual de pequeña y no importa nada. Una transformación logarítmica corrige esa escala.
+
+<Nota tipo="definicion">
+El **S-valor** (valor de sorpresa o de Shannon) es $s = -\log_2 p$. Mide en **bits** la información que aportan los datos contra el modelo de prueba.
+</Nota>
+
+Su interpretación es concreta: un S-valor de $s$ bits equivale a la sorpresa de obtener $s$ caras seguidas al lanzar una moneda que se supone equilibrada.
+
+<div className="tabla-desplazable">
+
+| Valor p | S-valor (bits) | Equivale a… |
+|---|---|---|
+| 0.50 | 1.0 | 1 cara: ninguna sorpresa |
+| 0.25 | 2.0 | 2 caras seguidas |
+| 0.10 | 3.3 | Algo más de 3 caras |
+| 0.05 | 4.3 | Algo más de 4 caras seguidas |
+| 0.01 | 6.6 | Casi 7 caras |
+| 0.005 | 7.6 | Casi 8 caras |
+| 0.001 | 10.0 | 10 caras seguidas |
+
+</div>
+
+Visto así, $p = 0.05$ representa poco más de 4 bits de información contra $H_0$: la sorpresa de sacar 4 caras seguidas con una moneda que se cree legal. Sorprende, pero no lo bastante como para acusar a nadie de hacer trampas.
+
+## Valor p y factor de Bayes
+
+El valor p y el [factor de Bayes](/tests/factor-bayes/) responden a preguntas distintas. El factor de Bayes $B_{01} = P(\text{datos} \mid H_0)/P(\text{datos} \mid H_1)$ compara cuán bien predicen los datos dos hipótesis; el valor p solo mira $H_0$. Por eso no existe una correspondencia única entre ambos: depende de la distribución a priori del efecto bajo $H_1$.
+
+Sí existe una **cota**. Sellke, Bayarri y Berger (2001) demostraron que, para una clase muy amplia de distribuciones a priori bajo la alternativa, y siempre que $p \lt 1/e$,
+
+$$
+B_{01} \ge -e\, p \ln p .
+$$
+
+Es la evidencia **máxima** contra $H_0$ que un valor p puede representar; cualquier a priori razonable dará una evidencia menor. Con probabilidades a priori iguales para $H_0$ y $H_1$, la probabilidad a posteriori de $H_0$ es como mínimo $B_{01}/(1 + B_{01})$:
+
+<div className="tabla-desplazable">
+
+| Valor p | Cota $-e\,p\ln p$ | Factor de Bayes máximo a favor de $H_1$ | $P(H_0 \mid \text{datos})$ mínima (a priori 50 %) |
+|---|---|---|---|
+| 0.10 | 0.626 | 1.6 | 0.385 |
+| 0.05 | 0.407 | 2.5 | 0.289 |
+| 0.01 | 0.125 | 8.0 | 0.111 |
+| 0.005 | 0.072 | 13.9 | 0.067 |
+| 0.001 | 0.019 | 53.3 | 0.018 |
+
+</div>
+
+Un valor p de 0.05 corresponde, en el mejor de los casos para $H_1$, a unas probabilidades de 2.5 a 1 a su favor. Partiendo de 50 % para cada hipótesis, $H_0$ sigue teniendo al menos un 29 % de probabilidad. Es una evidencia mucho más débil de lo que sugiere el "1 entre 20".
+
+<Nota tipo="avanzado">
+**La paradoja de Lindley** (Lindley, 1957) es la versión extrema de esta discrepancia. Con un valor p fijo (digamos 0.04) y $n$ creciente, el factor de Bayes con una a priori fija y difusa favorece cada vez más a $H_0$. Con muestras enormes, un $p$ apenas por debajo de 0.05 corresponde a un efecto estimado minúsculo, que es más compatible con un efecto nulo que con el rango de efectos que contempla la alternativa. Berger y Sellke (1987) desarrollaron la misma idea para nulas puntuales.
+</Nota>
+
+Hay otra forma de ver lo mismo sin a prioris. En el escenario de la segunda figura (potencia 0.61), la probabilidad de obtener un valor p entre 0.04 y 0.05 es 0.010 si $H_0$ es cierta y 0.036 si el efecto es real. Un resultado justo por debajo de 0.05 es solo unas 3.6 veces más probable bajo $H_1$ que bajo $H_0$: evidencia modesta.
+
+## El umbral 0.05
+
+El origen del 0.05 está en el libro de Fisher de 1925, *Statistical Methods for Research Workers*. Al presentar la normal, escribió que el valor para el que $P = 0.05$, "1 en 20", es 1.96, aproximadamente 2, y que "es conveniente tomar este punto como límite para juzgar si una desviación debe considerarse significativa o no". Las tablas de su libro, organizadas por unos pocos valores de P (entre ellos 0.05, 0.02 y 0.01) en lugar de dar la distribución completa, contribuyeron a fijar el umbral. Neyman y Pearson adoptaron después $\alpha = 0.05$ como ejemplo de nivel, y la práctica lo convirtió en norma universal.
+
+No es un valor con justificación teórica: es una convención. En otros campos rigen umbrales distintos:
+
+- En física de partículas, un "descubrimiento" exige 5 sigmas, un valor p unilateral de $2.9 \times 10^{-7}$.
+- En estudios de asociación de genoma completo, el umbral estándar es $5 \times 10^{-8}$, que corresponde aproximadamente a una corrección de Bonferroni para un millón de contrastes independientes.
+
+### La propuesta de 0.005
+
+Benjamin y otros 71 autores (2018) propusieron bajar el umbral para afirmar nuevos descubrimientos a $p \lt 0.005$ y llamar "sugestivos" a los resultados entre 0.005 y 0.05. Sus argumentos: un $p = 0.005$ corresponde a un factor de Bayes de entre 14 y 26 a favor de $H_1$ según el a priori, una evidencia "sustancial"; y con las proporciones de hipótesis verdaderas habituales en campos como la psicología, reduciría mucho la tasa de falsos descubrimientos. La contrapartida es que, con la misma potencia, exige muestras alrededor de un 70 % mayores.
+
+La propuesta generó réplicas en direcciones opuestas:
+
+- Lakens y colaboradores (2018) defendieron **justificar el α** en cada estudio según el coste relativo de los errores tipo I y II, la proporción esperable de efectos reales y el tamaño muestral disponible, en lugar de cambiar un umbral universal por otro.
+- Amrhein, Greenland y McShane (2019), con más de 800 firmantes, y McShane y colaboradores (2019) propusieron **abandonar la significación estadística** como criterio dicotómico: informar valores p exactos, intervalos y tamaños del efecto, sin declarar resultados "significativos" o "no significativos".
+- El número especial de *The American Statistician* de 2019 (Wasserstein, Schirm y Lazar, 2019) recogió 43 artículos con alternativas y resumió su recomendación en "no digas *estadísticamente significativo*".
+
+<Nota tipo="literatura">
+En la práctica de 2026 el umbral 0.05 sigue dominando la literatura biomédica y de ciencias sociales, y la mayoría de las revistas no han adoptado ni 0.005 ni la eliminación de la significación. Lo que sí se ha extendido es la exigencia de informar valores p exactos, intervalos de confianza y tamaños del efecto, y de prerregistrar el análisis.
+</Nota>
+
+## Valores p de tests discretos y el mid-p
+
+Cuando el estadístico es discreto (un recuento binomial, una casilla de una tabla con márgenes fijos), el valor p solo puede tomar un conjunto finito de valores. Esto tiene dos consecuencias:
+
+- **El nivel real es menor que el nominal.** Si los valores p posibles son 0.011, 0.055, 0.17…, rechazar con $p \le 0.05$ equivale a rechazar con $p \le 0.011$: el test es **conservador** y pierde potencia. Ver [tests exactos y asintóticos](/conceptos/exactos-asintoticos/).
+- **El valor p incluye entera la probabilidad del valor observado**, lo que lo sesga hacia arriba.
+
+Lancaster (1961) propuso el **mid-p**, que cuenta solo la mitad de la probabilidad del resultado observado:
+
+$$
+p_{\text{mid}} = P(T \gt t_{\text{obs}} \mid H_0) + \tfrac{1}{2} P(T = t_{\text{obs}} \mid H_0) .
+$$
+
+**Ejemplo.** De 10 receptores de trasplante hepático que probaron las dos pautas de tacrolimus, 8 prefieren la de una dosis diaria. Con $\pi$ la proporción de pacientes que la prefieren, se contrasta $H_0: \pi = 0.5$ (sin preferencia) frente a $H_1: \pi \gt 0.5$:
+
+$$
+p = P(X \ge 8) = \frac{\binom{10}{8} + \binom{10}{9} + \binom{10}{10}}{2^{10}} = \frac{45 + 10 + 1}{1024} = 0.0547,
+$$
+
+$$
+p_{\text{mid}} = \frac{10 + 1}{1024} + \frac{1}{2}\cdot\frac{45}{1024} = \frac{33.5}{1024} = 0.0327 .
+$$
+
+Bilateralmente (duplicando, que aquí coincide con el criterio de probabilidades por la simetría de la binomial con $\pi = 0.5$), $p = 0.109$ y $p_{\text{mid}} = 0.065$.
+
+El mid-p tiene media 0.5 y varianza próxima a 1/12 bajo $H_0$, como un valor p uniforme, pero ya no garantiza $P(p_{\text{mid}} \le \alpha) \le \alpha$: puede superar ligeramente el nivel nominal en algunos tamaños muestrales. Su nivel real suele oscilar muy cerca del nominal, mientras que el del test exacto queda sistemáticamente por debajo. Varios autores de referencia en datos categóricos (Agresti, 2013; Lydersen, Fagerland y Laake, 2009) lo recomiendan como un compromiso razonable.
+
+## Cómo informar un valor p
+
+- Da el **valor exacto** con dos o tres decimales ($p = 0.042$, $p = 0.31$), no desigualdades como "$p \lt 0.05$" o "n.s.". Por debajo de 0.001, escribe $p \lt 0.001$. Nunca "$p = 0.000$".
+- Acompáñalo siempre del **estadístico, los grados de libertad, el tamaño del efecto y su intervalo de confianza**: "$t(38) = 2.10$, $p = 0.042$, $d = 0.66$, IC 95 % $[0.02,\ 1.30]$". Ver [cómo reportar](/conceptos/como-reportar/).
+- Indica si el contraste es **unilateral o bilateral** y si se aplicó alguna [corrección por comparaciones múltiples](/conceptos/comparaciones-multiples/).
+- Evita "marginalmente significativo" o "tendencia a la significación" para $p$ entre 0.05 y 0.10: si el umbral importa, importa en las dos direcciones; si no importa, no hace falta el adjetivo.
+- No compares estudios por si "fueron significativos": compara sus estimaciones e intervalos.
+
+## Código
+
+<Codigo titulo="Valor p, S-valor, cota de Sellke-Bayarri-Berger, mid-p y simulación">
+<Fragment slot="python">
+
+```python
+# Requiere: pip install numpy scipy
+import numpy as np
+from scipy import stats
+
+# Valor p bilateral de t(38) = 2.10
+p = 2 * stats.t.sf(2.10, df=38)
+print(round(p, 3))                         # 0.042
+
+# S-valor y cota de Sellke, Bayarri y Berger (2001)
+for p in [0.10, 0.05, 0.01, 0.005, 0.001]:
+    s = -np.log2(p)
+    b01 = -np.e * p * np.log(p)            # cota inferior de B01 (p < 1/e)
+    print(p, round(s, 2), round(b01, 3), round(1 / b01, 1), round(b01 / (1 + b01), 3))
+# 0.05 -> 4.32 bits, B01 >= 0.407, BF10 <= 2.5, P(H0|datos) >= 0.289
+
+# Mid-p del binomial: 8 de 10 prefieren una dosis diaria, H1: pi > 0.5
+X = stats.binom(10, 0.5)
+p_exacto = X.sf(7)                         # P(X >= 8)
+p_mid = X.sf(8) + 0.5 * X.pmf(8)
+print(p_exacto, p_mid)                     # 0.0547 0.0327
+
+# Distribución del valor p bajo H0 y bajo H1 (prueba z, n = 20)
+rng = np.random.default_rng(2026)
+def valores_p(efecto, veces=100_000, n=20):
+    z = rng.normal(efecto, 1, size=(veces, n)).mean(1) * np.sqrt(n)
+    return 2 * stats.norm.sf(np.abs(z))
+p0, p1 = valores_p(0.0), valores_p(0.5)
+print(np.mean(p0 < 0.05), np.mean(p1 < 0.05))         # aprox. 0.05 y 0.61
+print(np.quantile(p1, [0.1, 0.25, 0.5, 0.75, 0.9]))   # aprox. 0.0004 0.0036 0.025 0.12 0.34
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+2 * pt(2.10, df = 38, lower.tail = FALSE)    # 0.0424
+
+p <- c(0.10, 0.05, 0.01, 0.005, 0.001)
+s <- -log2(p)
+b01 <- -exp(1) * p * log(p)
+data.frame(p, s = round(s, 2), b01 = round(b01, 3),
+           bf10_max = round(1 / b01, 1), pH0_min = round(b01 / (1 + b01), 3))
+
+# Mid-p: 8 de 10 prefieren una dosis diaria
+p_exacto <- pbinom(7, 10, 0.5, lower.tail = FALSE)          # 0.0547
+p_mid <- pbinom(8, 10, 0.5, lower.tail = FALSE) + 0.5 * dbinom(8, 10, 0.5)  # 0.0327
+binom.test(8, 10, 0.5, alternative = "greater")$p.value     # 0.0547
+# El paquete exactci ofrece IC y valores p mid-p: exactci::binom.exact(8, 10, midp = TRUE)
+
+set.seed(2026)
+valores_p <- function(efecto, veces = 1e5, n = 20) {
+  z <- rowMeans(matrix(rnorm(veces * n, efecto, 1), ncol = n)) * sqrt(n)
+  2 * pnorm(-abs(z))
+}
+p0 <- valores_p(0); p1 <- valores_p(0.5)
+mean(p0 < 0.05); mean(p1 < 0.05)
+quantile(p1, c(0.1, 0.25, 0.5, 0.75, 0.9))
+```
+
+</Fragment>
+</Codigo>
+
+## Referencias
+
+- Agresti, A. (2013). *Categorical Data Analysis* (3.ª ed.). Wiley.
+- Amrhein, V., Greenland, S., y McShane, B. (2019). Scientists rise up against statistical significance. *Nature*, 567, 305–307.
+- Benjamin, D. J., Berger, J. O., Johannesson, M., et al. (2018). Redefine statistical significance. *Nature Human Behaviour*, 2, 6–10.
+- Berger, J. O., y Sellke, T. (1987). Testing a point null hypothesis: The irreconcilability of P values and evidence. *Journal of the American Statistical Association*, 82(397), 112–122.
+- Cumming, G. (2008). Replication and p intervals: p values predict the future only vaguely, but confidence intervals do much better. *Perspectives on Psychological Science*, 3(4), 286–300.
+- Fisher, R. A. (1925). *Statistical Methods for Research Workers*. Oliver and Boyd.
+- Gelman, A., y Loken, E. (2014). The statistical crisis in science. *American Scientist*, 102(6), 460–465.
+- Gelman, A., y Stern, H. (2006). The difference between "significant" and "not significant" is not itself statistically significant. *The American Statistician*, 60(4), 328–331.
+- Greenland, S., Senn, S. J., Rothman, K. J., Carlin, J. B., Poole, C., Goodman, S. N., y Altman, D. G. (2016). Statistical tests, P values, confidence intervals, and power: A guide to misinterpretations. *European Journal of Epidemiology*, 31(4), 337–350.
+- Lakens, D., Adolfi, F. G., Albers, C. J., et al. (2018). Justify your alpha. *Nature Human Behaviour*, 2, 168–171.
+- Lancaster, H. O. (1961). Significance tests in discrete distributions. *Journal of the American Statistical Association*, 56(294), 223–234.
+- Lindley, D. V. (1957). A statistical paradox. *Biometrika*, 44(1/2), 187–192.
+- Lydersen, S., Fagerland, M. W., y Laake, P. (2009). Recommended tests for association in 2×2 tables. *Statistics in Medicine*, 28(7), 1159–1175.
+- McShane, B. B., Gal, D., Gelman, A., Robert, C., y Tackett, J. L. (2019). Abandon statistical significance. *The American Statistician*, 73(sup1), 235–245.
+- Rafi, Z., y Greenland, S. (2020). Semantic and cognitive tools to aid statistical science: Replace confidence and significance by compatibility and surprise. *BMC Medical Research Methodology*, 20, 244.
+- Sellke, T., Bayarri, M. J., y Berger, J. O. (2001). Calibration of p values for testing precise null hypotheses. *The American Statistician*, 55(1), 62–71.
+- Simmons, J. P., Nelson, L. D., y Simonsohn, U. (2011). False-positive psychology: Undisclosed flexibility in data collection and analysis allows presenting anything as significant. *Psychological Science*, 22(11), 1359–1366.
+- Wasserstein, R. L., y Lazar, N. A. (2016). The ASA's statement on p-values: Context, process, and purpose. *The American Statistician*, 70(2), 129–133.
+- Wasserstein, R. L., Schirm, A. L., y Lazar, N. A. (2019). Moving to a world beyond "p < 0.05". *The American Statistician*, 73(sup1), 1–19.

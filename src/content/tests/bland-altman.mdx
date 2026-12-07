@@ -1,0 +1,423 @@
+---
+titulo: "Análisis de Bland-Altman: sesgo y límites de concordancia"
+corto: "Bland-Altman"
+alias: ["Bland-Altman plot", "límites de concordancia", "limits of agreement", "gráfico de diferencias frente a medias", "Tukey mean-difference plot"]
+familia: concordancia
+orden: 30
+tipo: paramétrico
+anio: 1986
+autores: "J. Martin Bland y Douglas G. Altman (1983 en The Statistician; 1986 en The Lancet; ampliaciones en 1999 y 2007)"
+pregunta: "¿Pueden dos métodos de medición usarse indistintamente? ¿Cuánto difieren, en las unidades de la medida, las lecturas de un mismo sujeto?"
+resumen: "Estima el sesgo medio entre dos métodos y el intervalo en que cae el 95 % de las diferencias individuales (límites de concordancia), y los muestra en un gráfico de diferencias frente a medias. No da un valor p de concordancia: la decisión se toma comparando los límites, con sus IC, con una diferencia máxima aceptable fijada de antemano por criterio clínico."
+respuesta: "Cuantitativa continua medida por dos métodos en las mismas unidades"
+escala: [continua]
+predictor: "Método de medición (dos)"
+diseno: "Cada sujeto medido con ambos métodos a la vez (pares); variantes para mediciones repetidas por sujeto"
+uso: 5
+usoNota: "Es el método estándar de comparación de métodos de medida en medicina clínica y de laboratorio; Bland y Altman (1986) figura entre los artículos científicos más citados de todos los tiempos."
+requisitos:
+  - texto: "Ambos métodos miden la misma magnitud en las mismas unidades"
+    critico: true
+    comprobar: "Por la naturaleza de las medidas; si las unidades difieren hace falta una calibración previa, que ya no es un estudio de concordancia."
+    siFalla: "Regresión de calibración (Deming, Passing-Bablok) para convertir unidades antes de valorar la concordancia."
+  - texto: "Mediciones emparejadas obtenidas a la vez (o en un intervalo en que la magnitud no cambie)"
+    critico: true
+    comprobar: "Por protocolo: orden aleatorio de los métodos y tiempo entre mediciones corto respecto a la variabilidad biológica."
+    siFalla: "La variación biológica entre mediciones se suma al desacuerdo; repite el estudio con mediciones simultáneas."
+  - texto: "Pares independientes entre sí (un par por sujeto)"
+    critico: true
+    comprobar: "Por diseño: una medición por sujeto con cada método."
+    siFalla: "Si hay varias mediciones por sujeto, método de Bland y Altman (1999, 2007) para medidas repetidas o modelos mixtos; nunca tratar las réplicas como sujetos."
+  - texto: "Sesgo constante en todo el rango de medida (sin sesgo proporcional)"
+    critico: true
+    comprobar: "Gráfico de Bland-Altman y regresión de las diferencias sobre las medias."
+    siFalla: "Límites de concordancia dependientes de la magnitud (regresión), o transformación logarítmica si el sesgo es proporcional."
+  - texto: "DE de las diferencias constante en todo el rango (homocedasticidad)"
+    critico: true
+    comprobar: "Embudo en el gráfico; regresión de las diferencias absolutas (o de los residuos absolutos) sobre las medias."
+    siFalla: "Transformación logarítmica (límites en razones o porcentajes) o modelado de la DE como función de la magnitud."
+  - texto: "Diferencias aproximadamente normales"
+    critico: false
+    comprobar: "Histograma y QQ de las diferencias; atención a atípicos."
+    siFalla: "Límites no paramétricos con los percentiles 2.5 y 97.5 de las diferencias (requieren n grande), transformación, o investigación de atípicos."
+  - texto: "Diferencia máxima aceptable (Δ) definida a priori con criterio clínico o analítico"
+    critico: true
+    comprobar: "Por protocolo: Δ justificada con guías clínicas, variabilidad biológica o especificaciones de calidad, registrada antes de los datos."
+    siFalla: "Sin Δ el análisis es solo descriptivo; no se puede concluir que los métodos sean intercambiables."
+  - texto: "Muestra que cubre todo el rango de valores en que se usará el método"
+    critico: false
+    comprobar: "Rango de las medias en el gráfico frente al rango clínico de uso."
+    siFalla: "Restringe las conclusiones al rango estudiado o amplía la muestra."
+efecto: "Sesgo (diferencia media) con IC 95 %; límites de concordancia (sesgo ± 1.96 DE) con sus IC 95 %, en unidades de la medida o como porcentaje tras transformación logarítmica"
+alternativas: ["ccc-lin", "icc", "t-pareada", "tost", "pearson"]
+graficas: ["BlandAltman", "Dispersion", "QQ"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import BlandAltman from "../../components/graficas/BlandAltman.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import QQ from "../../components/graficas/QQ.astro";
+import { lognormal, normal } from "../../lib/estadistica";
+import Galeria from "../../components/Galeria.astro";
+
+export const lcms = [3.4, 4.1, 4.8, 5.2, 5.9, 6.3, 6.8, 7.2, 7.7, 8.1, 8.9, 9.6, 10.4, 11.8, 13.5];
+export const inmuno = [3.7, 5.4, 6.3, 6.5, 7.5, 7.2, 7.0, 8.1, 8.8, 9.2, 9.5, 9.5, 12.3, 12.7, 14.6];
+export const diferencias = inmuno.map((v, i) => Math.round((v - lcms[i]) * 10) / 10);
+export const referencia = lognormal(60, 2.0, 0.4, 7);
+export const ruido = normal(60, 0, 0.1, 8);
+export const nuevo = referencia.map((v, i) => Math.round(v * Math.exp(0.10 + ruido[i]) * 100) / 100);
+
+## Qué pregunta responde
+
+Un hospital quiere sustituir el esfigmomanómetro manual por un tensiómetro automático; un laboratorio quiere medir el tacrolimus con un inmunoensayo automatizado en lugar de con LC-MS/MS; un grupo de investigación quiere medir el gasto cardíaco con un método no invasivo en lugar de la termodilución. En todos los casos la pregunta es la misma: **¿puedo usar el método nuevo en lugar del antiguo sin que cambien las decisiones?**
+
+El análisis de Bland-Altman responde con dos cantidades en las unidades originales:
+
+- el **sesgo**: cuánto mide de más o de menos, en promedio, un método respecto al otro;
+- los **límites de concordancia**: el intervalo en que cae, aproximadamente, el 95 % de las diferencias entre ambos métodos para un sujeto individual.
+
+Si el equipo de trasplante considera irrelevante una diferencia de hasta 1.5 ng/mL en la concentración valle de tacrolimus y los límites son −0.09 y 2.04 ng/mL, la respuesta es que no, porque una parte de los pacientes tendrá diferencias mayores que las aceptables. Esa decisión exige una diferencia máxima aceptable fijada de antemano, que no sale de la estadística sino del conocimiento del problema.
+
+Se usa en medicina clínica, química clínica, fisiología del ejercicio (comparación de dispositivos portátiles con el laboratorio), oftalmología, nutrición (métodos de composición corporal), ingeniería biomédica y validación de algoritmos de visión por computador que miden estructuras en imágenes médicas.
+
+## Gráficas habituales
+
+El caso de esta página (datos ilustrativos): en 15 receptores de trasplante hepático se mide la concentración valle de tacrolimus en sangre total (ng/mL) en la misma muestra con dos técnicas, cromatografía líquida con espectrometría de masas en tándem (LC-MS/MS, la referencia) y un inmunoensayo automatizado. Las dos primeras gráficas y el QQ usan esos 15 pares; las dos últimas son una simulación aparte de 60 pares con error proporcional.
+
+<Galeria>
+
+<BlandAltman titulo="Inmunoensayo frente a LC-MS/MS: tacrolimus valle" a={inmuno} b={lcms} etiquetaX="Media de ambas técnicas (ng/mL)" etiquetaY="Inmunoensayo − LC-MS/MS (ng/mL)" simulado={false} pie="Cada punto es un paciente: diferencia entre técnicas frente a su media. La línea central es el sesgo (el inmunoensayo da 0.97 ng/mL más de media) y las otras dos, los límites de concordancia (−0.09 y 2.04 ng/mL), entre los que cae alrededor del 95 % de las diferencias. Los puntos se reparten sin tendencia ni embudo. Patrones preocupantes: puntos que suben o bajan con la media (sesgo proporcional), abanico que se abre (error proporcional) o grupos separados." />
+
+<Dispersion titulo="Inmunoensayo frente a LC-MS/MS" x={lcms} y={inmuno} etiquetaX="LC-MS/MS (ng/mL)" etiquetaY="Inmunoensayo (ng/mL)" simulado={false} pie="La recta dibujada es la de mínimos cuadrados (r = 0.982). La línea de identidad y = x quedaría casi 1 ng/mL por debajo de la nube, y 14 de los 15 puntos están por encima de ella. Una correlación casi perfecta convive con un sesgo sistemático y desacuerdos individuales de hasta 1.9 ng/mL." />
+
+<QQ titulo="Normalidad de las diferencias inmunoensayo − LC-MS/MS" valores={diferencias} etiquetaY="Diferencia (ng/mL)" simulado={false} pie="Cuantiles de las 15 diferencias frente a los de una normal. Los puntos siguen la recta dentro de la banda; los escalones se deben a que las diferencias se redondean a 0.1 ng/mL. Lo preocupante serían colas que se separan de la recta: desacuerdos extremos más frecuentes de lo que predicen los límites." />
+
+<BlandAltman titulo="Error proporcional: escala original" a={nuevo} b={referencia} etiquetaX="Media de ambas técnicas (ng/mL)" etiquetaY="Nueva − referencia (ng/mL)" pie="Simulación de 60 pacientes en la que la técnica nueva mide en torno a un 10 % más que la de referencia. Las diferencias se abren a medida que crece la concentración: los límites globales son demasiado anchos para niveles bajos y demasiado estrechos para niveles altos. Este embudo es la señal para trabajar en escala logarítmica." />
+
+<BlandAltman titulo="Error proporcional: escala logarítmica" a={nuevo.map((v) => Math.log(v))} b={referencia.map((v) => Math.log(v))} etiquetaX="Media de los logaritmos" etiquetaY="log(nueva) − log(referencia)" pie="Los mismos 60 pacientes con las dos concentraciones en logaritmos: la dispersión ya es constante. Al exponenciar el sesgo y los límites se obtienen razones nueva/referencia: un sesgo de 0.10 equivale a medir un 10.5 % más (exp(0.10) = 1.105)." />
+
+</Galeria>
+
+## Origen e historia
+
+Durante décadas los estudios de comparación de métodos se analizaron con el coeficiente de correlación y con la regresión de un método sobre el otro. Douglas Altman y Martin Bland (1983) argumentaron en *The Statistician* que ninguno de los dos mide concordancia, y propusieron representar la diferencia entre métodos frente a su media. El gráfico ya lo había usado John Tukey en otros contextos (por eso se conoce también como gráfico de media-diferencia de Tukey), pero fueron Bland y Altman quienes lo convirtieron en un método de análisis con límites e intervalos.
+
+Su artículo de 1986 en *The Lancet* ("Statistical methods for assessing agreement between two methods of clinical measurement") llegó al público clínico con un ejemplo de flujo espiratorio máximo medido con dos medidores. Figura en la lista de los 100 artículos más citados de la historia que publicó *Nature* en 2014 (Van Noorden, Maher y Nuzzo), junto a otros trabajos de métodos estadísticos como el estimador de Kaplan y Meier.
+
+Bland y Altman ampliaron el método en 1999 (*Statistical Methods in Medical Research*: sesgo proporcional, transformaciones, límites no paramétricos, medidas repetidas) y en 2007 (*Journal of Biopharmaceutical Statistics*: varias observaciones por individuo). Carkeet (2015) dio intervalos de confianza exactos para los límites, y Zou (2013) intervalos para el caso con medidas repetidas.
+
+## Intuición
+
+Si dos métodos concuerdan, la diferencia entre sus lecturas en un mismo sujeto debe ser pequeña, sin importar cuán grande sea el valor medido. Por eso el análisis trabaja con las diferencias $d_i = B_i - A_i$, no con los valores:
+
+- su **media** $\bar d$ estima el sesgo sistemático;
+- su **DE** $s_d$ mide cuánto varía el desacuerdo de un sujeto a otro;
+- si las diferencias son aproximadamente normales, el 95 % estará entre $\bar d - 1.96\,s_d$ y $\bar d + 1.96\,s_d$.
+
+El gráfico representa cada $d_i$ frente a la media de los dos métodos, $(A_i + B_i)/2$, que es la mejor estimación disponible del valor verdadero. Se usa la media y no uno de los métodos porque la diferencia está correlacionada con cualquiera de los dos por separado (Bland y Altman, 1995): representar $B - A$ frente a $A$ crea una pendiente artificial aunque no exista sesgo proporcional.
+
+### Por qué la correlación no basta
+
+La [correlación de Pearson](/tests/pearson/) mide si los puntos caen sobre una recta cualquiera, no sobre la línea de identidad. Dos métodos que difieran en 10 unidades constantes tienen $r = 1$. Además, $r$ depende de la amplitud de valores de la muestra: el mismo par de métodos da $r$ altos en una muestra con valores muy dispersos y bajos en una homogénea. Y que dos métodos que miden lo mismo estén correlacionados es lo esperable, no un hallazgo; el contraste $H_0: \rho = 0$ carece de interés. En el ejemplo de esta página $r = 0.982$, y aun así hay un sesgo de 0.97 ng/mL y diferencias individuales de hasta 1.9 ng/mL.
+
+### Por qué la t pareada no basta
+
+La [t pareada](/tests/t-pareada/) contrasta si el sesgo medio es cero. Responde a una pregunta distinta y además engañosa en ambos sentidos. Con muchos sujetos, un sesgo trivial de 0.1 ng/mL sale "significativo"; con pocos, o con mucha variabilidad, un sesgo nulo con diferencias individuales de ±3 ng/mL no sale significativo y se interpreta, erróneamente, como concordancia. La t pareada ignora la DE de las diferencias, que es el componente principal de la falta de concordancia individual.
+
+### Por qué la regresión no basta
+
+Regresar un método sobre el otro y contrastar ordenada 0 y pendiente 1 tiene dos problemas: la pendiente de mínimos cuadrados está atenuada porque la variable predictora también tiene error de medida (dilución de la regresión), y ni la ordenada ni la pendiente dicen cuánto difieren las lecturas individuales. Las regresiones de Deming o de Passing-Bablok corrigen el primer problema y sirven para calibrar, pero no para cuantificar el desacuerdo individual.
+
+## Hipótesis
+
+El método es fundamentalmente de **estimación**: el resultado son el sesgo y los límites con sus IC. Si se quiere un contraste formal, el planteamiento correcto es de equivalencia o concordancia. Con una diferencia máxima aceptable $\Delta$ fijada de antemano y los cuantiles poblacionales de las diferencias $\theta_{L} = \mu_d - 1.96\,\sigma_d$ y $\theta_{U} = \mu_d + 1.96\,\sigma_d$:
+
+$$
+H_0:\ \theta_L \le -\Delta \ \ \text{o} \ \ \theta_U \ge \Delta \qquad \text{frente a} \qquad H_1:\ -\Delta \lt \theta_L \ \text{y}\ \theta_U \lt \Delta .
+$$
+
+Se concluye concordancia si el límite inferior del IC del límite inferior y el límite superior del IC del límite superior quedan dentro de $(-\Delta, \Delta)$. Es la lógica del [TOST](/tests/tost/) aplicada a cuantiles en vez de a medias.
+
+Para el sesgo aislado: $H_0: \mu_d = 0$ frente a $H_1: \mu_d \neq 0$, que equivale a la t pareada.
+
+## Estadístico de contraste
+
+Con $n$ pares $(A_i, B_i)$, $d_i = B_i - A_i$ y $m_i = (A_i + B_i)/2$:
+
+$$
+\bar d = \frac{1}{n}\sum_{i=1}^n d_i, \qquad s_d = \sqrt{\frac{1}{n-1}\sum_{i=1}^n (d_i - \bar d)^2} .
+$$
+
+**Límites de concordancia (LoA):**
+
+$$
+\text{LoA}_{\text{inf}} = \bar d - 1.96\, s_d, \qquad \text{LoA}_{\text{sup}} = \bar d + 1.96\, s_d .
+$$
+
+**IC del sesgo:** $\bar d \pm t_{1-\alpha/2,\,n-1}\, s_d/\sqrt{n}$, el mismo que el de la t pareada.
+
+**IC aproximado de los límites (Bland y Altman, 1986).** La varianza de $\bar d \pm 1.96\, s_d$ es aproximadamente
+
+$$
+\operatorname{Var}(\bar d \pm 1.96\, s_d) \approx \frac{s_d^2}{n} + 1.96^2 \frac{s_d^2}{2(n-1)} \approx \frac{3\, s_d^2}{n} ,
+$$
+
+porque $\operatorname{Var}(s_d) \approx \sigma_d^2/(2(n-1))$ bajo normalidad y $1.96^2/2 \approx 1.92 \approx 2$. Por tanto, $\text{ET}(\text{LoA}) \approx \sqrt{3 s_d^2/n}$ y el IC es $\text{LoA} \pm t_{1-\alpha/2,\,n-1}\, \text{ET}(\text{LoA})$.
+
+**IC exacto (Carkeet, 2015).** El límite superior estima el cuantil 0.975 de una normal, y $\sqrt{n}(\bar d + 1.96 s_d - \mu_d)/s_d$ sigue una t no central. Con $\nu = n - 1$ y parámetro de no centralidad $\delta = 1.96\sqrt{n}$:
+
+$$
+\text{IC}(\text{LoA}_{\text{sup}}) = \left[ \bar d + \frac{t'_{\alpha/2}(\nu, \delta)}{\sqrt n}\, s_d,\ \ \bar d + \frac{t'_{1-\alpha/2}(\nu, \delta)}{\sqrt n}\, s_d \right],
+$$
+
+donde $t'_q(\nu, \delta)$ es el cuantil $q$ de la t no central; el del límite inferior es simétrico. Con muestras pequeñas el IC exacto es asimétrico y más ancho que el aproximado.
+
+**Sesgo proporcional.** Se ajusta la regresión $d_i = \beta_0 + \beta_1 m_i + \varepsilon_i$. Si $\beta_1 \neq 0$, el sesgo depende de la magnitud. Bland y Altman (1999) proponen entonces límites que varían con $m$: se modela el sesgo con esa recta y la DE con una segunda regresión de los residuos absolutos $\lvert e_i \rvert = \gamma_0 + \gamma_1 m_i$; como $E\lvert e \rvert = \sigma\sqrt{2/\pi}$ bajo normalidad, los límites son
+
+$$
+\hat\beta_0 + \hat\beta_1 m \ \pm\ 1.96 \sqrt{\pi/2}\, (\hat\gamma_0 + \hat\gamma_1 m) .
+$$
+
+Regresar $d$ sobre $m$ es legítimo porque, si ambos métodos tienen la misma varianza de error, $d$ y $m$ no están correlacionados en ausencia de sesgo proporcional.
+
+**Transformación logarítmica.** Si la DE de las diferencias crece con la magnitud (error proporcional), se trabaja con $\log B_i - \log A_i = \log(B_i/A_i)$. Los límites en escala log, al exponenciarse, dan límites para la **razón** $B/A$: por ejemplo, "el método nuevo da entre un 8 % menos y un 15 % más que el de referencia". No se deben exponenciar las diferencias medias para obtener diferencias en las unidades originales.
+
+**Mediciones repetidas.** Si cada sujeto aporta $m_i$ pares, la varianza de las diferencias tiene dos componentes: entre sujetos ($\sigma^2_{b}$) y dentro del sujeto ($\sigma^2_{w}$). Cuando el valor verdadero no cambia entre réplicas, Bland y Altman (1999, 2007) estiman ambos con un ANOVA de una vía de las diferencias con el sujeto como factor:
+
+$$
+\hat\sigma^2_{w} = \text{MS}_{\text{dentro}}, \qquad
+\hat\sigma^2_{b} = \frac{\text{MS}_{\text{entre}} - \text{MS}_{\text{dentro}}}{m_0}, \qquad
+m_0 = \frac{N^2 - \sum_i m_i^2}{(n-1)N},
+$$
+
+con $N = \sum_i m_i$, y la DE para los límites es $\sqrt{\hat\sigma^2_{b} + \hat\sigma^2_{w}}$. Tratar las $N$ réplicas como sujetos independientes subestima la DE si la mayor parte de la variación es entre sujetos, y en todo caso da IC demasiado estrechos. Cuando el valor verdadero sí cambia entre réplicas (por ejemplo, mediciones a lo largo de una intervención), el artículo de 2007 da un procedimiento basado en las diferencias medias por sujeto con una corrección.
+
+## Requisitos y supuestos en detalle
+
+**Medidas de lo mismo en las mismas unidades.** El método valora si dos lecturas son intercambiables. Si un método mide en otra escala, primero hay que calibrar.
+
+**Mediciones simultáneas.** Si entre la medición con A y con B pasa el tiempo suficiente para que la magnitud cambie (dos extracciones de tacrolimus separadas por horas ya no miden el mismo valle), la variación biológica se atribuye a los métodos. Lo ideal es analizar con ambas técnicas la misma muestra.
+
+**Independencia de los pares.** Los límites estiman la dispersión entre sujetos; réplicas del mismo sujeto no aportan información independiente sobre ella.
+
+**Sesgo constante y DE constante.** Los límites se resumen en dos números válidos para todo el rango. Si el desacuerdo crece con la magnitud, los límites globales son demasiado anchos para valores bajos y demasiado estrechos para valores altos. Es el problema más frecuente en datos biológicos y de laboratorio.
+
+**Normalidad de las diferencias.** Solo afecta a la interpretación de $\pm 1.96\,s_d$ como el intervalo del 95 %. La media y la DE se estiman igual sin normalidad. Las colas pesadas (unos pocos desacuerdos grandes) hacen que los límites infraestimen la frecuencia de desacuerdos extremos.
+
+**Diferencia aceptable a priori.** Es el supuesto que más se omite y el que da sentido al análisis. Puede derivarse de la variabilidad biológica intraindividual, de especificaciones de calidad analítica (en laboratorio clínico) o de umbrales de decisión clínica.
+
+**Rango representativo.** El sesgo proporcional y la heterocedasticidad solo se detectan si la muestra cubre el rango de uso.
+
+## Cómo comprobar los supuestos
+
+- **El propio gráfico de Bland-Altman**: buscar tendencia (sesgo proporcional), embudo (heterocedasticidad), atípicos y agrupamientos.
+- **Regresión de $d$ sobre $m$**: pendiente con IC. Con muestras pequeñas, la potencia es baja; un IC ancho no prueba ausencia de sesgo proporcional.
+- **Regresión de $\lvert d - \bar d \rvert$ sobre $m$**, o correlación de Spearman entre ambas: detecta heterocedasticidad.
+- **Histograma y QQ de las diferencias**, mirando sobre todo las colas.
+- **Dispersión de B frente a A con la línea de identidad**, como complemento visual (no como análisis).
+
+<Nota tipo="cuidado">
+Un test de Shapiro-Wilk no significativo sobre 15 diferencias no demuestra normalidad. Lo que importa es si los límites describen bien la frecuencia de desacuerdos grandes, y eso se ve mejor en el QQ y contando cuántas diferencias quedan fuera de los límites (se esperan alrededor de un 5 %).
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+- **Sesgo proporcional:** límites basados en regresión (Bland y Altman, 1999) o transformación logarítmica si el sesgo es un porcentaje constante. Si además se quiere corregir el método nuevo, una regresión de Deming o Passing-Bablok da la ecuación de calibración.
+- **Heterocedasticidad:** transformación log (límites en razones), diferencias porcentuales $100(B - A)/m$ (cuyos límites son aproximadamente los de la escala log para diferencias pequeñas), o modelado de la DE con la regresión de residuos absolutos.
+- **No normalidad o atípicos:** límites no paramétricos con los percentiles 2.5 y 97.5 de las diferencias (Bland y Altman, 1999), que requieren muestras grandes (con $n$ pequeño, esos percentiles son muy inestables); investigar los atípicos antes de excluirlos, porque un desacuerdo extremo es precisamente información sobre la concordancia.
+- **Medidas repetidas:** componentes de varianza o un modelo mixto para las diferencias; IC de los límites según Zou (2013) o por bootstrap por sujeto.
+
+## Tamaño del efecto e intervalos
+
+Los resultados ya están en unidades de la medida y son directamente el tamaño del efecto: el sesgo (exactitud) y la anchura de los límites (precisión). No existen ni deben usarse umbrales genéricos; la referencia es $\Delta$. Complementos útiles:
+
+- **IC de los límites**, imprescindible para valorar la decisión: la concordancia solo está demostrada si los IC exteriores quedan dentro de $\pm \Delta$.
+- **Coeficiente de repetibilidad** de cada método, $1.96\sqrt{2}\, s_w$, si hay réplicas: un método no puede concordar con otro mejor de lo que concuerda consigo mismo.
+- **Porcentaje de error** en algunos campos (gasto cardíaco): $1.96\, s_d$ dividido por la media de referencia, con el umbral del 30 % propuesto por Critchley y Critchley (1999) para técnicas de gasto cardíaco.
+- Un índice resumen como el [coeficiente de concordancia de Lin](/tests/ccc-lin/) o la [correlación intraclase](/tests/icc/) de acuerdo absoluto, que dependen del rango de la muestra y no sustituyen a los límites.
+
+## Potencia y tamaño muestral
+
+Bland propuso planificar por precisión de los límites. Como $\text{ET}(\text{LoA}) \approx \sqrt{3/n}\, s_d$, la semianchura del IC 95 % de cada límite es aproximadamente $1.96\sqrt{3/n}\, s_d$:
+
+<div className="tabla-desplazable">
+
+| $n$ | 30 | 50 | 100 | 200 |
+|---|---|---|---|---|
+| Semianchura del IC de cada límite | $0.62\, s_d$ | $0.48\, s_d$ | $0.34\, s_d$ | $0.24\, s_d$ |
+
+</div>
+
+Con $n = 100$ los límites se conocen con una precisión de un tercio de DE, que Bland considera razonable. Si el objetivo es demostrar concordancia frente a $\Delta$, Lu et al. (2016) dan un método de potencia que tiene en cuenta el sesgo esperado, $s_d$ esperada y $\Delta$, y Shieh (2018) uno basado en el IC exacto; el paquete de R `SimplyAgree` implementa curvas de potencia para estos diseños. Con medidas repetidas, aumentar el número de sujetos rinde mucho más que aumentar el número de réplicas.
+
+## Ejemplo resuelto
+
+Se mide la concentración valle de tacrolimus en sangre total (ng/mL) de 15 receptores de trasplante hepático con LC-MS/MS (A, referencia) y con un inmunoensayo (B), ambas sobre la misma muestra. Datos ilustrativos. Antes de ver los datos se fija $\Delta = 1.5$ ng/mL como diferencia máxima aceptable.
+
+<div className="tabla-desplazable">
+
+| Paciente | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| LC-MS/MS (A) | 3.4 | 4.1 | 4.8 | 5.2 | 5.9 | 6.3 | 6.8 | 7.2 | 7.7 | 8.1 | 8.9 | 9.6 | 10.4 | 11.8 | 13.5 |
+| Inmunoensayo (B) | 3.7 | 5.4 | 6.3 | 6.5 | 7.5 | 7.2 | 7.0 | 8.1 | 8.8 | 9.2 | 9.5 | 9.5 | 12.3 | 12.7 | 14.6 |
+| $d = B - A$ | 0.3 | 1.3 | 1.5 | 1.3 | 1.6 | 0.9 | 0.2 | 0.9 | 1.1 | 1.1 | 0.6 | −0.1 | 1.9 | 0.9 | 1.1 |
+
+</div>
+
+**Paso 1: sesgo.** $\sum d_i = 14.6$, así que $\bar d = 14.6/15 = 0.973$ ng/mL.
+
+**Paso 2: DE de las diferencias.** $\sum (d_i - 0.973)^2 = 4.149$, $s_d^2 = 4.149/14 = 0.2964$, $s_d = 0.544$ ng/mL.
+
+**Paso 3: límites de concordancia.**
+
+$$
+0.973 - 1.96 \times 0.544 = -0.09, \qquad 0.973 + 1.96 \times 0.544 = 2.04 .
+$$
+
+**Paso 4: IC del sesgo.** $\text{ET} = 0.544/\sqrt{15} = 0.1406$; $t_{0.975,14} = 2.145$; IC 95 %: $0.973 \pm 2.145 \times 0.1406 = [0.67,\ 1.27]$. Equivale a la t pareada: $t(14) = 0.973/0.1406 = 6.92$, $p = 0.000007$.
+
+**Paso 5: IC de los límites (aproximado).** $\text{ET}(\text{LoA}) = \sqrt{3 \times 0.2964/15} = 0.2435$:
+
+$$
+\text{LoA}_{\text{inf}}: -0.09 \pm 2.145 \times 0.2435 = [-0.62,\ 0.43], \qquad
+\text{LoA}_{\text{sup}}: 2.04 \pm 2.145 \times 0.2435 = [1.52,\ 2.56] .
+$$
+
+Con el método exacto de Carkeet, los IC son $[-0.81,\ 0.28]$ y $[1.67,\ 2.75]$: más anchos hacia fuera, como corresponde a una muestra pequeña.
+
+**Paso 6: sesgo proporcional.** La regresión de $d$ sobre la media da $\hat d = 0.858 + 0.014\, m$; la pendiente tiene ET 0.052, $p = 0.79$, IC 95 % $[-0.099,\ 0.127]$. No hay evidencia de sesgo proporcional, pero el IC es compatible con que el sesgo cambie hasta 1.3 ng/mL de un extremo a otro del rango estudiado (medias de 3.6 a 14.1 ng/mL), lo que con 15 pacientes no se puede descartar.
+
+**Paso 7: decisión.** El límite superior de concordancia (2.04 ng/mL, con IC hasta 2.56 o 2.75 según el método) supera $\Delta = 1.5$ ng/mL. Aunque la correlación entre técnicas es $r = 0.982$, el inmunoensayo da de media 0.97 ng/mL más que la LC-MS/MS y, para un paciente concreto, la diferencia puede acercarse a 2 ng/mL. **Las técnicas no son intercambiables** con el criterio fijado. Restar el sesgo constante dejaría unos límites de ±1.07 ng/mL, dentro de Δ, pero sus IC la superarían, así que haría falta una muestra mayor para concluir concordancia tras la corrección.
+
+## Código
+
+<Codigo titulo="Bland-Altman con IC aproximados y exactos de los límites">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy statsmodels
+import numpy as np
+from scipy import stats
+import statsmodels.api as sm
+
+# Tacrolimus valle (ng/mL) en 15 receptores de trasplante hepático; datos ilustrativos
+lcms = np.array([3.4, 4.1, 4.8, 5.2, 5.9, 6.3, 6.8, 7.2, 7.7, 8.1, 8.9, 9.6, 10.4, 11.8, 13.5])
+inmuno = np.array([3.7, 5.4, 6.3, 6.5, 7.5, 7.2, 7.0, 8.1, 8.8, 9.2, 9.5, 9.5, 12.3, 12.7, 14.6])
+
+d = inmuno - lcms
+m = (inmuno + lcms) / 2
+n = len(d)
+sesgo, s = d.mean(), d.std(ddof=1)
+loa = (sesgo - 1.96 * s, sesgo + 1.96 * s)
+print(round(sesgo, 3), round(s, 3), np.round(loa, 2))      # 0.973 0.544 [-0.09  2.04]
+
+t = stats.t.ppf(0.975, n - 1)
+et_sesgo = s / np.sqrt(n)
+print(np.round([sesgo - t * et_sesgo, sesgo + t * et_sesgo], 2))  # [0.67 1.27]
+
+# IC aproximado de los límites (Bland y Altman, 1986)
+et_loa = np.sqrt(3 * s**2 / n)
+for L in loa:
+    print(np.round([L - t * et_loa, L + t * et_loa], 2))   # [-0.62 0.43] y [1.52 2.56]
+
+# IC exacto de los límites (Carkeet, 2015): t no central
+delta = 1.96 * np.sqrt(n)
+q_inf = stats.nct.ppf(0.025, n - 1, delta) / np.sqrt(n)
+q_sup = stats.nct.ppf(0.975, n - 1, delta) / np.sqrt(n)
+print(np.round([sesgo + q_inf * s, sesgo + q_sup * s], 2))  # límite superior: [1.67 2.75]
+print(np.round([sesgo - q_sup * s, sesgo - q_inf * s], 2))  # límite inferior: [-0.81 0.28]
+
+# Sesgo proporcional: regresión de las diferencias sobre las medias
+ajuste = sm.OLS(d, sm.add_constant(m)).fit()
+print(ajuste.params.round(3), ajuste.pvalues.round(3))      # [0.858 0.014] [0.077 0.789]
+
+# La correlación es casi perfecta y no informa del sesgo
+print(round(stats.pearsonr(lcms, inmuno)[0], 3))            # 0.982
+
+# Gráfico: statsmodels.graphics.agreement.mean_diff_plot(inmuno, lcms)
+# (o pingouin.plot_blandaltman(inmuno, lcms))
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages("BlandAltmanLeh")
+library(BlandAltmanLeh)
+
+# Tacrolimus valle (ng/mL); datos ilustrativos
+lcms   <- c(3.4, 4.1, 4.8, 5.2, 5.9, 6.3, 6.8, 7.2, 7.7, 8.1, 8.9, 9.6, 10.4, 11.8, 13.5)
+inmuno <- c(3.7, 5.4, 6.3, 6.5, 7.5, 7.2, 7.0, 8.1, 8.8, 9.2, 9.5, 9.5, 12.3, 12.7, 14.6)
+
+# Primer argumento menos el segundo: inmunoensayo − LC-MS/MS
+ba <- bland.altman.stats(inmuno, lcms)
+ba$mean.diffs                     # sesgo = 0.973
+c(ba$lower.limit, ba$upper.limit) # -0.09  2.04
+ba$CI.lines                       # IC aproximados del sesgo y de los límites
+bland.altman.plot(inmuno, lcms, conf.int = 0.95)
+
+# IC exacto (Carkeet) con la t no central
+d <- inmuno - lcms; n <- length(d); s <- sd(d)
+q <- qt(c(0.025, 0.975), df = n - 1, ncp = 1.96 * sqrt(n)) / sqrt(n)
+mean(d) + q * s                   # IC del límite superior: 1.67 2.75
+
+# Sesgo proporcional
+m <- (inmuno + lcms) / 2
+summary(lm(d ~ m))                # pendiente 0.014, p = 0.79
+
+# Medidas repetidas por sujeto: SimplyAgree::agree_reps() o agree_nest()
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> Se compararon un inmunoensayo y la LC-MS/MS para medir la concentración valle de tacrolimus en sangre total en 15 receptores de trasplante hepático, con ambas técnicas sobre la misma muestra. La diferencia máxima aceptable se fijó a priori en 1.5 ng/mL. El inmunoensayo dio valores mayores, con un sesgo medio de 0.97 ng/mL (IC 95 % 0.67 a 1.27). Los límites de concordancia del 95 % fueron −0.09 ng/mL (IC 95 % exacto −0.81 a 0.28) y 2.04 ng/mL (IC 95 % exacto 1.67 a 2.75). No se observó sesgo proporcional (pendiente de la diferencia sobre la media 0.01, IC 95 % −0.10 a 0.13) ni heterocedasticidad, en un rango de 3.6 a 14.1 ng/mL. El límite superior supera la diferencia aceptable, por lo que las técnicas no son intercambiables.
+
+No omitas: la diferencia aceptable y su justificación, el sentido de la diferencia (B − A o A − B), el sesgo con IC, los límites con IC, la comprobación de sesgo proporcional y de heterocedasticidad, el gráfico, el rango de valores de la muestra, y cómo se trataron las réplicas si las hay. Abu-Arafeh, Jordan y Drummond (2016) proponen una lista de elementos que deben aparecer en un estudio de comparación de métodos.
+
+## Errores frecuentes
+
+1. **Usar la correlación (o $R^2$) como prueba de concordancia.** El ejemplo tiene $r = 0.982$ y las técnicas no son intercambiables.
+2. **Usar la t pareada como prueba de concordancia.** Un sesgo no significativo con límites de ±20 unidades no es concordancia.
+3. **No fijar $\Delta$ antes de ver los datos**, o no fijarla en absoluto, y declarar "buena concordancia" a la vista de los límites.
+4. **Reportar los límites sin IC.** Con 20 sujetos, la incertidumbre de cada límite es de más de media DE.
+5. **Representar la diferencia frente a uno de los métodos** (aunque sea el de referencia), lo que crea una tendencia artificial (Bland y Altman, 1995).
+6. **Ignorar el embudo** y reportar límites constantes con error proporcional.
+7. **Tratar réplicas como sujetos independientes.** Infla $n$ y suele estrechar artificialmente los IC.
+8. **Concluir por el porcentaje de puntos dentro de los límites.** Por construcción, cerca del 95 % de los puntos estará dentro; no es una prueba de nada.
+9. **Usar el gráfico para comparar un método consigo mismo en dos ocasiones y llamarlo validez.** Eso es repetibilidad, también útil, pero distinta.
+
+## Variantes, extensiones y estado del arte
+
+- **IC exactos** de los límites por t no central (Carkeet, 2015) o por intervalos de tolerancia, recomendados con muestras pequeñas.
+- **Medidas repetidas y diseños anidados**: componentes de varianza (Bland y Altman, 1999, 2007), IC de Zou (2013), modelos lineales mixtos para las diferencias con covariables. El paquete `SimplyAgree` de R implementa varios de estos métodos.
+- **Límites dependientes de la magnitud**: regresión del sesgo y de la DE (Bland y Altman, 1999); modelos de varianza heterogénea.
+- **Índices de concordancia**: [CCC de Lin](/tests/ccc-lin/), [ICC de acuerdo absoluto](/tests/icc/), probabilidad de cobertura y desviación total (*total deviation index*) de Lin et al. (2002), que resumen en un número la fracción de diferencias dentro de $\pm\Delta$.
+- **Métodos bayesianos** para los límites, con distribuciones posteriores de los cuantiles de las diferencias.
+- **Calibración**: regresión de Deming (errores en ambas variables) y Passing-Bablok (no paramétrica, robusta a atípicos), estándar en química clínica junto al Bland-Altman.
+
+## Uso en la literatura
+
+Es el estándar en estudios de comparación de métodos en medicina clínica y de laboratorio, anestesia y cuidados intensivos (gasto cardíaco), fisiología del ejercicio y validación de dispositivos portátiles. Revisiones de la práctica, como la de Abu-Arafeh et al. (2016) en anestesia, encuentran que muchos estudios no definen a priori la diferencia aceptable, no dan IC de los límites y no tratan bien las mediciones repetidas. La correlación sigue apareciendo como análisis principal en una fracción de los estudios de validación pese a cuarenta años de advertencias.
+
+En química clínica, las guías del Clinical and Laboratory Standards Institute (CLSI) para comparación de métodos combinan el gráfico de diferencias con regresiones de Deming o Passing-Bablok. Las guías GRRAS (Kottner et al., 2011) incluyen los estudios de concordancia y piden reportar los límites con su precisión.
+
+## Referencias
+
+- Abu-Arafeh, A., Jordan, H., y Drummond, G. (2016). Reporting of method comparison studies: A review of advice, an assessment of current practice, and specific suggestions for future reports. *British Journal of Anaesthesia, 117*(5), 569–575.
+- Altman, D. G., y Bland, J. M. (1983). Measurement in medicine: The analysis of method comparison studies. *Journal of the Royal Statistical Society: Series D (The Statistician), 32*(3), 307–317.
+- Bland, J. M., y Altman, D. G. (1986). Statistical methods for assessing agreement between two methods of clinical measurement. *The Lancet, 327*(8476), 307–310.
+- Bland, J. M., y Altman, D. G. (1995). Comparing methods of measurement: Why plotting difference against standard method is misleading. *The Lancet, 346*(8982), 1085–1087.
+- Bland, J. M., y Altman, D. G. (1999). Measuring agreement in method comparison studies. *Statistical Methods in Medical Research, 8*(2), 135–160.
+- Bland, J. M., y Altman, D. G. (2007). Agreement between methods of measurement with multiple observations per individual. *Journal of Biopharmaceutical Statistics, 17*(4), 571–582.
+- Carkeet, A. (2015). Exact parametric confidence intervals for Bland-Altman limits of agreement. *Optometry and Vision Science, 92*(3), e71–e80.
+- Critchley, L. A., y Critchley, J. A. (1999). A meta-analysis of studies using bias and precision statistics to compare cardiac output measurement techniques. *Journal of Clinical Monitoring and Computing, 15*(2), 85–91.
+- Kottner, J., Audigé, L., Brorson, S., et al. (2011). Guidelines for Reporting Reliability and Agreement Studies (GRRAS) were proposed. *Journal of Clinical Epidemiology, 64*(1), 96–106.
+- Lin, L., Hedayat, A. S., Sinha, B., y Yang, M. (2002). Statistical methods in assessing agreement: Models, issues, and tools. *Journal of the American Statistical Association, 97*(457), 257–270.
+- Lu, M.-J., et al. (2016). Sample size for assessing agreement between two methods of measurement by Bland-Altman method. *The International Journal of Biostatistics, 12*(2).
+- Passing, H., y Bablok, W. (1983). A new biometrical procedure for testing the equality of measurements from two different analytical methods. *Journal of Clinical Chemistry and Clinical Biochemistry, 21*(11), 709–720.
+- Shieh, G. (2018). The appropriateness of Bland-Altman's approximate confidence intervals for limits of agreement. *BMC Medical Research Methodology, 18*, 45.
+- Van Noorden, R., Maher, B., y Nuzzo, R. (2014). The top 100 papers. *Nature, 514*(7524), 550–553.
+- Zou, G. Y. (2013). Confidence interval estimation for the Bland-Altman limits of agreement with multiple observations per individual. *Statistical Methods in Medical Research, 22*(6), 630–642.

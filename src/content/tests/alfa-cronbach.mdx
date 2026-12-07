@@ -1,0 +1,445 @@
+---
+titulo: "α de Cronbach y ω de McDonald: fiabilidad de consistencia interna"
+corto: "α de Cronbach y ω"
+alias: ["Cronbach's alpha", "coeficiente alfa", "KR-20", "λ3 de Guttman", "McDonald's omega", "omega total", "fiabilidad compuesta"]
+familia: concordancia
+orden: 50
+tipo: modelo
+anio: 1951
+autores: "Lee J. Cronbach (1951), a partir de Kuder y Richardson (1937), Hoyt (1941) y Guttman (1945); ω de Roderick P. McDonald (1999)"
+pregunta: "¿Qué proporción de la varianza de la puntuación total de un test se debe a lo que los ítems tienen en común y no a error?"
+resumen: "α estima la fiabilidad de la suma de k ítems a partir de sus varianzas y covarianzas; es exacto solo si todos los ítems miden el factor común con la misma carga (tau-equivalencia) y sus errores no se correlacionan, y en otro caso es una cota inferior. ω, calculado a partir de un modelo factorial, relaja la tau-equivalencia y es hoy la alternativa recomendada. Ninguno de los dos mide unidimensionalidad."
+respuesta: "Puntuaciones de k ítems (Likert, dicotómicos o continuos) que se suman o promedian en una escala"
+escala: [ordinal, continua]
+predictor: "Ninguno: describe la estructura de covarianzas de los ítems"
+diseno: "n personas × k ítems, una única aplicación"
+uso: 5
+usoNota: "Es el coeficiente de fiabilidad más reportado en psicología, educación, ciencias de la salud y marketing; Cronbach (1951) está entre los artículos más citados de la psicología. ω gana terreno desde las críticas de Sijtsma (2009), Dunn et al. (2014) y McNeish (2018)."
+requisitos:
+  - texto: "Los ítems miden un único atributo común (unidimensionalidad)"
+    critico: true
+    comprobar: "Análisis factorial confirmatorio de un factor (índices de ajuste, residuos), análisis paralelo o análisis factorial exploratorio previo."
+    siFalla: "Calcula α u ω por subescala; para escalas con un factor general y factores de grupo, ω jerárquico (ω_h) y modelos bifactoriales."
+  - texto: "Tau-equivalencia esencial: todos los ítems con la misma carga en el factor común"
+    critico: false
+    comprobar: "Comparar un modelo de un factor con cargas iguales frente a cargas libres (test de razón de verosimilitudes); cargas estimadas muy desiguales."
+    siFalla: "α subestima la fiabilidad: usa ω total (congenérico)."
+  - texto: "Errores de los ítems no correlacionados entre sí"
+    critico: true
+    comprobar: "Contenido redundante, ítems con redacción casi idéntica o efecto de método (ítems invertidos); índices de modificación de un AFC."
+    siFalla: "α y ω simple pueden sobrestimar la fiabilidad: modela las covarianzas de error o el factor de método en un AFC y calcula ω a partir de ese modelo."
+  - texto: "Ítems puntuados en el mismo sentido (ítems inversos recodificados)"
+    critico: true
+    comprobar: "Covarianzas o correlaciones negativas entre ítems; correlación ítem-total corregida negativa."
+    siFalla: "Recodifica los ítems inversos antes de calcular nada."
+  - texto: "Respuestas aproximadamente continuas, o al menos 5 categorías"
+    critico: false
+    comprobar: "Número de categorías y distribución de respuestas (efectos techo o suelo)."
+    siFalla: "Con 2–4 categorías o distribuciones muy asimétricas, α y ω basados en covarianzas de Pearson son aproximaciones; considera ω ordinal (basado en correlaciones policóricas) con cautela sobre su interpretación."
+  - texto: "Personas independientes y muestra representativa de la población de uso"
+    critico: true
+    comprobar: "Por diseño; comparar la DE de la puntuación total con la de la población de referencia."
+    siFalla: "La fiabilidad depende de la heterogeneidad de la muestra; reporta la de tu muestra y no la del manual del test."
+  - texto: "Tamaño muestral suficiente para estimar la matriz de covarianzas"
+    critico: false
+    comprobar: "Como orientación, más de 100 personas para un IC útil; para ω vía AFC, también según el número de ítems."
+    siFalla: "IC bootstrap; con muestras pequeñas, la estimación de α es imprecisa y la de ω puede no converger."
+efecto: "α u ω con IC 95 % (Feldt para α; bootstrap para ω); correlación ítem-total corregida; α si se elimina el ítem; error típico de medida SEM = DE × √(1 − fiabilidad)"
+alternativas: ["icc", "kappa", "correlacion-parcial", "pearson"]
+graficas: ["Barras", "MatrizCorrelacion", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import MatrizCorrelacion from "../../components/graficas/MatrizCorrelacion.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const it1 = [4, 3, 5, 2, 4, 3, 5, 2, 4, 1, 3, 4];
+export const it2 = [4, 2, 4, 3, 3, 2, 4, 3, 4, 2, 4, 3];
+export const it3 = [3, 3, 4, 1, 4, 2, 4, 2, 5, 1, 3, 4];
+export const it4 = [3, 4, 3, 3, 2, 4, 4, 2, 5, 3, 2, 4];
+
+## Qué pregunta responde
+
+Una escala de ansiedad de 20 ítems, un examen de 40 preguntas o un cuestionario de satisfacción de 8 ítems producen una puntuación total que se usa como medida de un atributo. ¿Cuánto de esa puntuación es señal y cuánto es ruido? La fiabilidad, en la teoría clásica de los tests, es la proporción de la varianza de la puntuación observada que corresponde a la puntuación verdadera:
+
+$$
+\rho_{XX'} = \frac{\sigma_T^2}{\sigma_X^2} = \frac{\sigma_T^2}{\sigma_T^2 + \sigma_E^2} .
+$$
+
+La puntuación verdadera $T$ no se observa. Con una sola aplicación del test no se puede estimar el error de una persona repitiendo la medida, así que se aprovecha que el test está formado por varios ítems que deberían medir lo mismo: si covarían mucho entre sí, la suma acumula mucha varianza común y poca varianza de error. α y ω son dos maneras de convertir esa idea en un número; difieren en cuánto exigen a los ítems.
+
+Se usan en psicología clínica y de la personalidad, educación (fiabilidad de exámenes), ciencias de la salud (escalas de calidad de vida, cuestionarios de síntomas), marketing y ciencias organizacionales (escalas de actitudes), y en cualquier estudio que construya un índice sumando ítems.
+
+## Gráficas habituales
+
+El caso de esta página (datos ilustrativos): 12 receptores de trasplante hepático responden a un cuestionario breve de adherencia al tratamiento inmunosupresor con 4 ítems puntuados de 1 (nunca) a 5 (siempre): 1, «tomo el tacrolimus a la hora indicada»; 2, «no olvido ninguna dosis»; 3, «sigo tomando la medicación aunque me encuentre bien»; 4, «acudo a las analíticas de control programadas». La suma de los cuatro (de 4 a 20) es la puntuación de adherencia; el ejemplo resuelto estima su fiabilidad.
+
+<Galeria>
+
+<Barras titulo="Diagnóstico por ítem" categorias={["Ítem 1", "Ítem 2", "Ítem 3", "Ítem 4"]} series={[{ nombre: "Correlación ítem-total corregida", valores: [0.840, 0.518, 0.849, 0.264] }, { nombre: "α si se elimina el ítem", valores: [0.586, 0.775, 0.578, 0.871] }, { nombre: "Carga estandarizada", valores: [0.963, 0.665, 0.901, 0.322] }]} etiquetaY="Valor" simulado={false} pie="Tres diagnósticos por ítem: cuánto correlaciona con la suma de los otros tres, cuánto valdría α sin él y su carga en un modelo de un factor. El ítem 4 (acudir a las analíticas) combina la correlación ítem-total más baja, la carga más baja y un α si se elimina mayor que el α global (0.787): encaja mal con los otros tres, que tratan de la toma de la medicación. Lo preocupante es ese patrón conjunto; un único indicador desfavorable con n = 12 puede ser azar." />
+
+<MatrizCorrelacion titulo="Correlaciones entre los cuatro ítems" variables={[{ nombre: "Ítem 1", valores: it1 }, { nombre: "Ítem 2", valores: it2 }, { nombre: "Ítem 3", valores: it3 }, { nombre: "Ítem 4", valores: it4 }]} simulado={false} pie="Correlación de Pearson entre cada par de ítems en los 12 pacientes. Los ítems 1, 2 y 3, sobre la toma de la medicación, forman un bloque (r de 0.60 a 0.87); el ítem 4 apenas correlaciona con ellos y tiene una correlación ligeramente negativa con el ítem 2. Correlaciones negativas fuertes indicarían un ítem inverso sin recodificar; correlaciones casi perfectas entre dos ítems, redundancia y posible correlación de errores." />
+
+</Galeria>
+
+## Origen e historia
+
+Spearman y Brown (1910, por separado) obtuvieron la fiabilidad de un test a partir de la de sus dos mitades, pero el resultado dependía de cómo se partiera el test. Kuder y Richardson (1937) dieron fórmulas para ítems dicotómicos, la más conocida la KR-20. Hoyt (1941) obtuvo el mismo coeficiente con un ANOVA de personas por ítems. Guttman (1945) presentó seis cotas inferiores de la fiabilidad; la tercera, $\lambda_3$, es algebraicamente α.
+
+Lee Cronbach (1951), en *Psychometrika*, generalizó KR-20 a ítems con cualquier escala de respuesta, mostró que α es la media de todos los coeficientes de dos mitades posibles (con la fórmula de Flanagan-Rulon) y le dio nombre. El artículo es uno de los más citados de la historia de la psicología. Medio siglo después, el propio Cronbach (con Shavelson, 2004) escribió que α le parecía un índice demasiado limitado y que la teoría de la generalizabilidad era un marco más adecuado.
+
+Novick y Lewis (1967) mostraron que α es igual a la fiabilidad solo si los ítems son esencialmente tau-equivalentes, y una cota inferior en otro caso (con errores no correlacionados). McDonald (1999), en *Test Theory: A Unified Treatment*, presentó ω como coeficiente basado en el modelo factorial. Las críticas a α se intensificaron con Sijtsma (2009), Revelle y Zinbarg (2009), Dunn, Baguley y Brunsden (2014, "From alpha to omega") y McNeish (2018, "Thanks coefficient alpha, we'll take it from here"), que recomiendan ω como opción por defecto.
+
+## Intuición
+
+La varianza de una suma es la suma de las varianzas de los ítems más el doble de todas sus covarianzas:
+
+$$
+\sigma_X^2 = \sum_{i=1}^k \sigma_i^2 + \sum_{i \neq j} \sigma_{ij} .
+$$
+
+Las covarianzas entre ítems solo pueden proceder de lo que los ítems tienen en común (si los errores no se correlacionan). Las varianzas de cada ítem contienen señal y error. α estima la parte común con las covarianzas: cuanto mayor es la fracción de $\sigma_X^2$ que procede de covarianzas, mayor es α.
+
+ω hace lo mismo con un modelo explícito. Supone que cada ítem es $x_i = \mu_i + \lambda_i F + e_i$: el factor común $F$ con carga $\lambda_i$ más un error propio $e_i$ con varianza $\theta_i$. La varianza de la suma debida al factor es $(\sum \lambda_i)^2$ y la debida a error, $\sum \theta_i$. Si todas las cargas son iguales (tau-equivalencia), α y ω coinciden; si difieren, α penaliza las diferencias de carga como si fueran error y queda por debajo.
+
+### Lo que α no es
+
+**No mide unidimensionalidad.** α depende del número de ítems y de la correlación media entre ellos, no de que midan lo mismo. Una escala de 12 ítems formada por dos grupos de 6, con correlación de 0.6 dentro de cada grupo y 0 entre grupos (dos dimensiones independientes), tiene una correlación media de $30 \times 0.6 / 66 = 0.27$ y
+
+$$
+\alpha_{\text{est}} = \frac{12 \times 0.27}{1 + 11 \times 0.27} = 0.82 ,
+$$
+
+un valor "bueno" para una escala que suma dos cosas sin relación. Green, Lissitz y Mulaik (1977) y Cortina (1993) mostraron este problema con detalle. La dimensionalidad se comprueba con análisis factorial, no con α.
+
+**No es una propiedad del test.** Depende de la heterogeneidad de la muestra, igual que la [correlación intraclase](/tests/icc/). Reportar "el α del manual es 0.90" no informa de la fiabilidad en tu muestra.
+
+## Hipótesis
+
+α y ω se usan sobre todo como estimadores con IC. Cuando hay contraste, es de uno de estos tipos:
+
+- Frente a un mínimo: $H_0: \alpha \le \alpha_0$ frente a $H_1: \alpha > \alpha_0$ (por ejemplo, $\alpha_0 = 0.70$).
+- Comparación de dos muestras independientes (Feldt, 1969): $H_0: \alpha_1 = \alpha_2$ frente a $H_1: \alpha_1 \neq \alpha_2$.
+- Tau-equivalencia: $H_0: \lambda_1 = \dots = \lambda_k$ en un modelo factorial, que decide si α es adecuado.
+
+## Estadístico de contraste
+
+### α de Cronbach
+
+Con $k$ ítems, varianzas $s_i^2$ y varianza de la suma $s_X^2$:
+
+$$
+\hat\alpha = \frac{k}{k - 1}\left( 1 - \frac{\sum_{i=1}^k s_i^2}{s_X^2} \right) = \frac{k\, \bar c}{\bar v + (k - 1)\, \bar c} ,
+$$
+
+donde $\bar v$ es la varianza media de los ítems y $\bar c$ la covarianza media entre pares. Con ítems estandarizados (matriz de correlaciones), se obtiene el **α estandarizado**, $k\bar r / (1 + (k-1)\bar r)$, que es la fórmula de Spearman-Brown aplicada a la correlación media $\bar r$. Para ítems dicotómicos, α es KR-20. Y α coincide con el [ICC](/tests/icc/) de consistencia de medidas promediadas, ICC(C,k), tratando los ítems como evaluadores.
+
+### ω total de McDonald
+
+Ajustando un modelo factorial de un factor (congenérico) con cargas $\hat\lambda_i$ y varianzas únicas $\hat\theta_i$:
+
+$$
+\hat\omega_t = \frac{\left(\sum_i \hat\lambda_i\right)^2}{\left(\sum_i \hat\lambda_i\right)^2 + \sum_i \hat\theta_i} .
+$$
+
+Algunos autores ponen en el denominador la varianza observada de la suma, $s_X^2$, en vez de la implicada por el modelo; con buen ajuste ambas versiones casi coinciden, y la diferencia es un indicio de desajuste. Si el modelo incluye covarianzas entre errores $\theta_{ij}$, se suman al denominador ($\sum_i \theta_i + 2\sum_{i \lt j}\theta_{ij}$), y ω baja como debe.
+
+Con un factor general y factores de grupo (modelo bifactorial), el **ω jerárquico** ($\omega_h$) usa solo las cargas del factor general en el numerador y mide cuánto de la puntuación total refleja ese factor (Zinbarg et al., 2005).
+
+### Distribución de α e IC de Feldt
+
+Bajo el modelo de ANOVA personas × ítems con normalidad y tau-equivalencia, Feldt (1965) mostró que
+
+$$
+\frac{1 - \alpha}{1 - \hat\alpha} \sim F_{n-1,\ (n-1)(k-1)} ,
+$$
+
+de donde el IC al $1 - \gamma$ es
+
+$$
+\left[ 1 - (1 - \hat\alpha)\, F_{1-\gamma/2;\ n-1,\ (n-1)(k-1)},\ \ 1 - (1 - \hat\alpha)\, F_{\gamma/2;\ n-1,\ (n-1)(k-1)} \right] .
+$$
+
+Los [grados de libertad](/conceptos/grados-libertad/) son los del cuadrado medio de personas, $n-1$, y del residual, $(n-1)(k-1)$. Sin normalidad, este IC puede ser demasiado estrecho; las alternativas son el bootstrap y el método asintótico libre de distribución (Duhachek y Iacobucci, 2004; Maydeu-Olivares, Coffman y Hartmann, 2007).
+
+### Test de Feldt para dos α independientes
+
+Con $\hat\alpha_1$ y $\hat\alpha_2$ obtenidos en muestras independientes de tamaños $n_1$ y $n_2$:
+
+$$
+W = \frac{1 - \hat\alpha_2}{1 - \hat\alpha_1} \ \overset{\text{aprox.}}{\sim}\ F_{n_1 - 1,\ n_2 - 1} \quad \text{bajo } H_0: \alpha_1 = \alpha_2 .
+$$
+
+La aproximación se apoya en que, con muchos grados de libertad residuales, $(1 - \hat\alpha_g)$ es proporcional a la inversa de una $\chi^2_{n_g - 1}/(n_g - 1)$. Con pocos ítems es algo liberal. Para α dependientes (mismas personas, dos tests) existen versiones de Feldt (1980) y otras implementadas en el paquete `cocron` (Diedenhofen y Musch, 2016).
+
+### α si se elimina el ítem y correlación ítem-total
+
+Para cada ítem se recalcula α con los $k - 1$ restantes, y se correlaciona el ítem con la suma de los demás (**correlación ítem-total corregida**). Un ítem cuya eliminación sube α y cuya correlación ítem-total es baja (orientativamente, menor que 0.30) es candidato a revisión, no a eliminación automática: quitar ítems solo porque suben α en la muestra capitaliza el azar y puede estrechar la validez de contenido.
+
+## Requisitos y supuestos en detalle
+
+**Unidimensionalidad.** Es el supuesto del que depende la interpretación de cualquier coeficiente de consistencia interna como fiabilidad de **una** medida. Si la escala tiene varias dimensiones, α y ω de un factor describen una mezcla.
+
+**Tau-equivalencia.** Si las cargas difieren, α es una cota inferior de la fiabilidad (siempre que los errores no se correlacionen). El sesgo crece con la heterogeneidad de las cargas; con cargas moderadamente distintas es de pocas centésimas, con un ítem muy débil (como en el ejemplo) puede ser de casi 0.08.
+
+**Errores no correlacionados.** Es el supuesto más delicado, porque su violación cambia el signo del sesgo: con errores correlacionados (ítems redundantes, redacción casi idéntica, efecto de método en ítems invertidos), α y ω de un factor **sobrestiman** la fiabilidad. En ese caso α deja de ser una cota inferior.
+
+**Sentido de los ítems.** Un ítem invertido sin recodificar introduce covarianzas negativas y hunde α; es el error de cálculo más común.
+
+**Escala de respuesta.** Con ítems de 2 a 4 categorías, las covarianzas de Pearson subestiman la relación entre las variables latentes continuas. Existen α y ω "ordinales" basados en correlaciones policóricas (Zumbo, Gadermann y Zeisser, 2007), pero estiman la fiabilidad de una puntuación latente hipotética, no la de la suma observada; su uso es discutido (Chalmers, 2018).
+
+**Heterogeneidad de la muestra.** La fiabilidad es una razón de varianzas; una muestra restringida en el rasgo tendrá α menor.
+
+## Cómo comprobar los supuestos
+
+- **Matriz de correlaciones entre ítems.** Correlaciones negativas (ítem sin recodificar), casi nulas (ítem ajeno) o muy altas entre pares concretos (redundancia, posible correlación de errores).
+- **Análisis factorial confirmatorio de un factor:** índices de ajuste (CFI, RMSEA, SRMR), residuos de correlación e índices de modificación para detectar correlaciones de error.
+- **Modelo tau-equivalente frente a congenérico:** test de razón de verosimilitudes entre el modelo con cargas iguales y con cargas libres.
+- **Análisis paralelo** o gráfico de sedimentación para el número de factores.
+- **Correlaciones ítem-total corregidas y α si se elimina el ítem** como diagnóstico, no como algoritmo de selección.
+- **Distribución de respuestas por ítem** para detectar efectos techo o suelo.
+
+## Robustez y qué hacer si fallan
+
+- **Sin tau-equivalencia:** ω total. Es la recomendación general de Dunn et al. (2014), McNeish (2018) y Flora (2020).
+- **Errores correlacionados o factores de método:** ω a partir de un AFC que modele esas covarianzas, o modelo bifactorial con ω jerárquico.
+- **Multidimensionalidad:** coeficientes por subescala; ω jerárquico para valorar si tiene sentido una puntuación total.
+- **No normalidad:** IC bootstrap (BCa) para α y ω; Kelley y Pornprasertmanit (2016) compararon métodos y recomiendan el bootstrap para ω.
+- **Datos ordinales con pocas categorías:** α y ω sobre la suma observada siguen siendo interpretables como fiabilidad de esa suma; los coeficientes "ordinales" responden a otra pregunta.
+- **Muestras pequeñas:** α es estable en el cálculo, pero su IC es muy ancho; ω puede dar soluciones impropias (varianzas únicas negativas, casos Heywood).
+
+## Tamaño del efecto e intervalos
+
+α y ω son el tamaño del efecto. La convención más extendida, $\alpha \ge 0.70$, se atribuye a Nunnally (1978), quien en realidad distinguía usos: 0.70 para investigación en fases iniciales, 0.80 para investigación básica y 0.90 a 0.95 para decisiones sobre individuos. Lance, Butts y Michels (2006) documentaron cómo ese matiz se perdió al citarlo. Un α muy alto (mayor que 0.95) en una escala corta puede indicar redundancia de ítems más que buena medida.
+
+Para trasladar la fiabilidad a unidades de la escala:
+
+$$
+\text{SEM} = s_X\sqrt{1 - \hat\rho}, \qquad \text{IC 95 \% de la puntuación verdadera} \approx X \pm 1.96\,\text{SEM} .
+$$
+
+La fórmula de Spearman-Brown predice el efecto de alargar el test con ítems paralelos: con $m$ veces más ítems, $\rho_m = m\rho/(1 + (m - 1)\rho)$.
+
+## Potencia y tamaño muestral
+
+Lo habitual es planificar la precisión del IC de Feldt. Para $k = 10$ ítems y α esperado de 0.80, el IC 95 % es aproximadamente $[0.71,\ 0.87]$ con $n = 50$, $[0.74,\ 0.85]$ con $n = 100$ y $[0.76,\ 0.84]$ con $n = 200$. Bonett (2002) dio fórmulas de tamaño muestral para contrastar y estimar α con una precisión dada. Para ω, que requiere estimar un modelo factorial, las recomendaciones de tamaño muestral del AFC (que dependen de las cargas y del número de ítems) son más exigentes que las de α.
+
+## Ejemplo resuelto
+
+Doce receptores de trasplante hepático responden al cuestionario de adherencia de 4 ítems (1 a 5; valores altos, mejor adherencia) presentado en las gráficas. Datos ilustrativos:
+
+<div className="tabla-desplazable">
+
+| Paciente | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Ítem 1 | 4 | 3 | 5 | 2 | 4 | 3 | 5 | 2 | 4 | 1 | 3 | 4 |
+| Ítem 2 | 4 | 2 | 4 | 3 | 3 | 2 | 4 | 3 | 4 | 2 | 4 | 3 |
+| Ítem 3 | 3 | 3 | 4 | 1 | 4 | 2 | 4 | 2 | 5 | 1 | 3 | 4 |
+| Ítem 4 | 3 | 4 | 3 | 3 | 2 | 4 | 4 | 2 | 5 | 3 | 2 | 4 |
+| Total | 14 | 12 | 16 | 9 | 13 | 11 | 17 | 9 | 18 | 7 | 12 | 15 |
+
+</div>
+
+**Paso 1: varianzas** (divisor $n - 1$). Ítems: $s_1^2 = 1.515$, $s_2^2 = 0.697$, $s_3^2 = 1.636$, $s_4^2 = 0.932$; suma, 4.780. Total: $s_X^2 = 11.659$.
+
+**Paso 2: α.**
+
+$$
+\hat\alpha = \frac{4}{3}\left(1 - \frac{4.780}{11.659}\right) = 1.333 \times (1 - 0.410) = 1.333 \times 0.590 = 0.787 .
+$$
+
+Con covarianzas: la covarianza media entre pares es $\bar c = 0.573$ y la varianza media $\bar v = 1.195$, y $4 \times 0.573/(1.195 + 3 \times 0.573) = 2.293/2.915 = 0.787$.
+
+**Paso 3: IC de Feldt.** Con $n - 1 = 11$ y $(n-1)(k-1) = 33$ gl, $F_{0.975} = 2.412$ y $F_{0.025} = 0.323$:
+
+$$
+\left[1 - 0.213 \times 2.412,\ 1 - 0.213 \times 0.323\right] = [0.485,\ 0.931] .
+$$
+
+Con 12 pacientes el IC es tan ancho que es compatible con una fiabilidad pobre o excelente.
+
+**Paso 4: diagnóstico por ítem.**
+
+<div className="tabla-desplazable">
+
+| Ítem | Correlación ítem-total corregida | α si se elimina | Carga estandarizada (AFC) |
+|---|---|---|---|
+| 1 | 0.840 | 0.586 | 0.963 |
+| 2 | 0.518 | 0.775 | 0.665 |
+| 3 | 0.849 | 0.578 | 0.901 |
+| 4 | 0.264 | 0.871 | 0.322 |
+
+</div>
+
+El ítem 4 apenas se relaciona con los demás (correlaciones de 0.31, −0.06 y 0.37) y eliminarlo subiría α a 0.871.
+
+**Paso 5: ω total.** Un modelo de un factor por máxima verosimilitud sobre la matriz de covarianzas da cargas $\hat\lambda = (1.135,\ 0.531,\ 1.104,\ 0.297)$ y varianzas únicas $\hat\theta = (0.101,\ 0.356,\ 0.282,\ 0.766)$:
+
+$$
+\sum \hat\lambda_i = 3.068, \qquad \left(\sum \hat\lambda_i\right)^2 = 9.410, \qquad \sum \hat\theta_i = 1.505, \qquad
+\hat\omega_t = \frac{9.410}{9.410 + 1.505} = 0.862 .
+$$
+
+Con la varianza observada de la suma en el denominador (en la misma escala, $11.659 \times 11/12 = 10.688$), ω sería $9.410/10.688 = 0.880$.
+
+**Interpretación.** Las cargas son muy desiguales (de 0.32 a 0.96 en la escala estandarizada), así que no hay tau-equivalencia y α (0.787) subestima la fiabilidad de la suma, que el modelo congenérico sitúa en 0.862. La diferencia procede sobre todo del ítem 4, que contribuye poco al factor común. Antes de eliminarlo habría que revisar su contenido: acudir a las analíticas puede ser otra faceta de la adherencia, distinta de tomar la medicación. Y habría que replicar con una muestra mucho mayor: con 12 pacientes, ni las cargas ni α son estables.
+
+<DistribucionNula titulo="Test de Feldt para dos α independientes" dist="f" gl={149} gl2={119} observado={1.571} colas="dos" etiquetaX="W = (1 − α₂) / (1 − α₁)" pie="Un cuestionario de adherencia de 10 ítems aplicado en dos muestras independientes (datos ilustrativos): α₁ = 0.86 en 150 receptores de trasplante hepático y α₂ = 0.78 en 120 receptores de trasplante renal. W = 0.22 / 0.14 = 1.571 frente a F con 149 y 119 gl; p bilateral = 0.011. La escala es más fiable en la primera muestra, aunque parte de la diferencia puede deberse a una distinta heterogeneidad de las muestras." />
+
+## Código
+
+<Codigo titulo="α, α si se elimina el ítem, ω y test de Feldt">
+<Fragment slot="python">
+
+```python
+# pip install numpy pandas scipy pingouin
+import numpy as np
+import pandas as pd
+import pingouin as pg
+from scipy import stats, optimize
+
+# Adherencia al inmunosupresor: 12 receptores de trasplante hepático x 4 ítems (1 a 5); datos ilustrativos
+X = np.array([[4, 4, 3, 3], [3, 2, 3, 4], [5, 4, 4, 3], [2, 3, 1, 3],
+              [4, 3, 4, 2], [3, 2, 2, 4], [5, 4, 4, 4], [2, 3, 2, 2],
+              [4, 4, 5, 5], [1, 2, 1, 3], [3, 4, 3, 2], [4, 3, 4, 4]], float)
+df = pd.DataFrame(X, columns=["it1", "it2", "it3", "it4"])
+
+alfa, ic = pg.cronbach_alpha(data=df)   # IC de Feldt
+print(round(alfa, 3), ic)               # 0.787 [0.485 0.931]
+
+# Alfa si se elimina cada ítem y correlación ítem-total corregida
+for c in df.columns:
+    resto = df.drop(columns=c)
+    print(c, round(pg.cronbach_alpha(data=resto)[0], 3),
+          round(np.corrcoef(df[c], resto.sum(axis=1))[0, 1], 3))
+# it1 0.586 0.84 | it2 0.775 0.518 | it3 0.578 0.849 | it4 0.871 0.264
+
+# Omega total: modelo de un factor por máxima verosimilitud sobre la matriz de covarianzas
+def omega_total(X):
+    S = np.cov(X.T, bias=True)
+    k = S.shape[0]
+    def discrepancia(p):
+        sigma = np.outer(p[:k], p[:k]) + np.diag(np.exp(p[k:]))
+        return np.linalg.slogdet(sigma)[1] + np.trace(S @ np.linalg.inv(sigma))
+    inicio = np.r_[np.sqrt(np.diag(S)) * 0.7, np.log(np.diag(S) * 0.5)]
+    p = optimize.minimize(discrepancia, inicio, method="BFGS").x
+    lam, theta = np.abs(p[:k]), np.exp(p[k:])
+    return lam.sum() ** 2 / (lam.sum() ** 2 + theta.sum()), lam, theta
+
+omega, lam, theta = omega_total(X)
+print(round(omega, 3), lam.round(3), theta.round(3))
+# 0.862 [1.135 0.531 1.104 0.297] [0.101 0.356 0.282 0.766]
+
+# Test de Feldt para dos alfas independientes (trasplante hepático frente a renal)
+a1, n1, a2, n2 = 0.86, 150, 0.78, 120
+W = (1 - a2) / (1 - a1)
+p = 2 * min(stats.f.sf(W, n1 - 1, n2 - 1), stats.f.cdf(W, n1 - 1, n2 - 1))
+print(round(W, 3), round(p, 3))          # 1.571 0.011
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("psych", "lavaan", "cocron"))
+library(psych)
+library(lavaan)
+
+# Adherencia al inmunosupresor: 12 receptores x 4 ítems (1 a 5); datos ilustrativos
+datos <- data.frame(
+  it1 = c(4, 3, 5, 2, 4, 3, 5, 2, 4, 1, 3, 4),
+  it2 = c(4, 2, 4, 3, 3, 2, 4, 3, 4, 2, 4, 3),
+  it3 = c(3, 3, 4, 1, 4, 2, 4, 2, 5, 1, 3, 4),
+  it4 = c(3, 4, 3, 3, 2, 4, 4, 2, 5, 3, 2, 4))
+
+a <- psych::alpha(datos)
+a$total$raw_alpha   # 0.787
+a$alpha.drop        # alfa si se elimina cada ítem (it4: 0.871)
+a$item.stats$r.drop # correlación ítem-total corregida
+
+# Omega total con un AFC de un factor (máxima verosimilitud)
+ajuste <- cfa("F =~ it1 + it2 + it3 + it4", data = datos, std.lv = TRUE)
+pe <- parameterEstimates(ajuste)
+lam <- pe$est[pe$op == "=~"]
+theta <- pe$est[pe$op == "~~" & pe$lhs == pe$rhs & pe$lhs != "F"]
+sum(lam)^2 / (sum(lam)^2 + sum(theta))   # 0.862
+
+# psych::omega(datos, nfactors = 1) da otro estimador (minres sobre correlaciones)
+# MBESS::ci.reliability(datos, type = "omega", interval.type = "bca") da IC bootstrap
+
+# Test de Feldt (comparar dos alfas independientes: trasplante hepático frente a renal)
+library(cocron)
+cocron.two.coefficients(alpha = c(0.86, 0.78), items = c(10, 10),
+                        n = c(150, 120), dep = FALSE)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> La consistencia interna del cuestionario de adherencia al tratamiento inmunosupresor (4 ítems, n = 12 receptores de trasplante hepático) fue α = .79, IC 95 % [.49, .93] (Feldt). Dado que las cargas de un modelo de un factor fueron heterogéneas (estandarizadas de .32 a .96), se estimó también ω total = .86 a partir de ese modelo. El ítem 4 (asistencia a las analíticas) mostró una correlación ítem-total corregida de .26 y su eliminación elevaría α a .87.
+
+No omitas: el coeficiente usado y por qué (y el modelo si es ω), el IC, el número de ítems y de personas, la comprobación de la dimensionalidad y el tratamiento de los ítems inversos. Si reportas ω, indica el estimador (ML, minres, WLSMV) y el denominador (implicado por el modelo u observado). Reporta la fiabilidad de tu muestra, no solo la del manual del instrumento.
+
+## Errores frecuentes
+
+1. **Usar α como prueba de unidimensionalidad.** Un α alto es compatible con varias dimensiones independientes si hay muchos ítems.
+2. **Olvidar recodificar los ítems inversos.** Produce covarianzas negativas y α bajo o incluso negativo.
+3. **Citar el α del manual o de otro estudio** en vez de calcularlo en la muestra propia.
+4. **Aplicar 0.70 como umbral universal**, sin atender al uso (Lance et al., 2006).
+5. **Eliminar ítems hasta maximizar α** en la muestra: capitaliza el azar, puede reducir la validez de contenido y estrecha el constructo.
+6. **Interpretar α como cota inferior siempre.** Con errores correlacionados, α puede sobrestimar la fiabilidad.
+7. **Calcular α sobre una escala multidimensional entera** en vez de por subescalas.
+8. **Comparar α entre muestras con heterogeneidad distinta** como si la diferencia fuera del instrumento.
+9. **Reportar ω sin indicar el modelo y el estimador.** Hay varios ω (total, jerárquico, ordinal, con distintos estimadores) que no son intercambiables.
+
+## Variantes, extensiones y estado del arte
+
+- **ω total congenérico** como opción por defecto para escalas unidimensionales (McNeish, 2018; Flora, 2020; Hayes y Coutts, 2020).
+- **ω jerárquico y modelos bifactoriales** para escalas con factor general y facetas (Zinbarg et al., 2005; Revelle y Zinbarg, 2009).
+- **Mayor cota inferior** (*greatest lower bound*, GLB), propuesta por Sijtsma (2009) como alternativa, con sesgo positivo en muestras pequeñas.
+- **Fiabilidad compuesta con errores correlacionados** (Raykov, 1997) y fiabilidad a partir de cualquier modelo de ecuaciones estructurales.
+- **IC bootstrap para ω** (Kelley y Pornprasertmanit, 2016); paquetes `MBESS` y `semTools` en R.
+- **Teoría de la generalizabilidad**, que Cronbach y Shavelson (2004) consideraban el sucesor natural de α.
+- **Teoría de respuesta al ítem**, en la que la fiabilidad se sustituye por la función de información, que varía a lo largo del rasgo.
+
+## Uso en la literatura
+
+α es el coeficiente de fiabilidad dominante en psicología, educación, ciencias de la salud, marketing y gestión. Revisiones de la práctica en psicología social y de la personalidad (Flake, Pek y Hehman, 2017) encontraron que α era, con mucho, el índice de fiabilidad más reportado, a menudo sin evidencia de validez estructural. Desde mediados de la década de 2010 crece el uso de ω, impulsado por artículos como Dunn et al. (2014) y McNeish (2018) y por su inclusión en paquetes de uso común (`psych`, JASP, jamovi), aunque α sigue siendo mayoritario. Los estándares de reporte cuantitativo de la APA (JARS-Quant; Appelbaum et al., 2018) piden reportar la fiabilidad de las medidas en la muestra del estudio.
+
+## Referencias
+
+- Appelbaum, M., Cooper, H., Kline, R. B., Mayo-Wilson, E., Nezu, A. M., y Rao, S. M. (2018). Journal article reporting standards for quantitative research in psychology: The APA Publications and Communications Board task force report. *American Psychologist, 73*(1), 3–25.
+- Bonett, D. G. (2002). Sample size requirements for testing and estimating coefficient alpha. *Journal of Educational and Behavioral Statistics, 27*(4), 335–340.
+- Chalmers, R. P. (2018). On misconceptions and the limited usefulness of ordinal alpha. *Educational and Psychological Measurement, 78*(6), 1056–1071.
+- Cortina, J. M. (1993). What is coefficient alpha? An examination of theory and applications. *Journal of Applied Psychology, 78*(1), 98–104.
+- Cronbach, L. J. (1951). Coefficient alpha and the internal structure of tests. *Psychometrika, 16*(3), 297–334.
+- Cronbach, L. J., y Shavelson, R. J. (2004). My current thoughts on coefficient alpha and successor procedures. *Educational and Psychological Measurement, 64*(3), 391–418.
+- Diedenhofen, B., y Musch, J. (2016). cocron: A web interface and R package for the statistical comparison of Cronbach's alpha coefficients. *International Journal of Internet Science, 11*(1), 51–60.
+- Duhachek, A., y Iacobucci, D. (2004). Alpha's standard error (ASE): An accurate and precise confidence interval estimate. *Journal of Applied Psychology, 89*(5), 792–808.
+- Dunn, T. J., Baguley, T., y Brunsden, V. (2014). From alpha to omega: A practical solution to the pervasive problem of internal consistency estimation. *British Journal of Psychology, 105*(3), 399–412.
+- Feldt, L. S. (1965). The approximate sampling distribution of Kuder-Richardson reliability coefficient twenty. *Psychometrika, 30*(3), 357–370.
+- Feldt, L. S. (1969). A test of the hypothesis that Cronbach's alpha or Kuder-Richardson coefficient twenty is the same for two tests. *Psychometrika, 34*(3), 363–373.
+- Feldt, L. S. (1980). A test of the hypothesis that Cronbach's alpha reliability coefficient is the same for two tests administered to the same sample. *Psychometrika, 45*(1), 99–105.
+- Flake, J. K., Pek, J., y Hehman, E. (2017). Construct validation in social and personality research: Current practice and recommendations. *Social Psychological and Personality Science, 8*(4), 370–378.
+- Flora, D. B. (2020). Your coefficient alpha is probably wrong, but which coefficient omega is right? A tutorial on using R to obtain better reliability estimates. *Advances in Methods and Practices in Psychological Science, 3*(4), 484–501.
+- Green, S. B., Lissitz, R. W., y Mulaik, S. A. (1977). Limitations of coefficient alpha as an index of test unidimensionality. *Educational and Psychological Measurement, 37*(4), 827–838.
+- Guttman, L. (1945). A basis for analyzing test-retest reliability. *Psychometrika, 10*(4), 255–282.
+- Hayes, A. F., y Coutts, J. J. (2020). Use omega rather than Cronbach's alpha for estimating reliability. But…. *Communication Methods and Measures, 14*(1), 1–24.
+- Hoyt, C. (1941). Test reliability estimated by analysis of variance. *Psychometrika, 6*(3), 153–160.
+- Kelley, K., y Pornprasertmanit, S. (2016). Confidence intervals for population reliability coefficients: Evaluation of methods, recommendations, and software for composite measures. *Psychological Methods, 21*(1), 69–92.
+- Kuder, G. F., y Richardson, M. W. (1937). The theory of the estimation of test reliability. *Psychometrika, 2*(3), 151–160.
+- Lance, C. E., Butts, M. M., y Michels, L. C. (2006). The sources of four commonly reported cutoff criteria: What did they really say? *Organizational Research Methods, 9*(2), 202–220.
+- Maydeu-Olivares, A., Coffman, D. L., y Hartmann, W. M. (2007). Asymptotically distribution-free (ADF) interval estimation of coefficient alpha. *Psychological Methods, 12*(2), 157–176.
+- McDonald, R. P. (1999). *Test theory: A unified treatment*. Lawrence Erlbaum.
+- McNeish, D. (2018). Thanks coefficient alpha, we'll take it from here. *Psychological Methods, 23*(3), 412–433.
+- Novick, M. R., y Lewis, C. (1967). Coefficient alpha and the reliability of composite measurements. *Psychometrika, 32*(1), 1–13.
+- Nunnally, J. C. (1978). *Psychometric theory* (2.ª ed.). McGraw-Hill.
+- Raykov, T. (1997). Estimation of composite reliability for congeneric measures. *Applied Psychological Measurement, 21*(2), 173–184.
+- Revelle, W., y Zinbarg, R. E. (2009). Coefficients alpha, beta, omega, and the glb: Comments on Sijtsma. *Psychometrika, 74*(1), 145–154.
+- Sijtsma, K. (2009). On the use, the misuse, and the very limited usefulness of Cronbach's alpha. *Psychometrika, 74*(1), 107–120.
+- Zinbarg, R. E., Revelle, W., Yovel, I., y Li, W. (2005). Cronbach's α, Revelle's β, and McDonald's ωH: Their relations with each other and two alternative conceptualizations of reliability. *Psychometrika, 70*(1), 123–133.
+- Zumbo, B. D., Gadermann, A. M., y Zeisser, C. (2007). Ordinal versions of coefficient alpha and theta for Likert rating scales. *Journal of Modern Applied Statistical Methods, 6*(1), 21–29.

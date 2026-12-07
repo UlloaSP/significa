@@ -1,0 +1,28 @@
+---
+// Curvas de densidad teóricas superpuestas (normal, t, chi-cuadrado, F) para comparar formas.
+import Figura from "./Figura.astro";
+import Lienzo from "./Lienzo.astro";
+import { crearMarco, ruta, rango, serie } from "../../lib/svg";
+import { dnorm, dt, dchi2, df as dF } from "../../lib/estadistica";
+
+interface Props {
+  titulo: string;
+  curvas: { nombre: string; dist: "normal" | "t" | "chi2" | "f"; gl?: number; gl2?: number; media?: number; de?: number }[];
+  desde: number;
+  hasta: number;
+  etiquetaX?: string;
+  pie?: string;
+}
+const { titulo, curvas, desde, hasta, etiquetaX = "x", pie } = Astro.props;
+const xs = rango(desde, hasta, 300).filter((x) => x !== 0 || desde < 0);
+const f = (c: Props["curvas"][number], x: number) =>
+  c.dist === "normal" ? dnorm(x, c.media ?? 0, c.de ?? 1) : c.dist === "t" ? dt(x, c.gl ?? 5) : c.dist === "chi2" ? dchi2(x, c.gl ?? 3) : dF(x, c.gl ?? 3, c.gl2 ?? 20);
+const ys = curvas.map((c) => xs.map((x) => f(c, x)));
+const ymax = Math.min(Math.max(...ys.flat().filter(Number.isFinite)), 1.2);
+const k = crearMarco({ x: { dominio: [desde, hasta], etiqueta: etiquetaX }, y: { dominio: [0, ymax * 1.08], etiqueta: "Densidad" } });
+---
+<Figura titulo={titulo} pie={pie} simulado={false} leyenda={curvas.map((c) => c.nombre)}>
+  <Lienzo marco={k} descripcion={`${titulo}: ${curvas.map((c) => c.nombre).join(", ")}.`}>
+    {ys.map((y, i) => <path d={ruta(xs.map((x, j) => [k.sx(x), k.sy(Math.min(y[j], ymax * 1.08))]))} fill="none" stroke={serie(i)} stroke-width="2" />)}
+  </Lienzo>
+</Figura>

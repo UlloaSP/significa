@@ -1,0 +1,46 @@
+---
+// Matriz de correlaciones (Pearson o Spearman) como mapa de calor divergente.
+import Figura from "./Figura.astro";
+import { fmt } from "../../lib/svg";
+import { pearson } from "../../lib/estadistica";
+
+interface Props {
+  titulo: string;
+  variables: { nombre: string; valores: number[] }[];
+  metodo?: "pearson" | "spearman";
+  pie?: string;
+  simulado?: boolean;
+}
+const { titulo, variables, metodo = "pearson", pie, simulado } = Astro.props;
+const rangos = (v: number[]) => {
+  const o = v.map((x, i) => ({ x, i })).sort((a, b) => a.x - b.x);
+  const r = Array(v.length);
+  for (let i = 0; i < o.length; ) {
+    let j = i;
+    while (j + 1 < o.length && o[j + 1].x === o[i].x) j++;
+    for (let q = i; q <= j; q++) r[o[q].i] = (i + j) / 2 + 1;
+    i = j + 1;
+  }
+  return r as number[];
+};
+const datos = variables.map((v) => (metodo === "spearman" ? rangos(v.valores) : v.valores));
+const n = variables.length;
+const c = 56, izq = 120, arr = 16;
+const W = izq + n * c + 20, H = arr + n * c + 60;
+const col = (r: number) => `color-mix(in oklab, ${r >= 0 ? "var(--s1)" : "var(--rojo)"} ${Math.round(Math.abs(r) * 100)}%, var(--neutro))`;
+---
+<Figura titulo={titulo} pie={pie ?? `Coeficiente de ${metodo === "pearson" ? "Pearson" : "Spearman"}. Azul: correlación positiva; rojo: negativa; gris: cerca de cero.`} simulado={simulado}>
+  <svg viewBox={`0 0 ${W} ${H}`} class="grafica" role="img" aria-label={titulo} style={`max-width:${W}px`}>
+    {datos.map((a, i) => datos.map((b, j) => {
+      const r = i === j ? 1 : pearson(a, b);
+      return (
+        <g>
+          <rect x={izq + j * c + 1} y={arr + i * c + 1} width={c - 2} height={c - 2} rx="3" fill={col(r)}><title>{`${variables[i].nombre} – ${variables[j].nombre}: r = ${fmt(r, 2)}`}</title></rect>
+          <text x={izq + j * c + c / 2} y={arr + i * c + c / 2 + 4} text-anchor="middle" class={`anotacion ${Math.abs(r) > 0.55 ? "dentro" : ""}`}>{fmt(r, 2)}</text>
+        </g>
+      );
+    }))}
+    {variables.map((v, i) => <text x={izq - 8} y={arr + i * c + c / 2 + 4} text-anchor="end" class="eje-texto">{v.nombre}</text>)}
+    {variables.map((v, j) => <text x={izq + j * c + c / 2} y={arr + n * c + 18} text-anchor="middle" class="eje-texto">{v.nombre}</text>)}
+  </svg>
+</Figura>

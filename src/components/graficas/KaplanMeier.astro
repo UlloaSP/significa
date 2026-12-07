@@ -1,0 +1,36 @@
+---
+// Curvas de supervivencia de Kaplan-Meier con marcas de censura.
+import Figura from "./Figura.astro";
+import Lienzo from "./Lienzo.astro";
+import { crearMarco, serie, fmt } from "../../lib/svg";
+import { kaplanMeier } from "../../lib/estadistica";
+
+interface Props {
+  titulo: string;
+  grupos: { nombre: string; tiempos: number[]; eventos: number[] }[];
+  etiquetaX?: string;
+  pie?: string;
+  simulado?: boolean;
+}
+const { titulo, grupos, etiquetaX = "Tiempo", pie, simulado } = Astro.props;
+const curvas = grupos.map((g) => kaplanMeier(g.tiempos, g.eventos));
+const tmax = Math.max(...grupos.flatMap((g) => g.tiempos));
+const k = crearMarco({ x: { dominio: [0, Math.ceil(tmax)], etiqueta: etiquetaX }, y: { dominio: [0, 1], etiqueta: "Supervivencia estimada", formato: (v) => `${Math.round(v * 100)} %` } });
+const escalera = (p: { t: number; s: number }[]) => {
+  let d = `M${k.sx(0)},${k.sy(1)}`;
+  for (let i = 1; i < p.length; i++) d += `H${k.sx(p[i].t)}V${k.sy(p[i].s)}`;
+  return d + `H${k.sx(tmax)}`;
+};
+const mediana = (p: { t: number; s: number }[]) => p.find((q) => q.s <= 0.5)?.t;
+---
+<Figura titulo={titulo} pie={pie ?? "Cada escalón es un evento; las marcas verticales son observaciones censuradas. Línea discontinua: supervivencia del 50 %."} simulado={simulado} leyenda={grupos.map((g) => g.nombre)}>
+  <Lienzo marco={k} descripcion={`${titulo}. ` + grupos.map((g, i) => `${g.nombre}: mediana ${mediana(curvas[i]) !== undefined ? fmt(mediana(curvas[i])!) : "no alcanzada"}`).join("; ")}>
+    <line x1={k.x0} x2={k.x1} y1={k.sy(0.5)} y2={k.sy(0.5)} stroke="var(--tinta-suave)" stroke-dasharray="5 4" />
+    {curvas.map((c, i) => (
+      <g>
+        <path d={escalera(c)} fill="none" stroke={serie(i)} stroke-width="2" />
+        {c.filter((p) => p.censura).map((p) => <line x1={k.sx(p.t)} x2={k.sx(p.t)} y1={k.sy(p.s) - 5} y2={k.sy(p.s) + 5} stroke={serie(i)} stroke-width="2" />)}
+      </g>
+    ))}
+  </Lienzo>
+</Figura>

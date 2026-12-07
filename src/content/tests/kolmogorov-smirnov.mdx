@@ -1,0 +1,423 @@
+---
+titulo: "Test de Kolmogorov-Smirnov (una y dos muestras)"
+corto: "Kolmogorov-Smirnov"
+alias: ["K-S", "KS test", "test de Smirnov", "Kolmogorov-Smirnov de dos muestras", "Cramér-von Mises", "test de Kuiper"]
+familia: supuestos
+orden: 20
+tipo: no paramétrico
+anio: 1933
+autores: "Andréi N. Kolmogórov (1933, una muestra); Nikolái V. Smirnov (1939, dos muestras y versiones unilaterales)"
+pregunta: "¿Sigue la muestra una distribución completamente especificada? ¿Proceden dos muestras de la misma distribución?"
+resumen: "Mide la mayor distancia vertical entre funciones de distribución acumulada: la empírica frente a una teórica fija, o dos empíricas entre sí. Es válido sin supuestos de forma, pero solo si la distribución teórica se fija antes de ver los datos; con parámetros estimados hay que usar Lilliefors o un bootstrap paramétrico."
+respuesta: "Cuantitativa continua"
+escala: [continua]
+predictor: "Ninguno (una muestra) o factor con dos niveles independientes (dos muestras)"
+diseno: "Una muestra frente a una distribución teórica, o dos grupos independientes"
+uso: 4
+usoNota: "Muy usado en astronomía, hidrología, finanzas y para detectar cambios de distribución en aprendizaje automático; como test de normalidad aparece a menudo mal aplicado, con parámetros estimados de la propia muestra."
+requisitos:
+  - texto: "Observaciones independientes e idénticamente distribuidas; en dos muestras, grupos independientes entre sí"
+    critico: true
+    comprobar: "Por diseño: muestreo aleatorio, sin medidas repetidas ni series temporales autocorrelacionadas."
+    siFalla: "Con dependencia temporal, la distribución nula de D cambia; usa métodos para series o bootstrap por bloques."
+  - texto: "Distribución teórica totalmente especificada a priori (una muestra)"
+    critico: true
+    comprobar: "Los parámetros (media, DE, tasa…) deben venir de teoría, de otro estudio o de una especificación, no de la misma muestra."
+    siFalla: "Con parámetros estimados el test es muy conservador: usa Lilliefors (normal, exponencial), Anderson-Darling con tablas para parámetros estimados o un bootstrap paramétrico."
+  - texto: "Distribución continua"
+    critico: true
+    comprobar: "Sin empates en los datos; distribución teórica continua."
+    siFalla: "Con distribuciones discretas o empates el test es conservador; usa versiones para datos discretos (p. ej., ks.test de dgof en R) o un test de permutación."
+  - texto: "Tamaño muestral suficiente para la potencia deseada"
+    critico: false
+    comprobar: "La distancia mínima detectable con α = 0.05 es aproximadamente 1.36/√n en una muestra y 1.36·√((m+n)/(mn)) en dos."
+    siFalla: "Con n pequeño solo detecta diferencias grandes; para diferencias en las colas, prefiere Anderson-Darling."
+efecto: "El propio D (máxima diferencia de proporciones acumuladas, entre 0 y 1); bandas de confianza para la función de distribución (Kolmogorov o Dvoretzky-Kiefer-Wolfowitz)."
+alternativas: ["anderson-darling", "lilliefors", "shapiro-wilk", "mann-whitney", "chi-cuadrado-bondad"]
+graficas: ["ECDF", "Cajas", "QQ"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import ECDF from "../../components/graficas/ECDF.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import { exponencial } from "../../lib/estadistica";
+import Galeria from "../../components/Galeria.astro";
+
+export const intervalos = [0.4, 0.9, 1.3, 1.8, 2.2, 2.6, 3.1, 3.5, 4.4, 9.8];
+export const referencia = exponencial(3000, 0.2, 5);
+export const isqLocal = [6.1, 6.7, 7.0, 7.4, 7.6, 8.0, 8.3, 8.7];
+export const isqFuera = [6.5, 7.8, 8.9, 9.3, 9.6, 10.2, 10.9, 12.0];
+
+## Qué pregunta responde
+
+El test de Kolmogorov-Smirnov (K-S) tiene dos versiones con la misma lógica:
+
+- **Una muestra**: ¿es compatible la muestra con una distribución teórica **completamente especificada**, incluidos sus parámetros? Por ejemplo, ¿siguen los días entre trasplantes hepáticos consecutivos una exponencial de media 5 días, como supuso la planificación del programa?
+- **Dos muestras** (test de Smirnov): ¿proceden dos muestras independientes de la misma distribución, sin suponer ninguna forma concreta? Detecta diferencias de posición, de dispersión o de forma.
+
+Usos reales:
+
+- **Astronomía**: comparar distribuciones de magnitudes, metalicidades o periodos entre dos poblaciones de objetos; es uno de los tests más usados en la disciplina.
+- **Hidrología y climatología**: validar que una distribución ajustada en un periodo describe los caudales o las precipitaciones de otro.
+- **Simulación y generación de números aleatorios**: comprobar que un generador produce la distribución pedida, un caso en el que la distribución teórica sí está totalmente especificada.
+- **Aprendizaje automático**: detectar deriva de datos (*data drift*), comparando la distribución de una variable en producción con la del entrenamiento.
+- **Biomedicina y psicología**: comparar distribuciones completas entre grupos, y también (mal) como test de normalidad.
+
+## Gráficas habituales
+
+Las gráficas usan los dos casos del ejemplo resuelto (datos ilustrativos). Para una muestra, los 10 intervalos, en días, entre trasplantes hepáticos consecutivos de un programa, frente a la exponencial de media 5 días que se supuso al planificar guardias y quirófanos. Para dos muestras, el tiempo de isquemia fría (horas) de 16 injertos hepáticos: 8 de donantes del mismo hospital y 8 de donantes de fuera de la región.
+
+<Galeria>
+
+<ECDF titulo="Días entre trasplantes frente a la exponencial de media 5" grupos={[{ nombre: "Observado (n = 10)", valores: intervalos }, { nombre: "Exponencial, media 5 (3000 valores simulados)", valores: referencia }]} etiquetaX="Días" pie="La escalera es la proporción acumulada de intervalos observados; la curva suave aproxima la exponencial teórica con una muestra simulada grande. La escalera va por encima: los intervalos reales son más cortos de lo previsto. La mayor distancia vertical está cerca de 4.4 días (D ≈ 0.31)." />
+
+<ECDF titulo="Isquemia fría: mismo hospital frente a fuera de la región" grupos={[{ nombre: "Mismo hospital", valores: isqLocal }, { nombre: "Fuera de la región", valores: isqFuera }]} etiquetaX="Horas" simulado={false} pie="Cada escalera es la proporción de injertos con isquemia fría menor o igual que cada valor. La mayor separación vertical (0.75) está en 8.7 h. La escalera de los injertos de fuera es más tendida: más dispersión además del desplazamiento." />
+
+<Cajas titulo="Isquemia fría según la procedencia del donante" grupos={[{ nombre: "Mismo hospital", valores: isqLocal }, { nombre: "Fuera de la región", valores: isqFuera }]} modo="nube" etiquetaY="Horas" simulado={false} pie="Complementa la ECDF: muestra a la vez la posición, la dispersión y los valores individuales. K-S no dice cuál de estas diferencias causa el rechazo; el gráfico sí." />
+
+</Galeria>
+
+Cómo leer la ECDF: la distancia vertical entre curvas en un punto $x$ es la diferencia en la proporción de valores por debajo de $x$. Curvas paralelas desplazadas indican diferencia de posición; curvas que se cruzan indican diferencia de dispersión o de forma. Una distancia máxima situada en un extremo, con curvas juntas en el centro, sugiere usar Anderson-Darling.
+
+## Origen e historia
+
+Andréi Kolmogórov publicó en 1933, en el *Giornale dell'Istituto Italiano degli Attuari*, el resultado central: si la distribución teórica es continua, la distribución de la máxima distancia entre la empírica y la teórica **no depende de cuál sea esa distribución**, y $\sqrt{n}\,D_n$ converge a una ley límite que dio de forma explícita. Nikolái Smirnov extendió el resultado a dos muestras y a las versiones unilaterales (1939) y publicó tablas (1948).
+
+Frank Massey (1951) difundió el test entre los estadísticos aplicados con tablas de valores críticos para muestras pequeñas. Doob (1949) ofreció una explicación heurística de la ley límite: la diferencia $\sqrt{n}\,(F_n - F)$ se comporta como un puente browniano. Donsker (1952) la justificó con rigor, y ese resultado es la base de la teoría moderna de procesos empíricos.
+
+La familia de **estadísticos EDF** (basados en la función de distribución empírica) creció en paralelo: Cramér (1928) y von Mises (1928) propusieron integrar la diferencia al cuadrado; Anderson y Darling (1952) añadieron una ponderación que da más peso a las colas; Kuiper (1960) sumó las dos desviaciones unilaterales para datos circulares. Stephens (1974) comparó estos estadísticos y publicó las modificaciones para parámetros estimados que se usan todavía.
+
+## Intuición
+
+La **función de distribución empírica** (ECDF) $F_n(x)$ es la proporción de observaciones menores o iguales que $x$: una escalera que sube $1/n$ en cada dato. Si la muestra procede de $F_0$, la escalera debería quedar cerca de la curva $F_0(x)$ en todo el eje. El estadístico D es la **mayor distancia vertical** entre ambas.
+
+Lo notable es que la distribución de esa distancia no depende de $F_0$. Si $X \sim F_0$ continua, entonces $U = F_0(X)$ es uniforme en $(0, 1)$ (transformación integral de probabilidad). Comparar $F_n$ con $F_0$ en la escala de $x$ equivale a comparar la ECDF de los $U_i$ con la diagonal. Por eso basta una sola tabla para cualquier distribución continua.
+
+En dos muestras, la idea es la misma con dos escaleras: si proceden de la misma población, deberían ir juntas.
+
+<Nota tipo="idea">
+La variabilidad de $F_n(x)$ es $F(x)\left[1-F(x)\right]/n$, máxima en la mediana y casi nula en las colas. Por eso K-S es sensible sobre todo a diferencias en el **centro** de la distribución y poco a las colas. Anderson-Darling corrige precisamente eso.
+</Nota>
+
+## Hipótesis
+
+**Una muestra**, con $F_0$ continua y totalmente especificada:
+
+$$
+H_0:\ F(x) = F_0(x)\ \text{para todo } x \qquad H_1:\ F(x) \ne F_0(x)\ \text{para algún } x .
+$$
+
+Unilaterales: $H_1^{+}: F(x) > F_0(x)$ para algún $x$ (los datos tienden a ser **menores** de lo que predice $F_0$), con estadístico $D^+$; y $H_1^{-}: F(x) < F_0(x)$ para algún $x$ (tienden a ser **mayores**), con $D^-$.
+
+**Dos muestras**, con funciones de distribución $F$ y $G$:
+
+$$
+H_0:\ F(x) = G(x)\ \text{para todo } x \qquad H_1:\ F(x) \ne G(x)\ \text{para algún } x .
+$$
+
+La hipótesis nula es la igualdad de **distribuciones completas**, no de medias ni de medianas. Un rechazo dice que las distribuciones difieren, no cómo; para eso hay que mirar las ECDF.
+
+## Estadístico de contraste
+
+### Una muestra
+
+Con los datos ordenados $x_{(1)} \le \dots \le x_{(n)}$ y $F_n(x) = \frac{1}{n}\#\left(x_i \le x\right)$:
+
+$$
+D_n = \sup_x \lvert F_n(x) - F_0(x) \rvert = \max\left(D^+, D^-\right)
+$$
+
+$$
+D^+ = \max_{1 \le i \le n}\left[\frac{i}{n} - F_0\!\left(x_{(i)}\right)\right], \qquad
+D^- = \max_{1 \le i \le n}\left[F_0\!\left(x_{(i)}\right) - \frac{i-1}{n}\right].
+$$
+
+El supremo solo puede alcanzarse justo antes o justo después de un salto de la escalera, por eso basta evaluar $F_0$ en los datos y comparar con $i/n$ y $(i-1)/n$.
+
+**Distribución bajo H₀.** Para $F_0$ continua, $D_n$ es de distribución libre (no depende de $F_0$). Su distribución exacta para $n$ finito se calcula con algoritmos recursivos (Marsaglia, Tsang y Wang, 2003; Simard y L'Ecuyer, 2011, que usan R y SciPy). Asintóticamente,
+
+$$
+\lim_{n\to\infty} P\left(\sqrt{n}\,D_n \le t\right) = K(t) = 1 - 2\sum_{k=1}^{\infty} (-1)^{k-1} e^{-2k^2 t^2},
+$$
+
+la **distribución de Kolmogorov**, que es la del supremo del valor absoluto de un puente browniano. Su cuantil 0.95 es 1.358, de ahí la regla de valor crítico $1.358/\sqrt{n}$ (adecuada para $n$ de unas decenas o más; para $n$ pequeño usa la distribución exacta).
+
+### Dos muestras
+
+Con ECDF $F_m$ y $G_n$ de tamaños $m$ y $n$:
+
+$$
+D_{m,n} = \sup_x \lvert F_m(x) - G_n(x) \rvert .
+$$
+
+Basta evaluarlo en los $m + n$ datos combinados. Bajo $H_0$ y sin empates, la distribución exacta se obtiene contando caminos en una retícula: todas las $\binom{m+n}{m}$ asignaciones de las posiciones ordenadas a los dos grupos son equiprobables. Asintóticamente,
+
+$$
+\sqrt{\frac{mn}{m+n}}\; D_{m,n} \xrightarrow{d} K .
+$$
+
+**Empates y distribuciones discretas.** Con $F_0$ discreta o con empates, la distribución libre se pierde y los valores p calculados con la ley continua son **conservadores** (el error tipo I real es menor que α). Existen cálculos exactos para $F_0$ discreta (por ejemplo, el paquete `dgof` de R) y, en dos muestras, se puede obtener el valor p por permutación.
+
+## Requisitos y supuestos en detalle
+
+**Distribución totalmente especificada.** Este es el requisito que más se incumple. Si se estiman la media y la DE con la misma muestra y se usa la tabla de Kolmogorov, la distribución teórica se ha "acercado" a los datos: el ajuste es mejor de lo que sería con los parámetros verdaderos, $D$ tiende a ser menor y el test es muy conservador.
+
+La magnitud del problema no es pequeña. En una simulación con datos realmente normales y parámetros estimados, la tasa de rechazo al 5 % nominal queda por debajo del 0.1 % con n = 20, 50 o 100 (ninguna de 4000 réplicas en cada caso; ver la tabla de [Lilliefors](/tests/lilliefors/)). Un test con un error tipo I tan bajo tiene también una potencia muy baja: casi nunca rechaza. Lilliefors (1967) calculó por simulación la distribución correcta de $D$ cuando se estiman μ y σ, y Lilliefors (1969) hizo lo mismo para la exponencial. Para otras familias, la solución general es el **bootstrap paramétrico**: simular muchas muestras de la distribución ajustada, reestimar los parámetros en cada una y calcular $D$, de modo que la referencia incorpore la estimación.
+
+**Continuidad.** La propiedad de distribución libre descansa en que $F_0(X)$ sea uniforme, lo que exige $F_0$ continua. Con datos redondeados, los empates hacen que $F_n$ dé saltos mayores que $1/n$ y el test pierde calibración (en la dirección conservadora).
+
+**Independencia.** Como todos los tests basados en la ECDF, supone una muestra aleatoria simple. Con autocorrelación positiva, la ECDF varía más de lo que dice la teoría y el test rechaza de más.
+
+**Dos muestras: independencia entre grupos.** Con datos pareados, la versión de dos muestras no es válida; compara las diferencias.
+
+## Cómo comprobar los supuestos
+
+- **Especificación de $F_0$**: documenta de dónde vienen los parámetros. Si los has estimado de los datos, el K-S clásico no es el test adecuado.
+- **Empates**: cuenta valores repetidos. Si son muchos, usa la versión discreta o permutaciones.
+- **Gráficos**: la ECDF superpuesta a la teórica muestra dónde está la máxima distancia; un gráfico QQ o PP frente a $F_0$ ayuda a ver si la discrepancia está en el centro o en las colas.
+
+Cuando K-S se usa para comprobar la normalidad antes de otro análisis, valen todas las advertencias sobre los tests previos como filtro: poca potencia con $n$ pequeño, rechazo por desviaciones irrelevantes con $n$ grande y alteración del error tipo I del procedimiento completo. Ver [Shapiro-Wilk](/tests/shapiro-wilk/#cómo-comprobar-los-supuestos) y [supuestos y diagnóstico](/conceptos/supuestos/). Y si se usa como test de normalidad con parámetros estimados, debe ser en su versión de Lilliefors.
+
+## Robustez y qué hacer si fallan
+
+- **Parámetros estimados**: [Lilliefors](/tests/lilliefors/) para la normal y la exponencial; [Anderson-Darling](/tests/anderson-darling/) o Cramér-von Mises con las modificaciones de Stephens; bootstrap paramétrico para cualquier familia (en SciPy, `scipy.stats.goodness_of_fit`).
+- **Interés en las colas** (riesgo financiero, eventos extremos): Anderson-Darling, que pondera las colas.
+- **Comparar dos grupos solo por posición**: [Mann-Whitney](/tests/mann-whitney/), la [t de Welch](/tests/t-welch/) o [Brunner-Munzel](/tests/brunner-munzel/) son más potentes frente a un desplazamiento puro, porque concentran la potencia en esa dirección. K-S reparte la potencia entre todas las diferencias posibles.
+- **Datos discretos**: test exacto para $F_0$ discreta, o [χ² de bondad de ajuste](/tests/chi-cuadrado-bondad/) si hay pocas categorías.
+
+## Tamaño del efecto e intervalos
+
+$D$ es un tamaño del efecto interpretable en sí: la **mayor diferencia en la proporción acumulada** entre las dos distribuciones, en la escala de 0 a 1. Un $D = 0.30$ significa que existe algún umbral $x$ en el que la proporción de valores por debajo de $x$ difiere en 30 puntos porcentuales. Conviene informar también **dónde** se alcanza (el umbral), porque eso da contenido sustantivo.
+
+Para la incertidumbre sobre $F$ hay dos bandas de confianza clásicas:
+
+- **Banda de Kolmogorov**: $F_n(x) \pm d_{1-\alpha}$, con $d_{1-\alpha}$ el valor crítico exacto de $D_n$.
+- **Banda de Dvoretzky-Kiefer-Wolfowitz**, con la constante óptima de Massart (1990): $F_n(x) \pm \varepsilon$, con
+
+$$
+\varepsilon = \sqrt{\frac{\ln(2/\alpha)}{2n}} .
+$$
+
+Con $n = 10$ y $\alpha = 0.05$, $\varepsilon = 0.429$: una banda muy ancha, que recuerda cuánta incertidumbre deja una muestra pequeña sobre la forma de una distribución.
+
+## Potencia y tamaño muestral
+
+La potencia depende de la alternativa y se estudia por simulación. Una aproximación útil es la **distancia mínima detectable**: con $\alpha = 0.05$, el test bilateral de una muestra rechaza cuando $D_n$ supera aproximadamente $1.36/\sqrt{n}$. Para detectar con cierta seguridad una discrepancia real de tamaño $\delta$ en algún punto, $n$ tiene que ser bastante mayor que $(1.36/\delta)^2$; con $\delta = 0.10$, eso son más de 185 observaciones.
+
+Como test de normalidad (en su versión correcta, Lilliefors) es de los menos potentes: Razali y Wah (2011) lo situaron por detrás de Shapiro-Wilk, Anderson-Darling y Lilliefors, y el K-S con parámetros estimados sin corregir fue el peor.
+
+En dos muestras, frente a un desplazamiento de posición en datos normales, K-S necesita más datos que la t o Mann-Whitney para la misma potencia; a cambio, detecta diferencias de dispersión o de forma que esos tests no ven.
+
+## Ejemplo resuelto
+
+### Una muestra: días entre trasplantes
+
+Un programa de trasplante hepático planificó guardias y quirófanos suponiendo que los trasplantes llegan al azar, con intervalos exponenciales de media 5 días, unos 73 trasplantes al año ($F_0(x) = 1 - e^{-x/5}$). El modelo se especificó antes de recoger datos. Se registran 10 intervalos consecutivos (días, datos ilustrativos):
+
+$$
+0.4,\ 0.9,\ 1.3,\ 1.8,\ 2.2,\ 2.6,\ 3.1,\ 3.5,\ 4.4,\ 9.8
+$$
+
+<div className="tabla-desplazable">
+
+| i | $x_{(i)}$ | $F_0(x_{(i)})$ | $(i-1)/n$ | $i/n$ | $i/n - F_0$ | $F_0 - (i-1)/n$ |
+|---|---|---|---|---|---|---|
+| 1 | 0.4 | 0.0769 | 0.0 | 0.1 | 0.0231 | 0.0769 |
+| 2 | 0.9 | 0.1647 | 0.1 | 0.2 | 0.0353 | 0.0647 |
+| 3 | 1.3 | 0.2289 | 0.2 | 0.3 | 0.0711 | 0.0289 |
+| 4 | 1.8 | 0.3023 | 0.3 | 0.4 | 0.0977 | 0.0023 |
+| 5 | 2.2 | 0.3560 | 0.4 | 0.5 | 0.1440 | −0.0440 |
+| 6 | 2.6 | 0.4055 | 0.5 | 0.6 | 0.1945 | −0.0945 |
+| 7 | 3.1 | 0.4621 | 0.6 | 0.7 | 0.2379 | −0.1379 |
+| 8 | 3.5 | 0.5034 | 0.7 | 0.8 | 0.2966 | −0.1966 |
+| 9 | 4.4 | 0.5852 | 0.8 | 0.9 | **0.3148** | −0.2148 |
+| 10 | 9.8 | 0.8591 | 0.9 | 1.0 | 0.1409 | −0.0409 |
+
+</div>
+
+$D^+ = 0.3148$ (en $x = 4.4$), $D^- = 0.0769$, $D_{10} = 0.3148$.
+
+**Valor p.** Distribución exacta: $p = 0.223$. La aproximación asintótica, $1 - K(\sqrt{10}\cdot 0.3148) = 1 - K(0.995)$, da $p = 0.275$; con $n = 10$ la exacta es la que vale. El valor crítico exacto al 5 % es 0.409.
+
+**Decisión e interpretación.** No se rechaza $H_0$. Pero la media muestral es 3.0 días, no 5, y el 90 % de los intervalos no supera 4.4 días, frente al 58.5 % que predice el modelo. Con 10 datos, el test no tiene potencia para detectar una discrepancia de 31 puntos en la distribución acumulada. La conclusión honesta es que los datos no contradicen el modelo, pero tampoco lo respaldan: hacen falta más registros.
+
+<Nota tipo="cuidado">
+Si se hubiera estimado la media con estos datos (3.0 días) y se usara la tabla de Kolmogorov, saldría $D = 0.159$ y $p = 0.93$: una apariencia de ajuste excelente fabricada por la estimación. La versión correcta con media estimada (Lilliefors para la exponencial) da $p = 0.84$, y contrasta otra hipótesis: "exponencial con alguna media", no "exponencial de media 5".
+</Nota>
+
+**Variantes sobre los mismos datos.** Cramér-von Mises: $W^2 = 0.216$, $p = 0.240$. Kuiper: $V = D^+ + D^- = 0.392$.
+
+### Dos muestras: isquemia fría según la procedencia del injerto
+
+Tiempo de isquemia fría (horas) de 16 injertos hepáticos, 8 de donantes del mismo hospital (L) y 8 de donantes de fuera de la región (F) (datos ilustrativos):
+
+- L: 6.1, 6.7, 7.0, 7.4, 7.6, 8.0, 8.3, 8.7
+- F: 6.5, 7.8, 8.9, 9.3, 9.6, 10.2, 10.9, 12.0
+
+Se recorren los 16 valores ordenados y se calculan las dos ECDF:
+
+<div className="tabla-desplazable">
+
+| Valor | $F_L$ | $F_F$ | $F_L - F_F$ |
+|---|---|---|---|
+| 6.1 | 0.125 | 0.000 | 0.125 |
+| 6.5 | 0.125 | 0.125 | 0.000 |
+| 6.7 | 0.250 | 0.125 | 0.125 |
+| 7.0 | 0.375 | 0.125 | 0.250 |
+| 7.4 | 0.500 | 0.125 | 0.375 |
+| 7.6 | 0.625 | 0.125 | 0.500 |
+| 7.8 | 0.625 | 0.250 | 0.375 |
+| 8.0 | 0.750 | 0.250 | 0.500 |
+| 8.3 | 0.875 | 0.250 | 0.625 |
+| 8.7 | 1.000 | 0.250 | **0.750** |
+| 8.9 | 1.000 | 0.375 | 0.625 |
+| … | … | … | … |
+| 12.0 | 1.000 | 1.000 | 0.000 |
+
+</div>
+
+$D_{8,8} = 0.75$, alcanzado en 8.7 h: todos los injertos del mismo hospital tuvieron una isquemia fría de 8.7 h o menos, frente a solo 2 de 8 de fuera de la región.
+
+**Valor p exacto.** De las $\binom{16}{8} = 12\,870$ asignaciones equiprobables de las posiciones a los grupos, 240 dan $D \ge 0.75$: $p = 240/12\,870 = 0.0186$. El valor crítico al 5 % para $m = n = 8$ es $6/8$, porque $P(D \ge 5/8) = 0.087$. La aproximación asintótica ($p = 0.008$) es demasiado optimista con muestras tan pequeñas.
+
+**Decisión.** Se rechaza la igualdad de distribuciones ($p = 0.019$). Las ECDF muestran que los injertos de fuera de la región tienen isquemias más largas y más dispersas (media 9.40 h y DE 1.73 h, frente a 7.48 h y 0.86 h). Como comparación, Cramér-von Mises de dos muestras da $p = 0.015$ y Anderson-Darling de k muestras, $p = 0.015$.
+
+## Código
+
+<Codigo titulo="Reproducir los dos ejemplos">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy statsmodels
+import numpy as np
+from scipy import stats
+from statsmodels.stats.diagnostic import lilliefors
+
+# Una muestra: días entre trasplantes, exponencial de media 5 especificada a priori
+x = np.array([0.4, 0.9, 1.3, 1.8, 2.2, 2.6, 3.1, 3.5, 4.4, 9.8])
+F0 = stats.expon(scale=5).cdf          # scale = media
+print(stats.kstest(x, F0))                    # D = 0.3148, p = 0.2226 (exacto)
+print(stats.kstest(x, F0, method="asymp"))    # p = 0.2749
+print(stats.kstest(x, F0, alternative="greater"))  # D+ = 0.3148, p = 0.1114
+
+# Cálculo a mano de D+ y D-
+i = np.arange(1, len(x) + 1); n = len(x)
+Fx = F0(np.sort(x))
+print(np.max(i/n - Fx), np.max(Fx - (i-1)/n))  # 0.3148 0.0769
+
+# Error frecuente: estimar la media con los mismos datos
+print(stats.kstest(x, stats.expon(scale=x.mean()).cdf))  # D = 0.159, p = 0.93 (inválido)
+print(lilliefors(x, dist="exp"))                          # (0.159, 0.836) correcto
+
+# Cramér-von Mises
+print(stats.cramervonmises(x, F0))     # W2 = 0.2162, p = 0.2397
+
+# Dos muestras: isquemia fría (h), mismo hospital frente a fuera de la región
+a = np.array([6.1, 6.7, 7.0, 7.4, 7.6, 8.0, 8.3, 8.7])
+b = np.array([6.5, 7.8, 8.9, 9.3, 9.6, 10.2, 10.9, 12.0])
+print(stats.ks_2samp(a, b))                    # D = 0.75, p = 0.01865 (exacto)
+print(stats.cramervonmises_2samp(a, b))        # p = 0.0146
+print(stats.anderson_ksamp([a, b], variant="midrank").pvalue)  # 0.0146
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# Días entre trasplantes hepáticos consecutivos
+x <- c(0.4, 0.9, 1.3, 1.8, 2.2, 2.6, 3.1, 3.5, 4.4, 9.8)
+
+# Una muestra: exponencial con tasa 1/5 (media 5 días) fijada a priori
+ks.test(x, "pexp", rate = 1/5)
+# D = 0.31478, p-value = 0.2226
+ks.test(x, "pexp", rate = 1/5, alternative = "greater")
+# D^+ = 0.31478: "greater" significa que la ECDF de x queda por encima de F0 (valores menores)
+
+# Cramér-von Mises frente a una distribución fija: install.packages("goftest")
+goftest::cvm.test(x, "pexp", rate = 1/5)
+
+# Dos muestras: isquemia fría (h), mismo hospital frente a fuera de la región
+a <- c(6.1, 6.7, 7.0, 7.4, 7.6, 8.0, 8.3, 8.7)
+b <- c(6.5, 7.8, 8.9, 9.3, 9.6, 10.2, 10.9, 12.0)
+ks.test(a, b)
+# D = 0.75, p-value = 0.01865 (exacto: muestras pequeñas sin empates)
+
+# Gráfico de las dos ECDF
+plot(ecdf(a), xlim = range(c(a, b)), main = "ECDF")
+plot(ecdf(b), add = TRUE, col = "red")
+```
+
+</Fragment>
+</Codigo>
+
+<Nota tipo="cuidado">
+Las alternativas unilaterales se nombran al revés en R y en SciPy respecto a lo que muchos esperan: se refieren a la posición de la **función de distribución**, no de los datos. Una ECDF "mayor" corresponde a valores **menores**. Comprueba siempre con la documentación y con el gráfico.
+</Nota>
+
+## Cómo reportarlo
+
+> Los intervalos entre trasplantes consecutivos (n = 10) no difirieron significativamente de la distribución exponencial de media 5 días especificada en la planificación (Kolmogorov-Smirnov de una muestra, D = 0.31, p = .22, exacto), aunque la media observada fue de 3.0 días; dada la baja potencia con 10 observaciones, el resultado no confirma el modelo.
+
+> La distribución del tiempo de isquemia fría difirió según la procedencia del injerto (Kolmogorov-Smirnov de dos muestras, D = 0.75, p = .019, exacto; n = 8 por grupo): la mayor discrepancia se dio en 8.7 h, umbral que no superó ningún injerto del mismo hospital y sí el 75 % de los de fuera de la región.
+
+Qué no omitir: si el valor p es exacto o asintótico; **de dónde salen los parámetros** de $F_0$; el umbral donde se alcanza D; y el gráfico de las ECDF.
+
+## Errores frecuentes
+
+- **Usar K-S como test de normalidad con la media y la DE de la propia muestra** y la tabla de Kolmogorov. El test resulta muy conservador; hay que usar Lilliefors.
+- **Confundir las dos opciones de SPSS**: el K-S de una muestra del menú de pruebas no paramétricas (clásico) y el del procedimiento Explorar (con corrección de Lilliefors) dan valores p distintos para los mismos datos.
+- **Interpretar un rechazo en dos muestras como diferencia de medias**: K-S contrasta la igualdad de distribuciones completas.
+- **Usar el valor p asintótico con muestras pequeñas**, donde puede diferir mucho del exacto.
+- **Aplicarlo a datos discretos o con muchos empates** sin advertir que se vuelve conservador.
+- **Esperar que detecte diferencias en las colas**: está diseñado para ser sensible en el centro.
+
+## Variantes, extensiones y estado del arte
+
+**Cramér-von Mises.** Integra la diferencia al cuadrado en lugar de tomar el máximo:
+
+$$
+W^2 = n\int_{-\infty}^{\infty} \left[F_n(x) - F_0(x)\right]^2 dF_0(x) = \frac{1}{12n} + \sum_{i=1}^{n}\left[F_0\!\left(x_{(i)}\right) - \frac{2i-1}{2n}\right]^2 .
+$$
+
+Usa toda la escalera, no solo su punto más alejado, y suele ser más potente que K-S frente a muchas alternativas. La versión de dos muestras se debe a Anderson (1962). Con parámetros estimados también requiere tablas propias (Stephens, 1974).
+
+**Kuiper.** Suma las dos desviaciones unilaterales:
+
+$$
+V = D^+ + D^- .
+$$
+
+Su distribución no cambia si se rota el origen de un dato circular (ángulo, hora del día, día del año), por lo que es el análogo natural de K-S para **datos circulares**. También es igual de sensible en las colas que en el centro. Está implementado, por ejemplo, en `astropy.stats.kuiper` (Python) y en paquetes de estadística circular de R.
+
+**Anderson-Darling.** Pondera la diferencia al cuadrado por $1/\{F_0(1-F_0)\}$ para dar peso a las colas; es el más potente de la familia EDF en la mayoría de situaciones. Tiene versión de k muestras. Ver [Anderson-Darling](/tests/anderson-darling/).
+
+**Bootstrap paramétrico.** Resuelve el problema de los parámetros estimados para cualquier familia de distribuciones: `scipy.stats.goodness_of_fit` lo implementa para K-S, Cramér-von Mises y Anderson-Darling.
+
+**Datos discretos.** Conover (1972) y trabajos posteriores dieron la distribución exacta para $F_0$ discreta (implementada en el paquete `dgof` de R).
+
+**Multivariante.** No hay una ordenación natural en varias dimensiones, así que no existe un K-S multivariante sencillo; las alternativas modernas son los tests de energía y de discrepancia de medias máximas (MMD), relacionados con la [dependencia por distancias](/tests/correlacion-distancia/).
+
+## Uso en la literatura
+
+El K-S de dos muestras es un test estándar en astronomía, física y ciencias de la Tierra para comparar distribuciones, y se ha generalizado en aprendizaje automático para vigilar la deriva de datos. En biomedicina y psicología aparece sobre todo como test de normalidad, a menudo con el error de usar parámetros estimados sin la corrección de Lilliefors.
+
+Las comparaciones de potencia (Razali y Wah, 2011; Yap y Sim, 2011) coinciden en que, como test de normalidad, es inferior a Shapiro-Wilk y Anderson-Darling. Para ese fin, el K-S no es la herramienta recomendada; donde sigue siendo una buena opción es en la comparación de distribuciones completas y en el ajuste a distribuciones totalmente especificadas.
+
+## Referencias
+
+- Anderson, T. W. (1962). On the distribution of the two-sample Cramér-von Mises criterion. *The Annals of Mathematical Statistics, 33*(3), 1148–1159.
+- Anderson, T. W., y Darling, D. A. (1952). Asymptotic theory of certain "goodness of fit" criteria based on stochastic processes. *The Annals of Mathematical Statistics, 23*(2), 193–212.
+- Conover, W. J. (1972). A Kolmogorov goodness-of-fit test for discontinuous distributions. *Journal of the American Statistical Association, 67*(339), 591–596.
+- Doob, J. L. (1949). Heuristic approach to the Kolmogorov-Smirnov theorems. *The Annals of Mathematical Statistics, 20*(3), 393–403.
+- Donsker, M. D. (1952). Justification and extension of Doob's heuristic approach to the Kolmogorov-Smirnov theorems. *The Annals of Mathematical Statistics, 23*(2), 277–281.
+- Kolmogorov, A. N. (1933). Sulla determinazione empirica di una legge di distribuzione. *Giornale dell'Istituto Italiano degli Attuari, 4*, 83–91.
+- Kuiper, N. H. (1960). Tests concerning random points on a circle. *Proceedings of the Koninklijke Nederlandse Akademie van Wetenschappen, Series A, 63*, 38–47.
+- Lilliefors, H. W. (1967). On the Kolmogorov-Smirnov test for normality with mean and variance unknown. *Journal of the American Statistical Association, 62*(318), 399–402.
+- Lilliefors, H. W. (1969). On the Kolmogorov-Smirnov test for the exponential distribution with mean unknown. *Journal of the American Statistical Association, 64*(325), 387–389.
+- Marsaglia, G., Tsang, W. W., y Wang, J. (2003). Evaluating Kolmogorov's distribution. *Journal of Statistical Software, 8*(18), 1–4.
+- Massart, P. (1990). The tight constant in the Dvoretzky-Kiefer-Wolfowitz inequality. *The Annals of Probability, 18*(3), 1269–1283.
+- Massey, F. J. (1951). The Kolmogorov-Smirnov test for goodness of fit. *Journal of the American Statistical Association, 46*(253), 68–78.
+- Razali, N. M., y Wah, Y. B. (2011). Power comparisons of Shapiro-Wilk, Kolmogorov-Smirnov, Lilliefors and Anderson-Darling tests. *Journal of Statistical Modeling and Analytics, 2*(1), 21–33.
+- Simard, R., y L'Ecuyer, P. (2011). Computing the two-sided Kolmogorov-Smirnov distribution. *Journal of Statistical Software, 39*(11), 1–18.
+- Smirnov, N. (1948). Table for estimating the goodness of fit of empirical distributions. *The Annals of Mathematical Statistics, 19*(2), 279–281.
+- Stephens, M. A. (1974). EDF statistics for goodness of fit and some comparisons. *Journal of the American Statistical Association, 69*(347), 730–737.

@@ -1,0 +1,378 @@
+---
+titulo: "Breusch-Pagan, White y Goldfeld-Quandt: heterocedasticidad en regresión"
+corto: "Breusch-Pagan y White"
+alias: ["Breusch-Pagan test", "Koenker-Bassett", "studentized Breusch-Pagan", "White test", "Goldfeld-Quandt", "Cook-Weisberg", "ncvTest", "test de heterocedasticidad"]
+familia: regresion
+orden: 60
+tipo: diagnóstico
+anio: 1979
+autores: "Trevor S. Breusch y Adrian R. Pagan (1979); versión studentizada: Roger Koenker (1981); Halbert White (1980); Stephen M. Goldfeld y Richard E. Quandt (1965); R. Dennis Cook y Sanford Weisberg (1983)"
+pregunta: "¿Depende la varianza de los errores de una regresión de los predictores (o de otras variables), en lugar de ser constante?"
+resumen: "Tests de la homocedasticidad de los errores de una regresión lineal. Breusch-Pagan regresa los residuos al cuadrado sobre variables que podrían explicar la varianza; la versión de Koenker es robusta a la no normalidad; White usa los predictores, sus cuadrados y productos; Goldfeld-Quandt compara la varianza residual de dos submuestras. Sirven de apoyo al gráfico de residuos; la respuesta habitual a la heterocedasticidad son los errores típicos robustos."
+respuesta: "Residuos de una regresión lineal ajustada por MCO (respuesta cuantitativa continua)"
+escala: [continua]
+predictor: "Las variables que podrían explicar la varianza: por defecto, los predictores del modelo (o los valores ajustados)"
+diseno: "Observaciones independientes; transversal (en series temporales hay variantes para heterocedasticidad condicional, como ARCH)"
+uso: 3
+usoNota: "Muy usado en econometría y cada vez más en ciencias sociales y de la salud; a menudo como filtro para decidir los errores típicos, práctica que la literatura desaconseja."
+requisitos:
+  - texto: "Media de la regresión bien especificada (forma funcional correcta, sin variables omitidas relevantes)"
+    critico: true
+    comprobar: "Residuos frente a ajustados y frente a cada predictor; test RESET."
+    siFalla: "Una media mal especificada produce residuos grandes en ciertas zonas y el test detecta 'heterocedasticidad' que en realidad es falta de ajuste: corrige primero la media."
+  - texto: "Errores independientes"
+    critico: true
+    comprobar: "Por diseño; en series temporales, Durbin-Watson o Breusch-Godfrey."
+    siFalla: "Tratar primero la dependencia; con series, tests específicos de heterocedasticidad condicional (ARCH de Engle)."
+  - texto: "Normalidad de los errores (solo para la versión original de Breusch-Pagan y para Goldfeld-Quandt)"
+    critico: false
+    comprobar: "QQ de residuos; curtosis de los residuos."
+    siFalla: "Usar la versión studentizada de Koenker (por defecto en lmtest::bptest y statsmodels) o el test de White."
+  - texto: "Elección adecuada de las variables que explican la varianza"
+    critico: false
+    comprobar: "Que incluyan las fuentes plausibles de heterocedasticidad (tamaño de la unidad, grupos, predictores)."
+    siFalla: "Test de White (más general, menos potente) o tests específicos con la variable sospechosa."
+  - texto: "Tamaño muestral suficiente para la aproximación χ²"
+    critico: false
+    comprobar: "n frente al número de variables auxiliares; con n pequeño la potencia es baja."
+    siFalla: "Apoyarse en los gráficos; usar ET robustos HC3 sin condicionar a un test."
+efecto: "No hay un tamaño del efecto estándar; se informa del estadístico, del R² de la regresión auxiliar y, sobre todo, de cuánto cambian los errores típicos al usar estimadores robustos"
+alternativas: ["regresion-lineal", "levene", "bartlett", "brown-forsythe", "durbin-watson", "regresion-cuantilica", "wald-rv-score"]
+graficas: ["Dispersion", "Forest", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import Forest from "../../components/graficas/Forest.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const dosis = [3.0, 3.0, 3.0, 3.5, 4.5, 5.0, 5.0, 6.0, 6.5, 6.5, 7.0, 7.0, 8.0, 8.0, 8.5, 9.0, 9.5, 9.5, 10.0, 11.5];
+export const nivel = [5.7, 7.0, 6.5, 6.0, 7.0, 8.2, 10.0, 8.2, 8.6, 10.5, 7.9, 9.2, 11.9, 11.3, 11.0, 12.8, 5.3, 14.0, 9.9, 9.0];
+export const ajustados = [6.97, 6.97, 6.97, 7.24, 7.79, 8.07, 8.07, 8.62, 8.89, 8.89, 9.16, 9.16, 9.71, 9.71, 9.99, 10.26, 10.54, 10.54, 10.81, 11.64];
+export const escalaLoc = [0.825, 0.137, 0.5, 0.81, 0.639, 0.263, 0.995, 0.459, 0.383, 0.902, 0.8, 0.133, 1.055, 0.898, 0.72, 1.145, 1.656, 1.345, 0.697, 1.22];
+
+## Qué pregunta responde
+
+En una [regresión lineal](/tests/regresion-lineal/) con errores típicos clásicos se supone que la dispersión de los errores alrededor de la recta es la misma para todos los valores de los predictores (**homocedasticidad**). En muchos datos no es así: el gasto de los hogares varía más entre los de ingreso alto; el error de medida crece con el tamaño de lo medido; las empresas grandes tienen beneficios más dispersos. Esto se llama **heterocedasticidad**.
+
+Si la varianza no es constante, los coeficientes de MCO siguen siendo insesgados, pero sus errores típicos clásicos son incorrectos (pueden ser demasiado pequeños o demasiado grandes) y MCO deja de ser el estimador más eficiente. Los tests de esta página preguntan si la varianza de los errores depende de ciertas variables:
+
+- **Breusch-Pagan**: ¿depende linealmente la varianza de unas variables $\mathbf{z}$ (por defecto, los predictores)?
+- **White**: ¿depende de los predictores, sus cuadrados y sus productos? (una alternativa muy general)
+- **Goldfeld-Quandt**: ¿es distinta la varianza en las observaciones con valores bajos y altos de una variable?
+
+Son el equivalente en regresión de los tests de igualdad de varianzas entre grupos ([Levene](/tests/levene/), [Bartlett](/tests/bartlett/)). De hecho, con un único predictor categórico, la versión de Koenker es muy parecida a un Levene sobre residuos al cuadrado.
+
+## Gráficas habituales
+
+Las gráficas usan el caso del ejemplo resuelto (datos ilustrativos): 20 receptores de trasplante hepático en fase de mantenimiento, con su dosis diaria de tacrolimus (de 3 a 11.5 mg/día) y su nivel valle en sangre total (ng/mL). Se ajusta una recta del nivel sobre la dosis y se examina si la dispersión de los niveles alrededor de ella crece con la dosis.
+
+<Galeria>
+
+<Dispersion titulo="Nivel valle frente a dosis de tacrolimus" x={dosis} y={nivel} etiquetaX="Dosis de tacrolimus (mg/día)" etiquetaY="Nivel valle (ng/mL)" simulado={false} pie="Un embudo alrededor de la recta es la primera señal de heterocedasticidad. Aquí la dispersión crece con la dosis; el paciente 17 (9.5 mg/día, 5.3 ng/mL) queda muy por debajo de la recta." />
+
+<Dispersion titulo="Residuos frente a valores ajustados" x={dosis} y={nivel} modo="residuos" simulado={false} pie="El gráfico clave. Con varianza constante, la banda de residuos tendría la misma anchura en todo el eje; aquí se abre a la derecha: residuos pequeños con niveles predichos bajos y grandes, en ambos sentidos, con los altos. El punto más bajo es el paciente 17." />
+
+<Dispersion titulo="Escala-localización" x={ajustados} y={escalaLoc} etiquetaX="Nivel valle ajustado (ng/mL)" etiquetaY="√|residuo estandarizado|" simulado={false} pie="Raíz del valor absoluto del residuo estandarizado frente al valor ajustado. Una recta horizontal sería lo esperable con varianza constante; aquí sube: la dispersión de los residuos aumenta con el nivel predicho." />
+
+<DistribucionNula titulo="χ² con 1 gl y Breusch-Pagan studentizado" dist="chi2" gl={1} observado={4.89} pie="Distribución de referencia del test de Breusch-Pagan si la varianza fuera constante. El valor observado (4.89) supera el valor crítico al 5 % (3.84): p = 0.027." />
+
+<DistribucionNula titulo="F(6, 6) y Goldfeld-Quandt (unilateral)" dist="f" gl={6} gl2={6} observado={7.05} pie="Cociente entre la varianza residual de los 8 pacientes con más dosis y la de los 8 con menos. Si la varianza fuera constante rondaría 1; el observado (7.05) deja a su derecha un 1.6 % de la distribución." />
+
+<Forest titulo="Pendiente de la dosis con IC 95 % según el método" filas={[{ etiqueta: "MCO, ET clásico", est: 0.550, li: 0.167, ls: 0.933 }, { etiqueta: "MCO, ET HC3", est: 0.550, li: 0.068, ls: 1.032 }, { etiqueta: "MCP (1/dosis²)", est: 0.713, li: 0.423, ls: 1.003 }]} etiquetaX="ng/mL de nivel valle por cada mg/día" pie="La consecuencia práctica de la heterocedasticidad. Los errores típicos robustos (HC3) ensanchan el IC sin mover la estimación; los mínimos cuadrados ponderados (MCP) cambian la estimación y estrechan el IC si la forma supuesta de la varianza es correcta." />
+
+</Galeria>
+
+## Origen e historia
+
+Goldfeld y Quandt (1965) propusieron ordenar las observaciones según la variable sospechosa, omitir las centrales, ajustar regresiones separadas a los dos extremos y comparar sus varianzas residuales con una F. Era exacto bajo normalidad pero exigía conocer la variable responsable y la dirección del efecto.
+
+Breusch y Pagan (1979) derivaron un test de **multiplicadores de Lagrange** (score) para un modelo general $\sigma_i^2 = h(\mathbf{z}_i^\top\boldsymbol\alpha)$, válido para cualquier función $h$ suave; el estadístico solo requiere una regresión auxiliar. Poco después, desde la estadística, Cook y Weisberg (1983) llegaron a un test de score equivalente usando los valores ajustados como variable, que es el que implementa `car::ncvTest`. White (1980), en el artículo donde propuso los errores típicos robustos, incluyó un test directo de heterocedasticidad que compara la matriz de covarianzas clásica con la robusta, y que se reduce a una regresión de los residuos al cuadrado sobre los predictores, sus cuadrados y sus productos cruzados.
+
+Koenker (1981) mostró que el test original de Breusch-Pagan depende críticamente de la normalidad: con errores de colas pesadas rechaza demasiado. Su versión **studentizada**, $nR^2$ de la regresión auxiliar, es robusta a la forma de la distribución y es hoy la versión por defecto en R (`lmtest::bptest`) y Python (`statsmodels`).
+
+## Intuición
+
+Si la varianza es constante, los residuos al cuadrado $e_i^2$, que son estimaciones ruidosas de $\sigma_i^2$, no deberían tener relación con ninguna variable. Si la varianza crece con un predictor, los $e_i^2$ crecerán con él. El test de Breusch-Pagan es literalmente eso: **regresar los residuos al cuadrado sobre las variables sospechosas** y ver si explican algo.
+
+El test de White hace lo mismo con una regresión auxiliar mucho más flexible (cuadrados y productos), que puede captar formas curvas de heterocedasticidad a costa de gastar grados de libertad. Goldfeld-Quandt es más rudimentario: parte los datos en dos y compara varianzas.
+
+Gráficamente, todos formalizan lo que se ve en un diagrama de residuos frente a ajustados con forma de **embudo**.
+
+## Hipótesis
+
+Breusch y Pagan modelan $\sigma_i^2 = h(\alpha_0 + \alpha_1z_{i1} + \dots + \alpha_qz_{iq})$, con $h$ cualquier función positiva y diferenciable:
+
+$$
+H_0\colon \alpha_1 = \dots = \alpha_q = 0 \;\;(\sigma_i^2 = \sigma^2 \text{ para todo } i) \qquad\text{frente a}\qquad H_1\colon \text{algún } \alpha_j \neq 0 .
+$$
+
+White: $H_0$: la varianza no depende de los predictores, sus cuadrados ni sus productos; la alternativa no especifica forma.
+
+Goldfeld-Quandt, con las observaciones ordenadas según una variable $z$: $H_0\colon \sigma^2_{\text{bajo}} = \sigma^2_{\text{alto}}$ frente a $H_1\colon \sigma^2_{\text{alto}} > \sigma^2_{\text{bajo}}$ (unilateral, la habitual), o la bilateral.
+
+## Estadístico de contraste
+
+Sea $e_i$ el residuo de MCO y $\hat\sigma^2 = \frac1n\sum e_i^2$ (estimador de máxima verosimilitud, dividiendo por $n$).
+
+**Breusch-Pagan original.** Se regresa $g_i = e_i^2/\hat\sigma^2$ sobre $1, z_{i1}, \dots, z_{iq}$ por MCO y se toma la mitad de la suma de cuadrados explicada:
+
+$$
+BP = \tfrac12\,\mathrm{SCE}_{\text{aux}} \overset{H_0}{\approx} \chi^2_q .
+$$
+
+El factor $\tfrac12$ viene de que, con errores normales, $\mathrm{Var}(\varepsilon_i^2) = 2\sigma^4$.
+
+**Breusch-Pagan studentizado (Koenker, 1981).** Se regresa $e_i^2$ sobre las mismas variables y
+
+$$
+BP_K = n R^2_{\text{aux}} \overset{H_0}{\approx} \chi^2_q .
+$$
+
+La relación entre ambas versiones es $BP_K = BP \cdot 2\hat\sigma^4/\widehat{\mathrm{Var}}(e_i^2)$: Koenker sustituye la varianza normal de los residuos al cuadrado, $2\sigma^4$, por la observada. Si los residuos tienen colas más pesadas que la normal (curtosis mayor que 3), la versión original se infla y rechaza demasiado.
+
+**White.** $nR^2$ de la regresión de $e_i^2$ sobre los predictores, sus cuadrados y todos sus productos cruzados, con $\chi^2$ de tantos gl como regresores auxiliares (sin contar la constante). Con $k$ predictores son $k(k+3)/2$ gl, lo que crece deprisa; la versión "especial" de Wooldridge usa solo $\hat y$ y $\hat y^2$ (2 gl).
+
+**Goldfeld-Quandt.** Ordena por $z$, omite las $c$ observaciones centrales y ajusta la regresión por separado a las $n_1$ primeras y las $n_2$ últimas:
+
+$$
+GQ = \frac{\mathrm{SCR}_2/(n_2 - p)}{\mathrm{SCR}_1/(n_1 - p)} \overset{H_0}{\sim} F_{n_2-p,\;n_1-p},
+$$
+
+exacta bajo normalidad. Omitir las centrales aumenta la potencia al acentuar el contraste; se suele omitir entre un sexto y un tercio de la muestra.
+
+Los tres son tests de score (LM) o derivados de ellos, de ahí la forma $nR^2$ (véase [Wald, RV y score](/tests/wald-rv-score/)).
+
+## Requisitos y supuestos en detalle
+
+**Media bien especificada.** Es el requisito más traicionero. Si la relación real es curva y se ajusta una recta, los residuos serán grandes en los extremos y pequeños en el centro, y el test lo interpretará como heterocedasticidad. Un test significativo dice que **algo** depende de $\mathbf{z}$ en los residuos al cuadrado, no necesariamente la varianza.
+
+**Normalidad.** La versión original y Goldfeld-Quandt la necesitan; la de Koenker y la de White no (son válidas asintóticamente con cualquier distribución con cuarto momento finito).
+
+**Atípicos.** Un único residuo enorme puede dominar la regresión auxiliar, porque se eleva al cuadrado. En el ejemplo de abajo, un solo paciente aporta el 37 % de la suma de residuos al cuadrado.
+
+**Variables auxiliares.** El test solo detecta heterocedasticidad en la dirección de las $\mathbf{z}$ elegidas. Si la varianza depende de una variable no incluida (el tamaño de la empresa, el grupo de tratamiento), el test puede no verla.
+
+## Cómo comprobar los supuestos
+
+Antes del test, los gráficos:
+
+- **Residuos frente a ajustados**: buscar un embudo (abierto a la derecha o a la izquierda) y, a la vez, curvatura, que indicaría un problema de la media.
+- **Escala-localización**: $\sqrt{\lvert r_i\rvert}$ (residuos estandarizados) frente a ajustados, con una recta o un suavizado; una pendiente indica que la dispersión cambia con la media.
+- **Residuos frente a cada predictor y frente a variables no incluidas** que puedan afectar a la varianza.
+- **QQ de residuos** para valorar si conviene la versión original o la studentizada.
+
+<Nota tipo="cuidado">
+Usar el Breusch-Pagan como filtro ("si $p > 0.05$, ET clásicos; si no, robustos") es una mala estrategia: con n pequeño no detecta heterocedasticidad que sí distorsiona los ET, y la inferencia posterior condicionada al resultado de un pretest no tiene el nivel nominal. Long y Ervin (2000) recomiendan usar HC3 directamente cuando haya motivo para sospechar heterocedasticidad, y en muestras pequeñas casi siempre.
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+**Robustez de los propios tests.** El BP original es muy sensible a la no normalidad: con errores de colas pesadas su tasa de error tipo I puede superar con mucho el nominal (Koenker, 1981). El de Koenker y el de White mantienen el nivel con distribuciones no normales y n moderado. White tiene poca potencia cuando hay muchos predictores, porque gasta muchos grados de libertad.
+
+**Qué hacer si hay heterocedasticidad.**
+
+1. **Errores típicos robustos** (HC3 por defecto; HC4 con puntos de apalancamiento extremo). Dejan los coeficientes intactos y corrigen la inferencia; es la respuesta estándar en economía y la más segura cuando no se conoce la forma de la varianza (Long y Ervin, 2000; Hayes y Cai, 2007).
+2. **Mínimos cuadrados ponderados (MCP)**: si la varianza es proporcional a una función conocida, $\sigma_i^2 \propto v_i$, pondera cada observación por $1/v_i$. Recupera la eficiencia y da ET correctos si la forma es la correcta. Con la forma estimada se llama MCG factibles; conviene combinarlo con ET robustos por si la forma no es exacta.
+3. **Transformar la respuesta**: si la DE es proporcional a la media, el logaritmo estabiliza la varianza; Box-Cox (1964) elige la potencia. Cambia la escala de interpretación (efectos multiplicativos).
+4. **Modelar la varianza**: GLM con la familia adecuada (gamma para varianza proporcional a la media al cuadrado), modelos de localización-escala (`gamlss`, `nlme::gls` con `varPower`), o [regresión cuantílica](/tests/regresion-cuantilica/), que además describe cómo cambia la dispersión.
+5. **Wild bootstrap** (Wu, 1986; Mammen, 1993) para IC y contrastes que respetan la heterocedasticidad, con buen comportamiento en muestras pequeñas.
+
+## Tamaño del efecto e intervalos
+
+No hay un tamaño del efecto estándar. Lo útil es:
+
+- el $R^2$ de la regresión auxiliar (qué parte de la variación de los $e_i^2$ explican las $\mathbf{z}$);
+- la **razón entre ET robustos y clásicos** para los coeficientes de interés, que mide la consecuencia práctica;
+- en Goldfeld-Quandt, la razón de varianzas residuales, que sí es una medida de magnitud.
+
+## Potencia y tamaño muestral
+
+No hay fórmula cerrada de uso práctico: la potencia depende de la forma y la intensidad de la heterocedasticidad. Una simulación con un mecanismo como el del ejemplo (DE del error proporcional a la dosis, $\sigma_i = 0.25x_i$, con la dosis $x$ uniforme entre 2 y 12 mg/día y pendiente 0.55 ng/mL por mg/día) da una potencia del BP studentizado al 5 % de 0.40 con $n = 20$, 0.88 con $n = 50$ y prácticamente 1 con $n = 100$. Es decir, con muestras pequeñas el test pasa por alto una heterocedasticidad que multiplica por seis la DE de un extremo al otro, y con muestras grandes detectará cualquier desviación, por pequeña que sea. Las dos cosas refuerzan la recomendación de decidir los ET por el diseño y los gráficos, no por el valor p.
+
+## Ejemplo resuelto
+
+Veinte receptores de trasplante hepático en fase de mantenimiento (datos ilustrativos): dosis diaria de tacrolimus (mg/día) y nivel valle en sangre total (ng/mL). Entre quienes reciben dosis altas conviven metabolizadores rápidos, que necesitan esas dosis para alcanzar niveles habituales, con pacientes en los que la misma dosis produce niveles altos; por eso es plausible que la dispersión del nivel crezca con la dosis.
+
+<div className="tabla-desplazable">
+
+| Paciente | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Dosis (mg/día) | 3.0 | 3.0 | 3.0 | 3.5 | 4.5 | 5.0 | 5.0 | 6.0 | 6.5 | 6.5 |
+| Nivel (ng/mL) | 5.7 | 7.0 | 6.5 | 6.0 | 7.0 | 8.2 | 10.0 | 8.2 | 8.6 | 10.5 |
+| **Paciente** | **11** | **12** | **13** | **14** | **15** | **16** | **17** | **18** | **19** | **20** |
+| Dosis (mg/día) | 7.0 | 7.0 | 8.0 | 8.0 | 8.5 | 9.0 | 9.5 | 9.5 | 10.0 | 11.5 |
+| Nivel (ng/mL) | 7.9 | 9.2 | 11.9 | 11.3 | 11.0 | 12.8 | 5.3 | 14.0 | 9.9 | 9.0 |
+
+</div>
+
+**Paso 1. Regresión por MCO.** $\widehat{\text{nivel}} = 5.32 + 0.550\cdot\text{dosis}$; ET clásico de la pendiente 0.182, $t(18) = 3.02$, $p = 0.0074$; $R^2 = 0.34$. Suma de residuos al cuadrado $= 74.16$, de modo que $\hat\sigma^2 = 74.16/20 = 3.708$.
+
+**Paso 2. Residuos al cuadrado.** Van de 0.001 (paciente 2) a 27.46 (paciente 17, que con 9.5 mg/día tiene un nivel de solo 5.3 ng/mL: residuo de −5.24). Los diez pacientes con menos dosis suman 10.59; los diez con más dosis, 63.57.
+
+**Paso 3. Breusch-Pagan original.** Regresión de $g_i = e_i^2/3.708$ sobre la dosis: $\hat g = -1.227 + 0.332\cdot\text{dosis}$, con suma de cuadrados explicada $13.73$. $BP = 13.73/2 = 6.86$, gl = 1, $p = 0.009$.
+
+**Paso 4. Breusch-Pagan studentizado.** La misma regresión auxiliar (sobre $e_i^2$) tiene $R^2 = 0.2446$. $BP_K = 20 \times 0.2446 = 4.89$, $p = 0.027$. La razón entre ambas versiones, $6.86/4.89 = 1.40$, es la razón entre la varianza observada de los $e_i^2$ y la que tendrían con errores normales: la curtosis de los residuos es 3.81, colas algo pesadas, y la versión original exagera.
+
+**Paso 5. White.** Regresión de $e_i^2$ sobre dosis y dosis²: $nR^2 = 5.34$, gl = 2, $p = 0.069$. Con un solo predictor, el término cuadrático gasta un grado de libertad sin aportar casi nada y el test pierde potencia.
+
+**Paso 6. Goldfeld-Quandt.** Omitiendo los 4 pacientes centrales (9 a 12): primeros 8, $\mathrm{SCR}_1 = 6.13$; últimos 8, $\mathrm{SCR}_2 = 43.21$. Cada regresión tiene $8 - 2 = 6$ gl: $GQ = (43.21/6)/(6.13/6) = 7.05$, $F(6, 6)$, $p = 0.016$ unilateral.
+
+**Paso 7. Consecuencias para la pendiente.**
+
+<div className="tabla-desplazable">
+
+| Método | ET de la pendiente | $t$ (18 gl) | $p$ | IC 95 % |
+|---|---|---|---|---|
+| Clásico | 0.182 | 3.02 | 0.0074 | 0.17 a 0.93 |
+| HC0 | 0.194 | 2.83 | 0.011 | 0.14 a 0.96 |
+| HC1 | 0.205 | 2.68 | 0.015 | 0.12 a 0.98 |
+| HC3 | 0.229 | 2.40 | 0.028 | 0.07 a 1.03 |
+| MCP (pesos $1/\text{dosis}^2$) | 0.138 | 5.16 | 0.00007 | 0.42 a 1.00 |
+
+</div>
+
+Con HC3 el ET crece un 26 %. Los MCP, que suponen DE proporcional a la dosis, cambian también la estimación (0.713 en lugar de 0.550) porque dan menos peso a los pacientes con dosis altas, donde está el paciente 17. Tras ponderar, el Breusch-Pagan studentizado sobre los residuos ponderados es 1.66 ($p = 0.20$). Con el logaritmo del nivel como respuesta, 2.74 ($p = 0.098$).
+
+**Interpretación.** Hay indicios de que la varianza del nivel valle crece con la dosis (BP studentizado $p = 0.027$; Goldfeld-Quandt $p = 0.016$), coherentes con el gráfico. La asociación positiva entre dosis y nivel se mantiene con ET robustos (HC3, $p = 0.028$), pero el IC es amplio. El paciente 17 merece revisión (un error de registro o una extracción fuera de hora son tan posibles como una causa clínica): es un atípico que influye tanto en la pendiente como en los tests.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: BP original y studentizado, White, Goldfeld-Quandt, HC y MCP">
+<Fragment slot="python">
+
+```python
+# pip install numpy pandas statsmodels scipy
+import numpy as np
+import pandas as pd
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+from statsmodels.stats.diagnostic import het_breuschpagan, het_white, het_goldfeldquandt
+
+d = pd.DataFrame({
+    "dosis": [3.0, 3.0, 3.0, 3.5, 4.5, 5.0, 5.0, 6.0, 6.5, 6.5,
+              7.0, 7.0, 8.0, 8.0, 8.5, 9.0, 9.5, 9.5, 10.0, 11.5],   # mg/día
+    "nivel": [5.7, 7.0, 6.5, 6.0, 7.0, 8.2, 10.0, 8.2, 8.6, 10.5,
+              7.9, 9.2, 11.9, 11.3, 11.0, 12.8, 5.3, 14.0, 9.9, 9.0],  # ng/mL
+})
+m = smf.ols("nivel ~ dosis", data=d).fit()
+print(m.params, m.bse)                         # 5.316 0.550; ET 1.302 0.182
+
+# Breusch-Pagan: studentizado (Koenker, por defecto) y original
+lm, p_lm, f, p_f = het_breuschpagan(m.resid, m.model.exog)
+print(lm, p_lm)                                # 4.892 0.0270
+print(het_breuschpagan(m.resid, m.model.exog, robust=False)[:2])   # 6.863 0.0088
+
+# El mismo cálculo a mano
+e2 = m.resid ** 2
+aux = sm.OLS(e2, m.model.exog).fit()
+print(len(d) * aux.rsquared)                   # 4.892
+
+# White (dosis y dosis^2)
+print(het_white(m.resid, m.model.exog)[:2])    # 5.338 0.0693
+
+# Goldfeld-Quandt: 8 primeros y 8 últimos, omitiendo 4 centrales (como lmtest::gqtest)
+print(het_goldfeldquandt(d.nivel, m.model.exog, idx=1, split=8, drop=4,
+                         alternative="increasing", result_object=False))   # F = 7.046, p = 0.0158
+
+# Errores típicos robustos (t con 18 gl, como coeftest en R)
+for tipo in ["HC0", "HC1", "HC3"]:
+    r = smf.ols("nivel ~ dosis", data=d).fit(cov_type=tipo, use_t=True)
+    print(tipo, r.bse["dosis"].round(3), r.pvalues["dosis"].round(4))
+# HC0 0.194 0.0111 | HC1 0.205 0.0152 | HC3 0.229 0.0276
+
+# Mínimos cuadrados ponderados con varianza proporcional a dosis^2
+w = smf.wls("nivel ~ dosis", data=d, weights=1 / d.dosis ** 2).fit()
+print(w.params, w.bse)                         # 4.294 0.713; ET 0.710 0.138
+ew = w.resid / d.dosis                         # residuos ponderados
+print(het_breuschpagan(ew, m.model.exog)[:2])  # 1.658 0.198
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("lmtest", "sandwich", "car"))
+d <- data.frame(
+  dosis = c(3.0, 3.0, 3.0, 3.5, 4.5, 5.0, 5.0, 6.0, 6.5, 6.5,
+            7.0, 7.0, 8.0, 8.0, 8.5, 9.0, 9.5, 9.5, 10.0, 11.5),   # mg/día
+  nivel = c(5.7, 7.0, 6.5, 6.0, 7.0, 8.2, 10.0, 8.2, 8.6, 10.5,
+            7.9, 9.2, 11.9, 11.3, 11.0, 12.8, 5.3, 14.0, 9.9, 9.0)  # ng/mL
+)
+m <- lm(nivel ~ dosis, data = d)
+summary(m)
+
+library(lmtest)
+bptest(m)                                  # BP studentizado = 4.892, df = 1, p = 0.02698
+bptest(m, studentize = FALSE)              # BP original = 6.863, p = 0.0088
+bptest(m, ~ dosis + I(dosis^2), data = d)  # White = 5.338, df = 2, p = 0.06934
+gqtest(m, fraction = 4, order.by = ~ dosis, data = d)   # GQ = 7.046, df = (6, 6), p = 0.01579
+car::ncvTest(m)                            # Cook-Weisberg (score, sin studentizar): 6.863
+
+# Gráficos
+plot(m, which = c(1, 3))                   # residuos frente a ajustados; escala-localización
+
+# Errores típicos robustos
+library(sandwich)
+coeftest(m, vcov = vcovHC(m, type = "HC3"))      # ET 0.229, p = 0.0276
+coefci(m, vcov. = vcovHC(m, type = "HC3"))
+
+# MCP
+mw <- lm(nivel ~ dosis, data = d, weights = 1 / dosis^2)
+summary(mw)                                # pendiente 0.713 (ET 0.138)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> El gráfico de residuos frente a valores ajustados mostró una dispersión del nivel valle de tacrolimus creciente con la dosis, y el test de Breusch-Pagan studentizado lo confirmó, $\chi^2(1) = 4.89$, $p = .027$ (Goldfeld-Quandt: $F(6, 6) = 7.05$, $p = .016$). Por ello, los contrastes de los coeficientes se basan en errores típicos robustos HC3: la pendiente de la dosis fue de 0.55 ng/mL por cada mg/día (ET = 0.23, IC 95 % [0.07, 1.03], $t(18) = 2.40$, $p = .028$).
+
+No omitas: qué versión del test (original o studentizada) y con qué variables auxiliares; el gráfico de residuos; el tipo de ET finalmente usado. Si los ET robustos se eligieron de antemano, basta con decirlo: no hace falta el test.
+
+## Errores frecuentes
+
+1. **Usar el test como filtro** para decidir entre ET clásicos y robustos (pretest).
+2. **Usar la versión original (no studentizada) con residuos no normales**: rechaza de más. En R, `car::ncvTest` es esa versión.
+3. **Interpretar un test significativo como heterocedasticidad cuando la media está mal especificada** (falta de un término cuadrático o de una interacción).
+4. **Interpretar un test no significativo con n pequeño como prueba de homocedasticidad.**
+5. **Aplicar Goldfeld-Quandt sin ordenar por la variable adecuada**, o en la dirección equivocada.
+6. **Transformar la respuesta para "arreglar" la heterocedasticidad** sin tener en cuenta que cambia la pregunta (medias geométricas, efectos multiplicativos).
+7. **Usar MCP con pesos mal especificados sin ET robustos**.
+8. **Aplicar estos tests a modelos que no son lineales normales** (logística, Poisson), donde la varianza depende de la media por construcción; ahí se evalúa la dispersión o se usan residuos simulados.
+
+## Variantes, extensiones y estado del arte
+
+- **Glejser (1969)**: regresa $\lvert e_i\rvert$ en lugar de $e_i^2$; menos sensible a atípicos.
+- **Harvey (1976)**: heterocedasticidad multiplicativa, regresa $\ln e_i^2$.
+- **Cook-Weisberg (1983)**: score con los valores ajustados como variable; útil cuando la varianza depende de la media.
+- **Koenker y Bassett (1982)**: test de heterocedasticidad basado en la diferencia de pendientes entre cuantiles de la [regresión cuantílica](/tests/regresion-cuantilica/).
+- **ARCH de Engle (1982)**: heterocedasticidad condicional en series temporales (la varianza depende de errores pasados).
+- **Tests con bootstrap** o con varianza robusta para muestras pequeñas.
+- **Estimadores robustos de la covarianza**: HC4 y HC5 (Cribari-Neto), wild bootstrap, y para datos agrupados CR2 con corrección de gl de Satterthwaite (Bell y McCaffrey, 2002; Pustejovsky y Tipton, 2018).
+
+## Uso en la literatura
+
+En econometría la heterocedasticidad se asume por defecto y los ET robustos son la norma, por lo que los tests se usan sobre todo como diagnóstico descriptivo. En psicología y ciencias de la salud, Hayes y Cai (2007) documentaron que los ET robustos eran poco usados y ofrecieron macros para SPSS y SAS. Las recomendaciones metodológicas actuales coinciden en usar HC3 (o HC4) de forma preferente en muestras pequeñas y en no condicionar la elección al resultado de un test de heterocedasticidad.
+
+## Referencias
+
+- Bell, R. M., & McCaffrey, D. F. (2002). Bias reduction in standard errors for linear regression with multi-stage samples. *Survey Methodology, 28*(2), 169–181.
+- Box, G. E. P., & Cox, D. R. (1964). An analysis of transformations. *Journal of the Royal Statistical Society: Series B, 26*(2), 211–252.
+- Breusch, T. S., & Pagan, A. R. (1979). A simple test for heteroscedasticity and random coefficient variation. *Econometrica, 47*(5), 1287–1294.
+- Cook, R. D., & Weisberg, S. (1983). Diagnostics for heteroscedasticity in regression. *Biometrika, 70*(1), 1–10.
+- Engle, R. F. (1982). Autoregressive conditional heteroscedasticity with estimates of the variance of United Kingdom inflation. *Econometrica, 50*(4), 987–1007.
+- Glejser, H. (1969). A new test for heteroskedasticity. *Journal of the American Statistical Association, 64*(325), 316–323.
+- Goldfeld, S. M., & Quandt, R. E. (1965). Some tests for homoscedasticity. *Journal of the American Statistical Association, 60*(310), 539–547.
+- Harvey, A. C. (1976). Estimating regression models with multiplicative heteroscedasticity. *Econometrica, 44*(3), 461–465.
+- Hayes, A. F., & Cai, L. (2007). Using heteroskedasticity-consistent standard error estimators in OLS regression: An introduction and software implementation. *Behavior Research Methods, 39*(4), 709–722.
+- Koenker, R. (1981). A note on studentizing a test for heteroscedasticity. *Journal of Econometrics, 17*(1), 107–112.
+- Koenker, R., & Bassett, G. (1982). Robust tests for heteroscedasticity based on regression quantiles. *Econometrica, 50*(1), 43–61.
+- Long, J. S., & Ervin, L. H. (2000). Using heteroscedasticity consistent standard errors in the linear regression model. *The American Statistician, 54*(3), 217–224.
+- Mammen, E. (1993). Bootstrap and wild bootstrap for high dimensional linear models. *Annals of Statistics, 21*(1), 255–285.
+- Pustejovsky, J. E., & Tipton, E. (2018). Small-sample methods for cluster-robust variance estimation and hypothesis testing in fixed effects models. *Journal of Business & Economic Statistics, 36*(4), 672–683.
+- White, H. (1980). A heteroskedasticity-consistent covariance matrix estimator and a direct test for heteroskedasticity. *Econometrica, 48*(4), 817–838.
+- Wooldridge, J. M. (2016). *Introductory econometrics: A modern approach* (6.ª ed.). Cengage Learning.
+- Wu, C. F. J. (1986). Jackknife, bootstrap and other resampling methods in regression analysis. *Annals of Statistics, 14*(4), 1261–1295.

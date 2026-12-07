@@ -1,0 +1,479 @@
+---
+titulo: "Test de Shapiro-Wilk (normalidad)"
+corto: "Shapiro-Wilk"
+alias: ["Shapiro-Wilk test", "prueba W de Shapiro-Wilk", "Shapiro-Francia", "W de Royston"]
+familia: supuestos
+orden: 10
+tipo: diagnóstico
+anio: 1965
+autores: "Samuel S. Shapiro y Martin B. Wilk; variante de Shapiro y Francia (1972); extensión a muestras grandes de Patrick Royston (1982, 1992, 1995)"
+pregunta: "¿Es compatible la muestra con haber salido de una distribución normal, con media y varianza desconocidas?"
+resumen: "Contrasta la normalidad comparando la muestra ordenada con los cuantiles esperados de una normal. Es el test de normalidad con mejor potencia global para muestras pequeñas y medianas, pero su resultado no debe decidir por sí solo qué análisis hacer."
+respuesta: "Cuantitativa continua (datos brutos o residuos de un modelo)"
+escala: [continua]
+predictor: "Ninguno: se aplica a una sola muestra o a cada grupo por separado"
+diseno: "Una muestra de observaciones independientes"
+uso: 5
+usoNota: "Es el test de normalidad más reportado en biomedicina y psicología: R lo incluye en el paquete base (shapiro.test) y SPSS lo muestra junto a Kolmogorov-Smirnov con corrección de Lilliefors."
+requisitos:
+  - texto: "Observaciones independientes e idénticamente distribuidas"
+    critico: true
+    comprobar: "Por diseño: sin medidas repetidas ni agrupamiento; en series temporales, autocorrelación de los residuos."
+    siFalla: "El valor p deja de ser válido. Modela la dependencia (modelo mixto, serie temporal) y evalúa la normalidad de los residuos de ese modelo."
+  - texto: "Variable continua, sin redondeo grueso ni muchos empates"
+    critico: true
+    comprobar: "Cuenta los valores distintos; si hay pocos (escalas Likert, datos redondeados a enteros), el test rechaza por la discretización."
+    siFalla: "No uses el test; juzga la forma con un gráfico QQ o usa métodos para datos ordinales."
+  - texto: "Se evalúa la muestra correcta: los residuos del modelo o cada grupo por separado, no los datos agrupados"
+    critico: true
+    comprobar: "En ANOVA o regresión, calcula los residuos; en dos grupos, aplica el test dentro de cada grupo."
+    siFalla: "Una mezcla de grupos con medias distintas parece no normal aunque cada grupo sea normal."
+  - texto: "Tamaño muestral entre 3 y 5000"
+    critico: false
+    comprobar: "R rechaza n mayor que 5000; SciPy avisa de que el valor p puede ser inexacto por encima de ese tamaño."
+    siFalla: "Con n tan grande, el test detecta desviaciones irrelevantes: valora la forma con gráficos y medidas de asimetría y curtosis."
+  - texto: "Sin parámetros que fijar: media y varianza se estiman de la muestra"
+    critico: false
+    comprobar: "W es invariante a cambios de posición y escala; no hace falta especificar μ ni σ."
+    siFalla: "Si quieres contrastar una normal con parámetros concretos, usa Kolmogorov-Smirnov o Anderson-Darling con la distribución totalmente especificada."
+efecto: "No hay un tamaño del efecto estándar; W es descriptivo (1 = ajuste perfecto). Informa la asimetría y la curtosis con su error típico y muestra el gráfico QQ."
+alternativas: ["anderson-darling", "dagostino-pearson", "lilliefors", "jarque-bera"]
+graficas: ["QQ", "Histograma", "ECDF"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import QQ from "../../components/graficas/QQ.astro";
+import Histograma from "../../components/graficas/Histograma.astro";
+import ECDF from "../../components/graficas/ECDF.astro";
+import Galeria from "../../components/Galeria.astro";
+import { normal } from "../../lib/estadistica";
+
+export const estancias = [9, 10, 11, 12, 13, 15, 15, 17, 19, 23, 27, 41];
+export const logEstancias = estancias.map((v) => Math.log(v));
+export const grande = normal(2000, 0, 1, 31).map((v) => 70 + 15 * (v + 0.05 * v * v));
+
+## Qué pregunta responde
+
+El test de Shapiro-Wilk pregunta si una muestra es compatible con una población normal de media y varianza desconocidas. Se usa casi siempre como diagnóstico: antes o después de ajustar un modelo que asume normalidad (t de Student, ANOVA, regresión lineal, intervalos de predicción) para saber si ese supuesto es razonable.
+
+Algunos usos típicos:
+
+- **Ensayos clínicos y epidemiología**: decidir si una variable basal (colesterol, días de ingreso, tiempo hasta un evento) se resume con media y DE o con mediana y rango intercuartílico.
+- **Psicología y educación**: comprobar la normalidad de puntuaciones o de residuos antes de un ANOVA; es el uso más frecuente y también el más discutido (ver más abajo).
+- **Química analítica y control de calidad**: validar que los errores de medida de un método son normales antes de calcular límites de control o de detectar atípicos con [Grubbs](/tests/grubbs/), que asume normalidad.
+- **Econometría y ciencias ambientales**: diagnosticar residuos de regresión, donde también son comunes [Jarque-Bera](/tests/jarque-bera/) y [Anderson-Darling](/tests/anderson-darling/).
+
+En casi todos estos usos, la pregunta de fondo no es "¿es normal la población?" (casi nunca lo es exactamente) sino "¿se aparta tanto de la normal como para invalidar el análisis que pienso hacer?". El test responde a la primera; la segunda depende del tamaño muestral y del análisis, y se responde mejor con gráficos y con conocimiento de la robustez del método.
+
+## Gráficas habituales
+
+Las cuatro primeras gráficas usan el caso del ejemplo resuelto: los días de estancia hospitalaria, desde la intervención hasta el alta, de 12 receptores de un trasplante hepático (datos ilustrativos). La estancia tiene un mínimo práctico de alrededor de una semana, pero una complicación puede alargarla varias más, así que cabe esperar una cola derecha larga. La última gráfica usa otra variable, simulada, para mostrar qué ocurre con muestras grandes.
+
+<Galeria>
+
+<QQ titulo="Gráfico QQ: días de estancia tras el trasplante" valores={estancias} banda etiquetaY="Días de estancia" simulado={false} pie="Cada punto es un receptor: su estancia frente al cuantil que le correspondería en una normal. Con datos normales, los puntos seguirían la recta dentro de la banda sombreada. Aquí los valores altos se curvan hacia arriba y el de 41 días sale de la banda: es la forma en J de la asimetría positiva, una cola derecha más larga de lo que predice la normal." />
+
+<QQ titulo="Gráfico QQ: logaritmo de los días de estancia" valores={logEstancias} banda etiquetaY="ln(días)" simulado={false} pie="Los mismos 12 receptores en escala logarítmica: todos los puntos quedan dentro de la banda. El logaritmo es la escala natural de las variables que crecen de forma multiplicativa, como muchas duraciones." />
+
+<Histograma titulo="Estancia tras el trasplante con la normal ajustada" grupos={[{ nombre: "Estancia", valores: estancias }]} clases={6} normal etiquetaX="Días" simulado={false} pie="Con 12 receptores, el histograma depende mucho del número de clases. Sirve para ver la asimetría gruesa (casi todos entre 9 y 19 días, uno con 41), no para juzgar la normalidad fina." />
+
+<ECDF titulo="Distribución empírica de la estancia frente a la normal ajustada" grupos={[{ nombre: "Estancia", valores: estancias }]} normal etiquetaX="Días" simulado={false} pie="La escalera es la proporción acumulada de receptores dados de alta hasta cada día; la curva, la normal con la media y la DE de la muestra. La mayor distancia vertical, 0.20 a los 15 días, es el estadístico de Lilliefors." />
+
+<QQ titulo="Gráfico QQ del FGe al año con n = 2000 y una asimetría leve" valores={grande} banda etiquetaY="FGe (mL/min/1.73 m²)" pie="Filtrado glomerular estimado al año del trasplante en 2000 receptores simulados, con una asimetría de alrededor de 0.3, apenas visible en el extremo derecho. Basta para que Shapiro-Wilk dé un valor p menor que 0.0001. Para una t o un ANOVA con estos tamaños, la desviación es irrelevante." />
+
+</Galeria>
+
+Patrones que conviene reconocer en un gráfico QQ: **forma de J o de arco** (asimetría; hacia arriba en la derecha, positiva), **forma de S** (colas ligeras si los extremos se aplanan hacia la recta, colas pesadas si se alejan en ambos extremos), **escalones** (datos discretos o redondeados), **un punto aislado** (posible atípico).
+
+## Origen e historia
+
+Samuel S. Shapiro y Martin B. Wilk publicaron el test en *Biometrika* en 1965. Su idea venía de los gráficos de probabilidad normal, que entonces se usaban de forma informal: si los datos son normales, los valores ordenados se alinean con los cuantiles esperados de la normal. Shapiro y Wilk convirtieron esa recta en un estadístico, basado en la estimación por mínimos cuadrados generalizados de la pendiente de la recta (que estima σ), y lo compararon con la varianza muestral habitual.
+
+Tabularon los coeficientes y los puntos críticos para $3 \le n \le 50$. En 1968, Shapiro, Wilk y Chen publicaron un estudio de simulación con muchas alternativas en el que W superaba en potencia a los tests de distancia entre distribuciones de la época (Kolmogorov-Smirnov, Cramér-von Mises) y a los basados solo en asimetría o curtosis. Ese resultado, repetido después en muchos estudios, explica su popularidad.
+
+Dos limitaciones prácticas motivaron las variantes que hoy se usan:
+
+- **Shapiro y Francia (1972)** sustituyeron los coeficientes exactos, que requieren la matriz de covarianzas de los estadísticos de orden normales, por los cuantiles esperados; así el test se podía calcular para muestras mayores.
+- **Patrick Royston (1982, 1992, 1995)** aproximó los coeficientes con fórmulas polinómicas y encontró una transformación que lleva W a una normal estándar. Su algoritmo (AS R94) amplió el rango hasta $n = 5000$ y es el que usan hoy R (`shapiro.test`), SciPy (`scipy.stats.shapiro`), Stata (`swilk`) y la mayoría del software.
+
+## Intuición
+
+Ordena la muestra de menor a mayor, $x_{(1)} \le \dots \le x_{(n)}$. Si viene de una normal, cada $x_{(i)}$ debería estar cerca de $\mu + \sigma m_i$, donde $m_i$ es el valor esperado del $i$-ésimo menor de $n$ valores de una normal estándar. Al representar $x_{(i)}$ frente a $m_i$ (el [gráfico QQ](#gráficas-habituales)), los puntos caen sobre una recta de pendiente σ.
+
+W compara dos estimaciones de la varianza:
+
+- la pendiente de esa recta al cuadrado, que solo estima bien $\sigma^2$ si los datos son normales;
+- la varianza muestral habitual, que estima $\sigma^2$ sea cual sea la distribución.
+
+Con datos normales, ambas coinciden y W se acerca a 1. Si la muestra tiene una cola larga, los valores extremos se alejan de la recta y la pendiente explica menos variación: W baja. En la práctica, W es el cuadrado de la correlación entre la muestra ordenada y unos coeficientes que representan la forma normal.
+
+<Nota tipo="idea">
+W mide **cómo de recto es el gráfico QQ**. Por eso el gráfico y el test se complementan: el gráfico muestra **dónde** está la desviación (una cola, las dos, un salto) y el test resume su compatibilidad con el azar.
+</Nota>
+
+## Hipótesis
+
+El test contrasta una hipótesis **compuesta**: la normalidad con parámetros cualesquiera.
+
+$$
+H_0:\ X \sim \mathcal{N}(\mu, \sigma^2) \text{ para algún } \mu \in \mathbb{R},\ \sigma^2 > 0
+\qquad
+H_1:\ X \text{ no sigue ninguna distribución normal}
+$$
+
+No hay versiones unilaterales en el sentido habitual: el rechazo se produce siempre en la cola inferior de W (valores pequeños), pero esa cola recoge cualquier tipo de desviación (asimetría, colas pesadas, colas ligeras, multimodalidad).
+
+<Nota tipo="cuidado">
+No rechazar $H_0$ **no demuestra** que los datos sean normales: con $n = 12$ el test apenas detecta desviaciones moderadas. Y rechazarla con $n = 5000$ no implica que la desviación importe. Ver el [valor p](/conceptos/valor-p/) y los [errores tipo I y II](/conceptos/errores/).
+</Nota>
+
+## Estadístico de contraste
+
+$$
+W = \frac{\left(\sum_{i=1}^{n} a_i\, x_{(i)}\right)^2}{\sum_{i=1}^{n} \left(x_i - \bar{x}\right)^2}
+$$
+
+- $x_{(i)}$: el $i$-ésimo valor de la muestra ordenada.
+- $\bar{x}$: media muestral. El denominador es la suma de cuadrados, $(n-1)s^2$.
+- $a_i$: coeficientes que dependen solo de $n$. Son antisimétricos ($a_i = -a_{n+1-i}$), suman 0 y sus cuadrados suman 1.
+
+Los coeficientes son
+
+$$
+\mathbf{a}^\top = \frac{\mathbf{m}^\top V^{-1}}{\left(\mathbf{m}^\top V^{-1} V^{-1} \mathbf{m}\right)^{1/2}}
+$$
+
+donde $\mathbf{m} = (m_1, \dots, m_n)^\top$ son los valores esperados de los estadísticos de orden de una normal estándar y $V$ su matriz de covarianzas. El numerador $\mathbf{m}^\top V^{-1}\mathbf{x}$ es, salvo una constante, el estimador lineal insesgado de varianza mínima de σ (estimador de Aitken o de mínimos cuadrados generalizados en la regresión de $x_{(i)}$ sobre $m_i$).
+
+Como $\sum a_i = 0$ y $\sum a_i^2 = 1$, W es el cuadrado del coeficiente de correlación de Pearson entre $a_i$ y $x_{(i)}$:
+
+$$
+W = \operatorname{corr}^2\!\left(a_i,\, x_{(i)}\right), \qquad 0 < W \le 1 .
+$$
+
+### Cálculo práctico: la suma de pares
+
+Por la antisimetría de los coeficientes, basta con la mitad de ellos:
+
+$$
+b = \sum_{i=1}^{\lfloor n/2 \rfloor} a_{n+1-i}\left(x_{(n+1-i)} - x_{(i)}\right), \qquad W = \frac{b^2}{\sum (x_i - \bar x)^2}.
+$$
+
+Cada término multiplica la distancia entre un valor alto y su simétrico bajo por un peso que es mayor en los extremos. Si $n$ es impar, la mediana no interviene.
+
+### Coeficientes aproximados de Royston
+
+Royston (1992) aproxima los coeficientes sin invertir $V$. Con $m_i = \Phi^{-1}\!\left(\frac{i - 3/8}{n + 1/4}\right)$ (cuantiles de Blom), $c_i = m_i / \sqrt{\mathbf{m}^\top \mathbf{m}}$ y $u = 1/\sqrt{n}$:
+
+$$
+a_n = c_n + 0.221157u - 0.147981u^2 - 2.071190u^3 + 4.434685u^4 - 2.706056u^5
+$$
+
+$$
+a_{n-1} = c_{n-1} + 0.042981u - 0.293762u^2 - 1.752461u^3 + 5.682633u^4 - 3.582633u^5
+$$
+
+y los coeficientes centrales son $a_i = m_i/\sqrt{\phi}$, con $\phi$ elegido para que $\sum a_i^2 = 1$:
+
+$$
+\phi = \frac{\mathbf{m}^\top\mathbf{m} - 2m_n^2 - 2m_{n-1}^2}{1 - 2a_n^2 - 2a_{n-1}^2}.
+$$
+
+### Distribución bajo H₀
+
+W no depende de μ ni de σ (es invariante a cambios de posición y escala), así que su distribución bajo $H_0$ depende solo de $n$. Esa invariancia es la que permite estimar los parámetros sin corregir nada, a diferencia de lo que ocurre con [Kolmogorov-Smirnov](/tests/kolmogorov-smirnov/).
+
+No tiene forma cerrada salvo para $n = 3$, donde
+
+$$
+p = \frac{6}{\pi}\left(\arcsin\sqrt{W} - \arcsin\sqrt{3/4}\right).
+$$
+
+Para $n \ge 4$, Royston normaliza $\ln(1 - W)$:
+
+- Para $4 \le n \le 11$: con $\gamma = 0.459n - 2.273$, se usa $w' = -\ln\left[\gamma - \ln(1 - W)\right]$, con $\mu = 0.5440 - 0.39978n + 0.025054n^2 - 0.0006714n^3$ y $\sigma = \exp(1.3822 - 0.77857n + 0.062767n^2 - 0.0020322n^3)$.
+- Para $12 \le n \le 5000$: $\ln(1 - W)$ es aproximadamente normal con
+
+$$
+\mu = 0.0038915\,(\ln n)^3 - 0.083751\,(\ln n)^2 - 0.31082\ln n - 1.5861
+$$
+
+$$
+\sigma = \exp\!\left[0.0030302\,(\ln n)^2 - 0.082676\ln n - 0.4803\right]
+$$
+
+y el valor p es la cola superior de $z = \left[\ln(1 - W) - \mu\right]/\sigma$. Un W pequeño da $\ln(1-W)$ grande, z grande y valor p pequeño.
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** La distribución nula de W supone que las $n$ observaciones son independientes e idénticamente distribuidas. Con datos autocorrelacionados (mediciones en el tiempo, pacientes del mismo hospital) la muestra contiene menos información de la que aparenta y el valor p no tiene la calibración nominal.
+
+**Continuidad.** El modelo nulo es continuo, sin empates. Si los datos están redondeados (edades en años, escalas de 1 a 7), la muestra ordenada forma escalones y la correlación con los cuantiles normales baja aunque la variable latente sea normal. Con suficientes datos, el test rechaza por la discretización y no por la forma. La pregunta útil en ese caso no es si la variable es normal, sino si un modelo para datos continuos es apropiado.
+
+**Qué muestra se evalúa.** Los modelos lineales asumen normalidad de los **errores**, no de la variable respuesta marginal. Si comparas tres grupos con medias distintas, los datos juntos forman una mezcla que puede ser bimodal; los residuos (cada dato menos la media de su grupo) son lo que debe ser normal. En regresión, lo mismo: residuos, no la variable dependiente.
+
+**Tamaño muestral.** El algoritmo de Royston está validado hasta $n = 5000$. Pero el problema práctico con muestras grandes no es el algoritmo, sino que la potencia crece tanto que cualquier desviación trivial da un valor p minúsculo.
+
+## Cómo comprobar los supuestos
+
+Del propio test, solo la independencia y la continuidad: se comprueban por diseño y contando valores distintos. El resto de esta sección trata de algo más importante: **cómo usar (o no) Shapiro-Wilk para comprobar los supuestos de otros tests**. Este razonamiento vale para toda la familia de tests de normalidad y homocedasticidad.
+
+### La crítica al test previo como filtro
+
+La práctica habitual es un procedimiento en dos etapas: "si Shapiro-Wilk no rechaza, t de Student; si rechaza, Mann-Whitney". Tiene tres problemas bien documentados:
+
+1. **Potencia inversa a la necesidad.** Con $n$ pequeño, cuando la falta de normalidad sí puede afectar al test principal, Shapiro-Wilk casi nunca la detecta. Con $n$ grande, cuando el [teorema central del límite](/conceptos/distribuciones-muestrales/) ya protege a la t y al ANOVA, detecta desviaciones irrelevantes. El test es más sensible justo cuando menos importa.
+2. **Inflación del error tipo I.** El test principal se aplica condicionalmente a que el previo no rechace. Las muestras que superan el filtro no son una muestra aleatoria de la distribución supuesta, así que el error tipo I del procedimiento completo no es el nominal. Rochon, Gondan y Kieser (2012) lo mostraron para la t de dos muestras y Zimmerman (2004) para el test previo de varianzas; Rasch, Kubinger y Moder (2011) concluyen que contrastar previamente los supuestos de la t "no compensa".
+3. **Pregunta equivocada.** El test responde "¿es la población exactamente normal?". La pregunta relevante es "¿es la desviación lo bastante grande como para afectar a mi análisis con este $n$?". Eso depende del tipo de desviación (la asimetría afecta más que la curtosis a las medias), del diseño (grupos equilibrados o no) y del análisis.
+
+### Qué se recomienda hoy
+
+- **Elegir el método por diseño y conocimiento previo**, antes de ver los datos: si la variable suele ser asimétrica (tiempos, concentraciones, costes), planifica una transformación, un método robusto o un modelo con otra distribución (gamma, lognormal).
+- **Usar métodos robustos por defecto**: t de [Welch](/tests/t-welch/) en lugar de Student, [ANOVA de Welch](/tests/anova-welch/), errores típicos robustos, [bootstrap](/tests/bootstrap/) o medias recortadas ([Yuen](/tests/t-yuen/)).
+- **Mirar gráficos** (QQ de residuos, histograma) para detectar problemas graves: asimetría fuerte, atípicos, bimodalidad. Un gráfico no tiene el problema de potencia del test.
+- **Si se reporta el test**, que sea como descripción y no como regla de decisión automática, junto con el gráfico.
+
+Ver la página de concepto [supuestos y diagnóstico](/conceptos/supuestos/) y la de [estadística robusta](/conceptos/robustez/).
+
+<Nota tipo="literatura">
+Box (1953) resumió el problema de contrastar supuestos antes del análisis con una imagen muy citada: hacerlo es como salir al mar en un bote de remos para averiguar si las condiciones son lo bastante tranquilas como para que zarpe un transatlántico. Se refería al test previo de varianzas, pero la lógica es la misma: el test previo es menos robusto que el análisis que pretende proteger.
+</Nota>
+
+## Robustez y qué hacer si fallan
+
+Si los datos no son independientes o están muy discretizados, el test no es interpretable; no hay versión "robusta" de Shapiro-Wilk que lo arregle. Lo que sí importa es qué hacer cuando el test (o el gráfico) muestra una desviación real de la normalidad en los datos que pensabas analizar:
+
+- **Asimetría positiva clara** (tiempos, concentraciones, ingresos): transformación logarítmica si tiene sentido en la escala de interpretación, o un modelo lineal generalizado con distribución gamma o lognormal.
+- **Colas pesadas o atípicos**: métodos robustos (medias recortadas, estimadores M), o comparar distribuciones con tests basados en rangos ([Mann-Whitney](/tests/mann-whitney/), [Brunner-Munzel](/tests/brunner-munzel/)), sabiendo que responden a otra pregunta.
+- **Muestras grandes con desviación leve**: normalmente nada. La t y el ANOVA son robustos a la falta de normalidad con grupos de tamaño moderado y equilibrados.
+- **Cualquier caso**: un intervalo [bootstrap](/tests/bootstrap/) o un [test de permutación](/tests/permutacion/) no dependen de la normalidad.
+
+## Tamaño del efecto e intervalos
+
+Los tests de normalidad no tienen un tamaño del efecto convencional. W funciona como índice descriptivo (cuanto más cerca de 1, más recto el gráfico QQ), pero su escala es poco intuitiva y su valor esperado bajo $H_0$ depende de $n$.
+
+Para cuantificar **cuánto** se aparta la muestra de la normal, informa:
+
+- la **asimetría** $g_1$ y la **curtosis en exceso** $g_2$ con su [error típico](/conceptos/distribuciones-muestrales/) (bajo normalidad, aproximadamente $\sqrt{6/n}$ y $\sqrt{24/n}$), o con intervalos bootstrap;
+- el **gráfico QQ**, que muestra la forma y el lugar de la desviación.
+
+Los textos aplicados proponen umbrales orientativos para $g_1$ y $g_2$ que varían de un autor a otro. Ninguno tiene base teórica general: el efecto de una asimetría dada depende del método, del diseño (grupos equilibrados o no) y del tamaño muestral.
+
+## Potencia y tamaño muestral
+
+No hay fórmula cerrada de la potencia: depende de la distribución alternativa y se estudia por simulación. Los resultados son consistentes entre estudios:
+
+- Shapiro-Wilk tiene la mejor potencia global entre los tests de normalidad habituales para la mayoría de alternativas, sobre todo asimétricas.
+- Razali y Wah (2011) compararon Shapiro-Wilk, Anderson-Darling, Lilliefors y Kolmogorov-Smirnov: el orden de potencia fue ese mismo, de mayor a menor, y con muestras pequeñas la potencia de todos era baja.
+- Yap y Sim (2011), con más tests, encontraron a Shapiro-Wilk como el más potente frente a alternativas asimétricas, seguido de Anderson-Darling; frente a alternativas simétricas de colas largas, D'Agostino-Pearson y Jarque-Bera se le igualan o lo superan.
+
+Una simulación propia de Significa (4000 réplicas por casilla, $\alpha = 0.05$, proporción de rechazos) ilustra la magnitud:
+
+<div className="tabla-desplazable">
+
+| Distribución real | n | Shapiro-Wilk | Anderson-Darling | Lilliefors | D'Agostino-Pearson |
+|---|---|---|---|---|---|
+| Normal (error tipo I) | 20 | 0.053 | 0.052 | 0.049 | 0.055 |
+| t con 5 gl | 20 | 0.191 | 0.172 | 0.129 | 0.234 |
+| t con 5 gl | 100 | 0.558 | 0.475 | 0.323 | 0.585 |
+| Lognormal (σ = 0.5) | 20 | 0.509 | 0.462 | 0.339 | 0.437 |
+| Lognormal (σ = 0.5) | 50 | 0.928 | 0.873 | 0.716 | 0.828 |
+| Uniforme | 20 | 0.190 | 0.162 | 0.100 | 0.151 |
+| Uniforme | 50 | 0.754 | 0.581 | 0.270 | 0.809 |
+
+</div>
+
+Con 20 observaciones, una lognormal con asimetría de 1.75 se detecta solo la mitad de las veces, y una t de 5 gl, cuyas colas sí afectan a la media, menos de una de cada cinco. Por eso un valor p alto con $n$ pequeño no tranquiliza. La tabla también muestra que ningún test domina en todo: frente a la t de 5 gl, D'Agostino-Pearson supera a Shapiro-Wilk.
+
+## Ejemplo resuelto
+
+Días de estancia hospitalaria tras un trasplante hepático en 12 receptores (datos ilustrativos), ordenados:
+
+$$
+9,\ 10,\ 11,\ 12,\ 13,\ 15,\ 15,\ 17,\ 19,\ 23,\ 27,\ 41
+$$
+
+**Paso 1. Resumen.** $n = 12$, $\bar x = 17.667$, $s = 9.0888$. Suma de cuadrados: $\sum (x_i - \bar x)^2 = 908.667$.
+
+**Paso 2. Coeficientes.** Con la aproximación de Royston para $n = 12$, los seis coeficientes positivos son $a_{12} = 0.5474$, $a_{11} = 0.3326$, $a_{10} = 0.2345$, $a_{9} = 0.1589$, $a_{8} = 0.0924$, $a_{7} = 0.0304$. Los de la tabla original de Shapiro y Wilk difieren muy poco.
+
+**Paso 3. Suma de pares.**
+
+<div className="tabla-desplazable">
+
+| i | $x_{(13-i)}$ | $x_{(i)}$ | Diferencia | $a_{13-i}$ | Producto |
+|---|---|---|---|---|---|
+| 1 | 41 | 9 | 32 | 0.5474 | 17.5179 |
+| 2 | 27 | 10 | 17 | 0.3326 | 5.6538 |
+| 3 | 23 | 11 | 12 | 0.2345 | 2.8145 |
+| 4 | 19 | 12 | 7 | 0.1589 | 1.1120 |
+| 5 | 17 | 13 | 4 | 0.0924 | 0.3697 |
+| 6 | 15 | 15 | 0 | 0.0304 | 0.0000 |
+
+</div>
+
+Los productos se calculan con los coeficientes sin redondear. $b = 27.4679$.
+
+**Paso 4. Estadístico.** $W = b^2/908.667 = 754.484/908.667 = 0.8303$.
+
+**Paso 5. Valor p (Royston, $n \ge 12$).** $\ln n = 2.4849$; $\mu = -2.8159$; $\sigma = 0.5132$; $\ln(1 - W) = \ln(0.1697) = -1.7738$.
+
+$$
+z = \frac{-1.7738 - (-2.8159)}{0.5132} = 2.030, \qquad p = P(Z \ge 2.030) = 0.0212 .
+$$
+
+**Decisión.** Con $\alpha = 0.05$ se rechaza la normalidad. El gráfico QQ muestra el motivo: los valores más altos (27 y, sobre todo, 41 días) se separan hacia arriba, la firma de una asimetría positiva. Es lo esperable en una duración con un mínimo práctico y sin techo: unos pocos receptores con complicaciones alargan la cola derecha.
+
+**Interpretación.** El resultado no dice que haya que abandonar la media; dice que, con estos datos, la estancia es claramente asimétrica. Para comparar la estancia entre receptores de injertos con perfusión normotérmica y con almacenamiento en frío sería razonable modelar el logaritmo (en logaritmos, $W = 0.9524$, $p = 0.673$) o usar un modelo gamma. Esa decisión debería haberse tomado antes de ver estos datos, porque las estancias hospitalarias son casi siempre asimétricas.
+
+**Comparación con otros tests sobre los mismos datos.** [Anderson-Darling](/tests/anderson-darling/): $A^2 = 0.743$, $p = 0.038$. [Lilliefors](/tests/lilliefors/): $D = 0.199$, $p = 0.218$. Shapiro-Francia: $W' = 0.8198$, $p = 0.017$. El test de Lilliefors, menos potente, no rechaza: un ejemplo concreto de que la elección del test cambia la conclusión con $n$ pequeño.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: Shapiro-Wilk y variantes">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy
+import numpy as np
+from scipy import stats
+
+# Días de estancia tras el trasplante hepático (12 receptores)
+x = np.array([9, 10, 11, 12, 13, 15, 15, 17, 19, 23, 27, 41], dtype=float)
+n = len(x)
+
+# Test de Shapiro-Wilk (algoritmo AS R94 de Royston)
+res = stats.shapiro(x)
+print(res)              # W = 0.8303, p = 0.0212
+
+# Cálculo a mano con los coeficientes aproximados de Royston (1992)
+xs = np.sort(x)
+m = stats.norm.ppf((np.arange(1, n + 1) - 0.375) / (n + 0.25))
+c = m / np.sqrt(m @ m)
+u = 1 / np.sqrt(n)
+an = c[-1] + 0.221157*u - 0.147981*u**2 - 2.071190*u**3 + 4.434685*u**4 - 2.706056*u**5
+an1 = c[-2] + 0.042981*u - 0.293762*u**2 - 1.752461*u**3 + 5.682633*u**4 - 3.582633*u**5
+phi = (m @ m - 2*m[-1]**2 - 2*m[-2]**2) / (1 - 2*an**2 - 2*an1**2)
+a = m / np.sqrt(phi)
+a[[0, 1, -2, -1]] = [-an, -an1, an1, an]
+W = (a @ xs) ** 2 / np.sum((x - x.mean())**2)
+ln = np.log(n)
+mu = 0.0038915*ln**3 - 0.083751*ln**2 - 0.31082*ln - 1.5861
+sg = np.exp(0.0030302*ln**2 - 0.082676*ln - 0.4803)
+z = (np.log(1 - W) - mu) / sg
+print(round(W, 4), round(z, 3), round(stats.norm.sf(z), 4))   # 0.8303 2.03 0.0212
+
+# Shapiro-Francia: correlación al cuadrado con los cuantiles de Blom
+Wsf = np.corrcoef(xs, m)[0, 1] ** 2
+lnn, llnn = np.log(n), np.log(np.log(n))
+zsf = (np.log(1 - Wsf) - (-1.2725 + 1.0521*(llnn - lnn))) / (1.0308 - 0.26758*(llnn + 2/lnn))
+print(round(Wsf, 4), round(stats.norm.sf(zsf), 4))   # 0.8198 0.0168
+
+# En escala logarítmica
+print(stats.shapiro(np.log(x)))   # W = 0.9524, p = 0.673
+
+# Gráfico QQ
+import matplotlib.pyplot as plt
+stats.probplot(x, dist="norm", plot=plt)
+plt.show()
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# Días de estancia tras el trasplante hepático (12 receptores)
+x <- c(9, 10, 11, 12, 13, 15, 15, 17, 19, 23, 27, 41)
+
+# Shapiro-Wilk (paquete base stats)
+shapiro.test(x)
+# W = 0.83032, p-value = 0.02116
+
+# Shapiro-Francia: install.packages("nortest")
+library(nortest)
+sf.test(x)
+# W = 0.81984, p-value = 0.01679
+
+# En escala logarítmica
+shapiro.test(log(x))
+# W = 0.95244, p-value = 0.673
+
+# Gráfico QQ con banda de confianza: install.packages("car")
+qqnorm(x); qqline(x)
+car::qqPlot(x)
+
+# Normalidad de residuos de un modelo (no de la respuesta)
+# fit <- lm(y ~ grupo, data = d)
+# shapiro.test(residuals(fit))
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> La estancia hospitalaria tras el trasplante mostró una asimetría positiva marcada (gráfico QQ en el material suplementario; test de Shapiro-Wilk, *W* = 0.83, *p* = .021, *n* = 12), por lo que se analizó en escala logarítmica.
+
+Qué no omitir:
+
+- el **tamaño muestral** (sin él, el valor p no se puede interpretar);
+- **a qué se aplicó** el test: datos brutos, cada grupo o residuos del modelo;
+- el **gráfico** o una descripción de la forma (asimetría, curtosis);
+- si el test condicionó la elección del análisis, **decirlo**, porque afecta a la interpretación de los valores p posteriores.
+
+Evita frases como "los datos son normales (p > .05)". Lo correcto es "no se detectaron desviaciones importantes de la normalidad", y mejor aún apoyarlo en el gráfico.
+
+## Errores frecuentes
+
+- **Aplicar el test a la variable respuesta en lugar de a los residuos** o a cada grupo. Dos grupos normales con medias distintas forman una mezcla no normal.
+- **Concluir normalidad porque $p > 0.05$** con muestras pequeñas, donde la potencia es baja.
+- **Abandonar un análisis paramétrico con $n$ grande** porque el test rechaza por una desviación trivial.
+- **Usar el test como filtro automático** (Shapiro-Wilk → t o Mann-Whitney) sin advertir que el procedimiento en dos etapas altera el error tipo I y que los dos tests contrastan hipótesis distintas.
+- **Aplicarlo a datos discretos** (Likert, recuentos pequeños), donde el rechazo refleja la discretización.
+- **Multiplicidad**: contrastar la normalidad de veinte variables y "corregir" solo las que salen significativas.
+- **Comprobar la normalidad de una variable que el análisis no requiere que sea normal**, como un predictor en regresión.
+
+## Variantes, extensiones y estado del arte
+
+**Shapiro-Francia (1972).** Sustituye los coeficientes por $\mathbf{m}/\sqrt{\mathbf{m}^\top\mathbf{m}}$, ignorando las covarianzas entre estadísticos de orden:
+
+$$
+W' = \operatorname{corr}^2\!\left(m_i,\, x_{(i)}\right).
+$$
+
+Su potencia es muy parecida a la de W. Royston (1993a) dio una aproximación normal para $\ln(1 - W')$, que es la que usa `nortest::sf.test` en R ($5 \le n \le 5000$). Está muy relacionado con el test de correlación del gráfico de probabilidad de Filliben (1975).
+
+**Royston (1982, 1992, 1995).** Más que una variante, es la implementación actual del test: coeficientes aproximados y transformación a la normal que permiten valores p continuos hasta $n = 5000$. Royston (1983) extendió W al caso **multivariante** combinando los W de cada variable (test H de Royston), uno de los tests de normalidad multivariante habituales junto con los de Mardia y Henze-Zirkler.
+
+**Datos censurados.** Royston (1993b) adaptó W y W' a muestras censuradas, frecuentes en supervivencia y en datos con límite de detección.
+
+**Inferencia visual.** Buja y colaboradores (2009) propusieron el *line-up*: se esconde el gráfico QQ real entre 19 gráficos simulados bajo normalidad; si un observador identifica el real, la desviación es "significativa" al 5 %. Formaliza el uso del gráfico como test.
+
+**Alternativas por objetivo.** Si interesa el ajuste a otra distribución, el marco natural es [Anderson-Darling](/tests/anderson-darling/) o [Kolmogorov-Smirnov](/tests/kolmogorov-smirnov/); si interesan la asimetría y la curtosis por separado, [D'Agostino-Pearson](/tests/dagostino-pearson/).
+
+## Uso en la literatura
+
+Shapiro-Wilk es el test de normalidad más citado en artículos aplicados de medicina, psicología, biología y ciencias del deporte. Que sea el recomendado en guías divulgativas de amplia difusión (por ejemplo, Ghasemi y Zahediasl, 2012) y que esté disponible por defecto en SPSS, R, Stata y SciPy refuerza su predominio.
+
+Es frecuente encontrarlo en la sección de métodos con la frase "la normalidad se comprobó con el test de Shapiro-Wilk", seguida de una elección entre test paramétrico y no paramétrico. Las revisiones metodológicas critican cada vez más esa práctica por las razones expuestas arriba, y las recomendaciones actuales apuntan a describir la forma de los datos con gráficos y a usar métodos robustos por defecto (Welch, bootstrap, modelos adecuados a la distribución) en lugar de decidir por un valor p previo.
+
+## Referencias
+
+- Box, G. E. P. (1953). Non-normality and tests on variances. *Biometrika, 40*(3/4), 318–335.
+- Buja, A., Cook, D., Hofmann, H., Lawrence, M., Lee, E.-K., Swayne, D. F., y Wickham, H. (2009). Statistical inference for exploratory data analysis and model diagnostics. *Philosophical Transactions of the Royal Society A, 367*(1906), 4361–4383.
+- Filliben, J. J. (1975). The probability plot correlation coefficient test for normality. *Technometrics, 17*(1), 111–117.
+- Ghasemi, A., y Zahediasl, S. (2012). Normality tests for statistical analysis: A guide for non-statisticians. *International Journal of Endocrinology and Metabolism, 10*(2), 486–489.
+- Rasch, D., Kubinger, K. D., y Moder, K. (2011). The two-sample t test: Pre-testing its assumptions does not pay off. *Statistical Papers, 52*(1), 219–231.
+- Razali, N. M., y Wah, Y. B. (2011). Power comparisons of Shapiro-Wilk, Kolmogorov-Smirnov, Lilliefors and Anderson-Darling tests. *Journal of Statistical Modeling and Analytics, 2*(1), 21–33.
+- Rochon, J., Gondan, M., y Kieser, M. (2012). To test or not to test: Preliminary assessment of normality when comparing two independent samples. *BMC Medical Research Methodology, 12*, 81.
+- Royston, J. P. (1982). An extension of Shapiro and Wilk's W test for normality to large samples. *Applied Statistics, 31*(2), 115–124.
+- Royston, J. P. (1983). Some techniques for assessing multivariate normality based on the Shapiro-Wilk W. *Applied Statistics, 32*(2), 121–133.
+- Royston, P. (1992). Approximating the Shapiro-Wilk W-test for non-normality. *Statistics and Computing, 2*(3), 117–119.
+- Royston, P. (1993a). A pocket-calculator algorithm for the Shapiro-Francia test for non-normality: An application to medicine. *Statistics in Medicine, 12*(2), 181–184.
+- Royston, P. (1993b). A toolkit for testing for non-normality in complete and censored samples. *The Statistician, 42*(1), 37–43.
+- Royston, P. (1995). Remark AS R94: A remark on Algorithm AS 181: The W-test for normality. *Applied Statistics, 44*(4), 547–551.
+- Shapiro, S. S., y Francia, R. S. (1972). An approximate analysis of variance test for normality. *Journal of the American Statistical Association, 67*(337), 215–216.
+- Shapiro, S. S., y Wilk, M. B. (1965). An analysis of variance test for normality (complete samples). *Biometrika, 52*(3/4), 591–611.
+- Shapiro, S. S., Wilk, M. B., y Chen, H. J. (1968). A comparative study of various tests for normality. *Journal of the American Statistical Association, 63*(324), 1343–1372.
+- Yap, B. W., y Sim, C. H. (2011). Comparisons of various types of normality tests. *Journal of Statistical Computation and Simulation, 81*(12), 2141–2155.
+- Zimmerman, D. W. (2004). A note on preliminary tests of equality of variances. *British Journal of Mathematical and Statistical Psychology, 57*(1), 173–181.

@@ -1,0 +1,108 @@
+---
+// Código de ejemplo en Python y R, plegado por defecto. La elección de lenguaje se recuerda.
+interface Props {
+  titulo?: string;
+}
+const { titulo = "Código" } = Astro.props;
+---
+<details class="codigo">
+  <summary><span class="codigo-titulo">{titulo}</span><span class="codigo-pista">Python y R</span></summary>
+  <div class="codigo-pestanas" role="tablist" aria-label="Lenguaje">
+    <button type="button" role="tab" data-lenguaje="python" aria-selected="true">Python</button>
+    <button type="button" role="tab" data-lenguaje="r" aria-selected="false">R</button>
+  </div>
+  <div class="codigo-panel" data-panel="python"><slot name="python" /></div>
+  <div class="codigo-panel" data-panel="r" hidden><slot name="r" /></div>
+</details>
+
+<script>
+  const CLAVE = "atlas-lenguaje";
+  function aplicar(leng: string) {
+    document.querySelectorAll<HTMLElement>(".codigo").forEach((bloque) => {
+      bloque.querySelectorAll<HTMLButtonElement>("[data-lenguaje]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.lenguaje === leng)));
+      bloque.querySelectorAll<HTMLElement>("[data-panel]").forEach((p) => (p.hidden = p.dataset.panel !== leng));
+    });
+  }
+  let inicial = "python";
+  try {
+    inicial = localStorage.getItem(CLAVE) ?? "python";
+  } catch {}
+  aplicar(inicial);
+  document.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>(".codigo [data-lenguaje]");
+    if (!b) return;
+    const leng = b.dataset.lenguaje!;
+    aplicar(leng);
+    try {
+      localStorage.setItem(CLAVE, leng);
+    } catch {}
+  });
+</script>
+
+<style>
+  .codigo {
+    margin-block: 1.5rem;
+    border: 1px solid var(--reticula-fuerte);
+    border-radius: 4px;
+    background: var(--hoja);
+  }
+  summary {
+    cursor: pointer;
+    padding: 0.7rem 1rem;
+    font-family: var(--f-titulo);
+    font-size: var(--t-m);
+    display: flex;
+    gap: 0.8rem;
+    align-items: baseline;
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary::before {
+    content: "";
+    width: 0.5rem;
+    height: 0.5rem;
+    border-right: 2px solid var(--tinta);
+    border-bottom: 2px solid var(--tinta);
+    transform: rotate(-45deg);
+    transition: transform 0.15s;
+    align-self: center;
+  }
+  details[open] > summary::before {
+    transform: rotate(45deg);
+  }
+  .codigo-titulo {
+    font-weight: 620;
+  }
+  .codigo-pista {
+    color: var(--tinta-suave);
+    font-size: var(--t-s);
+  }
+  .codigo-pestanas {
+    display: flex;
+    gap: 0.25rem;
+    padding: 0 1rem;
+    border-bottom: 1px solid var(--reticula-fuerte);
+  }
+  .codigo-pestanas button {
+    font: 550 var(--t-s) / 1 var(--f-titulo);
+    color: var(--tinta-suave);
+    background: none;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    padding: 0.55rem 0.6rem;
+    margin-bottom: -1px;
+    cursor: pointer;
+  }
+  .codigo-pestanas button[aria-selected="true"] {
+    color: var(--tinta);
+    border-bottom-color: var(--rojo);
+  }
+  .codigo-panel {
+    padding: 0.8rem 1rem 0.2rem;
+  }
+  .codigo-panel :global(pre) {
+    margin: 0 0 0.8rem;
+  }
+</style>

@@ -1,0 +1,505 @@
+---
+titulo: "Tests de permutación (aleatorización)"
+corto: "Test de permutación"
+alias: ["permutation test", "randomization test", "test de aleatorización", "test exacto de Fisher-Pitman", "test de Pitman"]
+familia: remuestreo
+orden: 10
+tipo: remuestreo
+anio: 1935
+autores: "Ronald A. Fisher (1935, test de aleatorización); Edwin J. G. Pitman (1937-1938, tests de permutación para dos muestras, correlación y ANOVA)"
+pregunta: "¿Es el valor observado de un estadístico inusual entre los valores que tomaría al reasignar las etiquetas de todas las formas que H₀ hace equivalentes?"
+resumen: "Construye la distribución nula de cualquier estadístico recalculándolo en todas (o en muchas) las reasignaciones de los datos que H₀ declara intercambiables. Su único supuesto es la intercambiabilidad bajo H₀, que en un experimento aleatorizado está garantizada por el diseño. Da valores p exactos con muestras pequeñas y vale para dos grupos, diseños pareados, correlación, ANOVA y regresión."
+respuesta: "Cualquiera: el estadístico se elige según la pregunta (media, mediana, rangos, F, correlación, coeficientes)"
+escala: [cualquiera]
+predictor: "Grupos, condiciones pareadas, una variable continua o un modelo de regresión, según la versión"
+diseno: "Experimentos aleatorizados o muestras de poblaciones intercambiables bajo H₀; dos o más grupos, pareados o de asociación"
+uso: 3
+usoNota: "Muy usado en neuroimagen, ecología (PERMANOVA, tests de Mantel), genómica y como referencia exacta en ensayos pequeños; en el resto de campos suele aparecer de forma implícita (Fisher exacto, Mann-Whitney exacto)."
+requisitos:
+  - texto: "Intercambiabilidad bajo H₀: la distribución conjunta de los datos no cambia al permutar lo que H₀ declara equivalente"
+    critico: true
+    comprobar: "Por diseño: asignación aleatoria de tratamientos (modelo de aleatorización) o muestras i.i.d. de poblaciones idénticas bajo H₀ (modelo poblacional)."
+    siFalla: "Estadístico estudentizado (asintóticamente válido con varianzas distintas), permutaciones restringidas o por bloques, o bootstrap."
+  - texto: "El esquema de permutación respeta la estructura del diseño"
+    critico: true
+    comprobar: "Datos pareados: cambiar signos dentro de cada par; bloques: permutar dentro de bloques; conglomerados: permutar conglomerados enteros; series: bloques de tiempo."
+    siFalla: "Redefinir el esquema de permutación; si no hay uno válido, modelos mixtos o bootstrap por bloques."
+  - texto: "Unidades independientes al nivel en que se permuta"
+    critico: true
+    comprobar: "Por diseño: ausencia de agrupamiento o dependencia temporal entre las unidades que se intercambian."
+    siFalla: "Permutar al nivel del conglomerado o usar permutaciones restringidas."
+  - texto: "Para H₀ de igualdad de medias con varianzas o tamaños distintos: estadístico estudentizado"
+    critico: false
+    comprobar: "Comparar dispersiones con gráficos; con n₁ distinto de n₂ y varianzas distintas, la diferencia de medias sin estudentizar no controla α."
+    siFalla: "Permutar la t de Welch (Janssen, 1997; Chung y Romano, 2013) o usar Brunner-Munzel para efectos relativos."
+  - texto: "Número suficiente de reasignaciones posibles para alcanzar el nivel α"
+    critico: false
+    comprobar: "Si solo hay N reasignaciones distintas, el valor p mínimo es 1/N (o 2/N bilateral con estadístico simétrico)."
+    siFalla: "Aumentar n; con 2 + 2 observaciones (6 reasignaciones) es imposible rechazar al 5 %."
+  - texto: "Número suficiente de permutaciones aleatorias en la versión Monte Carlo"
+    critico: false
+    comprobar: "Error típico de Monte Carlo del valor p, √(p(1 − p)/m); con m = 9999 y p = 0.05 es 0.002."
+    siFalla: "Aumentar m; usar siempre p = (b + 1)/(m + 1)."
+efecto: "El del estadístico elegido (diferencia de medias o medianas, correlación, coeficiente de regresión) con IC por inversión del test bajo efecto aditivo constante o por bootstrap"
+alternativas: ["bootstrap", "t-welch", "mann-whitney", "brunner-munzel", "wilcoxon-signo-rango", "permanova"]
+graficas: ["Cajas", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import Galeria from "../../components/Galeria.astro";
+import { permutacionDifMedias } from "../../lib/estadistica";
+
+export const comida = [23.1, 19.8, 25.4, 21.7, 18.9];
+export const ayunas = [27.6, 24.3, 29.8, 26.1, 22.5];
+export const nulaSignos = (() => {
+  const d = [1.2, 3.4, 0.8, 2.1, 1.7, 2.9];
+  const v = [];
+  for (let m = 0; m < 64; m++) {
+    let s = 0;
+    for (let i = 0; i < 6; i++) s += (m >> i) & 1 ? -d[i] : d[i];
+    v.push(Math.round((s / 6) * 1000) / 1000);
+  }
+  return v;
+})();
+
+## Qué pregunta responde
+
+Un test de permutación pregunta: si $H_0$ fuera cierta, ¿cómo de raro sería el resultado observado entre todos los resultados que podrían haberse obtenido reordenando los datos? Bajo $H_0$, ciertas reasignaciones de los datos son igual de probables que la observada: las etiquetas de grupo no significan nada, los signos de las diferencias pareadas son arbitrarios, la $y$ no tiene relación con la $x$. Se recalcula el estadístico en todas esas reasignaciones (o en muchas elegidas al azar) y el valor p es la proporción de ellas que dan un estadístico al menos tan extremo como el observado.
+
+Es un marco general más que un test concreto:
+
+- **Experimentos aleatorizados pequeños**: ensayos de fase I, experimentos con animales, estudios de caso único (diseños N = 1 con aleatorización de fases).
+- **Neuroimagen**: inferencia sobre mapas con miles de vóxeles mediante la distribución de permutación del máximo, que controla el error de familia (FWER) sin suponer campos gaussianos.
+- **Ecología**: PERMANOVA, test de Mantel entre matrices de distancias, análisis de comunidades.
+- **Genómica**: asociaciones genotipo-fenotipo con corrección de comparaciones múltiples por permutación.
+- **Cuando no hay una distribución nula conocida** para el estadístico que interesa: una diferencia de medianas, una razón de varianzas robusta, una métrica de un algoritmo.
+
+Muchos tests clásicos son tests de permutación con un estadístico concreto: el [exacto de Fisher](/tests/fisher-exacto/) (permutación sobre una tabla 2×2), el [Mann-Whitney](/tests/mann-whitney/) exacto (permutación de rangos) y el [Wilcoxon de rangos con signo](/tests/wilcoxon-signo-rango/) exacto (cambios de signo sobre rangos).
+
+## Gráficas habituales
+
+Las gráficas usan los dos casos del ejemplo resuelto, con datos ilustrativos. El principal es un ensayo pequeño en el que 10 receptores de trasplante hepático estables se asignan al azar a tomar una dosis de tacrolimus en ayunas o con una comida rica en grasa (5 y 5), y se mide la concentración máxima (Cmáx, ng/mL). El secundario es pareado: el cambio del valle de tacrolimus (ng/mL) en 6 receptores al pasar de dos tomas diarias a una.
+
+<Galeria>
+
+<Cajas titulo="Cmáx de tacrolimus en ayunas y con comida" grupos={[{ nombre: "Con comida", valores: comida }, { nombre: "En ayunas", valores: ayunas }]} modo="nube" etiquetaY="Cmáx de tacrolimus (ng/mL)" pie="Antes del test, los datos: con 5 pacientes por grupo, los puntos individuales dicen más que cualquier resumen. Las dos nubes se solapan poco y la dispersión es similar. Con dispersiones muy distintas y tamaños desiguales convendría estudentizar el estadístico." />
+
+<DistribucionNula titulo="Distribución de permutación de la diferencia de medias" dist="empirica" valores={permutacionDifMedias(ayunas, comida, 4000, 7)} observado={4.28} colas="dos" etiquetaX="Diferencia de medias, ayunas − comida (ng/mL)" pie="La distribución nula: la diferencia de medias recalculada en 4000 reasignaciones al azar de los 10 valores entre los dos grupos, lo que se esperaría si tomar el fármaco con comida no cambiara nada. Es discreta, porque solo hay 252 asignaciones posibles. La fracción con un valor absoluto de al menos 4.28, el observado, aproxima el valor p exacto, 12/252 = 0.048." />
+
+<DistribucionNula titulo="Distribución exacta por cambios de signo (n = 6)" dist="empirica" valores={nulaSignos} observado={1.75} colas="dos" etiquetaX="Media de las diferencias con signos permutados (ng/mL)" simulado={false} pie="Caso pareado: las 64 medias posibles al cambiar los signos de las seis diferencias de valle, todas igual de probables si el cambio de pauta no influyera. Es la distribución exacta, no simulada. Solo 4 patrones son tan extremos como el observado (1.75 ng/mL): p = 0.0625." />
+
+</Galeria>
+
+## Origen e historia
+
+Ronald A. Fisher planteó la idea en *The Design of Experiments* (1935). Allí describió el experimento de la dama que prueba el té (adivinar en cuáles de 8 tazas se había echado primero la leche, con $\binom{8}{4} = 70$ respuestas posibles) y reanalizó los datos de Charles Darwin sobre 15 pares de plantas de maíz (*Zea mays*) autofecundadas y de fecundación cruzada. Para estos últimos, consideró las $2^{15} = 32\,768$ asignaciones de signos de las diferencias, comprobó que el test exacto daba un resultado muy parecido al de la t de Student y usó la coincidencia como argumento de que la t era una aproximación razonable al test basado en la aleatorización. Para Fisher, la aleatorización física del experimento era lo que justificaba la inferencia.
+
+Edwin J. G. Pitman desarrolló entre 1937 y 1938 la teoría para muestras de poblaciones cualesquiera, sin requerir aleatorización experimental: dos muestras (1937a), correlación (1937b) y análisis de la varianza (1938). Calculó los momentos de la distribución de permutación y mostró que, con muestras moderadas, la distribución $F$ la aproxima bien. De ahí el nombre "test de Fisher-Pitman".
+
+Durante décadas el cálculo exacto fue impracticable salvo con muestras pequeñas. Dwass (1957) justificó tomar una muestra aleatoria de permutaciones (Monte Carlo) y, con el abaratamiento del cálculo desde los ochenta, los tests de permutación se convirtieron en herramientas de uso general. Freedman y Lane (1983) extendieron el método a coeficientes de regresión con covariables. Westfall y Young (1993) lo aplicaron a las comparaciones múltiples. Phipson y Smyth (2010) corrigieron un error frecuente en el cálculo del valor p Monte Carlo.
+
+## Intuición
+
+Supón 10 pacientes asignados **al azar**, 5 a tomar el fármaco en ayunas y 5 a tomarlo con comida. Si la comida no tiene ningún efecto, la concentración máxima de cada paciente es la que habría alcanzado en cualquiera de las dos condiciones. La diferencia observada entre grupos se debe entonces solo a qué pacientes cayeron en cada grupo al sortear. Pero ese sorteo podría haber salido de $\binom{10}{5} = 252$ maneras, todas igual de probables.
+
+Calcula la diferencia de medias para las 252 asignaciones posibles con los mismos 10 valores. Si la observada está entre las más extremas, o la comida tiene efecto o ha ocurrido algo poco probable. El valor p es literalmente la fracción de sorteos posibles que habrían dado una diferencia al menos tan grande.
+
+No hay ninguna distribución teórica, ni normalidad, ni aproximación asintótica: la distribución nula se construye con los propios datos y con la estructura del diseño.
+
+## Hipótesis
+
+### Modelo de aleatorización (Fisher)
+
+Para cada unidad $i$ hay resultados potenciales $Y_i(0)$ y $Y_i(1)$ con control y con tratamiento. La **hipótesis nula estricta** (*sharp null*) de Fisher es
+
+$$
+H_0: Y_i(1) = Y_i(0) \quad \text{para todas las unidades } i .
+$$
+
+Bajo $H_0$ se conocen todos los resultados potenciales, y la única fuente de aleatoriedad es la asignación. Si la asignación fue uniforme sobre $\Omega$ (el conjunto de asignaciones posibles), la distribución de permutación es la distribución exacta del estadístico. No hace falta ningún modelo para la población. La inferencia es sobre estas unidades concretas.
+
+### Modelo poblacional (Pitman)
+
+$X_1,\dots,X_{n_1} \sim F$ e $Y_1,\dots,Y_{n_2} \sim G$ independientes:
+
+$$
+H_0: F = G .
+$$
+
+Bajo $H_0$, las $N$ observaciones son **intercambiables**: su distribución conjunta no cambia al permutarlas. La alternativa depende del estadístico. Con la diferencia de medias, la potencia se dirige a diferencias de medias; con rangos, a diferencias estocásticas.
+
+### Otros diseños
+
+- **Pareado**: $H_0$: cada diferencia $D_i$ es simétrica alrededor de 0, de modo que $D_i$ y $-D_i$ son igual de probables. Se permutan **signos**.
+- **Correlación**: $H_0$: $X$ e $Y$ son independientes. Se permutan los valores de $Y$ respecto a los de $X$.
+- **ANOVA**: $H_0: F_1 = \dots = F_k$. Se permutan las etiquetas de los $k$ grupos.
+- **Regresión con covariables**: $H_0: \beta_x = 0$ en $y = Z\gamma + x\beta_x + \varepsilon$. Bajo $H_0$ son intercambiables los errores, no las $y$ (véase Freedman-Lane).
+
+Bilateral o unilateral depende de qué cola de la distribución de permutación se cuenta.
+
+## Estadístico de contraste
+
+### Procedimiento general
+
+Sea $T$ un estadístico, $T_{\text{obs}}$ su valor en los datos y $\mathcal{G}$ el conjunto de transformaciones que $H_0$ hace equivalentes (reasignaciones de etiquetas, cambios de signo), con $\lvert \mathcal{G} \rvert = M$ elementos, incluida la identidad.
+
+**Test exacto (enumeración completa).**
+
+$$
+p = \frac{\#\lbrace g \in \mathcal{G} : T(g \cdot \text{datos}) \ge T_{\text{obs}} \rbrace}{M} .
+$$
+
+Para un test bilateral con un estadístico centrado, se usa $\lvert T \rvert$, o bien $2\min(p_{\text{izq}}, p_{\text{der}})$ con tope en 1. Las dos definiciones coinciden si la distribución de permutación es simétrica y pueden diferir si no lo es. Hay que declarar cuál se usa.
+
+**Validez.** Si $H_0$ hace que los datos sean intercambiables respecto a $\mathcal{G}$, entonces $P(p \le \alpha) \le \alpha$ para todo α, con igualdad en los valores de α alcanzables. Es una garantía exacta para cualquier $n$ y cualquier estadístico.
+
+**Número de reasignaciones.** Dos grupos: $M = \binom{N}{n_1}$. $k$ grupos: $M = N! / (n_1! \cdots n_k!)$. Pareado: $M = 2^n$. Correlación: $M = n!$. Con $N = 20$ y grupos de 10, $M = 184\,756$; con 30 y 15, ya son $1.55 \times 10^8$.
+
+### Test Monte Carlo y la corrección de Phipson y Smyth
+
+Cuando $M$ es enorme, se toman $m$ permutaciones al azar. Sea $b$ el número de ellas con estadístico al menos tan extremo como el observado. El valor p correcto es
+
+$$
+p = \frac{b + 1}{m + 1} ,
+$$
+
+no $b / m$. El "+1" incluye la configuración observada, que es una de las posibles bajo $H_0$. Con esa corrección el test es válido: $P(p \le \alpha) \le \alpha$ para cualquier $m$, sea $M$ finito o no. Con $b/m$ el test es liberal y puede dar $p = 0$, un resultado imposible para un test exacto. Phipson y Smyth (2010) mostraron que el uso de $b/m$ estaba extendido en genómica y que, combinado con correcciones por comparaciones múltiples, inflaba mucho los falsos positivos. Cuando $M$ no es mucho mayor que $m$ (las permutaciones aleatorias se repiten), $(b+1)/(m+1)$ es algo conservador, y dan una fórmula exacta (`statmod::permp` en R).
+
+**Precisión Monte Carlo.** El valor p estimado tiene error típico aproximado $\sqrt{p(1-p)/m}$. Con $p = 0.05$: 0.0069 con $m = 999$ y 0.0022 con $m = 9999$. Para decidir con fiabilidad cerca de α, $m$ de 5000 a 10 000 suele bastar. Con correcciones por comparaciones múltiples que exigen valores p muy pequeños, se necesitan muchas más permutaciones.
+
+### Qué estadístico elegir
+
+La validez no depende del estadístico; la **potencia** y la **interpretación**, sí. El estadístico debe elegirse antes de ver los datos.
+
+<div className="tabla-desplazable">
+
+| Estadístico | Sensible a | Comentario |
+|---|---|---|
+| Diferencia de medias | Desplazamiento de medias | Óptimo con normalidad; equivale a permutar la t de Student. Sensible a atípicos. |
+| t de Welch (estudentizado) | Diferencia de medias | Asintóticamente válido para $\mu_1 = \mu_2$ aunque las varianzas difieran (Janssen, 1997). Es la opción recomendada por defecto. |
+| Diferencia de medianas | Desplazamiento de medianas | Robusto, pero menos potente con datos normales y con distribución de permutación muy discreta. |
+| Suma de rangos | Diferencias estocásticas | Reproduce el Mann-Whitney exacto. |
+| Medias recortadas | Localización robusta | Compromiso entre medias y medianas. |
+| $F$ o suma de cuadrados entre grupos | Cualquier diferencia entre $k$ medias | Test de Pitman para ANOVA. |
+| $r$ de Pearson | Asociación lineal | Test de Pitman para correlación. |
+| Máximo sobre muchas pruebas | Cualquier efecto en una familia | Control de FWER por permutación (Westfall-Young; neuroimagen). |
+
+</div>
+
+Una propiedad útil: estadísticos que son funciones monótonas entre sí **en la distribución de permutación** dan el mismo valor p. Con dos grupos, la diferencia de medias, la suma de un grupo y la t de Student combinada son equivalentes, porque la suma total y la suma de cuadrados total no cambian al permutar.
+
+### Esquemas para cada diseño
+
+**Pareado (cambios de signo).** Con diferencias $D_i$, la nula de simetría en torno a 0 hace equiprobables los $2^n$ vectores $(\pm D_1, \dots, \pm D_n)$. Estadístico: la media (o la suma) de las diferencias con los signos cambiados. Es el test de Fisher para los datos de Darwin.
+
+**Correlación.** Permuta $y$ dejando $x$ fija y recalcula $r$. Con $n$ moderado, la distribución de permutación de $r$ tiene media 0 y varianza $1/(n-1)$, exactamente (Pitman, 1937b).
+
+**ANOVA de una vía.** Permuta las etiquetas de grupo y recalcula $F$. Con diseños en bloques, permuta solo **dentro** de cada bloque. Con diseños factoriales, los efectos principales e interacciones requieren esquemas específicos (permutar residuos del modelo reducido, como en Freedman-Lane, o permutaciones restringidas). Anderson y ter Braak (2003) los comparan.
+
+**Regresión múltiple: Freedman-Lane.** Para contrastar $H_0: \beta_x = 0$ en presencia de covariables $Z$ correlacionadas con $x$, permutar $y$ no sirve: rompería también la relación entre $y$ y $Z$. El procedimiento de Freedman y Lane (1983):
+
+1. Ajusta el modelo reducido $y = Z\gamma + e$ y guarda los valores ajustados $\hat y_Z$ y los residuos $e_Z$.
+2. En cada permutación $\pi$, construye $y^* = \hat y_Z + e_{Z,\pi}$.
+3. Ajusta el modelo completo a $y^*$ y calcula la t de $\beta_x$ (estudentizada, no el coeficiente bruto).
+4. Compara la t observada con la distribución de las t permutadas.
+
+No es exacto (los residuos no son exactamente intercambiables), pero en simulaciones mantiene α muy bien. Anderson y Legendre (1999) y Winkler y colaboradores (2014) lo recomiendan como opción general frente a alternativas como la de ter Braak o la de Manly (permutar $y$ cruda).
+
+### Intervalos de confianza por inversión
+
+Bajo un modelo de **efecto aditivo constante** ($Y_i(1) = Y_i(0) + \Delta$ para toda unidad), se contrasta $H_0: \Delta = \Delta_0$ restando $\Delta_0$ a los tratados y aplicando el test de permutación. El IC al 95 % es el conjunto de $\Delta_0$ que no se rechazan al 5 %. Es exacto bajo el modelo aditivo, pero requiere recalcular el test en una rejilla de valores.
+
+## Requisitos y supuestos en detalle
+
+**Intercambiabilidad bajo $H_0$.** Es el único supuesto y conviene entender qué abarca.
+
+- En un **experimento aleatorizado**, la intercambiabilidad está garantizada por el procedimiento de asignación: es un hecho del diseño, no un supuesto sobre la naturaleza. Por eso Fisher lo consideraba el fundamento de la inferencia experimental.
+- En un **estudio observacional** con dos muestras, la intercambiabilidad equivale a que ambas poblaciones tengan la misma distribución bajo $H_0$. Es un supuesto, y puede fallar.
+
+<Nota tipo="cuidado">
+**Lo que no garantiza un test de permutación.** El test es exacto para la $H_0$ de intercambiabilidad ($F = G$), no para cualquier hipótesis que se quiera. Si se interpreta como un test de "igualdad de medias" pero las poblaciones difieren en varianza, el nivel no está garantizado: las etiquetas no son intercambiables aunque las medias sean iguales. Es el mismo problema de Behrens-Fisher que afecta a la t de Student y al Mann-Whitney.
+</Nota>
+
+
+**Estructura de dependencia.** El esquema de permutación debe imitar el mecanismo de aleatorización real. Si los pacientes se aleatorizaron por centros, se permutan centros. Si se aleatorizó dentro de bloques, se permuta dentro de bloques. Una permutación que ignora la estructura produce una distribución nula demasiado estrecha.
+
+**Discreción.** Con pocas reasignaciones posibles, los valores p alcanzables son pocos. Con 3 + 3 observaciones hay 20 asignaciones, y el p bilateral mínimo con un estadístico simétrico es $2/20 = 0.1$: no se puede rechazar al 5 % se observe lo que se observe.
+
+## Cómo comprobar los supuestos
+
+- **Por diseño**: ¿hubo aleatorización? ¿A qué nivel? ¿Hay bloques, conglomerados, medidas repetidas? El esquema de permutación se deriva de las respuestas.
+- **Dispersión entre grupos**: cajas o violines. Si los grupos tienen tamaños distintos y dispersiones distintas y la pregunta es sobre medias, estudentiza el estadístico.
+- **Dependencia temporal o espacial**: gráficos de residuos frente al tiempo o al espacio, autocorrelaciones. Con dependencia, permuta bloques o usa métodos específicos.
+- **Número de reasignaciones**: calcula $M$ antes de recoger los datos para saber si el test puede alcanzar el nivel deseado.
+
+## Robustez y qué hacer si fallan
+
+**Frente a la no normalidad.** Totalmente robusto en validez: el nivel es exacto con cualquier distribución bajo intercambiabilidad. La potencia depende del estadístico: con colas pesadas, la diferencia de medias pierde potencia y un estadístico de rangos o de medias recortadas es mejor.
+
+**Frente a varianzas desiguales.** Con diferencia de medias sin estudentizar y tamaños distintos, el error tipo I se distorsiona en la misma dirección que la t de Student: liberal si el grupo pequeño es el más variable. Janssen (1997) para dos muestras y Chung y Romano (2013) en general demostraron que permutar un estadístico **estudentizado** (la t de Welch, por ejemplo) da un test exacto bajo $F = G$ y asintóticamente válido bajo la hipótesis más débil de igualdad de medias. Es la recomendación por defecto. Para efectos relativos, el [Brunner-Munzel](/tests/brunner-munzel/) con permutación (Neubert y Brunner, 2007) es la versión estudentizada.
+
+**Eficiencia.** Con el estadístico adecuado, el test de permutación tiene la misma eficiencia asintótica que el test paramétrico correspondiente: el test de permutación de la t tiene ERA 1 frente a la t bajo normalidad (Hoeffding, 1952) y conserva su validez exacta cuando la normalidad falla.
+
+**Si no hay un esquema de permutación válido.** Por ejemplo, con varianzas distintas y muestras muy pequeñas, o con dependencia compleja. Usa el [bootstrap](/tests/bootstrap/), modelos mixtos o métodos específicos.
+
+**Permutación frente a bootstrap.** La permutación remuestrea **sin reemplazo** bajo $H_0$ y da tests exactos; el bootstrap remuestrea **con reemplazo** para aproximar la distribución muestral y da sobre todo IC aproximados. Para contrastar $H_0$ con intercambiabilidad, la permutación es preferible. Para estimar la incertidumbre de un estimador, el bootstrap.
+
+## Tamaño del efecto e intervalos
+
+El test de permutación no define un tamaño del efecto propio: se reporta el del estadístico elegido.
+
+- Dos grupos: diferencia de medias (o de medianas) en unidades originales, y $d$ de Cohen si interesa una medida estandarizada.
+- Pareado: media de las diferencias, o $d_z$.
+- Correlación: $r$.
+- Regresión: el coeficiente $\hat\beta_x$.
+
+IC: por **inversión del test** bajo efecto aditivo constante (exacto bajo ese modelo) o por **[bootstrap](/tests/bootstrap/)** (aproximado, sin suponer aditividad). Ambos deben reportarse con el método indicado.
+
+## Potencia y tamaño muestral
+
+No hay fórmulas cerradas generales, porque la potencia depende del estadístico y de la distribución bajo $H_1$. Dos resultados prácticos:
+
+1. **Aproximación paramétrica.** Con muestras moderadas, la potencia del test de permutación de la diferencia de medias es prácticamente la de la t correspondiente (Hoeffding, 1952). Se puede planificar con `pwr`, G*Power o statsmodels como si fuera una t, y añadir un margen si los datos son muy asimétricos.
+2. **Simulación anidada.** Genera datos bajo $H_1$, aplica el test de permutación (con $m$ de 999 a 1999 permutaciones para ahorrar cálculo) y cuenta los rechazos. Con 1000 réplicas de simulación, el error de la potencia estimada es de unos 0.013.
+
+Atención al **mínimo alcanzable**. Antes de planificar, comprueba que $M$ permite valores p por debajo de α: con dos grupos de 4, $M = 70$ y el p bilateral mínimo es $2/70 = 0.029$; con dos grupos de 3, $M = 20$ y el mínimo es 0.1.
+
+## Ejemplo resuelto
+
+Diez receptores de trasplante hepático estables se asignan al azar a tomar una dosis estandarizada de tacrolimus en ayunas o con una comida rica en grasa (5 y 5). Se mide la concentración máxima (Cmáx, ng/mL). Datos ilustrativos:
+
+- Con comida: 23.1, 19.8, 25.4, 21.7, 18.9 (media 21.78)
+- En ayunas: 27.6, 24.3, 29.8, 26.1, 22.5 (media 26.06)
+
+**Paso 1. Estadístico.** $T = \bar y_{\text{ayunas}} - \bar y_{\text{comida}} = 26.06 - 21.78 = 4.28$ ng/mL. Como la suma total (239.2) es fija en todas las permutaciones, $T$ es una función creciente de la suma del grupo "ayunas": $T = (2 S_{\text{ayunas}} - 239.2)/5$. Basta con trabajar con la suma, que es 130.3.
+
+**Paso 2. Reasignaciones.** Hay $\binom{10}{5} = 252$ formas de elegir qué 5 pacientes forman el grupo "ayunas", todas equiprobables bajo $H_0$ gracias al sorteo.
+
+**Paso 3. Contar las reasignaciones al menos tan extremas.** Las que dan una suma de 130.3 o más son exactamente 6:
+
+<div className="tabla-desplazable">
+
+| Grupo "ayunas" hipotético | Suma | $T$ |
+|---|---|---|
+| 24.3, 25.4, 26.1, 27.6, 29.8 | 133.2 | 5.44 |
+| 23.1, 25.4, 26.1, 27.6, 29.8 | 132.0 | 4.96 |
+| 22.5, 25.4, 26.1, 27.6, 29.8 | 131.4 | 4.72 |
+| 23.1, 24.3, 26.1, 27.6, 29.8 | 130.9 | 4.52 |
+| 21.7, 25.4, 26.1, 27.6, 29.8 | 130.6 | 4.40 |
+| 22.5, 24.3, 26.1, 27.6, 29.8 (observado) | 130.3 | 4.28 |
+
+</div>
+
+**Paso 4. Valor p.** Unilateral: $p = 6/252 = 0.0238$. Bilateral, con $\lvert T \rvert$: por simetría (con grupos iguales, intercambiar los dos grupos cambia el signo de $T$), otras 6 reasignaciones dan $T \le -4.28$, así que $p = 12/252 = 0.0476$. Se rechaza $H_0$ al 5 %, aunque por poco.
+
+**Paso 5. Monte Carlo.** Con $m = 9999$ permutaciones aleatorias (semilla 2026), $b = 477$ dieron $\lvert T \rvert \ge 4.28$: $p = 478/10\,000 = 0.0478$, muy cerca del exacto.
+
+**Paso 6. IC 95 % por inversión.** Suponiendo un efecto aditivo constante, los valores de $\Delta_0$ que no se rechazan al 5 % forman, en una rejilla de paso 0.01, el intervalo $[0.05,\ 8.40]$ ng/mL.
+
+**Paso 7. Comparaciones.** La t de Student da $t(8) = 2.49$, $p = 0.0377$. La permutación de la t da exactamente $p = 0.0476$, igual que la de la diferencia de medias, porque son equivalentes en la distribución de permutación. El Mann-Whitney exacto da $p = 0.0556$: con $n = 5 + 5$, los rangos solo permiten unos pocos valores p.
+
+**Interpretación.** Si la comida no tuviera ningún efecto sobre la Cmáx de ningún paciente, solo 12 de los 252 sorteos posibles habrían producido una diferencia tan grande como 4.28 ng/mL en cualquier dirección ($p = 0.048$). Este razonamiento depende solo de que la asignación fue aleatoria, no de la forma de la distribución de la Cmáx.
+
+**Mini ejemplo pareado.** Seis receptores pasan de tacrolimus en dos tomas diarias a una toma diaria; las diferencias de valle (dos tomas menos una toma, ng/mL) son 1.2, 3.4, −0.8, 2.1, 1.7 y 2.9 (media 1.75). Los $2^6 = 64$ patrones de signos son equiprobables bajo $H_0$. Solo dos dan una media de 1.75 o más (el observado y el que pone positivo el −0.8, con media 2.02), y otros dos son sus simétricos negativos. Así, $p = 4/64 = 0.0625$. Con 6 pares, el p bilateral mínimo posible es $2/64 = 0.031$.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo resuelto (y Freedman-Lane)">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy statsmodels
+import numpy as np
+from itertools import combinations
+from scipy import stats
+
+# Cmáx de tacrolimus (ng/mL), datos ilustrativos
+comida = np.array([23.1, 19.8, 25.4, 21.7, 18.9])   # con comida rica en grasa
+ayunas = np.array([27.6, 24.3, 29.8, 26.1, 22.5])   # en ayunas
+todos = np.concatenate([comida, ayunas])
+obs = ayunas.mean() - comida.mean()
+print(round(obs, 2))                                   # 4.28
+
+# 1) Enumeración completa de las C(10, 5) = 252 reasignaciones
+difs = []
+for idx in combinations(range(10), 5):
+    m = np.zeros(10, bool); m[list(idx)] = True
+    difs.append(todos[m].mean() - todos[~m].mean())
+difs = np.array(difs)
+tol = 1e-9                                             # evita errores de redondeo
+print(np.sum(difs >= obs - tol), len(difs))            # 6 252
+print(round(np.mean(np.abs(difs) >= abs(obs) - tol), 4))  # 0.0476 (bilateral)
+
+# 2) SciPy: con n_resamples=np.inf (o mayor que 252) hace la enumeración exacta
+def dif_medias(x, y, axis):
+    return np.mean(y, axis=axis) - np.mean(x, axis=axis)
+
+res = stats.permutation_test((comida, ayunas), dif_medias,
+                             permutation_type="independent", n_resamples=np.inf)
+print(round(res.pvalue, 4))                            # 0.0476
+
+# 3) Monte Carlo a mano con p = (b + 1) / (m + 1)  (Phipson y Smyth, 2010)
+rng = np.random.default_rng(2026)
+m = 9999
+b = 0
+for _ in range(m):
+    p = rng.permutation(todos)
+    b += abs(p[5:].mean() - p[:5].mean()) >= abs(obs) - tol
+print(b, round((b + 1) / (m + 1), 4))                  # 477 0.0478
+
+# 4) Diseño pareado: cambios de signo (2^6 = 64 patrones)
+d = np.array([1.2, 3.4, -0.8, 2.1, 1.7, 2.9])          # valle con dos tomas - con una toma
+res_p = stats.permutation_test((d,), np.mean, permutation_type="samples",
+                               n_resamples=np.inf)
+print(round(res_p.pvalue, 4))                          # 0.0625
+
+# 5) IC 95 % para un efecto aditivo constante, invirtiendo el test
+def p_perm(delta):
+    r = stats.permutation_test((comida, ayunas - delta), dif_medias,
+                               permutation_type="independent", n_resamples=np.inf)
+    return r.pvalue
+rejilla = np.round(np.arange(-2, 10, 0.01), 2)
+acept = [dl for dl in rejilla if p_perm(dl) > 0.05]
+print(min(acept), max(acept))                          # 0.05 8.4
+```
+
+```python
+# Freedman-Lane: ¿efecto de x ajustando por la covariable z? (datos simulados)
+import numpy as np
+import statsmodels.api as sm
+
+rng = np.random.default_rng(1)
+n = 30
+z = rng.normal(size=n)
+x = 0.6 * z + rng.normal(size=n)                        # x correlacionada con z
+y = 1 + 0.8 * z + 0.4 * x + rng.standard_t(3, size=n)  # errores de colas pesadas
+
+Z = sm.add_constant(z)                                  # modelo reducido (sin x)
+XZ = sm.add_constant(np.column_stack([z, x]))           # modelo completo
+t_obs = sm.OLS(y, XZ).fit().tvalues[2]
+reducido = sm.OLS(y, Z).fit()
+ajustados, residuos = reducido.fittedvalues, reducido.resid
+
+m, b = 4999, 0
+for _ in range(m):
+    y_perm = ajustados + rng.permutation(residuos)      # permutar residuos del reducido
+    t_perm = sm.OLS(y_perm, XZ).fit().tvalues[2]
+    b += abs(t_perm) >= abs(t_obs)
+print(round(t_obs, 3), round((b + 1) / (m + 1), 4))     # 2.243 0.0322
+print(round(sm.OLS(y, XZ).fit().pvalues[2], 4))         # 0.0333 (paramétrico)
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# Cmáx de tacrolimus (ng/mL), datos ilustrativos
+comida <- c(23.1, 19.8, 25.4, 21.7, 18.9)           # con comida rica en grasa
+ayunas <- c(27.6, 24.3, 29.8, 26.1, 22.5)           # en ayunas
+todos <- c(comida, ayunas)
+obs <- mean(ayunas) - mean(comida)                  # 4.28
+
+# Enumeración completa con base R
+idx <- combn(10, 5)
+difs <- apply(idx, 2, function(i) mean(todos[i]) - mean(todos[-i]))
+mean(abs(difs) >= abs(obs) - 1e-9)                  # 0.04762
+mean(difs >= obs - 1e-9)                            # 0.02381 (unilateral)
+
+# Monte Carlo con p = (b + 1) / (m + 1); los números exactos dependen del generador de R
+set.seed(2026)
+m <- 9999
+perm <- replicate(m, { p <- sample(todos); mean(p[6:10]) - mean(p[1:5]) })
+(sum(abs(perm) >= abs(obs) - 1e-9) + 1) / (m + 1)   # cerca de 0.048
+
+# Paquete coin: distribución exacta
+# install.packages("coin")
+library(coin)
+datos <- data.frame(cmax = todos, toma = factor(rep(c("comida", "ayunas"), each = 5)))
+oneway_test(cmax ~ toma, data = datos, distribution = "exact")    # p-value = 0.04762
+
+# Paquete perm
+# install.packages("perm")
+library(perm)
+permTS(ayunas, comida, method = "exact.ce")                       # p-value = 0.04762
+
+# Pareado: cambios de signo con coin
+d <- c(1.2, 3.4, -0.8, 2.1, 1.7, 2.9)
+signos <- as.matrix(expand.grid(rep(list(c(-1, 1)), 6)))
+medias <- as.vector(signos %*% abs(d)) / 6
+mean(abs(medias) >= abs(mean(d)) - 1e-9)            # 0.0625
+
+# Valor p exacto para permutaciones aleatorias con reemplazo (Phipson y Smyth)
+# install.packages("statmod")
+statmod::permp(x = 477, nperm = 9999, n1 = 5, n2 = 5)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> La Cmáx de tacrolimus fue mayor en ayunas (M = 26.06 ng/mL, DE = 2.83) que con una comida rica en grasa (M = 21.78 ng/mL, DE = 2.60); diferencia de medias = 4.28 ng/mL. Un test de permutación exacto (enumeración de las 252 asignaciones posibles, estadístico: diferencia de medias, bilateral) dio p = .048. El IC 95 % obtenido por inversión del test, bajo un efecto aditivo constante, fue [0.05, 8.40] ng/mL.
+
+Qué no omitir:
+
+- **El estadístico** permutado (diferencia de medias, t de Welch, rangos…).
+- **El esquema de permutación** (etiquetas entre grupos, signos dentro de pares, dentro de bloques, residuos del modelo reducido).
+- **Exacto o Monte Carlo**, con el número de permutaciones y la fórmula del valor p.
+- **Uni o bilateral** y cómo se definió el bilateral.
+- **Semilla** y software si es Monte Carlo, para que sea reproducible.
+- **Tamaño del efecto con IC** y su método.
+
+## Errores frecuentes
+
+1. **Calcular $p = b/m$** en lugar de $(b+1)/(m+1)$, y reportar $p = 0$.
+2. **Creer que "sin supuestos" significa válido para cualquier hipótesis.** Con varianzas distintas y tamaños distintos, permutar la diferencia de medias no contrasta la igualdad de medias. Estudentiza.
+3. **Permutar ignorando la estructura**: tratar como independientes medidas repetidas o unidades agrupadas, o permutar $y$ cruda en una regresión con covariables correlacionadas.
+4. **Elegir el estadístico después de ver los resultados**, probando medias, medianas y rangos hasta que uno sea significativo.
+5. **No reportar la semilla ni $m$**, lo que hace irreproducible un resultado Monte Carlo cercano a α.
+6. **Usar demasiadas pocas permutaciones** para valores p que luego pasan por una corrección de Bonferroni que exige $p \le 0.0001$.
+7. **Olvidar la discreción con $n$ muy pequeño**: planificar un experimento con 3 + 3 unidades y esperar poder rechazar al 5 %.
+8. **Confundir permutación con bootstrap**: remuestrear con reemplazo y llamarlo test de permutación, o viceversa.
+
+## Variantes, extensiones y estado del arte
+
+- **Tests de permutación estudentizados** (Janssen, 1997; Chung y Romano, 2013): validez exacta bajo $F = G$ y asintótica bajo hipótesis más débiles (igualdad de medias, de medianas o de correlaciones).
+- **Max-T y min-P de Westfall-Young (1993)**: controlan el error de familia en comparaciones múltiples aprovechando la dependencia entre tests. Son el estándar en neuroimagen (FSL `randomise`, PALM) y frecuentes en genómica.
+- **Threshold-free cluster enhancement (TFCE)** y tests de clúster por permutación en neuroimagen y EEG/MEG.
+- **[PERMANOVA](/tests/permanova/)** (Anderson, 2001) y **test de Mantel**: análisis multivariante basado en distancias, muy usados en ecología.
+- **Permutación de residuos en modelos lineales**: Freedman-Lane, ter Braak, Kennedy, Manly; revisados por Anderson y Legendre (1999) y Winkler y colaboradores (2014), que recomiendan Freedman-Lane por defecto.
+- **Permutaciones restringidas**: dentro de bloques, en series temporales (bloques circulares), en diseños jerárquicos (permutar al nivel de la aleatorización).
+- **Inferencia de aleatorización para efectos causales**: el marco de Fisher y Neyman reelaborado por Rosenbaum (2002) e Imbens y Rubin (2015), con hipótesis estrictas y análisis de sensibilidad.
+- **Tests condicionales exactos con algoritmos eficientes**: algoritmo de desplazamiento (*shift algorithm*) y algoritmos de red, implementados en `coin` y en StatXact.
+
+## Uso en la literatura
+
+En neuroimagen funcional y estructural, la inferencia por permutación es la opción de referencia desde que Nichols y Holmes (2002) la popularizaron, y su importancia creció cuando Eklund, Nichols y Knutsson (2016) mostraron que los métodos paramétricos de clúster de los programas habituales tenían tasas de falsos positivos muy superiores a las nominales, mientras que la permutación las controlaba. En ecología, PERMANOVA y Mantel son estándar. En genómica, las permutaciones de fenotipos se usan para umbrales de significación por todo el genoma. En ensayos clínicos pequeños, la inferencia de aleatorización es una opción reconocida, sobre todo con aleatorizaciones restringidas.
+
+En otros campos se usa menos de forma explícita, aunque muchos tests exactos habituales son tests de permutación. Las guías de reporte no tienen recomendaciones específicas más allá de describir el método con detalle suficiente para reproducirlo.
+
+## Referencias
+
+- Anderson, M. J. (2001). A new method for non-parametric multivariate analysis of variance. *Austral Ecology*, 26(1), 32–46.
+- Anderson, M. J. y Legendre, P. (1999). An empirical comparison of permutation methods for tests of partial regression coefficients in a linear model. *Journal of Statistical Computation and Simulation*, 62(3), 271–303.
+- Anderson, M. J. y ter Braak, C. J. F. (2003). Permutation tests for multi-factorial analysis of variance. *Journal of Statistical Computation and Simulation*, 73(2), 85–113.
+- Chung, E. y Romano, J. P. (2013). Exact and asymptotically robust permutation tests. *The Annals of Statistics*, 41(2), 484–507.
+- Dwass, M. (1957). Modified randomization tests for nonparametric hypotheses. *Annals of Mathematical Statistics*, 28(1), 181–187.
+- Edgington, E. S. y Onghena, P. (2007). *Randomization Tests* (4.ª ed.). Chapman & Hall/CRC.
+- Eklund, A., Nichols, T. E. y Knutsson, H. (2016). Cluster failure: Why fMRI inferences for spatial extent have inflated false-positive rates. *Proceedings of the National Academy of Sciences*, 113(28), 7900–7905.
+- Ernst, M. D. (2004). Permutation methods: A basis for exact inference. *Statistical Science*, 19(4), 676–685.
+- Fisher, R. A. (1935). *The Design of Experiments*. Oliver and Boyd.
+- Freedman, D. y Lane, D. (1983). A nonstochastic interpretation of reported significance levels. *Journal of Business & Economic Statistics*, 1(4), 292–298.
+- Good, P. I. (2005). *Permutation, Parametric, and Bootstrap Tests of Hypotheses* (3.ª ed.). Springer.
+- Hoeffding, W. (1952). The large-sample power of tests based on permutations of observations. *Annals of Mathematical Statistics*, 23(2), 169–192.
+- Imbens, G. W. y Rubin, D. B. (2015). *Causal Inference for Statistics, Social, and Biomedical Sciences*. Cambridge University Press.
+- Janssen, A. (1997). Studentized permutation tests for non-i.i.d. hypotheses and the generalized Behrens-Fisher problem. *Statistics & Probability Letters*, 36(1), 9–21.
+- Nichols, T. E. y Holmes, A. P. (2002). Nonparametric permutation tests for functional neuroimaging: A primer with examples. *Human Brain Mapping*, 15(1), 1–25.
+- Phipson, B. y Smyth, G. K. (2010). Permutation p-values should never be zero: Calculating exact p-values when permutations are randomly drawn. *Statistical Applications in Genetics and Molecular Biology*, 9(1), Article 39.
+- Pitman, E. J. G. (1937a). Significance tests which may be applied to samples from any populations. *Supplement to the Journal of the Royal Statistical Society*, 4(1), 119–130.
+- Pitman, E. J. G. (1937b). Significance tests which may be applied to samples from any populations. II. The correlation coefficient test. *Supplement to the Journal of the Royal Statistical Society*, 4(2), 225–232.
+- Pitman, E. J. G. (1938). Significance tests which may be applied to samples from any populations. III. The analysis of variance test. *Biometrika*, 29(3/4), 322–335.
+- Rosenbaum, P. R. (2002). *Observational Studies* (2.ª ed.). Springer.
+- Westfall, P. H. y Young, S. S. (1993). *Resampling-Based Multiple Testing*. Wiley.
+- Winkler, A. M., Ridgway, G. R., Webster, M. A., Smith, S. M. y Nichols, T. E. (2014). Permutation inference for the general linear model. *NeuroImage*, 92, 381–397.

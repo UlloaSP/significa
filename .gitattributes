@@ -1,0 +1,2 @@
+# autocrlf en Windows convertiría LF en CRLF y haría fallar el formateador.
+* text=auto eol=lf

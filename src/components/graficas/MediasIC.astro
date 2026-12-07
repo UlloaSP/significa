@@ -1,0 +1,43 @@
+---
+// Medias con intervalos de confianza (t) por grupo; acepta datos crudos o resúmenes.
+import Figura from "./Figura.astro";
+import Lienzo from "./Lienzo.astro";
+import { crearMarco, dominio, fmt, serie } from "../../lib/svg";
+import { media, de, qt } from "../../lib/estadistica";
+
+interface Props {
+  titulo: string;
+  grupos: { nombre: string; valores?: number[]; media?: number; li?: number; ls?: number }[];
+  nivel?: number;
+  referencia?: number;
+  etiquetaY?: string;
+  pie?: string;
+  simulado?: boolean;
+}
+const { titulo, grupos, nivel = 0.95, referencia, etiquetaY, pie, simulado } = Astro.props;
+const res = grupos.map((g) => {
+  if (g.valores) {
+    const n = g.valores.length, m = media(g.valores), e = (de(g.valores) / Math.sqrt(n)) * qt(1 - (1 - nivel) / 2, n - 1);
+    return { nombre: g.nombre, m, li: m - e, ls: m + e, puntos: g.valores };
+  }
+  return { nombre: g.nombre, m: g.media!, li: g.li!, ls: g.ls!, puntos: [] as number[] };
+});
+const k = crearMarco({ x: { categorias: res.map((r) => r.nombre) }, y: { dominio: dominio([...res.flatMap((r) => [r.li, r.ls]), ...(referencia !== undefined ? [referencia] : [])], { pad: 0.15 }), etiqueta: etiquetaY } });
+---
+<Figura titulo={titulo} pie={pie ?? `Punto: media. Barras: intervalo de confianza al ${Math.round(nivel * 100)} %.`} simulado={simulado}>
+  <Lienzo marco={k} descripcion={`${titulo}. ` + res.map((r) => `${r.nombre}: ${fmt(r.m)} [${fmt(r.li)}, ${fmt(r.ls)}]`).join("; ")}>
+    {referencia !== undefined && <line x1={k.x0} x2={k.x1} y1={k.sy(referencia)} y2={k.sy(referencia)} stroke="var(--rojo)" stroke-width="1.5" stroke-dasharray="6 4" />}
+    {res.map((r, i) => {
+      const c = k.bx!.centro(i);
+      return (
+        <g>
+          <line x1={c} x2={c} y1={k.sy(r.li)} y2={k.sy(r.ls)} stroke={serie(i)} stroke-width="2.5" stroke-linecap="round" />
+          <line x1={c - 8} x2={c + 8} y1={k.sy(r.li)} y2={k.sy(r.li)} stroke={serie(i)} stroke-width="2" />
+          <line x1={c - 8} x2={c + 8} y1={k.sy(r.ls)} y2={k.sy(r.ls)} stroke={serie(i)} stroke-width="2" />
+          <circle cx={c} cy={k.sy(r.m)} r="6" fill={serie(i)} stroke="var(--papel)" stroke-width="2"><title>{`${r.nombre}: media ${fmt(r.m)}, IC [${fmt(r.li)}, ${fmt(r.ls)}]`}</title></circle>
+          <text x={c + 12} y={k.sy(r.m) + 4} class="anotacion">{fmt(r.m, 1)}</text>
+        </g>
+      );
+    })}
+  </Lienzo>
+</Figura>

@@ -1,0 +1,62 @@
+---
+// Diagrama de caja, violín o "nube de lluvia" para comparar distribuciones entre grupos.
+import Figura from "./Figura.astro";
+import Lienzo from "./Lienzo.astro";
+import { crearMarco, dominio, ruta, serie, fmt, rango } from "../../lib/svg";
+import { cincoNumeros, kde, media, rng } from "../../lib/estadistica";
+
+interface Props {
+  titulo: string;
+  grupos: { nombre: string; valores: number[] }[];
+  modo?: "caja" | "violin" | "nube";
+  puntos?: boolean;
+  mostrarMedia?: boolean;
+  etiquetaY?: string;
+  etiquetaX?: string;
+  pie?: string;
+  simulado?: boolean;
+}
+const { titulo, grupos, modo = "caja", puntos = true, mostrarMedia = true, etiquetaY, etiquetaX, pie, simulado } = Astro.props;
+const todos = grupos.flatMap((g) => g.valores);
+const k = crearMarco({ x: { categorias: grupos.map((g) => g.nombre), etiqueta: etiquetaX }, y: { dominio: dominio(todos, { pad: 0.08 }), etiqueta: etiquetaY } });
+const paso = k.bx!.paso;
+const anchoCaja = Math.min(28, paso * 0.22);
+const u = rng(3);
+const formas = grupos.map((g, i) => {
+  const c = k.bx!.centro(i);
+  const f = cincoNumeros(g.valores);
+  const ys = rango(Math.min(...g.valores), Math.max(...g.valores), 60);
+  const dens = kde(g.valores, ys);
+  const dmax = Math.max(...dens);
+  const mitad = Math.min(paso * 0.38, 70);
+  const desp = modo === "nube" ? -anchoCaja : 0;
+  const der = ys.map((y, j) => [c + desp + (dens[j] / dmax) * mitad * (modo === "nube" ? 0 : 1), k.sy(y)] as [number, number]);
+  const izq = ys.map((y, j) => [c + desp - (dens[j] / dmax) * mitad, k.sy(y)] as [number, number]).reverse();
+  const violin = ruta([...der, ...izq]) + "Z";
+  const jit = g.valores.map((v) => ({ v, x: modo === "nube" ? c + anchoCaja * 0.9 + u() * mitad * 0.6 : c + (u() - 0.5) * paso * 0.35 }));
+  return { c, f, violin, jit, m: media(g.valores), color: serie(i), nombre: g.nombre, n: g.valores.length };
+});
+const descripcion = `${titulo}. ` + formas.map((s) => `${s.nombre}: mediana ${fmt(s.f.mediana)}, cuartiles ${fmt(s.f.q1)} y ${fmt(s.f.q3)}, n = ${s.n}`).join("; ");
+---
+<Figura titulo={titulo} pie={pie} simulado={simulado}>
+  <Lienzo marco={k} descripcion={descripcion}>
+    {formas.map((s) => (
+      <g>
+        {modo !== "caja" && <path d={s.violin} fill={s.color} fill-opacity="0.14" stroke={s.color} stroke-width="1.5" />}
+        {puntos && s.jit.map((p) => (
+          <circle cx={p.x} cy={k.sy(p.v)} r="3" fill={s.color} fill-opacity="0.55"><title>{`${s.nombre}: ${fmt(p.v)}`}</title></circle>
+        ))}
+        <g class="caja" stroke="var(--tinta)" stroke-width="1.5">
+          <line x1={s.c} x2={s.c} y1={k.sy(s.f.bigoteInf)} y2={k.sy(s.f.q1)} />
+          <line x1={s.c} x2={s.c} y1={k.sy(s.f.q3)} y2={k.sy(s.f.bigoteSup)} />
+          <rect x={s.c - anchoCaja / 2} width={anchoCaja} y={k.sy(s.f.q3)} height={Math.max(1, k.sy(s.f.q1) - k.sy(s.f.q3))} fill="var(--papel)" fill-opacity={modo === "caja" ? 1 : 0.85} rx="2">
+            <title>{`${s.nombre}: Q1 ${fmt(s.f.q1)}, mediana ${fmt(s.f.mediana)}, Q3 ${fmt(s.f.q3)}`}</title>
+          </rect>
+          <line x1={s.c - anchoCaja / 2} x2={s.c + anchoCaja / 2} y1={k.sy(s.f.mediana)} y2={k.sy(s.f.mediana)} stroke-width="2.5" />
+        </g>
+        {s.f.atipicos.map((a) => <circle cx={s.c} cy={k.sy(a)} r="4" fill="none" stroke="var(--tinta)" stroke-width="1.5"><title>{`Atípico: ${fmt(a)}`}</title></circle>)}
+        {mostrarMedia && <path d={`M${s.c},${k.sy(s.m) - 5}l5,5l-5,5l-5,-5Z`} fill="var(--rojo)" stroke="var(--papel)" stroke-width="1.5"><title>{`Media ${fmt(s.m)}`}</title></path>}
+      </g>
+    ))}
+  </Lienzo>
+</Figura>

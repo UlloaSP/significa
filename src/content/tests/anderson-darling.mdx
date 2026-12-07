@@ -1,0 +1,383 @@
+---
+titulo: "Test de Anderson-Darling (bondad de ajuste y k muestras)"
+corto: "Anderson-Darling"
+alias: ["Anderson-Darling test", "A²", "Anderson-Darling de k muestras", "Scholz-Stephens"]
+familia: supuestos
+orden: 40
+tipo: diagnóstico
+anio: 1952
+autores: "Theodore W. Anderson y Donald A. Darling (1952, 1954); parámetros estimados, Stephens (1974); k muestras, Scholz y Stephens (1987)"
+pregunta: "¿Se ajusta la muestra a una distribución dada (normal, exponencial, Weibull…), prestando especial atención a las colas? ¿Proceden k muestras de la misma distribución?"
+resumen: "Mide la discrepancia cuadrática entre la distribución empírica y la teórica, ponderada para dar más peso a las colas. Es el test EDF más potente y, como test de normalidad, solo ligeramente inferior a Shapiro-Wilk; su versión de k muestras compara distribuciones completas entre grupos."
+respuesta: "Cuantitativa continua"
+escala: [continua]
+predictor: "Ninguno (una muestra) o factor con k niveles independientes (k muestras)"
+diseno: "Una muestra frente a una familia de distribuciones, o k grupos independientes"
+uso: 4
+usoNota: "Estándar en ingeniería de fiabilidad, control de calidad (Minitab lo usa por defecto en sus gráficos de probabilidad) y geoquímica (k muestras); en biomedicina se reporta menos que Shapiro-Wilk."
+requisitos:
+  - texto: "Observaciones independientes e idénticamente distribuidas; en k muestras, grupos independientes"
+    critico: true
+    comprobar: "Por diseño: muestreo aleatorio, sin medidas repetidas ni autocorrelación."
+    siFalla: "Modela la dependencia; con datos pareados, analiza las diferencias."
+  - texto: "Variable continua"
+    critico: true
+    comprobar: "Pocos empates; con empates en k muestras usa la versión de rangos medios."
+    siFalla: "Con muchos empates o datos discretos, el test no es interpretable como test de forma."
+  - texto: "Distribución nula correcta para el caso: parámetros conocidos o estimados, y familia concreta"
+    critico: true
+    comprobar: "Si estimas parámetros, usa las tablas o la modificación del estadístico para esa familia y ese caso."
+    siFalla: "Usa un bootstrap paramétrico del estadístico (scipy.stats.goodness_of_fit)."
+  - texto: "En la versión de k muestras: tamaños de grupo no demasiado pequeños para la aproximación asintótica"
+    critico: false
+    comprobar: "Con grupos de menos de unas 5–10 observaciones, calcula el valor p por permutación."
+    siFalla: "Valor p por permutación (exacto o Monte Carlo)."
+efecto: "No hay tamaño del efecto estándar; A² es descriptivo. Para normalidad, asimetría y curtosis con IC; en k muestras, diferencias de cuantiles o la D de Kolmogorov-Smirnov entre pares."
+alternativas: ["shapiro-wilk", "kolmogorov-smirnov", "lilliefors", "kruskal-wallis"]
+graficas: ["QQ", "ECDF", "Cajas", "Histograma"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import QQ from "../../components/graficas/QQ.astro";
+import ECDF from "../../components/graficas/ECDF.astro";
+import Cajas from "../../components/graficas/Cajas.astro";
+import Galeria from "../../components/Galeria.astro";
+
+export const estancias = [9, 10, 11, 12, 13, 15, 15, 17, 19, 23, 27, 41];
+export const isqLocal = [6.1, 6.7, 7.0, 7.4, 7.6, 8.0, 8.3, 8.7];
+export const isqFuera = [6.5, 7.8, 8.9, 9.3, 9.6, 10.2, 10.9, 12.0];
+export const isqRegion = [5.9, 6.4, 6.9, 7.2, 7.5, 8.1, 8.5, 9.1];
+
+## Qué pregunta responde
+
+El test de Anderson-Darling contrasta si una muestra procede de una distribución concreta. Se aplica sobre todo como test de normalidad, pero sirve igual para la exponencial, la Weibull, la lognormal, la de Gumbel o la logística, con tablas propias para cada familia. Su rasgo distintivo es que **pondera las colas**: una discrepancia en el 2 % más extremo pesa mucho más que en el centro.
+
+Su versión de **k muestras** (Scholz y Stephens, 1987) contrasta si varios grupos independientes proceden de la misma distribución, sin suponer ninguna forma.
+
+Usos típicos:
+
+- **Ingeniería de fiabilidad**: elegir entre Weibull, lognormal o exponencial para tiempos de fallo, donde lo que importa es precisamente la cola (los fallos tempranos).
+- **Control de calidad**: Minitab lo usa en sus gráficos de probabilidad y en los estudios de capacidad de proceso, que dependen de las colas de la distribución.
+- **Finanzas y riesgo**: evaluar el ajuste de modelos para pérdidas extremas.
+- **Ciencias de la Tierra**: la versión de k muestras compara distribuciones de edades o composiciones entre muestras geológicas.
+- **Biomedicina y psicología**: test de normalidad, como alternativa a Shapiro-Wilk.
+
+## Gráficas habituales
+
+Las gráficas usan los dos casos del ejemplo resuelto (datos ilustrativos). Para una muestra, los días de estancia hospitalaria tras un trasplante hepático de 12 receptores, los mismos que en [Shapiro-Wilk](/tests/shapiro-wilk/). Para k muestras, el tiempo de isquemia fría (horas, desde el clampaje en el donante hasta la reperfusión en el receptor) de 24 injertos hepáticos, 8 por cada procedencia del donante: el propio hospital, otro hospital de la misma región o fuera de la región.
+
+<Galeria>
+
+<QQ titulo="Gráfico QQ de la estancia tras el trasplante" valores={estancias} banda etiquetaY="Días" simulado={false} pie="Qué mirar: las colas. La estancia de 41 días queda muy por encima de la recta y fuera de la banda; es la que domina A². Un QQ con extremos alejados en ambas direcciones (forma de S invertida) indicaría colas pesadas." />
+
+<ECDF titulo="ECDF de la estancia frente a la normal ajustada" grupos={[{ nombre: "Estancia", valores: estancias }]} normal etiquetaX="Días" simulado={false} pie="En la escala de probabilidad acumulada, la discrepancia en la cola derecha parece pequeña. Anderson-Darling la amplifica al dividir por F₀(1 − F₀), que allí es casi cero." />
+
+<Cajas titulo="Isquemia fría según la procedencia del donante" grupos={[{ nombre: "Mismo hospital", valores: isqLocal }, { nombre: "Fuera de la región", valores: isqFuera }, { nombre: "Misma región", valores: isqRegion }]} modo="nube" etiquetaY="Horas" simulado={false} pie="Para el test de k muestras: los injertos de fuera de la región se distinguen por posición (isquemias más largas) y por dispersión. El test global no dice cuál de las dos causa el rechazo." />
+
+<ECDF titulo="ECDF de la isquemia fría: mismo hospital frente a fuera de la región" grupos={[{ nombre: "Mismo hospital", valores: isqLocal }, { nombre: "Fuera de la región", valores: isqFuera }]} etiquetaX="Horas" simulado={false} pie="Cada escalera es la proporción de injertos con isquemia fría menor o igual que cada valor. Las ECDF por pares muestran dónde se separan las distribuciones; aquí, en toda la parte central y superior." />
+
+</Galeria>
+
+## Origen e historia
+
+Theodore W. Anderson y Donald A. Darling estudiaron en 1952 una familia de estadísticos de bondad de ajuste basados en la ECDF con una función de peso arbitraria, y obtuvieron su distribución asintótica mediante procesos estocásticos. En 1954 propusieron el caso concreto que lleva su nombre, con el peso $1/\left\{F_0(1-F_0)\right\}$, y tabularon sus puntos críticos para distribución completamente especificada.
+
+Michael A. Stephens (1974 y trabajos posteriores) extendió el test al caso más útil en la práctica, con parámetros estimados, para la normal, la exponencial y otras familias, mediante modificaciones del estadístico que dependen de $n$. Su comparación de 1974 mostró que $A^2$ era, entre los estadísticos EDF, el más potente en la mayoría de situaciones. El libro de D'Agostino y Stephens (1986) recoge las tablas y fórmulas que siguen usando R, Minitab y otros programas.
+
+La versión de dos muestras se debe a Pettitt (1976), y la de k muestras a Scholz y Stephens (1987).
+
+## Intuición
+
+El test de Kolmogorov-Smirnov mira la mayor distancia vertical entre la ECDF y $F_0$. Cramér-von Mises integra el cuadrado de esa distancia a lo largo de toda la distribución. Anderson-Darling hace lo mismo, pero divide cada diferencia al cuadrado por su varianza bajo $H_0$, que es $F_0(x)\left[1-F_0(x)\right]/n$.
+
+Esa varianza es máxima en la mediana (0.25/n) y tiende a cero en las colas. Dividir por ella **estandariza** la discrepancia en cada punto: una diferencia de 0.02 en la mediana es ruido, pero en el percentil 1 es enorme. El resultado es un test sensible a las colas, justo donde K-S y Cramér-von Mises son ciegos.
+
+<Nota tipo="idea">
+Esa sensibilidad a las colas es lo que se quiere en fiabilidad, riesgo o capacidad de proceso. Como test de normalidad previo a una t o un ANOVA, puede ser una desventaja: unos pocos valores extremos bastan para rechazar.
+</Nota>
+
+## Hipótesis
+
+**Una muestra**, distribución especificada (caso 0) o familia con parámetros estimados:
+
+$$
+H_0:\ F = F_0 \quad \text{o} \quad H_0:\ F \in \left\{F_\theta\right\} \qquad\qquad H_1:\ \text{lo contrario}.
+$$
+
+**k muestras**, con funciones de distribución $F_1, \dots, F_k$:
+
+$$
+H_0:\ F_1 = F_2 = \dots = F_k \qquad H_1:\ F_i \ne F_j \text{ para algún par } i, j.
+$$
+
+## Estadístico de contraste
+
+### Una muestra
+
+Definición:
+
+$$
+A^2 = n\int_{-\infty}^{\infty} \frac{\left[F_n(x) - F_0(x)\right]^2}{F_0(x)\left[1 - F_0(x)\right]}\, dF_0(x).
+$$
+
+Fórmula de cálculo, con $u_i = F_0\!\left(x_{(i)}\right)$ para los datos ordenados:
+
+$$
+A^2 = -n - \frac{1}{n}\sum_{i=1}^{n}(2i - 1)\left[\ln u_i + \ln\left(1 - u_{n+1-i}\right)\right].
+$$
+
+Para la normal con parámetros estimados, $u_i = \Phi\!\left((x_{(i)} - \bar x)/s\right)$.
+
+**Distribución bajo H₀.**
+
+- **Caso 0 (F₀ totalmente especificada).** $A^2$ es de distribución libre, como K-S. Su distribución asintótica, que Anderson y Darling obtuvieron como una suma ponderada de variables χ² con 1 gl, se alcanza muy pronto (desde $n \approx 5$). Valores críticos: 1.933 (10 %), 2.492 (5 %), 3.857 (1 %).
+- **Parámetros estimados.** La distribución cambia y depende de la familia. Para la normal con μ y σ estimados se usa el estadístico modificado
+
+$$
+A^{2*} = A^2\left(1 + \frac{0.75}{n} + \frac{2.25}{n^2}\right),
+$$
+
+con valores críticos 0.752 (5 %) y 1.035 (1 %), y el valor p de D'Agostino y Stephens (1986):
+
+<div className="tabla-desplazable">
+
+| Rango de $A^{2*}$ | Valor p |
+|---|---|
+| $A^{2*} \ge 0.6$ | $\exp\left(1.2937 - 5.709A^{2*} + 0.0186(A^{2*})^2\right)$ |
+| $0.34 \le A^{2*} < 0.6$ | $\exp\left(0.9177 - 4.279A^{2*} - 1.38(A^{2*})^2\right)$ |
+| $0.2 \le A^{2*} < 0.34$ | $1 - \exp\left(-8.318 + 42.796A^{2*} - 59.938(A^{2*})^2\right)$ |
+| $A^{2*} < 0.2$ | $1 - \exp\left(-13.436 + 101.14A^{2*} - 223.73(A^{2*})^2\right)$ |
+
+</div>
+
+SciPy usa otra modificación equivalente de Stephens (1974), $A^2(1 + 4/n - 25/n^2)$, con sus propios valores críticos; las dos llevan a la misma decisión.
+
+### k muestras (Scholz y Stephens)
+
+Sea $Z_1 \le \dots \le Z_N$ la muestra combinada ($N = \sum n_i$) y $M_{ij}$ el número de observaciones del grupo $i$ menores o iguales que $Z_j$. Sin empates:
+
+$$
+A^2_{kN} = \frac{1}{N}\sum_{i=1}^{k}\frac{1}{n_i}\sum_{j=1}^{N-1}\frac{\left(N M_{ij} - j\, n_i\right)^2}{j\,(N - j)} .
+$$
+
+Bajo $H_0$, $E\left(A^2_{kN}\right) = k - 1$ y su varianza $\sigma^2_N$ tiene una expresión exacta (función de $N$, $k$ y $\sum 1/n_i$). El estadístico estandarizado
+
+$$
+T_{kN} = \frac{A^2_{kN} - (k - 1)}{\sigma_N}
+$$
+
+se compara con una distribución asintótica tabulada por Scholz y Stephens, que depende de $k - 1$. Con empates se usa una versión con rangos medios (*midrank*). Para muestras pequeñas, el valor p por permutación es la referencia.
+
+## Requisitos y supuestos en detalle
+
+**Independencia.** Como en todos los tests EDF, la distribución nula supone muestreo aleatorio simple. Con autocorrelación positiva, el test rechaza de más.
+
+**Continuidad.** El cálculo usa $\ln u_i$ y $\ln(1 - u_i)$; con datos redondeados, varias observaciones comparten el mismo $u_i$ y las colas de la ECDF se deforman. En la versión de k muestras, los empates se tratan con rangos medios.
+
+**Caso correcto.** El error más grave es usar los valores críticos del caso 0 (2.492) con parámetros estimados: el test se vuelve extremadamente conservador, igual que le ocurre a K-S sin la corrección de [Lilliefors](/tests/lilliefors/). Cada familia (normal, exponencial, Weibull, Gumbel, logística) tiene su modificación; si la tuya no está tabulada, usa un bootstrap paramétrico.
+
+**Sensibilidad a los atípicos.** Al pesar las colas, un único valor muy extremo puede producir el rechazo. Si eso ocurre, el test está señalando algo real (la cola no es normal), pero conviene ver en el gráfico si es un valor aislado o una cola sistemáticamente larga.
+
+## Cómo comprobar los supuestos
+
+La independencia se valora por diseño, la continuidad contando valores distintos y el caso correcto revisando qué parámetros se estiman. Si se usa Anderson-Darling para decidir si aplicar un test paramétrico, valen todas las advertencias sobre los tests previos como filtro: el procedimiento en dos etapas altera el error tipo I, la potencia es baja con $n$ pequeño y excesiva con $n$ grande. La discusión completa está en [Shapiro-Wilk](/tests/shapiro-wilk/#cómo-comprobar-los-supuestos); la recomendación es mirar el gráfico QQ y preferir métodos robustos por defecto ([t de Welch](/tests/t-welch/), [ANOVA de Welch](/tests/anova-welch/), bootstrap).
+
+## Robustez y qué hacer si fallan
+
+- **Rechazo por la cola derecha** (asimetría positiva): transformación logarítmica, modelo gamma o lognormal, o bien comparar un ajuste Weibull frente a uno lognormal con criterios de [verosimilitud](/conceptos/verosimilitud/).
+- **Rechazo por un valor aislado**: revisar si es un error de registro (ver [Grubbs](/tests/grubbs/) y la discusión sobre atípicos) antes de cambiar de modelo.
+- **k muestras con diferencias**: el test no dice en qué difieren; complementa con cajas, ECDF y comparaciones de posición ([Kruskal-Wallis](/tests/kruskal-wallis/), [ANOVA de Welch](/tests/anova-welch/)) o de dispersión ([Fligner-Killeen](/tests/fligner-killeen/)).
+
+## Tamaño del efecto e intervalos
+
+$A^2$ no tiene una escala sustantiva: su valor esperado bajo $H_0$ es 1 en el caso 0 y bastante menor con parámetros estimados. Para describir la desviación, informa la asimetría, la curtosis y el gráfico QQ. En k muestras, describe las diferencias con cuantiles por grupo (mediana, percentiles 10 y 90) o con la $D$ de Kolmogorov-Smirnov entre pares, que sí tiene escala interpretable.
+
+## Potencia y tamaño muestral
+
+Stephens (1974) y los estudios posteriores sitúan a Anderson-Darling como el estadístico EDF más potente. Como test de normalidad, queda justo por detrás de Shapiro-Wilk en la mayoría de alternativas (Razali y Wah, 2011; Yap y Sim, 2011). La simulación propia de Significa (4000 réplicas, $\alpha = 0.05$) lo confirma:
+
+<div className="tabla-desplazable">
+
+| Distribución real | n | Anderson-Darling | Shapiro-Wilk | Lilliefors |
+|---|---|---|---|---|
+| Normal (error tipo I) | 50 | 0.052 | 0.054 | 0.049 |
+| Lognormal (σ = 0.5) | 20 | 0.462 | 0.509 | 0.339 |
+| Lognormal (σ = 0.5) | 50 | 0.873 | 0.928 | 0.716 |
+| χ² con 4 gl | 50 | 0.885 | 0.948 | 0.700 |
+| t con 5 gl | 50 | 0.307 | 0.364 | 0.214 |
+| Uniforme | 50 | 0.581 | 0.754 | 0.270 |
+
+</div>
+
+En k muestras, la ventaja de Anderson-Darling frente a Kruskal-Wallis aparece cuando los grupos difieren en dispersión o forma; frente a un desplazamiento puro de posición, Kruskal-Wallis o el ANOVA suelen ser algo más potentes. No hay fórmula cerrada de tamaño muestral: se estima por simulación.
+
+## Ejemplo resuelto
+
+### Una muestra: normalidad de la estancia tras el trasplante
+
+Las estancias hospitalarias tras un trasplante hepático (días, 12 receptores, datos ilustrativos) del ejemplo de [Shapiro-Wilk](/tests/shapiro-wilk/#ejemplo-resuelto): $\bar x = 17.667$, $s = 9.0888$. Para cada dato ordenado se calcula $u_i = \Phi(z_i)$ y se empareja con el simétrico $u_{13-i}$:
+
+<div className="tabla-desplazable">
+
+| i | $x_{(i)}$ | $u_i$ | $\ln u_i$ | $u_{13-i}$ | $\ln(1 - u_{13-i})$ | $2i-1$ | Término |
+|---|---|---|---|---|---|---|---|
+| 1 | 9 | 0.1702 | −1.7710 | 0.9949 | −5.2736 | 1 | −7.0446 |
+| 2 | 10 | 0.1995 | −1.6121 | 0.8478 | −1.8823 | 3 | −10.4834 |
+| 3 | 11 | 0.2316 | −1.4626 | 0.7213 | −1.2777 | 5 | −13.7018 |
+| 4 | 12 | 0.2665 | −1.3224 | 0.5583 | −0.8172 | 7 | −14.9772 |
+| 5 | 13 | 0.3038 | −1.1913 | 0.4708 | −0.6363 | 9 | −16.4488 |
+| 6 | 15 | 0.3846 | −0.9555 | 0.3846 | −0.4855 | 11 | −15.8513 |
+| 7 | 15 | 0.3846 | −0.9555 | 0.3846 | −0.4855 | 13 | −18.7334 |
+| 8 | 17 | 0.4708 | −0.7534 | 0.3038 | −0.3621 | 15 | −16.7331 |
+| 9 | 19 | 0.5583 | −0.5828 | 0.2665 | −0.3099 | 17 | −15.1765 |
+| 10 | 23 | 0.7213 | −0.3267 | 0.2316 | −0.2635 | 19 | −11.2125 |
+| 11 | 27 | 0.8478 | −0.1651 | 0.1995 | −0.2225 | 21 | −8.1401 |
+| 12 | 41 | 0.9949 | −0.0051 | 0.1702 | −0.1865 | 23 | −4.4080 |
+
+</div>
+
+Suma de términos: $S = -152.911$.
+
+$$
+A^2 = -12 - \frac{-152.911}{12} = -12 + 12.7426 = 0.7426 .
+$$
+
+**Modificación y valor p.**
+
+$$
+A^{2*} = 0.7426\left(1 + \frac{0.75}{12} + \frac{2.25}{144}\right) = 0.7426 \times 1.0781 = 0.8006 .
+$$
+
+Como $0.752 < 0.801 < 1.035$, el valor p está entre 0.01 y 0.05. Con la fórmula para $A^{2*} \ge 0.6$:
+
+$$
+p = \exp\left(1.2937 - 5.709 \cdot 0.8006 + 0.0186 \cdot 0.8006^2\right) = 0.0382 .
+$$
+
+**Decisión e interpretación.** Se rechaza la normalidad ($p = 0.038$). El primer término (−7.04, con peso 1) está dominado por $\ln(1 - 0.9949) = -5.27$: la estancia de 41 días está en el percentil 99.5 de la normal ajustada, algo muy improbable en 12 datos. Anderson-Darling "ve" la cola que [Lilliefors](/tests/lilliefors/) (p = 0.22) pasa por alto. La conclusión coincide con Shapiro-Wilk ($p = 0.021$).
+
+### k muestras: isquemia fría según la procedencia del donante
+
+Tiempo de isquemia fría (horas) de 24 injertos hepáticos, 8 por procedencia del donante (datos ilustrativos):
+
+- Mismo hospital: 6.1, 6.7, 7.0, 7.4, 7.6, 8.0, 8.3, 8.7 (media 7.48, DE 0.86)
+- Fuera de la región: 6.5, 7.8, 8.9, 9.3, 9.6, 10.2, 10.9, 12.0 (media 9.40, DE 1.73)
+- Misma región: 5.9, 6.4, 6.9, 7.2, 7.5, 8.1, 8.5, 9.1 (media 7.45, DE 1.08)
+
+Con $N = 24$ y la fórmula de Scholz y Stephens: $A^2_{kN} = 4.677$, frente a un valor esperado bajo $H_0$ de $k - 1 = 2$. La varianza exacta es $\sigma^2_N = 0.9526$, de modo que
+
+$$
+T_{kN} = \frac{4.677 - 2}{\sqrt{0.9526}} = 2.742, \qquad p = 0.021 .
+$$
+
+La versión con rangos medios da $T = 2.816$, $p = 0.019$, y la permutación (20 000 réplicas), $p = 0.019$. Se rechaza que las tres procedencias tengan la misma distribución de isquemia fría. Las cajas muestran que los injertos de fuera de la región acumulan más horas y con más dispersión; los del mismo hospital y los de la misma región son casi idénticos. Para atribuir la diferencia a la posición o a la dispersión hace falta un análisis específico.
+
+## Código
+
+<Codigo titulo="Reproducir los ejemplos">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy statsmodels
+import numpy as np
+from scipy import stats
+from statsmodels.stats.diagnostic import normal_ad
+
+# Días de estancia tras el trasplante hepático (12 receptores)
+x = np.array([9, 10, 11, 12, 13, 15, 15, 17, 19, 23, 27, 41], dtype=float)
+n = len(x)
+
+# Una muestra, normal con parámetros estimados
+print(normal_ad(x))                                   # (0.7426, 0.0382)
+# SciPy usa otra modificación de Stephens: el valor p difiere algo
+print(stats.anderson(x, "norm", method="interpolate"))  # A2 = 0.7426, p = 0.0401
+
+# A mano
+u = stats.norm.cdf((np.sort(x) - x.mean()) / x.std(ddof=1))
+i = np.arange(1, n + 1)
+A2 = -n - np.sum((2*i - 1) * (np.log(u) + np.log(1 - u[::-1]))) / n
+A2s = A2 * (1 + 0.75/n + 2.25/n**2)
+p = np.exp(1.2937 - 5.709*A2s + 0.0186*A2s**2)        # rama A2* >= 0.6
+print(round(A2, 4), round(A2s, 4), round(p, 4))      # 0.7426 0.8006 0.0382
+
+# k muestras (Scholz-Stephens): isquemia fría (h) por procedencia del donante
+a = [6.1, 6.7, 7.0, 7.4, 7.6, 8.0, 8.3, 8.7]      # mismo hospital
+b = [6.5, 7.8, 8.9, 9.3, 9.6, 10.2, 10.9, 12.0]   # fuera de la región
+c = [5.9, 6.4, 6.9, 7.2, 7.5, 8.1, 8.5, 9.1]      # misma región
+r = stats.anderson_ksamp([a, b, c], variant="right")
+print(r.statistic, r.pvalue)                          # 2.742 0.0209
+r = stats.anderson_ksamp([a, b, c], variant="midrank")
+print(r.statistic, r.pvalue)                          # 2.816 0.0193
+perm = stats.PermutationMethod(n_resamples=20000, rng=np.random.default_rng(1))
+print(stats.anderson_ksamp([a, b, c], variant="midrank", method=perm).pvalue)  # ~0.019
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# Días de estancia tras el trasplante hepático (12 receptores)
+x <- c(9, 10, 11, 12, 13, 15, 15, 17, 19, 23, 27, 41)
+
+# Normalidad con parámetros estimados: install.packages("nortest")
+library(nortest)
+ad.test(x)
+# A = 0.74257, p-value = 0.0382
+
+# Distribución totalmente especificada (caso 0): install.packages("goftest")
+# goftest::ad.test(x, "pnorm", mean = 15, sd = 6)
+
+# k muestras (Scholz-Stephens): install.packages("kSamples")
+library(kSamples)
+a <- c(6.1, 6.7, 7.0, 7.4, 7.6, 8.0, 8.3, 8.7)      # mismo hospital
+b <- c(6.5, 7.8, 8.9, 9.3, 9.6, 10.2, 10.9, 12.0)   # fuera de la región
+cc <- c(5.9, 6.4, 6.9, 7.2, 7.5, 8.1, 8.5, 9.1)     # misma región
+ad.test(a, b, cc)                      # versión 1 (sin empates) y 2 (rangos medios)
+ad.test(a, b, cc, method = "simulated", Nsim = 20000)   # valor p por permutación
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> La estancia hospitalaria tras el trasplante se desvió de la normalidad (Anderson-Darling, A² = 0.74, p = .038, n = 12), con una cola derecha larga visible en el gráfico QQ.
+
+> La distribución del tiempo de isquemia fría difirió según la procedencia del donante (Anderson-Darling de k muestras, T = 2.74, p = .021; valor p por permutación = .019; n = 8 por grupo).
+
+Qué no omitir: si los parámetros se estimaron (y, por tanto, qué corrección se usó), la familia contrastada, el tamaño muestral, y en k muestras si el valor p es asintótico o por permutación.
+
+## Errores frecuentes
+
+- **Usar los valores críticos del caso 0 (2.492) con parámetros estimados**, lo que da un test muy conservador.
+- **Confundir $A^2$, $A^{2*}$ y $T_{kN}$**: distintos programas devuelven distintos estadísticos (SciPy devuelve $T_{kN}$ estandarizado en k muestras, no $A^2_{kN}$).
+- **Interpretar un rechazo en k muestras como diferencia de medias**: el test contrasta distribuciones completas.
+- **Usarlo como filtro automático** antes de una t o un ANOVA; su sensibilidad a las colas lo hace rechazar por pocos valores extremos con $n$ grande.
+- **Comparar valores de A² entre familias** (normal frente a Weibull) para elegir la "mejor": cada familia tiene su propia distribución nula. Para comparar modelos, usa criterios de [verosimilitud](/conceptos/verosimilitud/) (AIC, BIC).
+
+## Variantes, extensiones y estado del arte
+
+**Otras familias.** Stephens y colaboradores tabularon modificaciones para la exponencial, Weibull, Gumbel (valores extremos), logística y gamma. `scipy.stats.anderson` cubre normal, exponencial, logística, Gumbel y Weibull; para el resto, bootstrap paramétrico con `scipy.stats.goodness_of_fit`.
+
+**Dos muestras.** Pettitt (1976) propuso la versión de dos muestras; Scholz y Stephens (1987) la generalizaron a k muestras e incluyeron el tratamiento de empates.
+
+**Variantes ponderadas.** La familia de Anderson y Darling (1952) admite cualquier función de peso; Cramér-von Mises es el caso de peso constante. Hay versiones que ponderan solo una cola (útiles en riesgo).
+
+**Normalidad multivariante.** No se generaliza de forma directa; se usan Mardia, Henze-Zirkler o el H de Royston.
+
+**Comparaciones de distribuciones modernas.** En k muestras, alternativas recientes son los tests de energía y los basados en núcleos (MMD), más flexibles en varias dimensiones.
+
+## Uso en la literatura
+
+Anderson-Darling es el test de bondad de ajuste de referencia en ingeniería, fiabilidad y control de calidad, en parte por ser el test de normalidad por defecto de Minitab. En investigación biomédica y psicológica se reporta mucho menos que Shapiro-Wilk, pese a tener una potencia comparable. La versión de k muestras es habitual en geocronología y en ciencias de materiales para comparar distribuciones de mediciones entre lotes o muestras.
+
+## Referencias
+
+- Anderson, T. W., y Darling, D. A. (1952). Asymptotic theory of certain "goodness of fit" criteria based on stochastic processes. *The Annals of Mathematical Statistics, 23*(2), 193–212.
+- Anderson, T. W., y Darling, D. A. (1954). A test of goodness of fit. *Journal of the American Statistical Association, 49*(268), 765–769.
+- D'Agostino, R. B., y Stephens, M. A. (Eds.). (1986). *Goodness-of-Fit Techniques*. Marcel Dekker.
+- Pettitt, A. N. (1976). A two-sample Anderson-Darling rank statistic. *Biometrika, 63*(1), 161–168.
+- Razali, N. M., y Wah, Y. B. (2011). Power comparisons of Shapiro-Wilk, Kolmogorov-Smirnov, Lilliefors and Anderson-Darling tests. *Journal of Statistical Modeling and Analytics, 2*(1), 21–33.
+- Scholz, F. W., y Stephens, M. A. (1987). K-sample Anderson-Darling tests. *Journal of the American Statistical Association, 82*(399), 918–924.
+- Stephens, M. A. (1974). EDF statistics for goodness of fit and some comparisons. *Journal of the American Statistical Association, 69*(347), 730–737.
+- Yap, B. W., y Sim, C. H. (2011). Comparisons of various types of normality tests. *Journal of Statistical Computation and Simulation, 81*(12), 2141–2155.

@@ -1,0 +1,627 @@
+---
+titulo: "Dependencia no lineal: correlación de distancias, HSIC, MIC y ξ de Chatterjee"
+corto: "Dependencia no lineal (dCor, HSIC)"
+alias: ["distance correlation", "dCor", "dCov", "Hilbert-Schmidt independence criterion", "maximal information coefficient", "xi correlation", "coeficiente de Chatterjee"]
+familia: correlacion
+orden: 70
+tipo: no paramétrico
+anio: 2007
+autores: "Gábor J. Székely, Maria L. Rizzo y Nail K. Bakirov (dCor, 2007); Arthur Gretton y colaboradores (HSIC, 2005); David N. Reshef y colaboradores (MIC, 2011); Sourav Chatterjee (ξ, 2021)"
+pregunta: "¿Son independientes dos variables, aunque su relación no sea lineal ni monótona?"
+resumen: "Contrastes de independencia que detectan cualquier forma de dependencia, no solo la lineal o la monótona. La correlación de distancias y el HSIC son simétricos y valen para vectores; la ξ de Chatterjee mide cuánto se acerca Y a ser función de X. Se usan cuando r y ρ pueden ser cero aunque las variables estén relacionadas."
+respuesta: "Dos variables cuantitativas; en dCor y HSIC, también vectores de cualquier dimensión"
+escala: [continua, multivariante]
+predictor: "Ninguno en dCor, HSIC y MIC (medidas simétricas); en ξ, X hace de predictor e Y de respuesta"
+diseno: "Una muestra de n pares (o vectores) observados en las mismas unidades"
+uso: 2
+usoNota: "dCor y MIC se usan en genómica, neurociencia, ecología y selección de variables, y ξ se difunde con rapidez desde 2021; en la mayoría de artículos aplicados, la dependencia sigue evaluándose solo con Pearson o Spearman."
+requisitos:
+  - texto: "Pares independientes e idénticamente distribuidos (las unidades son intercambiables bajo H₀)"
+    critico: true
+    comprobar: "Por diseño: sin medidas repetidas, agrupamiento ni orden temporal; en series, mirar la autocorrelación de cada variable."
+    siFalla: "Permutación por bloques o versiones para series temporales; con agrupamiento, permutar dentro de conglomerados o modelizar la estructura."
+  - texto: "Primeros momentos finitos, E|X| y E|Y|, para que dCor caracterice la independencia"
+    critico: true
+    comprobar: "Histogramas y gráficos QQ de cada variable buscando colas muy pesadas (Cauchy, potencias con exponente pequeño)."
+    siFalla: "dCor con exponente menor que 1, dCor sobre rangos, HSIC con núcleo acotado (gaussiano) o ξ de Chatterjee, que solo usa rangos."
+  - texto: "Variables cuantitativas medidas en una escala con distancia significativa"
+    critico: false
+    comprobar: "Revisar la escala: en vectores multivariantes, que los componentes estén en unidades comparables."
+    siFalla: "Estandarizar cada componente o usar rangos; para variables categóricas, distancias o núcleos adecuados (por ejemplo, distancia 0-1)."
+  - texto: "En ξ, variable X sin empates (o empates rotos al azar) y Y continua para usar la varianza asintótica 2/5"
+    critico: false
+    comprobar: "Contar valores repetidos en X y en Y."
+    siFalla: "Con empates en Y, la fórmula general de ξ y su varianza estimada (opción por defecto en scipy y XICOR); con empates en X, repetir el cálculo con varias roturas aleatorias o usar permutación."
+  - texto: "Elección razonable de parámetros de ajuste (ancho de banda en HSIC, rejillas en MIC)"
+    critico: false
+    comprobar: "Declarar la regla usada (mediana de las distancias en HSIC; B(n) = n^0.6 en MIC) y comprobar la sensibilidad del resultado."
+    siFalla: "Fijar los parámetros antes de ver los datos o usar dCor, que no tiene parámetros de ajuste."
+  - texto: "Tamaño muestral suficiente para la potencia y para la aproximación asintótica cuando se usa"
+    critico: false
+    comprobar: "Con n pequeño, preferir la permutación a las aproximaciones; planificar la potencia por simulación."
+    siFalla: "Test de permutación (válido para cualquier n) y, si el objetivo es detectar una forma concreta, un modelo de regresión con esa forma."
+efecto: "dCor (0 a 1) y su versión insesgada dCor²*, ξ de Chatterjee (de −0.5 a 1, aproximadamente), HSIC normalizado y MIC (0 a 1). Ninguno equivale a una proporción de varianza explicada."
+alternativas: ["pearson", "spearman", "kendall", "permutacion", "regresion-lineal", "correlacion-parcial"]
+graficas: ["Dispersion", "DistribucionNula"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Dispersion from "../../components/graficas/Dispersion.astro";
+import DistribucionNula from "../../components/graficas/DistribucionNula.astro";
+import { rng, normal, uniforme } from "../../lib/estadistica";
+import Galeria from "../../components/Galeria.astro";
+
+export const imc = [17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36];
+export const ventilacion = [38.7, 33.3, 31.0, 29.3, 25.0, 24.1, 19.0, 13.6, 18.1, 18.0, 14.7, 15.6, 17.3, 22.0, 21.3, 21.6, 30.7, 31.5, 39.9, 42.5];
+export const angulo = uniforme(200, 0, 6.2832, 21);
+export const ruidoX = normal(200, 0, 0.08, 22);
+export const ruidoY = normal(200, 0, 0.08, 23);
+export const circuloX = angulo.map((t, i) => 12 + 6 * (Math.cos(t) + ruidoX[i]));
+export const circuloY = angulo.map((t, i) => 40 + 30 * (Math.sin(t) + ruidoY[i]));
+export const abanicoX = uniforme(200, -1, 1, 24).map((v) => 2 * v);
+export const abanicoE = normal(200, 0, 1, 25);
+export const abanicoY = abanicoX.map((v, i) => v * abanicoE[i]);
+export const nV2 = (u, v) => {
+  const n = u.length;
+  const dist = (w) => w.map((p) => w.map((q) => Math.abs(p - q)));
+  const centrar = (d) => { const f = d.map((fila) => fila.reduce((s, t) => s + t, 0) / n); const g = f.reduce((s, t) => s + t, 0) / n; return d.map((fila, i) => fila.map((t, j) => t - f[i] - f[j] + g)); };
+  const A = centrar(dist(u));
+  const B = centrar(dist(v));
+  let s = 0;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) s += A[i][j] * B[i][j];
+  return s / n;
+};
+export const permutaciones = (() => { const u = rng(7); const res = []; for (let k = 0; k < 4000; k++) { const p = [...ventilacion]; for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(u() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; } res.push(nV2(imc, p)); } return res; })();
+
+## Qué pregunta responde
+
+El coeficiente de [Pearson](/tests/pearson/) mide asociación lineal; los de [Spearman](/tests/spearman/) y [Kendall](/tests/kendall/), asociación monótona. Los tres pueden valer cero aunque una variable determine casi por completo a la otra: basta con que la relación tenga forma de U invertida, de círculo o de abanico. La pregunta de esta página es más amplia: **¿son X e Y estadísticamente independientes?** Independencia significa que la distribución conjunta es el producto de las marginales, $F_{XY}(x, y) = F_X(x)\,F_Y(y)$, y no solo que la covarianza sea nula.
+
+Los métodos de esta página son **consistentes frente a cualquier alternativa**: si existe dependencia de cualquier tipo, la probabilidad de detectarla tiende a 1 al crecer la muestra. Pearson no tiene esa propiedad; frente a una parábola simétrica no la detecta nunca, por grande que sea $n$.
+
+Ejemplos de uso:
+
+- **Psicología y fisiología**: la relación entre activación y rendimiento, que la hipótesis de Yerkes-Dodson describe como una U invertida.
+- **Ecología**: curvas de rendimiento térmico, en las que el crecimiento sube con la temperatura hasta un óptimo y luego cae.
+- **Finanzas**: rendimientos diarios de un activo casi incorrelados con los del día anterior pero con volatilidad dependiente (forma de abanico).
+- **Genómica**: búsqueda de pares de genes con coexpresión no lineal entre miles de candidatos.
+- **Aprendizaje automático**: cribado de variables por su dependencia con la respuesta, sin suponer linealidad (Li, Zhong y Zhu 2012, con dCor).
+- **Descubrimiento causal**: los contrastes de independencia condicional basados en núcleos, de la familia del HSIC, son una pieza de muchos algoritmos.
+
+Si lo que interesa es la intensidad de una relación lineal y su interpretación como varianza compartida, Pearson sigue siendo la herramienta adecuada. Si interesa describir la forma de la relación, el paso siguiente a un test de independencia es un modelo: [regresión](/tests/regresion-lineal/) con términos polinómicos o splines.
+
+## Gráficas habituales
+
+El caso del ejemplo resuelto (datos ilustrativos): veinte receptores de trasplante hepático con índices de masa corporal (IMC) de 17 a 36 kg/m², uno por cada valor entero, y las horas de ventilación mecánica tras el trasplante. Se espera una relación en U: más horas en los extremos de bajo peso y de obesidad que con un IMC intermedio. Las dos gráficas de formas de dependencia son simulaciones de 200 pacientes con etiquetas clínicas.
+
+### Diagrama de dispersión con la recta de Pearson
+
+<Dispersion titulo="Horas de ventilación según el IMC del receptor" x={imc} y={ventilacion} ajuste etiquetaX="IMC (kg/m²)" etiquetaY="Ventilación mecánica (h)" pie="La recta de mínimos cuadrados es casi horizontal (r = 0.09) y su banda de confianza abarca pendientes de ambos signos, pero la nube dibuja una U nítida, con el mínimo hacia un IMC de 24–28 kg/m². Una recta plana sobre una nube con estructura es la señal de que hace falta un contraste de independencia general o un modelo no lineal." />
+
+Esta es la gráfica imprescindible. Qué la hace preocupante: una recta plana con puntos que no se reparten al azar a su alrededor, sino formando curvas, bucles o abanicos.
+
+### Formas de dependencia invisibles para r
+
+<Galeria>
+
+<Dispersion titulo="Dependencia circular: r cercano a cero" x={circuloX} y={circuloY} ajuste etiquetaX="Cortisol (µg/dL)" etiquetaY="Melatonina (pg/mL)" pie="200 pacientes simulados, cada uno con una extracción a una hora al azar; los dos marcadores siguen ritmos diarios sinusoidales desfasados un cuarto de ciclo, así que los puntos rodean un círculo. Pearson y Spearman valen casi cero; dCor ≈ 0.19 (p de permutación ≈ 0.01) y ξ ≈ 0.11 (p ≈ 0.006). ξ no llega a valores altos porque Y no es función de X: a cada cortisol le corresponden dos valores de melatonina." />
+
+<Dispersion titulo="Dependencia en la varianza (abanico): r cercano a cero" x={abanicoX} y={abanicoY} ajuste etiquetaX="Cambio de dosis de tacrolimus (mg/día)" etiquetaY="Error al predecir el nuevo valle (ng/mL)" pie="200 ajustes de dosis simulados. El error medio es cero sea cual sea el cambio, pero su dispersión crece cuanto mayor es el ajuste, en cualquier sentido. dCor ≈ 0.21 lo detecta (p ≈ 0.01); ξ(X, Y) ≈ 0.02 no (p ≈ 0.36), porque Y no se acerca a ser función de X." />
+
+</Galeria>
+
+Estas dos gráficas muestran que ninguna medida es universalmente mejor: ξ falla en el abanico, y en la U del ejemplo ξ supera con holgura a dCor.
+
+### Distribución de permutación de n·V²
+
+<DistribucionNula titulo="Distribución de permutación de n·V² (4000 permutaciones)" dist="empirica" valores={permutaciones} observado={140.6} colas="derecha" etiquetaX="n · covarianza de distancias al cuadrado" pie="Valores del estadístico al reasignar al azar las horas de ventilación entre los 20 IMC, lo que rompe cualquier relación. El valor observado (140.6) queda en la cola derecha, cerca del percentil 95. Con estas 4000 permutaciones el valor p es aproximadamente 0.04, coherente con el obtenido en Python con 9999." />
+
+Qué mirar: la forma asimétrica a la derecha, típica de las formas cuadráticas, y la posición del valor observado. Si el observado está en el centro de la distribución, no hay evidencia de dependencia.
+
+### Distribución nula de ξ
+
+<DistribucionNula titulo="Distribución asintótica de √n·ξ / √(2/5) bajo independencia" dist="normal" observado={4.52} colas="derecha" etiquetaX="z de Chatterjee" pie="Normal estándar que seguiría el estadístico si IMC y ventilación fueran independientes. El z observado (4.52) está muy lejos en la cola derecha; el área a su derecha es el valor p, 3.1 × 10⁻⁶." />
+
+## Origen e historia
+
+La búsqueda de una medida de dependencia que valga cero solo con independencia es antigua. Hoeffding (1948) propuso un test no paramétrico de independencia basado en la distancia entre la función de distribución conjunta empírica y el producto de las marginales; Blum, Kiefer y Rosenblatt (1961) estudiaron un estadístico de la misma familia. Rényi (1959) enunció siete axiomas que debería cumplir una medida de dependencia y mostró que la correlación maximal de Gebelein, la mayor correlación de Pearson entre funciones $f(X)$ y $g(Y)$, los cumple, aunque es difícil de estimar.
+
+En la década de 2000 aparecieron dos líneas que hoy dominan el campo. Gretton, Bousquet, Smola y Schölkopf (2005) definieron el **criterio de independencia de Hilbert-Schmidt** (HSIC) desde el aprendizaje automático con núcleos, y Gretton et al. (2008) lo convirtieron en un contraste. Székely, Rizzo y Bakirov (2007), desde la estadística de "energía" que Székely desarrollaba desde los años ochenta, definieron la **covarianza y la correlación de distancias**. Székely y Rizzo (2009) mostraron que la covarianza de distancias coincide con la covarianza respecto a un movimiento browniano, y Sejdinovic, Sriperumbudur, Gretton y Fukumizu (2013) demostraron que dCov es un caso particular de HSIC con un núcleo derivado de la distancia: las dos líneas eran la misma.
+
+En 2011, Reshef y colaboradores publicaron en *Science* el **coeficiente de información máxima** (MIC), presentado como una medida que da puntuaciones parecidas a relaciones de forma distinta con el mismo nivel de ruido (propiedad que llamaron equidad). El artículo tuvo enorme difusión y una respuesta crítica igual de notable: Simon y Tibshirani (2014) mostraron por simulación que MIC tenía menos potencia que dCor en casi todos los escenarios, y Kinney y Atwal (2014) argumentaron que MIC no cumple la equidad en el sentido formal que propusieron. Reshef et al. (2016) respondieron con estimadores revisados (MICe y TICe).
+
+La aportación más reciente es la **ξ de Chatterjee** (2021): un coeficiente basado en rangos, con fórmula de una línea y distribución asintótica sencilla, que vale 0 si y solo si hay independencia y 1 si y solo si Y es función medible de X. Su potencia frente a alternativas suaves fue estudiada por Shi, Drton y Han (2022), que mostraron que es baja frente a dependencias débiles de tipo lineal; Lin y Han (2023) propusieron versiones con más potencia.
+
+## Intuición
+
+### Distancias en lugar de desviaciones
+
+La covarianza de Pearson multiplica desviaciones respecto a la media: $(x_i - \bar x)(y_i - \bar y)$. Si los valores altos de X van con los altos de Y, la suma es positiva. Esta lógica solo ve tendencias globales en una dirección.
+
+La covarianza de distancias mira **parejas de observaciones**. Para cada pareja $(i, j)$ compara la distancia entre sus valores de X, $\lvert x_i - x_j\rvert$, con la distancia entre sus valores de Y, $\lvert y_i - y_j\rvert$. Si las parejas cercanas en X tienden a ser también cercanas en Y, más de lo que cabría esperar por azar, hay dependencia, sea cual sea su forma. En una U, dos receptores con IMC parecido tienen horas de ventilación parecidas, aunque la relación global no suba ni baje.
+
+Las distancias tienen un efecto marginal que hay que retirar: un valor extremo de X está lejos de todos los demás. El **doble centrado** resta la media de su fila y de su columna y suma la media global, de modo que solo queda la parte de la distancia que no se explica por lo extremo que es cada punto. La covarianza de distancias es el producto medio de las dos matrices centradas.
+
+### La función característica
+
+La justificación formal pasa por la función característica $\varphi(t) = E[e^{itX}]$. X e Y son independientes si y solo si $\varphi_{XY}(t, s) = \varphi_X(t)\,\varphi_Y(s)$ para todo $(t, s)$. La covarianza de distancias poblacional es la distancia cuadrática ponderada entre ambos lados de esa igualdad. El peso elegido por Székely, Rizzo y Bakirov hace que la integral se pueda escribir solo con esperanzas de distancias, sin calcular funciones características.
+
+### Núcleos (HSIC)
+
+El HSIC parte de otra idea: si X e Y son independientes, la covarianza entre cualquier función de X y cualquier función de Y es cero. No se puede revisar "cualquier función", pero un núcleo como el gaussiano, $k(x, x') = \exp[-(x - x')^2/(2\sigma^2)]$, define un espacio de funciones suaves suficientemente rico (un núcleo característico). El HSIC es la suma de las covarianzas al cuadrado entre todas las funciones de ese espacio para X y las del correspondiente para Y. Con un núcleo característico, vale cero solo si hay independencia.
+
+### Vecinos ordenados (ξ de Chatterjee)
+
+La ξ se hace otra pregunta: **¿es Y función de X?** Si se ordenan los pares por X y Y es una función suave de X, valores vecinos de X tienen valores parecidos de Y, y sus rangos dan saltos pequeños. Si son independientes, el rango de Y salta al azar de un vecino al siguiente. La ξ resume la suma de esos saltos. Por construcción es asimétrica: en una U, Y está muy determinada por X, pero X no por Y, porque cada valor de Y corresponde a dos valores de X.
+
+### Información mutua (MIC)
+
+La información mutua $I(X; Y)$ mide cuántos bits de incertidumbre sobre Y elimina conocer X; vale cero si y solo si hay independencia. Estimarla con variables continuas es difícil. MIC la estima discretizando el diagrama de dispersión en rejillas de distintas resoluciones, normaliza cada estimación por $\log_2 \min(a, b)$, donde $a$ y $b$ son el número de columnas y filas, y se queda con el máximo.
+
+## Hipótesis
+
+Para dCor, HSIC, MIC y ξ:
+
+$$
+H_0: X \perp\!\!\!\perp Y \;\; \big(F_{XY} = F_X F_Y\big)
+\qquad\text{frente a}\qquad
+H_1: X \text{ e } Y \text{ no son independientes.}
+$$
+
+El contraste es **unilateral derecho** por construcción: bajo $H_1$ los estadísticos toman valores grandes, y no existe una "dependencia negativa" que contrastar. Conviene no confundir esta $H_0$ con la de Pearson, $\rho = 0$, que es más débil: independencia implica $\rho = 0$, pero no al revés. Rechazar $H_0$ aquí dice que hay *alguna* dependencia, no cuál.
+
+## Estadístico de contraste
+
+### Covarianza y correlación de distancias
+
+Con una muestra $(x_i, y_i)$, $i = 1, \dots, n$ (los $x_i$ pueden ser vectores en $\mathbb{R}^p$ e $y_i$ vectores en $\mathbb{R}^q$), se construyen las matrices de distancias euclídeas
+
+$$
+a_{ij} = \lVert x_i - x_j \rVert, \qquad b_{ij} = \lVert y_i - y_j \rVert,
+$$
+
+y se doblemente centran:
+
+$$
+A_{ij} = a_{ij} - \bar a_{i\cdot} - \bar a_{\cdot j} + \bar a_{\cdot\cdot},
+\qquad
+B_{ij} = b_{ij} - \bar b_{i\cdot} - \bar b_{\cdot j} + \bar b_{\cdot\cdot},
+$$
+
+donde $\bar a_{i\cdot}$ es la media de la fila $i$, $\bar a_{\cdot j}$ la de la columna $j$ y $\bar a_{\cdot\cdot}$ la media global. La covarianza de distancias muestral al cuadrado y las varianzas de distancias son
+
+$$
+\mathcal{V}_n^2(X, Y) = \frac{1}{n^2}\sum_{i=1}^{n}\sum_{j=1}^{n} A_{ij}B_{ij},
+\qquad
+\mathcal{V}_n^2(X) = \frac{1}{n^2}\sum_{i,j} A_{ij}^2,
+\qquad
+\mathcal{V}_n^2(Y) = \frac{1}{n^2}\sum_{i,j} B_{ij}^2,
+$$
+
+y la correlación de distancias es
+
+$$
+\mathcal{R}_n^2(X, Y) = \frac{\mathcal{V}_n^2(X, Y)}{\sqrt{\mathcal{V}_n^2(X)\,\mathcal{V}_n^2(Y)}},
+\qquad
+\text{dCor} = \mathcal{R}_n = \sqrt{\mathcal{R}_n^2}.
+$$
+
+Su versión poblacional, con $(X', Y')$ y $(X'', Y'')$ copias independientes de $(X, Y)$, es
+
+$$
+\mathcal{V}^2(X, Y) = E\lVert X - X'\rVert\lVert Y - Y'\rVert + E\lVert X - X'\rVert\,E\lVert Y - Y'\rVert - 2E\lVert X - X'\rVert\lVert Y - Y''\rVert.
+$$
+
+Propiedades (Székely, Rizzo y Bakirov 2007): $0 \le \mathcal{R} \le 1$; $\mathcal{R} = 0$ si y solo si X e Y son independientes, siempre que $E\lVert X\rVert$ y $E\lVert Y\rVert$ sean finitos; $\mathcal{R} = 1$ solo si Y es una transformación lineal de X (con una rotación y un cambio de escala en el caso multivariante). En la normal bivariante, $\mathcal{R}$ es una función creciente de $\lvert\rho\rvert$ que nunca supera $\lvert\rho\rvert$.
+
+### Distribución bajo H₀
+
+El estadístico de contraste es $n\,\mathcal{V}_n^2$. Bajo $H_0$ converge en distribución a una forma cuadrática $\sum_j \lambda_j Z_j^2$, con $Z_j$ normales estándar independientes y pesos $\lambda_j$ que dependen de las distribuciones marginales, desconocidas. Por eso el procedimiento estándar es un **test de [permutación](/tests/permutacion/)**: se permutan los valores de Y respecto a los de X, lo que rompe cualquier dependencia y conserva las marginales, se recalcula $n\mathcal{V}_n^2$ muchas veces y el valor p es la proporción de permutaciones con un valor igual o mayor que el observado:
+
+$$
+p = \frac{1 + \#\{b : T^{(b)} \ge T_{\text{obs}}\}}{1 + B}.
+$$
+
+Székely et al. (2007) dieron además un test asintótico sin permutaciones: rechazar si $n\mathcal{V}_n^2/S_2 > \chi^2_{1;\,1-\alpha}$, con $S_2 = \bar a_{\cdot\cdot}\,\bar b_{\cdot\cdot}$. Es **conservador**: controla el error de tipo I, pero pierde mucha potencia.
+
+### Versión insesgada y test t
+
+$\mathcal{R}_n^2$ está sesgada hacia arriba: con $n = 20$ e independencia, dCor vale en promedio alrededor de 0.37. Székely y Rizzo (2013) definieron una versión insesgada $\mathcal{R}_n^{*}$ mediante el centrado U, con denominadores $n - 2$ y $n - 3$ en lugar de $n$, que puede tomar valores negativos. Con $\nu = n(n-3)/2$, el estadístico
+
+$$
+T = \sqrt{\nu - 1}\,\frac{\mathcal{R}_n^{*}}{\sqrt{1 - (\mathcal{R}_n^{*})^2}}
+$$
+
+sigue aproximadamente una $t$ con $\nu - 1$ [grados de libertad](/conceptos/grados-libertad/) bajo $H_0$. Se diseñó para alta dimensión, pero también funciona como aproximación rápida con $n$ moderado.
+
+### Generalización con exponente
+
+Se puede sustituir $\lVert x_i - x_j\rVert$ por $\lVert x_i - x_j\rVert^{\alpha}$ con $0 \lt \alpha \lt 2$. La caracterización de la independencia se mantiene y solo exige momentos de orden $\alpha$. Con $\alpha = 2$ el método se reduce a la covarianza de Pearson y pierde la caracterización.
+
+### HSIC
+
+Con matrices de Gram $K_{ij} = k(x_i, x_j)$ y $L_{ij} = l(y_i, y_j)$ y la matriz de centrado $H = I - \tfrac1n \mathbf{1}\mathbf{1}^{\top}$:
+
+$$
+\text{HSIC}_n = \frac{1}{n^2}\operatorname{tr}(KHLH).
+$$
+
+Con el núcleo gaussiano, el ancho $\sigma$ suele fijarse con la mediana de las distancias entre observaciones. La distribución nula también es una forma cuadrática de normales; se usa permutación o una aproximación gamma (Gretton et al. 2008). Con el núcleo $k(x, x') = \lVert x\rVert + \lVert x'\rVert - \lVert x - x'\rVert$ se recupera dCov.
+
+### ξ de Chatterjee
+
+Se ordenan los pares por X, $x_{(1)} \lt \dots \lt x_{(n)}$ (los empates en X se rompen al azar), y sea $r_i$ el rango del valor de Y que acompaña a $x_{(i)}$. Sin empates en Y:
+
+$$
+\xi_n(X, Y) = 1 - \frac{3\sum_{i=1}^{n-1}\lvert r_{i+1} - r_i\rvert}{n^2 - 1}.
+$$
+
+Con empates en Y, con $r_i = \#\{j : y_j \le y_{(i)}\}$ y $l_i = \#\{j : y_j \ge y_{(i)}\}$:
+
+$$
+\xi_n(X, Y) = 1 - \frac{n\sum_{i=1}^{n-1}\lvert r_{i+1} - r_i\rvert}{2\sum_{i=1}^{n} l_i\,(n - l_i)}.
+$$
+
+$\xi_n$ converge casi seguro a un valor poblacional $\xi(X, Y)$ que vale 0 si y solo si hay independencia y 1 si y solo si Y es función medible de X. Bajo independencia y con Y continua,
+
+$$
+\sqrt{n}\,\xi_n \xrightarrow{d} N\!\left(0, \tfrac{2}{5}\right),
+$$
+
+de modo que $z = \sqrt{n}\,\xi_n/\sqrt{2/5}$ se compara con la normal estándar por la cola derecha. Con empates, la varianza se estima a partir de los datos (Chatterjee 2021). Los valores muestrales pueden ser negativos, con un mínimo cercano a $-1/2$.
+
+### MIC
+
+Para cada rejilla de $a \times b$ celdas con $ab \lt B(n)$, normalmente $B(n) = n^{0.6}$, se busca la partición que maximiza la información mutua $I^{*}$ y se calcula
+
+$$
+\text{MIC} = \max_{ab \lt B(n)} \frac{I^{*}(X, Y; a, b)}{\log_2 \min(a, b)}.
+$$
+
+No tiene distribución nula analítica: los valores p se obtienen por permutación o con tablas precalculadas. El algoritmo original es heurístico; MICe (Reshef et al. 2016) es un estimador consistente y más eficiente.
+
+## Requisitos y supuestos en detalle
+
+**Pares independientes.** Todos los tests de esta página se calibran permutando Y respecto a X. Esa permutación solo reproduce la distribución nula si los pares son intercambiables. Con series temporales, dos variables con tendencia o autocorrelación aparecen "dependientes" aunque no tengan relación; la permutación ordinaria destruye la autocorrelación y da valores p demasiado pequeños. Con datos agrupados ocurre algo parecido.
+
+**Momentos finitos.** La equivalencia "dCor = 0 si y solo si independencia" necesita $E\lVert X\rVert$ y $E\lVert Y\rVert$ finitos. Con distribuciones de colas muy pesadas, las distancias están dominadas por unos pocos puntos y el test pierde potencia. Las soluciones son usar un exponente $\alpha$ menor que 1, trabajar con rangos o usar núcleos acotados. ξ usa solo rangos y no tiene este requisito.
+
+**Escala y métrica.** dCor depende de la distancia euclídea. Con vectores, un componente medido en miles domina la distancia sobre otro medido en unidades. Con variables escalares el problema desaparece, porque $\mathcal{R}$ es invariante a cambios de escala y traslaciones de cada variable, aunque no a transformaciones monótonas no lineales (a diferencia de ξ, que sí lo es).
+
+**Empates en ξ.** La fórmula sin empates y la varianza 2/5 suponen Y continua. Con empates en X, el resultado depende de cómo se rompan, lo que introduce una aleatoriedad que conviene declarar.
+
+**Parámetros de ajuste.** HSIC depende del núcleo y su ancho; MIC, de $B(n)$ y del algoritmo de búsqueda. Elegirlos mirando los datos invalida el valor p. dCor no tiene parámetros (salvo el exponente, que casi siempre se deja en 1), y es su principal ventaja práctica.
+
+**Tamaño muestral.** Los tests de permutación son válidos para cualquier $n$, pero la potencia frente a dependencias no lineales moderadas requiere muestras mayores que las que Pearson necesita frente a una relación lineal de intensidad comparable. La aproximación normal de ξ empieza a ser razonable con decenas de observaciones.
+
+## Cómo comprobar los supuestos
+
+1. **Diagrama de dispersión.** Es la herramienta principal. Antes de elegir medida, mirar la forma: monótona, en U, cíclica, con varianza creciente, con grupos.
+2. **Diagrama de dispersión de rangos.** Elimina el efecto de las colas y muestra la estructura que ve ξ.
+3. **Histogramas o gráficos QQ de cada variable.** Para detectar colas pesadas que puedan dominar las distancias.
+4. **Autocorrelación de cada variable** si los datos tienen orden temporal o espacial.
+5. **Sensibilidad.** Para HSIC, repetir con varios anchos de banda; para ξ con empates en X, repetir con distintas semillas.
+
+No hay supuestos de normalidad que contrastar. Ninguno de estos métodos requiere normalidad, linealidad ni homocedasticidad; precisamente están diseñados para cuando esas condiciones no se cumplen.
+
+## Robustez y qué hacer si fallan
+
+**Potencia relativa.** Ningún contraste de independencia es el más potente frente a todas las alternativas. Lo que muestran las simulaciones publicadas (Simon y Tibshirani 2014; Shi, Drton y Han 2022) y una simulación propia con 1000 réplicas y $\alpha = 0.05$:
+
+<div className="tabla-desplazable">
+
+| Escenario | Pearson | dCor (permutación) | ξ (asintótica) |
+|---|---|---|---|
+| Lineal, normal bivariante, $\rho = 0.3$, $n = 50$ | 0.57 | 0.49 | 0.15 |
+| U del ejemplo resuelto (ruido DE = 3 h), $n = 10$ | 0.00 | 0.00 | 0.85 |
+| Ídem, $n = 20$ | 0.00 | 0.20 | 1.00 |
+| Ídem, $n = 30$ | 0.00 | 0.98 | 1.00 |
+
+</div>
+
+Tres conclusiones. Frente a una relación lineal, dCor pierde poca potencia respecto a Pearson y ξ pierde mucha. Frente a una relación funcional suave y poco ruidosa, ξ es muy potente. dCor ocupa una posición intermedia y estable, y por eso suele recomendarse como opción por defecto. En las simulaciones de Simon y Tibshirani, dCor superó a MIC en potencia en casi todas las formas estudiadas.
+
+**Error de tipo I.** Con permutación, el error de tipo I es exacto salvo error Monte Carlo si los pares son intercambiables. En la misma simulación, con $n = 20$ e independencia, dCor rechazó en el 5.0 % de las réplicas y ξ asintótica en el 4.3 %.
+
+**Atípicos.** dCor usa distancias, no distancias al cuadrado, así que un atípico pesa menos que en Pearson, pero puede seguir creando o enmascarando dependencia en muestras pequeñas. ξ, basada en rangos, es más resistente.
+
+**Qué hacer según el problema:**
+
+- Colas pesadas: dCor sobre rangos, exponente $\alpha$ menor que 1, o ξ.
+- Datos temporales: permutación por bloques o métodos para series; nunca permutación simple.
+- Interés en la forma de la relación: tras rechazar $H_0$, modelizar con [regresión](/tests/regresion-lineal/) polinómica, splines o modelos aditivos.
+- Necesidad de controlar terceras variables: correlación de distancias parcial (Székely y Rizzo 2014) o contrastes de independencia condicional; véase también la [correlación parcial](/tests/correlacion-parcial/) lineal.
+- Muchos contrastes simultáneos (cribado genómico): control de la tasa de falsos descubrimientos con [Benjamini-Hochberg](/tests/benjamini-hochberg/).
+
+## Tamaño del efecto e intervalos
+
+**dCor** está entre 0 y 1, pero no se interpreta como $r$. Un dCor de 0.5 no significa "la mitad de la dependencia" ni corresponde a un porcentaje de varianza explicada. En la normal bivariante, $\rho = 0.5$ da un dCor poblacional de alrededor de 0.46. Además, el sesgo con muestras pequeñas es grande: con $n = 20$ e independencia, dCor promedia 0.37 y su percentil 95 es 0.51. Para comparar intensidades conviene la versión insesgada $\mathcal{R}_n^{*2}$, cuyo valor esperado bajo independencia es cero. Los IC se obtienen por [bootstrap](/tests/bootstrap/), con mala cobertura cerca de cero porque el estimador está acotado.
+
+**ξ** tiene una interpretación más directa: cerca de 1, Y es casi una función de X; cerca de 0, X apenas informa sobre Y. Su asimetría es informativa: comparar $\xi(X, Y)$ con $\xi(Y, X)$ indica en qué dirección hay dependencia funcional. Chatterjee (2021) advierte de que ξ no se diseñó como medida de intensidad comparable entre estudios.
+
+**HSIC** depende de la escala del núcleo y no tiene un rango fijo; su versión normalizada, análoga a una correlación, se usa en la comparación de representaciones de redes neuronales (CKA lineal y con núcleo).
+
+**MIC** se diseñó como medida de intensidad equitativa (relaciones distintas con igual ruido deberían puntuar igual), pero esa propiedad se ha discutido (Kinney y Atwal 2014).
+
+Ninguna de estas medidas tiene valores de referencia del tipo "pequeño, mediano, grande" con aceptación general, y conviene no inventarlos. Lo informativo es el [tamaño del efecto](/conceptos/tamano-efecto/) que resulta del modelo de la forma de la relación: el $R^2$ de una regresión cuadrática, la altura del máximo, el punto óptimo.
+
+## Potencia y tamaño muestral
+
+No hay fórmulas cerradas de [potencia](/conceptos/potencia/) para estos tests, porque la potencia depende de la forma concreta de la dependencia. La práctica recomendada es la simulación:
+
+1. Especificar el modelo plausible (por ejemplo, horas de ventilación $Y = 16.1 + 0.25(X - 26.5)^2 + \varepsilon$ con el IMC $X$, $\varepsilon \sim N(0, 3^2)$).
+2. Generar muchos conjuntos de datos con cada $n$ candidato.
+3. Aplicar el test (con permutaciones reducidas, por ejemplo 199) y registrar la proporción de rechazos.
+
+En ese modelo, que es el del ejemplo resuelto, dCor pasa de una potencia del 20 % con $n = 20$ al 98 % con $n = 30$, mientras que ξ alcanza ya el 85 % con $n = 10$. Si el modelo alternativo fuera lineal, la clasificación se invertiría. Planificar con la alternativa que de verdad se espera es más importante que elegir "el test más potente". En Python, el bucle de simulación se escribe con `dcor` y `scipy.stats`; en R, con `energy` y `XICOR`.
+
+## Ejemplo resuelto
+
+Veinte receptores de trasplante hepático con IMC de 17 a 36 kg/m² (uno por cada valor entero) y las horas de ventilación mecánica tras la intervención. Datos ilustrativos. La hipótesis previa es una relación en U: más horas con IMC bajo y con IMC alto.
+
+<div className="tabla-desplazable">
+
+| IMC (kg/m²) | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Ventilación (h) | 38.7 | 33.3 | 31.0 | 29.3 | 25.0 | 24.1 | 19.0 | 13.6 | 18.1 | 18.0 |
+| **IMC (kg/m²)** | **27** | **28** | **29** | **30** | **31** | **32** | **33** | **34** | **35** | **36** |
+| Ventilación (h) | 14.7 | 15.6 | 17.3 | 22.0 | 21.3 | 21.6 | 30.7 | 31.5 | 39.9 | 42.5 |
+
+</div>
+
+### Paso 1. Las medidas clásicas
+
+Pearson: $r = 0.089$, IC 95 % de −0.37 a 0.51, $t(18) = 0.38$, $p = 0.708$. Spearman: $\rho_s = 0.048$, $p = 0.840$. Kendall: $\tau = 0.000$, $p = 1.000$. Ninguna detecta relación, y no por falta de muestra: con datos como estos, la pendiente de la parte creciente y la de la decreciente se cancelan.
+
+### Paso 2. Matrices de distancias y medias
+
+Numerando a los receptores de 1 a 20 por orden de IMC, para X es $a_{ij} = \lvert i - j\rvert$, porque los IMC avanzan de uno en uno. Las medias de fila van de 9.5 en los extremos a 5.0 en el centro (9.5, 8.6, 7.8, 7.1, 6.5, 6.0, 5.6, 5.3, 5.1, 5.0 y simétricas), con media global $\bar a_{\cdot\cdot} = 6.65$.
+
+Para Y, las medias de fila son 13.84, 10.06, 8.73, 8.19, 7.33, 7.24, 8.03, 11.76, 8.39, 8.44, 10.77, 10.05, 8.86, 7.24, 7.34, 7.28, 8.61, 8.98, 14.80 y 17.14, con media global $\bar b_{\cdot\cdot} = 9.654$. Los valores más altos corresponden a las ventilaciones extremas (los receptores 1, 19 y 20, con las más largas, y el 8, con la más corta).
+
+### Paso 3. Doble centrado: dos parejas de ejemplo
+
+Pareja (1, 20), extremos opuestos de IMC y ventilaciones parecidas:
+
+$$
+A_{1,20} = 19 - 9.5 - 9.5 + 6.65 = 6.65,
+\qquad
+B_{1,20} = 3.8 - 13.84 - 17.14 + 9.654 = -17.526,
+$$
+
+producto $-116.55$: muy lejos en X, más cerca de lo esperado en Y.
+
+Pareja (1, 2), vecinos en IMC:
+
+$$
+A_{1,2} = 1 - 9.5 - 8.6 + 6.65 = -10.45,
+\qquad
+B_{1,2} = 5.4 - 13.84 - 10.06 + 9.654 = -8.846,
+$$
+
+producto $+92.44$: cerca en X y más cerca de lo esperado en Y. Este es el patrón que dCor detecta. Las parejas de vecinos aportan productos positivos, y las parejas simétricas respecto al centro aportan productos negativos, que es lo que hace que Pearson se anule. En dCor, el balance final es positivo.
+
+### Paso 4. Covarianza y correlación de distancias
+
+Sumando los 400 productos: $\sum A_{ij}B_{ij} = 2812.0$, $\sum A_{ij}^2 = 7155.4$, $\sum B_{ij}^2 = 15435.1$. Dividiendo entre $n^2 = 400$:
+
+$$
+\mathcal{V}_n^2(X, Y) = 7.030,
+\qquad
+\mathcal{V}_n^2(X) = 17.889,
+\qquad
+\mathcal{V}_n^2(Y) = 38.588,
+$$
+
+$$
+\mathcal{R}_n^2 = \frac{7.030}{\sqrt{17.889 \times 38.588}} = \frac{7.030}{26.273} = 0.2676,
+\qquad
+\text{dCor} = 0.517.
+$$
+
+### Paso 5. Contraste de la correlación de distancias
+
+Estadístico: $n\mathcal{V}_n^2 = 20 \times 7.030 = 140.6$.
+
+- **Permutación** (9999 permutaciones, semilla 1 en `dcor`): $p = 0.039$. Con otra semilla o más permutaciones el valor oscila en torno a 0.04.
+- **Test asintótico conservador**: $S_2 = 6.65 \times 9.654 = 64.20$; $n\mathcal{V}_n^2/S_2 = 2.19$, menor que $\chi^2_{1;\,0.95} = 3.84$. No rechaza: es un ejemplo de su falta de potencia.
+- **Test t de Székely y Rizzo**: $\mathcal{R}_n^{*2} = 0.141$, $\nu = 20 \times 17/2 = 170$, $T = \sqrt{169} \times 0.141/\sqrt{1 - 0.141^2} = 1.856$ con 169 gl, $p = 0.033$.
+
+El dCor observado, 0.517, apenas supera el percentil 95 de dCor bajo independencia con $n = 20$ (0.51): el sesgo de dCor en muestras pequeñas es la razón de que un valor que parece alto sea solo marginalmente significativo.
+
+### Paso 6. ξ de Chatterjee a mano
+
+Los datos ya están ordenados por IMC. Los rangos de las horas de ventilación en ese orden son
+
+$$
+r = (18, 17, 15, 13, 12, 11, 7, 1, 6, 5, 2, 3, 4, 10, 8, 9, 14, 16, 19, 20).
+$$
+
+Los saltos absolutos entre rangos consecutivos son 1, 2, 2, 1, 1, 4, 6, 5, 1, 3, 1, 1, 6, 2, 1, 5, 2, 3, 1, que suman 48. Entonces
+
+$$
+\xi_n = 1 - \frac{3 \times 48}{20^2 - 1} = 1 - \frac{144}{399} = 0.639,
+\qquad
+z = \frac{\sqrt{20} \times 0.639}{\sqrt{0.4}} = 4.52,
+\qquad
+p = 3.1 \times 10^{-6}.
+$$
+
+Con 9999 permutaciones, ninguna iguala el valor observado y $p = 0.0001$, el mínimo posible con ese número de permutaciones. En la dirección contraria, $\xi(Y, X) = 0.173$ con $p = 0.11$: conocer las horas de ventilación no fija el IMC, porque cada valor es compatible con un IMC bajo y con uno alto.
+
+### Paso 7. HSIC
+
+Con núcleo gaussiano y ancho igual a la mediana de las distancias, $\text{HSIC}_n = 0.0312$ y el test de permutación con 9999 permutaciones (semilla 1) da $p = 0.011$.
+
+### Decisión e interpretación
+
+Con $\alpha = 0.05$, dCor (permutación), HSIC y ξ rechazan la independencia; Pearson, Spearman y Kendall no detectan nada. La conclusión correcta no es "el IMC no se relaciona con la duración de la ventilación" sino "la relación no es monótona". ξ cercana a 0.64 indica que las horas de ventilación están bastante determinadas por el IMC, y su asimetría es coherente con una U. El valor p de dCor (0.04) es frágil: la simulación de la sección anterior muestra que, con este modelo y $n = 20$, dCor detecta la relación solo una de cada cinco veces, y esta muestra cayó del lado favorable. El siguiente paso es estimar la forma, por ejemplo con una regresión cuadrática, y reportar el IMC con la menor ventilación esperada, con su IC.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo: Pearson, dCor, ξ y HSIC">
+<Fragment slot="python">
+
+```python
+# pip install numpy scipy dcor   (scipy >= 1.15 para chatterjeexi)
+import numpy as np
+from scipy import stats
+import dcor
+
+# IMC en kg/m² (x) y horas de ventilación mecánica (y) de 20 receptores
+x = np.arange(17, 37, dtype=float)
+y = np.array([38.7, 33.3, 31.0, 29.3, 25.0, 24.1, 19.0, 13.6, 18.1, 18.0,
+              14.7, 15.6, 17.3, 22.0, 21.3, 21.6, 30.7, 31.5, 39.9, 42.5])
+
+# 1. Las medidas clásicas no ven nada
+print(stats.pearsonr(x, y))    # r = 0.089, p = 0.708
+print(stats.spearmanr(x, y))   # rho = 0.048, p = 0.840
+print(stats.kendalltau(x, y))  # tau = 0.000, p = 1.000
+
+# 2. Correlación de distancias, paso a paso
+a = np.abs(x[:, None] - x[None, :])          # matriz de distancias de x
+b = np.abs(y[:, None] - y[None, :])          # matriz de distancias de y
+A = a - a.mean(axis=0) - a.mean(axis=1)[:, None] + a.mean()   # doble centrado
+B = b - b.mean(axis=0) - b.mean(axis=1)[:, None] + b.mean()
+V2_xy, V2_x, V2_y = (A * B).mean(), (A * A).mean(), (B * B).mean()
+print(V2_xy, V2_x, V2_y)                     # 7.030 17.889 38.588
+print(np.sqrt(V2_xy / np.sqrt(V2_x * V2_y))) # dCor = 0.517
+
+print(dcor.distance_correlation(x, y))       # 0.517 (lo mismo con dcor)
+
+# 3. Test de permutación sobre n·V²
+res = dcor.independence.distance_covariance_test(x, y, num_resamples=9999, random_state=1)
+print(res.statistic, res.pvalue)             # 140.6  0.0394
+
+# 4. Versión sesgo-corregida y test t de Székely y Rizzo (2013)
+print(dcor.u_distance_correlation_sqr(x, y)) # 0.141
+print(dcor.independence.distance_correlation_t_test(x, y))  # T = 1.856, p = 0.033
+
+# 5. Xi de Chatterjee (asimétrica: ¿es y función de x?)
+print(stats.chatterjeexi(x, y, y_continuous=True))  # xi = 0.639, p = 3.1e-06
+print(stats.chatterjeexi(x, y, method=stats.PermutationMethod(n_resamples=9999, rng=1)))  # p = 1e-04
+print(stats.chatterjeexi(y, x, y_continuous=True))  # xi(y -> x) = 0.173, p = 0.11
+
+# 6. HSIC con núcleo gaussiano (ancho = mediana de las distancias) y permutación
+def nucleo(v):
+    d2 = (v[:, None] - v[None, :]) ** 2
+    s = np.median(np.sqrt(d2[np.triu_indices(len(v), 1)]))
+    return np.exp(-d2 / (2 * s ** 2))
+
+n = len(x)
+H = np.eye(n) - 1 / n
+K, L = nucleo(x), nucleo(y)
+hsic = lambda K, L: np.trace(K @ H @ L @ H) / n ** 2
+h_obs = hsic(K, L)
+rng = np.random.default_rng(1)
+perm = [hsic(K, L[np.ix_(p, p)]) for p in (rng.permutation(n) for _ in range(9999))]
+print(h_obs, (1 + np.sum(np.array(perm) >= h_obs)) / 10000)  # 0.0312  0.0113
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("energy", "XICOR"))
+library(energy)
+library(XICOR)
+
+x <- 17:36                              # IMC (kg/m²)
+y <- c(38.7, 33.3, 31.0, 29.3, 25.0, 24.1, 19.0, 13.6, 18.1, 18.0,
+       14.7, 15.6, 17.3, 22.0, 21.3, 21.6, 30.7, 31.5, 39.9, 42.5)   # ventilación (h)
+
+cor.test(x, y)                          # r = 0.089, p = 0.708
+cor.test(x, y, method = "spearman")     # rho = 0.048
+cor.test(x, y, method = "kendall")      # tau = 0
+
+# Correlación de distancias y test de permutación
+dcor(x, y)                              # 0.517
+set.seed(1)
+dcov.test(x, y, R = 9999)               # nV^2 = 140.6, p ≈ 0.04 (depende de la semilla)
+dcor.test(x, y, R = 9999)               # mismo contraste, informa dCor
+
+# Versión insesgada y test t de Székely y Rizzo (2013)
+dcorT.test(x, y)                        # T ≈ 1.86, p ≈ 0.03
+
+# Xi de Chatterjee con valor p asintótico
+xicor(x, y, pvalue = TRUE)              # xi = 0.639
+xicor(y, x, pvalue = TRUE)              # xi = 0.173
+
+# MIC (paquete minerva):
+# install.packages("minerva"); minerva::mine(x, y)$MIC
+```
+
+</Fragment>
+</Codigo>
+
+`XICOR::xicor` con `pvalue = TRUE` estima la varianza permitiendo empates (como `chatterjeexi` sin `y_continuous=True`), por lo que su valor p puede diferir algo del asintótico con varianza 2/5. Las permutaciones de R no reproducen las de Python; los valores p por permutación coinciden solo aproximadamente.
+
+## Cómo reportarlo
+
+> La relación entre el IMC del receptor y las horas de ventilación mecánica tras el trasplante no fue lineal ni monótona (Pearson: $r = 0.09$, IC 95 % [−0.37, 0.51], $p = .71$; Spearman: $\rho_s = 0.05$, $p = .84$). Un contraste de independencia basado en la correlación de distancias (Székely et al., 2007) rechazó la independencia, dCor = 0.52, $n\mathcal{V}_n^2 = 140.6$, $p = .039$ (9999 permutaciones). El coeficiente ξ de Chatterjee (2021) indicó una dependencia funcional de las horas de ventilación respecto al IMC, $\xi = 0.64$, $p \lt .001$, pero no en sentido inverso, $\xi = 0.17$, $p = .11$, compatible con una relación en U.
+
+Qué no omitir:
+
+- Qué medida se usó y por qué (la forma esperada de la relación).
+- Cómo se obtuvo el valor p: número de permutaciones, semilla o aproximación asintótica.
+- En HSIC, el núcleo y la regla del ancho de banda; en MIC, los parámetros.
+- El diagrama de dispersión. Sin él, un dCor o un ξ dicen muy poco.
+- Si se hicieron muchos contrastes (cribado), el método de corrección.
+
+## Errores frecuentes
+
+1. **Concluir "no hay relación" porque $r \approx 0$.** Una correlación de Pearson nula solo excluye la relación lineal.
+2. **Interpretar dCor como si fuera $r$.** Un dCor de 0.5 no indica una relación "moderada" en el sentido de Cohen ni un 25 % de varianza compartida. Y con muestras pequeñas, valores de 0.3 a 0.5 son compatibles con independencia.
+3. **Usar ξ como medida simétrica.** $\xi(X, Y)$ y $\xi(Y, X)$ responden a preguntas distintas. Si se quiere simetría, reportar ambas o su máximo.
+4. **Tratar ξ como el contraste más potente.** Frente a dependencias lineales o de varianza tiene poca potencia (Shi, Drton y Han 2022).
+5. **Permutar observaciones dependientes.** En series temporales o datos espaciales, la permutación simple da valores p demasiado pequeños.
+6. **Elegir el ancho de banda o la medida después de ver los resultados.** Probar dCor, HSIC, MIC y ξ y reportar el de menor valor p es una forma de multiplicidad no declarada.
+7. **Confundir dependencia con causalidad o con forma.** Un rechazo de independencia no dice qué forma tiene la relación ni en qué dirección actúa.
+8. **Confiar en la equidad de MIC para ordenar relaciones por intensidad.** Esa propiedad está discutida y depende de la definición de ruido.
+
+## Variantes, extensiones y estado del arte
+
+**Correlación de distancias parcial.** Székely y Rizzo (2014) definieron una versión parcial para contrastar la dependencia entre X e Y eliminando el efecto de Z, con un test de permutación. No equivale a un test de independencia condicional completo, pero es útil en la práctica.
+
+**Independencia condicional.** Azadkia y Chatterjee (2021) extendieron la ξ a un coeficiente de dependencia condicional (CODEC), con un algoritmo de selección de variables asociado. Los contrastes basados en núcleos (KCI) son la base de muchos algoritmos de descubrimiento causal.
+
+**Más potencia para ξ.** Lin y Han (2023) propusieron usar varios vecinos en lugar de uno, lo que aumenta la potencia frente a alternativas suaves sin perder la sencillez.
+
+**Tests basados en rangos de distancias.** El test HHG (Heller, Heller y Gorfine 2013) y el $\tau^*$ de Bergsma y Dassios (2014), una extensión de la τ de Kendall que vale cero solo con independencia, son alternativas consistentes con buena potencia frente a relaciones complejas.
+
+**Información mutua.** El estimador por vecinos más próximos de Kraskov, Stögbauer y Grassberger (2004) es el estándar para estimar la información mutua con variables continuas, y se contrasta por permutación.
+
+**Alta dimensión y grandes muestras.** dCor tiene coste $O(n^2)$, aunque para variables escalares existen algoritmos $O(n \log n)$ implementados en `dcor`. Para muestras muy grandes, las aproximaciones de HSIC con características aleatorias reducen el coste.
+
+**Medidas basadas en el transporte óptimo y en rangos multivariantes** son una línea activa de investigación para extender ξ y los contrastes de rangos a vectores.
+
+## Uso en la literatura
+
+La correlación de distancias se ha asentado en genómica, neurociencia de conectividad funcional y selección de variables, en parte por la implementación en el paquete `energy` de R y en `dcor` de Python. El HSIC es estándar en aprendizaje automático y en descubrimiento causal, menos en estadística aplicada. MIC tuvo un uso muy amplio en los años posteriores a 2011, sobre todo en estudios de microbioma y datos ómicos, y las críticas sobre su potencia han llevado a muchos autores a preferir dCor. La ξ de Chatterjee se difundió muy rápido tras su publicación en el *Journal of the American Statistical Association*, ayudada por su sencillez y por su inclusión en SciPy (`scipy.stats.chatterjeexi`).
+
+En la literatura aplicada de psicología, medicina y ciencias sociales, sin embargo, lo dominante sigue siendo reportar solo Pearson o Spearman. Las guías de informe generales (APA, SAMPL) no mencionan estas medidas específicamente; sí insisten en mostrar los datos, que es lo que revela cuándo hacen falta.
+
+## Referencias
+
+- Azadkia, M., y Chatterjee, S. (2021). A simple measure of conditional dependence. *Annals of Statistics, 49*(6), 3070–3102.
+- Bergsma, W., y Dassios, A. (2014). A consistent test of independence based on a sign covariance related to Kendall's tau. *Bernoulli, 20*(2), 1006–1028.
+- Blum, J. R., Kiefer, J., y Rosenblatt, M. (1961). Distribution free tests of independence based on the sample distribution function. *Annals of Mathematical Statistics, 32*(2), 485–498.
+- Chatterjee, S. (2021). A new coefficient of correlation. *Journal of the American Statistical Association, 116*(536), 2009–2022.
+- Gretton, A., Bousquet, O., Smola, A., y Schölkopf, B. (2005). Measuring statistical dependence with Hilbert-Schmidt norms. En *Algorithmic Learning Theory (ALT 2005)*, Lecture Notes in Computer Science 3734 (pp. 63–77). Springer.
+- Gretton, A., Fukumizu, K., Teo, C. H., Song, L., Schölkopf, B., y Smola, A. J. (2008). A kernel statistical test of independence. En *Advances in Neural Information Processing Systems 20*.
+- Heller, R., Heller, Y., y Gorfine, M. (2013). A consistent multivariate test of association based on ranks of distances. *Biometrika, 100*(2), 503–510.
+- Hoeffding, W. (1948). A non-parametric test of independence. *Annals of Mathematical Statistics, 19*(4), 546–557.
+- Kinney, J. B., y Atwal, G. S. (2014). Equitability, mutual information, and the maximal information coefficient. *Proceedings of the National Academy of Sciences, 111*(9), 3354–3359.
+- Kraskov, A., Stögbauer, H., y Grassberger, P. (2004). Estimating mutual information. *Physical Review E, 69*, 066138.
+- Li, R., Zhong, W., y Zhu, L. (2012). Feature screening via distance correlation learning. *Journal of the American Statistical Association, 107*(499), 1129–1139.
+- Lin, Z., y Han, F. (2023). On boosting the power of Chatterjee's rank correlation. *Biometrika, 110*.
+- Rényi, A. (1959). On measures of dependence. *Acta Mathematica Academiae Scientiarum Hungaricae, 10*, 441–451.
+- Reshef, D. N., Reshef, Y. A., Finucane, H. K., et al. (2011). Detecting novel associations in large data sets. *Science, 334*(6062), 1518–1524.
+- Reshef, Y. A., Reshef, D. N., Finucane, H. K., Sabeti, P. C., y Mitzenmacher, M. (2016). Measuring dependence powerfully and equitably. *Journal of Machine Learning Research, 17*.
+- Sejdinovic, D., Sriperumbudur, B., Gretton, A., y Fukumizu, K. (2013). Equivalence of distance-based and RKHS-based statistics in hypothesis testing. *Annals of Statistics, 41*(5), 2263–2291.
+- Shi, H., Drton, M., y Han, F. (2022). On the power of Chatterjee's rank correlation. *Biometrika, 109*(2), 317–333.
+- Simon, N., y Tibshirani, R. (2014). Comment on "Detecting novel associations in large data sets" by Reshef et al., Science Dec 16, 2011. arXiv:1401.7645.
+- Székely, G. J., Rizzo, M. L., y Bakirov, N. K. (2007). Measuring and testing dependence by correlation of distances. *Annals of Statistics, 35*(6), 2769–2794.
+- Székely, G. J., y Rizzo, M. L. (2009). Brownian distance covariance. *Annals of Applied Statistics, 3*(4), 1236–1265.
+- Székely, G. J., y Rizzo, M. L. (2013). The distance correlation t-test of independence in high dimension. *Journal of Multivariate Analysis, 117*, 193–213.
+- Székely, G. J., y Rizzo, M. L. (2014). Partial distance correlation with methods for dissimilarities. *Annals of Statistics, 42*(6), 2382–2412.

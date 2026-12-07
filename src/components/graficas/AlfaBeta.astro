@@ -1,0 +1,38 @@
+---
+// Dos distribuciones muestrales (bajo H0 y bajo H1) con α, β y potencia sombreadas.
+import Figura from "./Figura.astro";
+import Lienzo from "./Lienzo.astro";
+import { crearMarco, ruta, rango, fmt } from "../../lib/svg";
+import { dnorm, qnorm, pnorm } from "../../lib/estadistica";
+
+interface Props {
+  titulo: string;
+  efecto?: number;
+  alfa?: number;
+  pie?: string;
+}
+const { titulo, efecto = 2.5, alfa = 0.05, pie } = Astro.props;
+const crit = qnorm(1 - alfa);
+const beta = pnorm(crit - efecto);
+const lo = -3.8, hi = efecto + 3.8;
+const xs = rango(lo, hi, 300);
+const k = crearMarco({ x: { dominio: [lo, hi], etiqueta: "Estadístico de contraste (en unidades de error típico)" }, y: { dominio: [0, 0.48], etiqueta: "Densidad" } });
+const area = (f: (x: number) => number, a: number, b: number) => {
+  const p = xs.filter((x) => x >= a && x <= b);
+  return ruta([[k.sx(p[0]), k.y0], ...p.map((x) => [k.sx(x), k.sy(f(x))] as [number, number]), [k.sx(p[p.length - 1]), k.y0]]) + "Z";
+};
+const h0 = (x: number) => dnorm(x), h1 = (x: number) => dnorm(x, efecto);
+---
+<Figura titulo={titulo} pie={pie ?? `Contraste unilateral con α = ${alfa}. Con un efecto real de ${efecto} errores típicos, β = ${fmt(beta, 3)} y la potencia es ${fmt(1 - beta, 3)}.`} simulado={false} leyenda={["α: falso positivo", "β: falso negativo", "Potencia: 1 − β"]} colores={["var(--rojo)", "var(--s2)", "var(--s1)"]}>
+  <Lienzo marco={k} descripcion={`${titulo}. Valor crítico ${fmt(crit, 2)}, β = ${fmt(beta, 3)}, potencia ${fmt(1 - beta, 3)}.`}>
+    <path d={area(h1, crit, hi)} fill="var(--s1)" fill-opacity="0.22" />
+    <path d={area(h1, lo, crit)} fill="var(--s2)" fill-opacity="0.4" />
+    <path d={area(h0, crit, hi)} fill="var(--rojo)" fill-opacity="0.55" />
+    <path d={ruta(xs.map((x) => [k.sx(x), k.sy(h0(x))]))} fill="none" stroke="var(--tinta)" stroke-width="2" />
+    <path d={ruta(xs.map((x) => [k.sx(x), k.sy(h1(x))]))} fill="none" stroke="var(--s1)" stroke-width="2" />
+    <line x1={k.sx(crit)} x2={k.sx(crit)} y1={k.y0} y2={k.y1 + 8} stroke="var(--tinta)" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x={k.sx(crit) + 6} y={k.y1 + 14} class="anotacion">{`valor crítico ${fmt(crit, 2)}`}</text>
+    <text x={k.sx(0)} y={k.sy(0.41)} text-anchor="middle" class="anotacion fuerte">H₀ verdadera</text>
+    <text x={k.sx(efecto)} y={k.sy(0.41)} text-anchor="middle" class="anotacion fuerte">H₁ verdadera</text>
+  </Lienzo>
+</Figura>

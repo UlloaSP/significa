@@ -1,0 +1,385 @@
+---
+titulo: "Tests exactos incondicionales de Barnard y Boschloo"
+corto: "Barnard y Boschloo"
+alias: ["Barnard's exact test", "Boschloo's exact test", "test exacto incondicional", "Suissa-Shuster", "unconditional exact test"]
+familia: categoricos
+orden: 40
+tipo: exacto
+anio: 1945
+autores: "George A. Barnard (1945, 1947); R. D. Boschloo (1970); desarrollos de Suissa y Shuster (1985) y Berger y Boos (1994)"
+pregunta: "¿Difieren dos proporciones independientes cuando los tamaños de grupo están fijados por el diseño y la muestra es pequeña?"
+resumen: "Compara dos proporciones binomiales con un valor p exacto que no condiciona en el total de éxitos: lo maximiza sobre el parámetro de ruido (la proporción común). Controla el error de tipo I sin aproximaciones y es más potente que el test exacto de Fisher; Boschloo lo es de forma uniforme."
+respuesta: "Binaria (éxito/fracaso)"
+escala: [binaria]
+predictor: "Dos grupos independientes"
+diseno: "Dos muestras binomiales independientes con tamaños fijados (ensayo con dos brazos, estudio de cohortes con dos grupos)"
+uso: 2
+usoNota: "Recomendado por la literatura metodológica para tablas 2 × 2 pequeñas, pero aún minoritario frente a Fisher; su uso crece desde que SciPy (1.7) y paquetes de R lo hacen accesible."
+requisitos:
+  - texto: "Dos muestras binomiales independientes con tamaños fijados por el diseño"
+    critico: true
+    comprobar: "Por diseño: n₁ y n₂ decididos de antemano (aleatorización a dos brazos, muestreo por grupo)."
+    siFalla: "Si solo está fijado N (muestreo multinomial), existe la versión multinomial del test incondicional; si están fijados ambos márgenes, Fisher es el test natural."
+  - texto: "Observaciones independientes dentro y entre grupos"
+    critico: true
+    comprobar: "Sin pares, medidas repetidas ni conglomerados."
+    siFalla: "McNemar exacto para pares; modelos con efectos aleatorios o GEE para conglomerados."
+  - texto: "Probabilidad de éxito constante dentro de cada grupo"
+    critico: true
+    comprobar: "Que no haya subgrupos con riesgos muy distintos mezclados en un brazo (sobredispersión)."
+    siFalla: "Estratificar (Cochran-Mantel-Haenszel) o modelar con covariables (regresión logística)."
+  - texto: "Estadístico de ordenación elegido de antemano"
+    critico: false
+    comprobar: "Declarar si se usa Z con varianza agrupada (Barnard/Suissa-Shuster), Z no agrupada o el valor p de Fisher (Boschloo)."
+    siFalla: "Elegir después de ver los datos el estadístico que da el menor valor p invalida el control del error de tipo I."
+  - texto: "Tamaños de grupo manejables"
+    critico: false
+    comprobar: "El cálculo enumera todas las tablas (n₁ + 1)(n₂ + 1) y maximiza sobre π: viable hasta varios cientos por grupo."
+    siFalla: "Con muestras grandes, el test z o la χ² dan prácticamente el mismo resultado."
+efecto: "Diferencia de proporciones con IC exacto incondicional (Chan y Zhang; Agresti-Min) o de Newcombe; riesgo relativo y odds ratio con IC"
+alternativas: ["fisher-exacto", "z-proporciones", "chi-cuadrado-independencia", "binomial-exacto"]
+graficas: ["Barras", "Mosaico"]
+---
+import Codigo from "../../components/Codigo.astro";
+import Nota from "../../components/Nota.astro";
+import Barras from "../../components/graficas/Barras.astro";
+import Mosaico from "../../components/graficas/Mosaico.astro";
+import Galeria from "../../components/Galeria.astro";
+
+## Qué pregunta responde
+
+Los tests de Barnard y Boschloo comparan dos proporciones independientes, $\pi_1$ y $\pi_2$, con muestras pequeñas. Responden la misma pregunta que el [test exacto de Fisher](/tests/fisher-exacto/) en una tabla 2 × 2, pero parten de un modelo distinto: en lugar de tratar como fijos los dos márgenes de la tabla, solo fijan los tamaños de los grupos, que es lo que ocurre en la mayoría de los diseños reales.
+
+Casos típicos:
+
+- **Ensayos clínicos pequeños** con dos brazos de tamaño predeterminado: fases II, enfermedades raras, pediatría, estudios piloto.
+- **Experimentos de laboratorio** con un número fijo de animales, placas o cultivos por condición, donde se cuenta cuántos presentan un desenlace.
+- **Evaluación de dispositivos o pruebas** con pocas unidades por grupo.
+
+En todos ellos, el número total de éxitos no lo fija nadie: es aleatorio. Fisher condiciona en él; Barnard y Boschloo no.
+
+## Gráficas habituales
+
+Caso de esta página, el mismo que en la de [Fisher](/tests/fisher-exacto/) (datos ilustrativos): un piloto aleatorizado asigna 27 receptores de un trasplante hepático a inducción con basiliximab (14) o con un bolo de esteroides (13), con el mismo mantenimiento con tacrolimus, y cuenta cuántos presentan rechazo agudo celular confirmado por biopsia en los primeros 90 días: 1 de 14 frente a 6 de 13. Los tamaños de grupo los fija la aleatorización; el total de rechazos, no.
+
+<Galeria>
+
+<Mosaico titulo="Rechazo agudo según la pauta de inducción" filas={["Rechazo", "Sin rechazo"]} columnas={["Basiliximab", "Esteroides"]} tabla={[[1, 6], [13, 7]]} pie="El ancho de cada columna es el tamaño del grupo y la altura de cada bloque, la proporción con y sin rechazo: 7 % con basiliximab frente a 46 % con esteroides. Es la tabla 2 × 2 que analizan Fisher, Barnard y Boschloo." />
+
+<Barras titulo="Valor p de Barnard en función de la proporción común π" categorias={["0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9"]} series={[{ nombre: "p(π)", valores: [0.0042, 0.0187, 0.0227, 0.0208, 0.0203, 0.0208, 0.0227, 0.0187, 0.0042] }]} etiquetaX="Riesgo común de rechazo bajo H₀ (π)" etiquetaY="Valor p para ese π" pie="El valor p depende del riesgo común de rechazo, que se desconoce; Barnard toma el peor caso, el máximo de esta curva (0.0228, cerca de π = 0.28 y, por simetría, de 0.72). Si el pico estuviera en un π muy incompatible con los datos, la restricción de Berger-Boos lo descartaría." />
+
+<Barras titulo="Tamaño real máximo y potencia con n₁ = 14, n₂ = 13" categorias={["Fisher", "Boschloo", "Barnard", "χ² sin corrección"]} series={[{ nombre: "Tamaño máximo", valores: [0.033, 0.036, 0.042, 0.053] }, { nombre: "Potencia (0.07 frente a 0.46)", valores: [0.639, 0.639, 0.645, 0.646] }]} etiquetaY="Probabilidad de rechazar H₀" pie="Para este diseño y α = 0.05 bilateral: tamaño máximo es el error de tipo I en el peor riesgo común; potencia, la probabilidad de detectar un riesgo de rechazo de 0.07 frente a 0.46. Cálculo por enumeración completa. Solo la χ² supera el 5 % de error de tipo I." />
+
+</Galeria>
+
+## Origen e historia
+
+George A. Barnard propuso el test en una carta a *Nature* en 1945 y lo desarrolló en *Biometrika* en 1947. Su argumento era que, si los tamaños de grupo están fijados pero el total de éxitos no, el espacio muestral relevante son todas las tablas con esos tamaños de grupo, no solo las que comparten el total de éxitos observado. Con ese espacio más rico, el test puede alcanzar niveles de significación más cercanos al nominal y ganar potencia.
+
+Fisher respondió en la misma revista ese año, defendiendo que el total de éxitos es prácticamente ancilar (casi no aporta información sobre la diferencia entre proporciones) y que condicionar en él es lo correcto. Barnard terminó dando la razón a Fisher en 1949 y abandonó su propio test, aunque la cuestión siguió abierta. El debate se reavivó en 1984 con el artículo de Yates en el *Journal of the Royal Statistical Society* (serie A), con una discusión extensa en la que participaron Barnard y muchos otros.
+
+R. D. Boschloo (1970) propuso usar el valor p de Fisher como estadístico de ordenación dentro del marco incondicional. Con ello obtuvo un test que es **uniformemente más potente** que el de Fisher: rechaza siempre que Fisher rechaza, y a veces más. Suissa y Shuster (1985) estudiaron el test con el estadístico $Z$ de varianza agrupada y dieron tablas de tamaño muestral. Berger y Boos (1994) propusieron restringir la maximización a un intervalo de confianza para el parámetro de molestia, lo que reduce el conservadurismo. La comparación sistemática de Lydersen, Fagerland y Laake (2009) concluyó que los tests incondicionales deberían ser la opción por defecto para tablas 2 × 2 pequeñas con un margen fijo.
+
+<Nota tipo="historia">
+Durante décadas, el obstáculo fue computacional: el test exige recorrer todas las tablas posibles y maximizar una función sobre un parámetro continuo. Hoy se calcula en milisegundos con `scipy.stats.barnard_exact` y `boschloo_exact` (desde SciPy 1.7) o con los paquetes `Exact` y `exact2x2` de R.
+</Nota>
+
+## Intuición
+
+En una tabla con $n_1$ y $n_2$ fijados, los éxitos $X_1 \sim \text{Bin}(n_1, \pi_1)$ y $X_2 \sim \text{Bin}(n_2, \pi_2)$ son independientes. Bajo $H_0: \pi_1 = \pi_2 = \pi$, la probabilidad de cada tabla $(x_1, x_2)$ es
+
+$$
+P_\pi(x_1, x_2) = \binom{n_1}{x_1}\binom{n_2}{x_2}\,\pi^{x_1 + x_2}(1 - \pi)^{N - x_1 - x_2}.
+$$
+
+El problema es que $\pi$, la proporción común, es desconocida: es un **parámetro de ruido** (o de molestia), un parámetro que no interesa pero del que depende la distribución nula. Hay dos formas de librarse de él:
+
+1. **Condicionar** en un estadístico suficiente para $\pi$, que es el total de éxitos $x_1 + x_2$. La distribución condicional no depende de $\pi$: es la hipergeométrica de Fisher.
+2. **Maximizar**: calcular el valor p para cada $\pi$ posible y quedarse con el peor caso. Si el valor p es pequeño incluso en el valor de $\pi$ más desfavorable, lo es para el verdadero, sea cual sea.
+
+Barnard y Boschloo usan la segunda vía. El precio de maximizar es cierta prudencia; la ganancia es que el espacio de tablas es mucho mayor (todas las $(n_1+1)(n_2+1)$ combinaciones, no solo las del mismo total), lo que da una escala de valores p más fina y menos conservadora.
+
+## Hipótesis
+
+$$
+H_0:\ \pi_1 = \pi_2 \qquad\text{frente a}\qquad H_1:\ \pi_1 \neq \pi_2\ \ \text{(bilateral)},
+$$
+
+o $H_1: \pi_1 > \pi_2$ / $H_1: \pi_1 < \pi_2$ (unilaterales). En la versión unilateral, la nula compuesta $H_0: \pi_1 \leq \pi_2$ se trata igual, porque el máximo del valor p se alcanza en la frontera $\pi_1 = \pi_2$ para los estadísticos habituales.
+
+## Estadístico de contraste
+
+### Paso 1: un estadístico que ordene las tablas
+
+Se necesita un criterio para decidir qué tablas son "al menos tan extremas" como la observada. Los habituales son:
+
+- **$Z$ con varianza agrupada** (Barnard en la forma de Suissa y Shuster):
+$$
+Z_p(x_1, x_2) = \frac{\hat p_1 - \hat p_2}{\sqrt{\hat p(1 - \hat p)\left(\frac{1}{n_1} + \frac{1}{n_2}\right)}}, \qquad \hat p = \frac{x_1 + x_2}{n_1 + n_2}.
+$$
+- **$Z$ con varianza no agrupada:** $Z_u = (\hat p_1 - \hat p_2)/\sqrt{\hat p_1(1-\hat p_1)/n_1 + \hat p_2(1-\hat p_2)/n_2}$.
+- **El valor p de Fisher** de cada tabla (Boschloo): las tablas más extremas son las de menor valor p condicional.
+- El criterio CSM de Barnard (1947), que construye la región de rechazo de forma iterativa respetando la convexidad; es el original, pero computacionalmente más costoso.
+
+### Paso 2: el valor p para un π dado
+
+Para cada $\pi$, la probabilidad de la región extrema $R = \{(x_1, x_2): T(x_1, x_2) \text{ al menos tan extremo como } T_{\text{obs}}\}$ es
+
+$$
+p(\pi) = \sum_{(x_1, x_2) \in R} \binom{n_1}{x_1}\binom{n_2}{x_2}\,\pi^{x_1 + x_2}(1 - \pi)^{N - x_1 - x_2}.
+$$
+
+### Paso 3: maximizar sobre el parámetro de ruido
+
+$$
+p_{\text{Barnard}} = \sup_{0 \le \pi \le 1}\ p(\pi).
+$$
+
+Así se garantiza que $P(\text{rechazo} \mid H_0) \leq \alpha$ para cualquier $\pi$: es un test exacto en el sentido de que controla el error de tipo I sin aproximaciones.
+
+La función $p(\pi)$ puede tener varios máximos locales, de modo que la maximización se hace por rejilla fina o con métodos globales. SciPy usa puntos de una secuencia de Sobol (`n=32` por defecto) seguidos de optimización local.
+
+### Variante de Berger y Boos
+
+En lugar de maximizar en todo $[0, 1]$, Berger y Boos (1994) maximizan solo en un intervalo de confianza $C_\gamma$ de nivel $1-\gamma$ para $\pi$ (con $\gamma$ pequeño, por ejemplo 0.001) y suman $\gamma$:
+
+$$
+p_{\text{BB}} = \sup_{\pi \in C_\gamma} p(\pi) + \gamma.
+$$
+
+Sigue siendo válido y evita que valores de $\pi$ incompatibles con los datos inflen el valor p.
+
+### Boschloo
+
+Boschloo usa como estadístico $T = p_{\text{Fisher}}(x_1, x_2)$ y aplica la misma maximización. Como la región de rechazo de Fisher al nivel α está contenida en la de Boschloo, este rechaza siempre que Fisher rechaza: es **uniformemente más potente**. El valor p de Boschloo es siempre menor o igual que el de Fisher con el mismo criterio de colas.
+
+### Exacto, pero no "de tamaño exacto"
+
+Como Fisher, estos tests son discretos y su tamaño real queda por debajo de α. La diferencia es de grado: al haber muchas más tablas en el espacio muestral, los saltos son más pequeños y el tamaño real se acerca más al nominal.
+
+## Requisitos y supuestos en detalle
+
+**Dos binomiales con tamaños fijos.** El modelo es el producto de dos binomiales. Si el diseño fija solo el total $N$ (muestreo multinomial, una muestra clasificada por dos variables), existe una versión incondicional multinomial con dos parámetros de ruido; las implementaciones estándar asumen el modelo binomial. Si el diseño fija los dos márgenes (como el experimento del té de Fisher), el test condicional es el natural.
+
+**Independencia.** Cada unidad debe contribuir una sola observación. Con datos pareados, el test adecuado es [McNemar](/tests/mcnemar/).
+
+**Homogeneidad dentro de cada grupo.** Se supone una probabilidad común de éxito para todas las unidades de un mismo grupo. Si un brazo mezcla subgrupos con riesgos muy distintos, la varianza real supera a la binomial.
+
+**Estadístico fijado de antemano.** Distintos estadísticos dan distintos valores p. Elegir el más favorable después de ver los datos rompe la garantía de control del error de tipo I. Mehrotra, Chan y Berger (2003) mostraron además que algunas elecciones (por ejemplo, $Z$ no agrupada) pueden dar tests menos potentes que Fisher en ciertas configuraciones. Por eso las recomendaciones actuales se centran en $Z$ agrupada y en Boschloo.
+
+## Cómo comprobar los supuestos
+
+Los supuestos son de diseño: tamaños de grupo fijados, independencia entre unidades y homogeneidad dentro de los grupos. No hay un diagnóstico gráfico específico.
+
+Lo que sí conviene comprobar en la salida es:
+
+- que la orientación de la tabla es la que espera el software (SciPy toma **cada columna** como una muestra binomial; el paquete `Exact` de R, por defecto, cada fila);
+- qué estadístico y qué método de maximización se usaron, y si hay restricción de Berger-Boos;
+- que el número de puntos de la rejilla es suficiente: si al aumentar `n` (SciPy) o `npNumbers` (`Exact`) el valor p cambia, la maximización no había convergido.
+
+## Robustez y qué hacer si fallan
+
+**Tamaño muestral grande.** Con muchos sujetos por grupo, el cálculo se encarece y la ganancia frente a la aproximación normal desaparece: el [test z para dos proporciones](/tests/z-proporciones/) o la χ² dan resultados prácticamente iguales.
+
+**Desequilibrio extremo entre grupos.** Los tests incondicionales siguen siendo válidos, pero su ventaja de potencia frente a Fisher puede reducirse. Boschloo garantiza no ser peor que Fisher; $Z$ agrupada no lo garantiza, aunque en la práctica suele serlo.
+
+**Estratos o covariables.** Barnard y Boschloo no ajustan por confusión. Las alternativas son el test exacto estratificado, [Cochran-Mantel-Haenszel](/tests/cochran-mantel-haenszel/) o la regresión logística (exacta, si la muestra es pequeña).
+
+**Simulaciones publicadas.** Lydersen et al. (2009) y Fagerland, Lydersen y Laake (2017) comparan decenas de tests para 2 × 2. Sus conclusiones: el test de Fisher es innecesariamente conservador, los incondicionales (Suissa-Shuster con $Z$ agrupada, Boschloo, ambos con Berger-Boos) controlan el error de tipo I y son más potentes, y el mid-p de Fisher es una buena alternativa cuando no se dispone de software incondicional. Martín Andrés y Silva Mato (1994) llegaron a conclusiones parecidas al buscar el test incondicional óptimo.
+
+## Tamaño del efecto e intervalos
+
+El test no produce por sí mismo un tamaño del efecto. Lo coherente es informar de la **diferencia de proporciones** $\hat p_1 - \hat p_2$ con un IC que use la misma lógica incondicional: el IC exacto obtenido invirtiendo un test incondicional con estadístico score (Chan y Zhang, 1999; Agresti y Min, 2001), disponible en `exact2x2::uncondExact2x2` y en `Exact::exact.test(..., conf.int = TRUE)`. Si no se dispone de él, el IC de Newcombe (1998) es una aproximación excelente incluso con muestras pequeñas (véase [z de dos proporciones](/tests/z-proporciones/)).
+
+El riesgo relativo y la odds ratio también pueden acompañarse de IC incondicionales; la OR condicional de Fisher tiene su propio IC exacto (véase [Exacto de Fisher](/tests/fisher-exacto/)).
+
+## Potencia y tamaño muestral
+
+La potencia se calcula enumerando todas las tablas: para cada $(x_1, x_2)$ se decide si el test rechaza y se suma su probabilidad bajo la alternativa $(\pi_1, \pi_2)$. Suissa y Shuster (1985) publicaron tablas de tamaño muestral para el test con $Z$ agrupada. En R, `Exact::power.exact.test()` hace el cálculo para varios estadísticos.
+
+Para el diseño del ejemplo resuelto ($n_1 = 14$, $n_2 = 13$, $\alpha = 0.05$ bilateral) y la alternativa $\pi_1 = 0.07$, $\pi_2 = 0.46$:
+
+<div className="tabla-desplazable">
+
+| Test | Tablas en la región de rechazo | Tamaño máximo real (sobre π) | Potencia |
+|---|---|---|---|
+| Fisher (criterio de Irwin) | 88 | 0.033 | 0.639 |
+| Boschloo | 90 | 0.036 | 0.639 |
+| Barnard ($Z$ agrupada) | 92 | 0.042 | 0.645 |
+| χ² de Pearson sin corrección | 98 | 0.053 | 0.646 |
+
+</div>
+
+Boschloo rechaza las mismas 88 tablas que Fisher y 2 más, tan improbables bajo esta alternativa que la potencia no cambia en el tercer decimal; Barnard gana algo más. La ganancia es modesta en este diseño; en otros, sobre todo con grupos equilibrados y proporciones intermedias, es mayor. La χ² es más potente, pero su tamaño real supera el 5 % para algunos valores de $\pi$: no garantiza el control del error de tipo I.
+
+## Ejemplo resuelto
+
+Se usan los datos del piloto de la página de [Fisher](/tests/fisher-exacto/) (datos ilustrativos): presentan rechazo agudo celular a 90 días 1 de 14 receptores con inducción con basiliximab y 6 de 13 con esteroides. Los tamaños de grupo (14 y 13) los fijó la aleatorización; el total de rechazos (7), no.
+
+<div className="tabla-desplazable">
+
+| | Rechazo | Sin rechazo | Total |
+|---|---|---|---|
+| Basiliximab | 1 | 13 | 14 |
+| Esteroides | 6 | 7 | 13 |
+| Total | 7 | 20 | 27 |
+
+</div>
+
+**Paso 1. Estadístico observado.** $\hat p_1 = 1/14 = 0.071$, $\hat p_2 = 6/13 = 0.462$, $\hat p = 7/27 = 0.259$.
+
+$$
+Z_p = \frac{0.071 - 0.462}{\sqrt{0.259 \times 0.741 \times (1/14 + 1/13)}} = \frac{-0.390}{\sqrt{0.1920 \times 0.1484}} = \frac{-0.390}{0.1688} = -2.311.
+$$
+
+**Paso 2. Región extrema.** De las $15 \times 14 = 210$ tablas posibles con 14 y 13 pacientes, 82 tienen $\lvert Z_p\rvert \geq 2.311$. Entre ellas está la observada, (1, 6), y otras como (0, 5), (2, 8) o (4, 10) y, en el otro extremo, (7, 0) y (14, 8).
+
+**Paso 3. Valor p para cada π.** Sumando las probabilidades binomiales de esas 82 tablas:
+
+<div className="tabla-desplazable">
+
+| $\pi$ | 0.1 | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 0.9 |
+|---|---|---|---|---|---|---|---|---|---|
+| $p(\pi)$ | 0.0042 | 0.0187 | **0.0227** | 0.0208 | 0.0203 | 0.0208 | **0.0227** | 0.0187 | 0.0042 |
+
+</div>
+
+**Paso 4. Maximizar.** Una rejilla fina sitúa el máximo en $\pi = 0.284$ (y en 0.716, por simetría de la región): $p_{\text{Barnard}} = 0.0228$. Con la restricción de Berger y Boos ($\gamma = 0.001$), el IC 99.9 % de Clopper-Pearson para $\pi$ con 7/27 es [0.055, 0.591], que contiene el 0.284, así que $p_{\text{BB}} = 0.0228 + 0.001 = 0.0238$: en este caso la restricción no ayuda.
+
+**Paso 5. Boschloo.** El estadístico es el valor p unilateral de Fisher de la tabla observada, 0.0290. La región extrema unilateral son las tablas con valor p de Fisher ≤ 0.0290; su probabilidad máxima sobre $\pi$ es 0.0121. SciPy duplica el menor valor p unilateral para el bilateral: $p_{\text{Boschloo}} = 0.0242$.
+
+**Comparación.**
+
+<div className="tabla-desplazable">
+
+| Test | Valor p bilateral |
+|---|---|
+| Fisher, duplicando la cola | 0.058 |
+| Fisher, criterio de Irwin | 0.033 |
+| Boschloo | 0.024 |
+| Barnard ($Z$ agrupada) | 0.023 |
+| Barnard ($Z$ no agrupada) | 0.023 |
+| χ² de Pearson sin corrección | 0.021 |
+
+</div>
+
+En esta tabla, $Z$ agrupada y no agrupada ordenan las tablas de forma que la región extrema coincide, y dan el mismo valor p; con otros datos difieren.
+
+**Interpretación.** El test de Barnard indica que el riesgo de rechazo difiere entre pautas ($p = 0.023$): 7 % con basiliximab frente a 46 % con esteroides. Ese valor p es válido sea cual sea el riesgo común de rechazo, porque es el peor caso sobre todos los valores posibles. Con solo 27 pacientes, la magnitud de la diferencia sigue siendo muy imprecisa.
+
+## Código
+
+<Codigo titulo="Reproducir el ejemplo">
+<Fragment slot="python">
+
+```python
+# Requisitos: pip install numpy scipy  (SciPy >= 1.7)
+import numpy as np
+from scipy import stats
+
+# SciPy espera CADA COLUMNA como una muestra binomial:
+# columnas = Basiliximab, Esteroides; filas = rechazo, sin rechazo
+tabla = np.array([[1, 6],
+                  [13, 7]])
+
+bar = stats.barnard_exact(tabla, alternative="two-sided", pooled=True, n=64)
+print(bar.statistic, bar.pvalue)        # Z = -2.311  p = 0.0228
+print(stats.barnard_exact(tabla, pooled=False).pvalue)   # 0.0228
+
+bos = stats.boschloo_exact(tabla, alternative="two-sided", n=64)
+print(bos.statistic, bos.pvalue)        # 0.0290 (p de Fisher unilateral)  0.0242
+
+print(stats.fisher_exact(tabla).pvalue) # 0.0329 (para comparar)
+
+# Función p(pi) a mano, con Z agrupada
+n1, n2 = 14, 13
+def z(x1, x2):
+    p1, p2, p = x1 / n1, x2 / n2, (x1 + x2) / (n1 + n2)
+    v = p * (1 - p) * (1 / n1 + 1 / n2)
+    return 0.0 if v == 0 else (p1 - p2) / np.sqrt(v)
+
+x1, x2 = np.meshgrid(np.arange(n1 + 1), np.arange(n2 + 1), indexing="ij")
+Z = np.vectorize(z, otypes=[float])(x1, x2)
+extremas = np.abs(Z) >= abs(z(1, 6)) - 1e-12      # 82 tablas
+pis = np.linspace(0.001, 0.999, 999)
+p_pi = [(stats.binom.pmf(x1, n1, p) * stats.binom.pmf(x2, n2, p))[extremas].sum()
+        for p in pis]
+print(extremas.sum(), max(p_pi), pis[int(np.argmax(p_pi))])  # 82  0.0228  en pi = 0.284
+```
+
+</Fragment>
+<Fragment slot="r">
+
+```r
+# install.packages(c("Exact", "exact2x2"))
+tabla <- matrix(c(1, 13,
+                  6, 7), nrow = 2, byrow = TRUE,
+                dimnames = list(Pauta = c("Basiliximab", "Esteroides"),
+                                Rechazo = c("Si", "No")))
+
+library(Exact)
+# cond.row = TRUE: los totales de fila (tamaños de grupo) están fijados
+exact.test(tabla, method = "z-pooled", model = "Binomial",
+           cond.row = TRUE, to.plot = FALSE)       # p = 0.023
+exact.test(tabla, method = "boschloo", model = "Binomial",
+           cond.row = TRUE, to.plot = FALSE)       # p = 0.024 aprox.
+
+library(exact2x2)
+# Test incondicional e IC exacto para la diferencia de proporciones
+uncondExact2x2(1, 14, 6, 13, parmtype = "difference", method = "score")
+
+fisher.test(tabla)$p.value                          # 0.0329 (para comparar)
+```
+
+</Fragment>
+</Codigo>
+
+## Cómo reportarlo
+
+> La incidencia de rechazo agudo celular a 90 días fue menor con inducción con basiliximab (1/14, 7 %) que con esteroides (6/13, 46 %). El test exacto incondicional de Barnard (estadístico $Z$ con varianza agrupada, bilateral) dio $p = .023$; el de Boschloo, $p = .024$. La diferencia de riesgos fue de −0.39.
+
+No omitas: qué estadístico ordena las tablas ($Z$ agrupada, no agrupada, Boschloo, CSM), si se aplicó la restricción de Berger-Boos, el software y, en lo posible, el IC de la diferencia.
+
+## Errores frecuentes
+
+1. **Llamar "test de Barnard" a cualquier test incondicional** sin decir qué estadístico se usó; los resultados difieren.
+2. **Probar varios estadísticos y quedarse con el más favorable.**
+3. **Orientar mal la tabla.** SciPy espera los grupos en columnas; otros programas, en filas. Con tablas asimétricas, la orientación incorrecta da otro resultado.
+4. **Usarlo con datos pareados.**
+5. **No comprobar la convergencia de la maximización** con rejillas pequeñas.
+6. **Creer que "exacto" significa "tamaño igual a α".** El tamaño real sigue estando por debajo del nominal, aunque menos que con Fisher.
+
+## Variantes, extensiones y estado del arte
+
+**Berger-Boos.** La restricción de la maximización a un IC para $\pi$ es hoy la recomendación estándar (Lydersen et al., 2009).
+
+**Estadísticos alternativos.** Además de $Z$ agrupada y Boschloo, se usan la $Z$ no agrupada, el estadístico CSM de Barnard (convexo y simétrico) y el de Santner y Snell. Mehrotra et al. (2003) advierten de que la elección importa.
+
+**IC incondicionales.** Chan y Zhang (1999) y Agresti y Min (2001) construyen IC exactos para la diferencia invirtiendo tests incondicionales con estadístico score; `exact2x2::uncondExact2x2` los implementa.
+
+**Tests de no inferioridad.** El marco incondicional se adapta bien a nulas del tipo $\pi_1 - \pi_2 \leq -\delta$, donde el condicionamiento de Fisher no tiene sentido. Chan (1998) es una referencia clásica.
+
+**El debate.** Los defensores del condicionamiento (Yates, 1984; Little, 1989) sostienen que el total de éxitos es casi ancilar y que el test debe referirse a tablas comparables con la observada; los defensores de los incondicionales responden que el control del error de tipo I debe valorarse en el diseño realmente ejecutado y que la pérdida de potencia de Fisher no está justificada. En la práctica aplicada actual, el argumento de la potencia ha ganado peso, sobre todo desde que el cálculo es trivial.
+
+## Uso en la literatura
+
+Su uso aplicado sigue siendo minoritario: la mayoría de artículos con tablas 2 × 2 pequeñas emplean Fisher. Las referencias metodológicas actuales (Lydersen et al., 2009; Fagerland et al., 2017) recomiendan los tests incondicionales, y su presencia crece en ensayos pequeños, estudios de dispositivos y bioestadística regulatoria, ayudada por su inclusión en SciPy, StatXact y paquetes de R. En informes de ensayos es frecuente verlos como análisis de sensibilidad junto a Fisher.
+
+## Referencias
+
+- Agresti, A., y Min, Y. (2001). On small-sample confidence intervals for parameters in discrete distributions. *Biometrics*, 57(3), 963–971.
+- Barnard, G. A. (1945). A new test for 2 × 2 tables. *Nature*, 156, 177.
+- Barnard, G. A. (1947). Significance tests for 2 × 2 tables. *Biometrika*, 34(1/2), 123–138.
+- Barnard, G. A. (1949). Statistical inference. *Journal of the Royal Statistical Society: Series B*, 11(2), 115–149.
+- Berger, R. L., y Boos, D. D. (1994). P values maximized over a confidence set for the nuisance parameter. *Journal of the American Statistical Association*, 89(427), 1012–1016.
+- Boschloo, R. D. (1970). Raised conditional level of significance for the 2 × 2-table when testing the equality of two probabilities. *Statistica Neerlandica*, 24(1), 1–9.
+- Chan, I. S. F. (1998). Exact tests of equivalence and efficacy with a non-zero lower bound for comparative studies. *Statistics in Medicine*, 17(12), 1403–1413.
+- Chan, I. S. F., y Zhang, Z. (1999). Test-based exact confidence intervals for the difference of two binomial proportions. *Biometrics*, 55(4), 1202–1209.
+- Fagerland, M. W., Lydersen, S., y Laake, P. (2017). *Statistical analysis of contingency tables*. Chapman & Hall/CRC.
+- Little, R. J. A. (1989). Testing the equality of two independent binomial proportions. *The American Statistician*, 43(4), 283–288.
+- Lydersen, S., Fagerland, M. W., y Laake, P. (2009). Recommended tests for association in 2 × 2 tables. *Statistics in Medicine*, 28(7), 1159–1175.
+- Martín Andrés, A., y Silva Mato, A. (1994). Choosing the optimal unconditioned test for comparing two independent proportions. *Computational Statistics & Data Analysis*, 17(5), 555–574.
+- Mehrotra, D. V., Chan, I. S. F., y Berger, R. L. (2003). A cautionary note on exact unconditional inference for a difference between two independent binomial proportions. *Biometrics*, 59(2), 441–450.
+- Newcombe, R. G. (1998). Interval estimation for the difference between independent proportions: Comparison of eleven methods. *Statistics in Medicine*, 17(8), 873–890.
+- Suissa, S., y Shuster, J. J. (1985). Exact unconditional sample sizes for the 2 × 2 binomial trial. *Journal of the Royal Statistical Society: Series A*, 148(4), 317–327.
+- Yates, F. (1984). Tests of significance for 2 × 2 contingency tables. *Journal of the Royal Statistical Society: Series A*, 147(3), 426–463.
