@@ -7,11 +7,11 @@ import Leyenda from "../components/Leyenda.astro";
 interface Props {
   titulo: string;
   descripcion?: string;
-  seccion?: "inicio" | "mapa" | "tests" | "conceptos";
+  seccion?: "mapa" | "tests" | "conceptos";
 }
 const { titulo, descripcion = "Significa: qué test estadístico usar, qué requisitos exige, cómo se calcula, qué gráficas lo acompañan y cómo se reporta.", seccion } = Astro.props;
 const enlaces = [
-  { href: "/mapa/", texto: "Elegir un test", clave: "mapa" },
+  { href: "/", texto: "Elegir un test", clave: "mapa" },
   { href: "/tests/", texto: "Catálogo", clave: "tests" },
   { href: "/conceptos/", texto: "Conceptos", clave: "conceptos" },
 ];

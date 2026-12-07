@@ -1,271 +1,340 @@
 ---
+// Asistente para elegir un test: una pregunta cada vez, en una tarjeta que ocupa la pantalla.
+// La ruta de respuestas se muestra como migas en el subencabezado y se guarda en la URL (#r=0-2-1).
 import Base from "../layouts/Base.astro";
 import { MAPA } from "../data/mapa";
-import { qnorm, normal } from "../lib/estadistica";
-import { testsPorFamilia, conceptos, url } from "../lib/catalogo";
+import { infoTests } from "../lib/infoTests";
+import { url } from "../lib/catalogo";
 
-// Papel probabilístico normal: el eje horizontal está espaciado según los cuantiles de la normal,
-// de modo que una muestra normal aparece como una recta.
-const W = 1200, H = 460, zMax = 3.3;
-const sx = (z: number) => 40 + ((z + zMax) / (2 * zMax)) * (W - 80);
-const probs = [0.001, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.98, 0.99, 0.995, 0.999];
-const etiqueta = (p: number) => `${String(Number((p * 100).toPrecision(3)))} %`;
-const muestra = normal(48, 0, 1, 1908).sort((a, b) => a - b);
-const n = muestra.length;
-// La recta ocupa la franja inferior para dejar libre la esquina superior izquierda al título.
-const sy = (v: number) => H - 28 - ((v + 3.3) / 6.6) * (H * 0.4);
-const puntos = muestra.map((v, i) => ({ x: sx(qnorm((i + 1 - 0.375) / (n + 0.25))), y: sy(v) }));
-const inicio = MAPA.find((m) => m.id === "inicio")!;
-const familias = await testsPorFamilia();
-const total = familias.reduce((s, f) => s + f.tests.length, 0);
-const todosConceptos = await conceptos();
-const clave = ["valor-p", "potencia", "tamano-efecto", "sensibilidad-especificidad", "intervalos-confianza", "comparaciones-multiples"]
-  .map((id) => todosConceptos.find((c) => c.id === id))
-  .filter((c) => c !== undefined);
+const info = await infoTests();
+const datos = JSON.stringify({ mapa: MAPA, info, base: url("/") });
 ---
-<Base titulo="Significa" seccion="inicio">
-  <main id="contenido">
-    <section class="portada">
-      <svg class="papel" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-        {probs.map((p) => (
-          <g>
-            <line class={p === 0.5 ? "v media" : "v"} x1={sx(qnorm(p))} x2={sx(qnorm(p))} y1="24" y2={H} />
-            <text x={sx(qnorm(p))} y="16" text-anchor="middle">{etiqueta(p)}</text>
-          </g>
-        ))}
-        <line class="recta" x1={sx(-zMax)} y1={sy(-zMax)} x2={sx(zMax)} y2={sy(zMax)} />
-        {puntos.map((p, i) => <circle cx={p.x} cy={p.y} r="5.5" style={`--i:${i}`} />)}
-      </svg>
-      <div class="portada-texto">
-        <h1>Significa</h1>
-        <p class="lema">Qué test usar, qué exige y cómo se lee. {total} contrastes, de la prueba del signo de Arbuthnot (1710) a los e-valores.</p>
+<Base titulo="Significa" seccion="mapa" descripcion="Elige el test estadístico adecuado respondiendo a unas pocas preguntas sobre tu objetivo, tu variable y tu diseño.">
+  <nav class="migas" aria-label="Respuestas dadas">
+    <ol class="migas-dentro" data-migas>
+      <li><span aria-current="page">Elegir un test</span></li>
+    </ol>
+  </nav>
+
+  <main id="contenido" class="asistente">
+    <div class="tarjeta">
+      <div class="paso" data-paso aria-live="polite">
+        <noscript><p>El asistente necesita JavaScript.</p></noscript>
       </div>
-      <p class="pie-papel">Fondo: papel probabilístico normal. Sus columnas se espacian según los cuantiles de la normal, así que una muestra normal se alinea en una recta. Así se comprobaba la normalidad antes de los gráficos QQ.</p>
-    </section>
-
-    <section class="empezar" aria-labelledby="empezar-titulo">
-      <h2 id="empezar-titulo">{inicio.pregunta}</h2>
-      <ul class="entradas">
-        {inicio.opciones.map((o, i) => (
-          <li>
-            <a href={url(`/mapa/#r=${i}`)}>
-              <span class="e-texto">{o.texto}</span>
-              {o.detalle && <span class="e-detalle">{o.detalle}</span>}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </section>
-
-    <div class="dos">
-      <section aria-labelledby="familias-titulo">
-        <h2 id="familias-titulo">Familias de tests</h2>
-        <table class="indice-familias">
-          <thead><tr><th scope="col">Familia</th><th scope="col">Tests</th></tr></thead>
-          <tbody>
-            {familias.map((f) => (
-              <tr><th scope="row"><a href={url(`/tests/#${f.clave}`)}>{f.nombre}</a></th><td>{f.tests.length}</td></tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-      <section aria-labelledby="conceptos-titulo">
-        <h2 id="conceptos-titulo">Antes de elegir</h2>
-        <p>Seis ideas que conviene tener claras antes de leer cualquier resultado:</p>
-        <ul class="lista-conceptos">
-          {clave.map((c) => (
-            <li><a href={url(`/conceptos/${c!.id}/`)}>{c!.data.titulo}</a><span>{c!.data.resumen}</span></li>
-          ))}
-        </ul>
-        <p><a href={url("/conceptos/")}>Todos los conceptos</a></p>
-      </section>
     </div>
   </main>
+  <script type="application/json" id="datos-mapa" set:html={datos} />
 </Base>
 
-<style>
-  main {
-    max-width: 80rem;
-    margin: 0 auto;
-    padding: 0 clamp(1rem, 4vw, 3rem);
+<script>
+  type Opcion = { texto: string; detalle?: string; ir?: string; resultado?: { titulo: string; recomendado: string[]; tambien?: { slug: string; cuando: string }[]; nota?: string } };
+  type Nodo = { id: string; pregunta: string; ayuda?: string; opciones: Opcion[] };
+  type Info = Record<string, { corto: string; resumen: string; existe: boolean }>;
+
+  const { mapa, info, base } = JSON.parse(document.getElementById("datos-mapa")!.textContent!) as { mapa: Nodo[]; info: Info; base: string };
+  const porId = new Map(mapa.map((n) => [n.id, n]));
+  const migas = document.querySelector<HTMLOListElement>("[data-migas]")!;
+  const paso = document.querySelector<HTMLDivElement>("[data-paso]")!;
+
+  type Hijo = Node | string | null | undefined | false;
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & Record<string, unknown> = {}, ...hijos: Hijo[]) => {
+    const e = Object.assign(document.createElement(tag), props);
+    hijos.forEach((h) => h && e.append(h));
+    return e;
+  };
+  const boton = (clase: string, accion: () => void, ...hijos: Hijo[]) => {
+    const b = el("button", { type: "button", className: clase }, ...hijos);
+    b.addEventListener("click", accion);
+    return b;
+  };
+  const nombreTest = (slug: string) => {
+    const t = info[slug];
+    return t?.existe ? el("a", { href: `${base}tests/${slug}/` }, t.corto) : el("span", {}, t?.corto ?? slug);
+  };
+
+  function leerRuta(): number[] {
+    const m = location.hash.match(/^#r=([\d-]*)$/);
+    return m && m[1] ? m[1].split("-").map(Number) : [];
   }
-  .portada {
-    position: relative;
-    margin: 0 calc(-1 * clamp(1rem, 4vw, 3rem));
-    border-bottom: 1px solid var(--reticula-fuerte);
-    overflow: hidden;
+  function irA(ruta: number[]) {
+    history.pushState(null, "", ruta.length ? `#r=${ruta.join("-")}` : location.pathname);
+    pintar(ruta, true);
   }
-  .papel {
-    display: block;
-    width: 100%;
-    height: clamp(22rem, 46vw, 32rem);
-    font-family: var(--f-titulo);
-    font-size: 11px;
-  }
-  .papel .h {
-    stroke: var(--reticula);
-  }
-  .papel .v {
-    stroke: var(--reticula-fuerte);
-    stroke-width: 1;
-  }
-  .papel .v.media {
-    stroke: var(--tinta-suave);
-  }
-  .papel text {
-    fill: var(--tinta-suave);
-  }
-  .papel .recta {
-    stroke: var(--rojo);
-    stroke-width: 2;
-  }
-  .papel circle {
-    fill: var(--s1);
-    stroke: var(--hoja);
-    stroke-width: 2;
-    animation: aparecer 0.35s ease-out both;
-    animation-delay: calc(var(--i) * 28ms + 150ms);
-  }
-  @keyframes aparecer {
-    from {
-      opacity: 0;
-      transform: translateY(-14px);
+
+  function pintar(ruta: number[], enfocar = false) {
+    // Recorre la ruta y valida cada índice; si alguno no existe, la corta ahí.
+    let actual = porId.get("inicio")!;
+    let resultado: Opcion["resultado"];
+    const pasos: { pregunta: string; respuesta: string }[] = [];
+    for (const i of ruta) {
+      const o = actual.opciones[i];
+      if (!o || resultado) break;
+      pasos.push({ pregunta: actual.pregunta, respuesta: o.texto });
+      if (o.ir) actual = porId.get(o.ir)!;
+      if (o.resultado) resultado = o.resultado;
     }
+    const valida = ruta.slice(0, pasos.length);
+
+    // Migas: la raíz y cada respuesta dada; la última es la página actual.
+    const items: HTMLLIElement[] = [];
+    const ultima = pasos.length;
+    const miga = (k: number, texto: string, titulo?: string) =>
+      el("li", {}, k === ultima ? el("span", { "aria-current": "page", title: titulo ?? "" }, texto) : boton("miga", () => irA(valida.slice(0, k)), texto));
+    items.push(miga(0, "Elegir un test"));
+    pasos.forEach((p, k) => {
+      const li = miga(k + 1, p.respuesta, p.pregunta);
+      if (k + 1 !== ultima) li.querySelector("button")!.title = `${p.pregunta} ${p.respuesta}`;
+      items.push(li);
+    });
+    migas.replaceChildren(...items);
+
+    const poner = (...hijos: Hijo[]) => paso.replaceChildren(...(hijos.filter(Boolean) as (Node | string)[]));
+    if (resultado) {
+      const r = resultado;
+      poner(
+        el("h1", { className: "pregunta", tabIndex: -1 }, r.titulo),
+        r.nota && el("p", { className: "ayuda" }, r.nota),
+        el(
+          "ul",
+          { className: "recomendados" },
+          ...r.recomendado.map((s) => el("li", {}, el("h2", {}, nombreTest(s)), info[s]?.resumen && el("p", {}, info[s].resumen))),
+        ),
+        r.tambien?.length &&
+          el(
+            "div",
+            { className: "tambien" },
+            el("h2", {}, "Considera también"),
+            el("ul", {}, ...r.tambien.map((t) => el("li", {}, nombreTest(t.slug), ` si ${t.cuando}.`))),
+          ),
+        boton("reiniciar", () => irA([]), "Empezar de nuevo"),
+      );
+    } else {
+      const n = actual;
+      poner(
+        el("h1", { className: "pregunta", tabIndex: -1 }, n.pregunta),
+        n.ayuda && el("p", { className: "ayuda" }, n.ayuda),
+        el(
+          "ul",
+          { className: "opciones" },
+          ...n.opciones.map((o, i) =>
+            el("li", {}, boton("opcion", () => irA([...valida, i]), el("span", { className: "opcion-texto" }, o.texto), o.detalle && el("span", { className: "opcion-detalle" }, o.detalle))),
+          ),
+        ),
+      );
+    }
+    paso.classList.remove("entra");
+    void paso.offsetWidth;
+    paso.classList.add("entra");
+    if (enfocar) paso.querySelector<HTMLElement>(".pregunta")?.focus({ preventScroll: true });
   }
-  .portada-texto {
-    position: absolute;
-    left: clamp(1rem, 4vw, 3rem);
-    top: clamp(2.5rem, 6vw, 4.5rem);
-    max-width: min(38rem, 70%);
+
+  pintar(leerRuta());
+  window.addEventListener("popstate", () => pintar(leerRuta()));
+  window.addEventListener("hashchange", () => pintar(leerRuta()));
+</script>
+
+<style is:global>
+  :root {
+    --migas: 2.9rem;
   }
-  h1 {
-    font-size: clamp(2.6rem, 7.5vw, 6rem);
-    font-weight: 650;
-    line-height: 0.95;
-    letter-spacing: -0.035em;
-    margin: 0 0 1rem;
-    text-shadow: 0 0 12px var(--hoja), 0 0 4px var(--hoja);
-  }
-  .lema {
-    font-size: clamp(1.1rem, 2vw, 1.45rem);
-    line-height: 1.4;
-    max-width: 25rem;
-    text-shadow: 0 0 6px var(--hoja), 0 0 3px var(--hoja), 0 0 2px var(--hoja);
-  }
-  .pie-papel {
-    position: absolute;
-    right: clamp(1rem, 4vw, 3rem);
-    bottom: 0.6rem;
-    max-width: 30rem;
-    margin: 0;
-    font-size: var(--t-xs);
-    line-height: 1.4;
-    color: var(--tinta-suave);
-    text-align: right;
-    background: color-mix(in oklab, var(--hoja) 85%, transparent);
-  }
-  .empezar {
-    padding: 3rem 0 1rem;
-  }
-  .empezar h2,
-  .dos h2 {
-    border: 0;
-    padding: 0;
-    margin: 0 0 1.2rem;
-  }
-  .empezar h2 {
-    font-size: var(--t-2xl);
-  }
-  .entradas {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
-    border-top: 2px solid var(--tinta);
-  }
-  .entradas li {
-    margin: 0;
+  .migas {
+    position: sticky;
+    top: var(--cabecera);
+    z-index: 15;
+    height: var(--migas);
+    background: var(--papel);
     border-bottom: 1px solid var(--reticula-fuerte);
-  }
-  .entradas a {
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-    height: 100%;
-    padding: 0.9rem 1rem 0.9rem 0;
-    text-decoration: none;
-    color: var(--tinta);
     font-family: var(--f-titulo);
-  }
-  .entradas a:hover .e-texto {
-    text-decoration: underline;
-    text-decoration-color: var(--rojo);
-    text-decoration-thickness: 2px;
-    text-underline-offset: 0.2em;
-  }
-  .e-texto {
-    font-weight: 650;
-    font-size: var(--t-m);
-    line-height: 1.3;
-  }
-  .e-detalle {
-    color: var(--tinta-suave);
     font-size: var(--t-s);
   }
-  .dos {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
-    gap: clamp(2rem, 5vw, 5rem);
-    padding: 3rem 0;
-  }
-  .indice-familias {
+  .migas-dentro {
+    list-style: none;
+    height: 100%;
     margin: 0;
-    font-size: var(--t-m);
+    padding: 0 var(--margen);
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
-  .indice-familias th[scope="row"] {
-    font-family: var(--f-texto);
-    font-weight: 400;
-    font-size: var(--t-m);
+  .migas li {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0;
+    min-width: 0;
+    flex-shrink: 1;
   }
-  .indice-familias td {
-    text-align: right;
-    font-variant-numeric: tabular-nums;
+  .migas li + li::before {
+    content: "";
+    flex-shrink: 0;
+    width: 0.4rem;
+    height: 0.4rem;
+    border-top: 1.4px solid var(--tinta-suave);
+    border-right: 1.4px solid var(--tinta-suave);
+    transform: rotate(45deg);
+    margin-right: 0.25rem;
+  }
+  .migas li:last-child {
+    flex-shrink: 0;
+  }
+  .miga,
+  .migas [aria-current] {
+    max-width: 17rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .miga {
+    font: inherit;
     color: var(--tinta-suave);
+    background: none;
+    border: 0;
+    padding: 0.25rem 0.4rem;
+    margin: 0 -0.4rem;
+    border-radius: 5px;
+    cursor: pointer;
   }
-  .indice-familias tbody tr {
-    border-bottom: 1px solid var(--reticula);
+  .miga:hover {
+    color: var(--tinta);
+    background: var(--papel-2);
   }
-  .lista-conceptos {
+  .migas [aria-current] {
+    color: var(--tinta);
+    font-weight: 650;
+    max-width: 24rem;
+  }
+
+  .asistente {
+    min-height: calc(100dvh - var(--cabecera) - var(--migas));
+    padding: var(--margen);
+    display: flex;
+  }
+  .tarjeta {
+    flex: 1;
+    background: var(--papel-2);
+    border-radius: 12px;
+    padding: calc(2 * var(--margen));
+    display: flex;
+    flex-direction: column;
+  }
+  .paso {
+    width: 100%;
+  }
+  .paso.entra {
+    animation: paso-entra 180ms ease-out;
+  }
+  @keyframes paso-entra {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .paso.entra {
+      animation: none;
+    }
+  }
+  .pregunta {
+    font-size: var(--t-3xl);
+    line-height: 1.15;
+    margin: 0 0 0.6rem;
+    padding: 0;
+    border: 0;
+    outline: none;
+    max-width: 60rem;
+  }
+  .ayuda {
+    color: var(--tinta-suave);
+    font-size: var(--t-l);
+    line-height: 1.45;
+    max-width: 44rem;
+    margin: 0 0 0.4rem;
+  }
+  .opciones {
     list-style: none;
     padding: 0;
-    border-top: 2px solid var(--tinta);
-  }
-  .lista-conceptos li {
-    margin: 0;
-    padding: 0.7rem 0;
-    border-bottom: 1px solid var(--reticula-fuerte);
+    margin: 2rem 0 0;
     display: grid;
-    gap: 0.2rem;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+    gap: 0.75rem;
   }
-  .lista-conceptos a {
+  .opciones li {
+    margin: 0;
+  }
+  .opcion {
+    width: 100%;
+    height: 100%;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    padding: 1rem 1.15rem;
+    background: var(--papel);
+    color: var(--tinta);
+    border: 1px solid var(--reticula-fuerte);
+    border-radius: 8px;
+    cursor: pointer;
     font-family: var(--f-titulo);
+  }
+  .opcion:hover {
+    border-color: var(--tinta);
+  }
+  .opcion-texto {
     font-weight: 650;
-    font-size: var(--t-m);
+    font-size: var(--t-l);
+    line-height: 1.3;
   }
-  .lista-conceptos span {
-    font-size: var(--t-m);
+  .opcion-detalle {
+    font-size: var(--t-s);
     color: var(--tinta-suave);
+    line-height: 1.4;
   }
-  @media (max-width: 820px) {
-    .dos {
-      grid-template-columns: 1fr;
-    }
-    .portada-texto {
-      max-width: 90%;
-    }
-    .pie-papel {
-      display: none;
-    }
+  .recomendados {
+    list-style: none;
+    padding: 0;
+    margin: 2rem 0 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+    gap: 0.75rem;
+  }
+  .recomendados li {
+    margin: 0;
+    background: var(--papel);
+    border: 1px solid var(--reticula-fuerte);
+    border-radius: 8px;
+    padding: 1.1rem 1.2rem;
+  }
+  .recomendados h2 {
+    margin: 0 0 0.4rem;
+    padding: 0;
+    border: 0;
+    font-size: var(--t-xl);
+  }
+  .recomendados p {
+    margin: 0;
+    font-size: var(--t-m);
+    line-height: 1.5;
+  }
+  .tambien h2 {
+    font-size: var(--t-m);
+    margin: 1.8rem 0 0.4rem;
+    padding: 0;
+    border: 0;
+  }
+  .tambien ul {
+    font-size: var(--t-m);
+    margin: 0;
+  }
+  .reiniciar {
+    margin-top: 1.8rem;
+    font: 600 var(--t-m) var(--f-titulo);
+    padding: 0.6rem 1.1rem;
+    background: var(--tinta);
+    color: var(--papel);
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
   }
 </style>
