@@ -27,6 +27,10 @@ jobs:
           cache: true
           run-install: true
 
+      # Genera los tipos de astro:content (.astro/ no se versiona); sin ellos el lint con tipos falla.
+      - name: Generate Astro types
+        run: vp exec astro sync
+
       - name: Format, lint and types
         run: vp check
 
